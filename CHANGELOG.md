@@ -89,6 +89,14 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: fixed -->
 
+  **Removing a student seat that has hall-pass history no longer fails** (#1886; DOM-PROD-001 INV-PROD-007). `hall_pass_logs` declared both seat columns NOT NULL while their foreign keys were `ON DELETE SET NULL`, so force-removing a claimed seat, or removing a seat that had used a hall pass and was later unclaimed, failed with a database error. Migration `e6f0a4b8c2d5` makes the requesting seat own its logs (`ON DELETE CASCADE`), so they are destroyed with that seat. It also makes the retiring approver column nullable, so removing any other seat leaves a student's hall-pass history and usage untouched.
+
+- <!-- notes: security-reliability -->
+
+  **The database now refuses a new Ledger entry whose creation-lineage version is missing** (#1885; INV-ARC-016). The deferred `require_ledger_v3_creation_lineage()` guard compared `lineage_version <> 3`, which lets a NULL through, so a new row with a genuine version-three audit event and token but no version could commit. Migration `c4d8e2f6a1b3` changes the comparison to `IS DISTINCT FROM 3`. The guard runs only on insert, so existing historical rows are unaffected. The audit helper always wrote all three lineage fields, but the database guard now enforces this independently.
+
+- <!-- notes: fixed -->
+
   **The teacher Account Deletion guide described the old request-and-review process.** It said deletion was a request reviewed by system administrators and offered period deletion. It now describes the self-service deletion and its confirmation gate as the app implements them.
 
 - **Removed a dead `proof_unverified` refusal entry from `app/routes/totp_replacement.py`.** No code raises that category.
