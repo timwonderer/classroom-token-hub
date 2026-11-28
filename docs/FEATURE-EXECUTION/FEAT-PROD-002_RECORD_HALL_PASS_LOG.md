@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-PROD-002 | 1.3 | 2026-11-25 | 1.2 | Normative |
+| FEAT-PROD-002 | 1.4 | 2026-11-28 | 1.3 | Normative |
 
 ---
 
@@ -25,14 +25,12 @@ This FEAT uses `CanonicalContext` for live request authority and the canonical t
 - `ctx`: `CanonicalContext`
 - `destination`: teacher-prescribed hall-pass destination
 - `requested_by_seat_id`: seat requesting the pass
-- `approved_by_seat_id`: seat approving the pass
 - `reference_time_utc`: optional explicit timestamp for deterministic evaluation
 
 ### 2. Canonical Authority
 
 - `ctx.class_id` provides the class boundary
-- `ctx.seat_id` provides the approving seat for live teacher actions
-- `ctx.actor_role` MUST be teacher or another lawful approving authority
+- `ctx.actor_role` MUST be teacher or another lawful approving authority for `ctx.class_id`, evaluated against the scoped request context at execution. No approver reference is persisted in the hall-pass log (`DOM-PROD-001` §I.2)
 
 The FEAT MUST not infer approval authority from the destination or hall-pass payload.
 
@@ -51,7 +49,8 @@ Typical use cases:
 
 Rules:
 
-- MUST require `class_id`, `requested_by_seat_id`, `approved_by_seat_id`, and `destination`
+- MUST require `class_id`, `requested_by_seat_id`, and `destination`
+- MUST NOT persist an approver reference in the hall-pass log; the existence of a lawfully created row records the approval (`DOM-PROD-001` §I.2)
 - MUST evaluate class-scoped `hall_pass_settings` before writing the approved pass
 - MUST NOT mutate `hall_pass_settings`; mutation of that table belongs to Class Configuration
 - MUST fail closed if settings disable the requested destination
@@ -69,7 +68,7 @@ Execution steps:
 
 1. Resolve `CanonicalContext` and confirm the approving actor is lawful for the class.
 2. Resolve `CLE` with `canonical_temporal_resolver("CLE", primitive="current_time", canonical_execution_context=ctx, reference_time_utc=reference_time_utc)`.
-3. Validate the requested seat, approving seat, and destination.
+3. Validate that the requested seat is a seat of `ctx.class_id`, and validate the destination.
 4. Read Class Configuration's `hall_pass_settings` for the class and evaluate pass-type enablement plus queue/simultaneous limits.
 5. Consume one available entitlement instance through the entitlement service.
 6. Record the approved hall-pass row in `hall_pass_logs` with the consumed entitlement's `entitlement_id` in `hall_pass_id` and its source `correlation_id`.
@@ -91,7 +90,7 @@ A pending hall-pass request is a `pending_actions` row with `authoritative_feat 
 **Approve** (teacher):
 
 1. Lock the request row with `SELECT ... FOR UPDATE` and delete it. A concurrent resolution of the same request waits on that lock and, once this transaction commits, finds no row. Exactly one approval therefore succeeds; every other attempt fails as not found. The FEAT idempotency key is not relied on for this.
-2. Record the pass through `record_hall_pass_log(...)` (§III) with the payload's `requested_by_seat_id` and `destination`, the approving seat from `ctx`, and the entitlement consumption §III requires.
+2. Record the pass through `record_hall_pass_log(...)` (§III) with the payload's `requested_by_seat_id` and `destination`, and the entitlement consumption §III requires. Approval authority is the teacher context in `ctx` (§II.2).
 3. Commit the deletion, the `hall_pass_logs` row and the pass consumption atomically.
 
 If any step is refused (for example, no pass is available, or the settings prohibit the destination), the transaction rolls back and the request stays pending, unchanged, with its original `submitted_at` (`DOM-STORE-001` §VII.B: a failed resolution leaves the pending action intact).
@@ -146,6 +145,8 @@ Reads of pending requests (teacher queue, dashboard, student status) take no loc
 > §VIII required one; none existed) and moved the notes below from the top of the document into it,
 > per `SOP-DOC-000` §VIII's rule that a revision note belongs under Amendment, not between the header
 > table and §I Purpose. No content change.
+
+*Revision 1.4 (2026-11-28; owner ruling 2026-11-28, issue #1886): removes `approved_by_seat_id` as an input and as a persisted field (`DOM-PROD-001` 1.17). Approval authority is evaluated against `ctx` at execution; no approver reference is persisted in the hall-pass log. The requested-seat class check, destination check, settings evaluation, limits, entitlement consumption and provenance are unchanged.*
 
 *Revision 1.2 (2026-11-01; owner ruling 2026-11-01): §IV adds the derived Revoked state. §III.A adds the day-boundary close of a pending request, handled like a rejection, and refuses approval of one whose day has ended. §III is unchanged.*
 
