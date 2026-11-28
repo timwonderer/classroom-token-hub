@@ -47,7 +47,6 @@ def _use_hall_pass(classroom, seat, tag):
             seat_id=teacher.id, actor_role="teacher",
         ),
         requested_by_seat_id=seat.id,
-        approved_by_seat_id=teacher.id,
         destination="Bathroom",
         reason="teacher_approved",
         idempotency_key=f"hall-pass-use:{tag}",
@@ -251,7 +250,6 @@ def test_a_pass_cannot_be_logged_twice(app, classroom):
             with FEATContext("FEAT-TEST-SETUP", idempotency_key="use-twice-dup"):
                 db.session.add(HallPassLog(
                     requested_by_seat_id=log.requested_by_seat_id,
-                    approved_by_seat_id=log.approved_by_seat_id,
                     class_id=log.class_id,
                     correlation_id="dup",
                     policy_uuid=log.policy_uuid,

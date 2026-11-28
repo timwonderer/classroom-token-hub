@@ -97,7 +97,6 @@ def _seed_hall_pass(classroom, student, tag):
     log = record_hall_pass_log(
         ctx=_teacher_ctx(classroom),
         requested_by_seat_id=student.seat.id,
-        approved_by_seat_id=classroom.teacher_seat.id,
         destination="Bathroom",
         reason="teacher_approved",
         idempotency_key=f"removal-hp-log:{tag}",

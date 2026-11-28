@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-PROD-001 | 1.16 | 2026-11-10 | 1.15 | Constitutional |
+| DOM-PROD-001 | 1.17 | 2026-11-28 | 1.16 | Constitutional |
 
 ---
 
@@ -181,8 +181,7 @@ Fields:
 - `id`
 - `timestamp` — request time
 - `class_id`
-- `requested_by_seat_id`
-- `approved_by_seat_id`
+- `requested_by_seat_id` — the seat that owns the row: hall-pass usage is counted against it, and the row's lifecycle follows it (INV-PROD-007)
 - `correlation_id` — source event/provenance linkage for the consumed hall-pass entitlement; if the pass was purchased from the Store domain, the same correlation ID is also carried by the upstream ledger entry
 - `hall_pass_id` — FK-style reference to the specific consumed entitlement instance's `entitlement_id`
 - `destination` — preset by teacher
@@ -190,6 +189,8 @@ Fields:
 This table does not own actual exit time or return time. Those are logged by `attendance_sessions`.
 
 The presence of a row indicates the pass is approved and consumed.
+
+Approval authority is evaluated against the scoped request context when the row is written (`FEAT-PROD-002` §II.2). No approver reference is persisted in the hall-pass log, and none is required: the existence of a lawfully created row establishes approval and consumption. This adds no cryptographic lineage requirement for `hall_pass_logs` under INV-ARC-016. Entitlement provenance is carried by `correlation_id` and `hall_pass_id`. This section does not restrict authorization evidence recorded elsewhere.
 
 Hall-pass approval consumes an entitlement. The Entitlement domain records granting or purchasing hall pass.
 
@@ -259,7 +260,8 @@ Use cases:
 
 Rules:
 
-- MUST require `class_id`, `requested_by_seat_id`, `approved_by_seat_id`, and `destination`
+- MUST require `class_id`, `requested_by_seat_id`, and `destination`
+- MUST establish approval authority from the scoped request context before writing (`FEAT-PROD-002` §II.2), and MUST NOT persist an approver reference in the hall-pass log
 - MUST read class-scoped `hall_pass_settings` before granting the pass
 - MUST fail closed when class-scoped hall-pass settings prohibit the requested destination or limit
 - MUST set `correlation_id` to the consumed entitlement grant's `correlation_id`
@@ -364,7 +366,7 @@ Partial correction leaves the original settlement intact. Residual recovery comp
 - **INV-PROD-004: Payroll Settlement Requires Authority**. A payroll monetary posting may only occur after this domain has established that the underlying productivity record and payroll event authorize it.
 - **INV-PROD-005: No Hidden Payroll State**. Payroll status, payroll eligibility, and reversal permission must be explicit domain state or derived from authoritative domain records. They may not be reconstructed from ledger rows alone.
 - **INV-PROD-006: Class-Time Evaluation**. Productivity windows and payroll eligibility MUST use class-local temporal evaluation.
-- **INV-PROD-007: Hall-Pass History Preservation**. Completed hall-pass history must not be silently erased. Hall-pass history is never erased in place: while its seat exists, a `hall_pass_logs` row is neither deleted nor corrected. It is destroyed only with its seat, by lawful seat removal, or with its class, by lawful class or teacher-account destruction (INV-CORE-000 §III.5–§III.6; membership by existence, INV-ARC-013) — the same lifecycle boundary §VII.1.a states for attendance. That destruction is not an erasure of surviving history.
+- **INV-PROD-007: Hall-Pass History Preservation**. Completed hall-pass history must not be silently erased. Hall-pass history is never erased in place: while its requesting seat exists, a `hall_pass_logs` row is neither deleted nor corrected. It is destroyed only with its requesting seat, by lawful seat removal, or with its class, by lawful class or teacher-account destruction (INV-CORE-000 §III.5–§III.6; membership by existence, INV-ARC-013) — the same lifecycle boundary §VII.1.a states for attendance. That destruction is not an erasure of surviving history. No other seat's removal affects a row.
 - **INV-PROD-009: Terminal Eligibility**. Invalidation excludes compensation without hiding attendance; previous recovery does not make settled work unpaid.
 - **INV-PROD-008: No Financial Truth**. This domain does not compute balances, spendable funds, or monetary reconciliation.
 
@@ -413,15 +415,14 @@ Key fields:
 - `id`
 - `timestamp` — request time, UTC
 - `class_id` — FK to `classes`
-- `requested_by_seat_id` — FK to `seats`
-- `approved_by_seat_id` — FK to `seats`
+- `requested_by_seat_id` — FK to `seats`, NOT NULL, `ON DELETE CASCADE`; the owning seat
 - `correlation_id` — source event/provenance linkage for the consumed hall-pass entitlement
 - `hall_pass_id` — FK-style reference to the specific consumed entitlement instance's `entitlement_id`
 - `destination` — preset by teacher
 
 Rules:
 
-- This table is immutable, append-only. Rows are destroyed only with their seat or their class (INV-PROD-007).
+- This table is immutable, append-only. Rows are destroyed only with their requesting seat or their class (INV-PROD-007).
 - A row gets created when the pass is approved.
 - The presence of a row indicates the pass is approved and consumed.
 - Actual exit time and return time are not stored here.
@@ -696,6 +697,8 @@ A class-level run (`FEAT-PROD-004`) that finds no seat with a closed, unpaid ses
 The single authoritative reading of what a seat's attendance owes under this rule separates each session into exactly one of: payable (closed, unpaid), in-progress (still open, never payable yet), or unprovable (excluded from estimate and settlement alike, §XV.9–10). The payroll run and every unpaid-time preview shown to a teacher or student read this same reading, so what is shown and what is paid cannot diverge.
 
 ## XVI. Amendment
+
+**Version 1.17 (2026-11-28)** removes `hall_pass_logs.approved_by_seat_id` (owner ruling 2026-11-28, issue #1886). The column was a required persistence field with no stated consumer and no domain, audit or provenance purpose. Approval authority was already evaluated against the request context, and the row's existence already established approval. In practice the column always repeated the class's owning teacher seat, and its NOT NULL / `ON DELETE SET NULL` declaration was internally contradictory. INV-PROD-007 now binds the row's lifecycle to the requesting seat. Existing approver values are discarded with the column and are not reconstructed (a destructive, forward-only change under SOP-DB-003 and SOP-DB-004). No cryptographic lineage requirement is added for `hall_pass_logs` (INV-ARC-016). Authorization, class scope, entitlement consumption and provenance (`correlation_id`, `hall_pass_id`) are unchanged.
 
 **Version 1.16 (2026-11-10)** ratifies the closed-session settlement rule (§XV.11) that code already implemented and had cited as "DOM-PROD-001 §VI.3", a section with no subsections (issue #1439/#1644). §XV.11 states eligibility in terms of recorded pair membership at the instant a run executes (consistent with §XV.7) rather than a close timestamp's calendar window, and scopes its exactly-once guarantee to eligible, not-yet-paid sessions so it does not override terminal interval invalidation (§VIII.5) or narrow the separately authorized historical fragment/remainder reconstruction in §XV.9–10. No runtime behavior changes; this corrects an unratified citation.
 

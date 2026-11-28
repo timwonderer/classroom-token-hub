@@ -116,7 +116,7 @@ def test_approval_waits_on_the_seat(app, holder):
         def write():
             record_hall_pass_log(
                 ctx=holder["teacher"], requested_by_seat_id=holder["seat_id"],
-                approved_by_seat_id=holder["teacher"].seat_id, destination="Bathroom",
+                destination="Bathroom",
                 reason="teacher_approved", idempotency_key="ser-approve",
             )
 

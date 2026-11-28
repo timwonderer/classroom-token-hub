@@ -165,7 +165,7 @@ def test_F7__approving_a_hall_pass_locks_the_class_before_counting_who_is_out(ap
         with captured_statements() as statements:
             record_hall_pass_log(
                 ctx=seat["teacher"], requested_by_seat_id=seat["seat_id"],
-                approved_by_seat_id=seat["teacher"].seat_id, destination="Bathroom",
+                destination="Bathroom",
                 reason="teacher_approved", idempotency_key="f7-approve",
             )
         db.session.rollback()
@@ -218,7 +218,7 @@ def test_F7__approved_but_not_left_pass_still_counts_against_the_queue_limit(app
         # nobody has tapped "Left Class" yet.
         record_hall_pass_log(
             ctx=seat["teacher"], requested_by_seat_id=seat["seat_id"],
-            approved_by_seat_id=seat["teacher"].seat_id, destination="Bathroom",
+            destination="Bathroom",
             reason="teacher_approved", idempotency_key="f7b-approve-1",
         )
         db.session.commit()
@@ -229,7 +229,7 @@ def test_F7__approved_but_not_left_pass_still_counts_against_the_queue_limit(app
         with pytest.raises(ValueError, match="queue limit"):
             record_hall_pass_log(
                 ctx=seat["teacher"], requested_by_seat_id=seat["seat_id"],
-                approved_by_seat_id=seat["teacher"].seat_id, destination="Bathroom",
+                destination="Bathroom",
                 reason="teacher_approved", idempotency_key="f7b-approve-2",
             )
         db.session.rollback()
@@ -301,7 +301,7 @@ def test_PR1550_review__recording_a_hall_pass_log_locks_the_seat_before_the_clas
         with captured_statements() as statements:
             record_hall_pass_log(
                 ctx=seat["teacher"], requested_by_seat_id=seat["seat_id"],
-                approved_by_seat_id=seat["teacher"].seat_id, destination="Bathroom",
+                destination="Bathroom",
                 reason="teacher_approved", idempotency_key="pr1550b-approve",
             )
         db.session.rollback()
