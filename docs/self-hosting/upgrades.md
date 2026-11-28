@@ -50,8 +50,11 @@ continuing in a new session.
 ## Releases with extra upgrade requirements
 
 Read this section only if you are **upgrading an existing installation**. A
-fresh installation has no earlier deployment to return to: if it fails, correct
-the problem and run the installer again.
+fresh installation has no earlier deployment or classroom data to return to, so
+none of the recovery below applies to it. If an installer stage fails, follow
+that stage's guidance in [Part 5](part-5-install-stages.md): rerunning a failed
+stage does not redo its work, and some failures leave state that means starting
+again on a fresh server.
 
 ### Upgrading to v2.7.0
 
@@ -83,11 +86,18 @@ Before you start:
   COMMIT;
   ```
 
+- **Check authenticator seed lengths.** v2.7.0 upgrades `pyotp`, which refuses
+  authenticator seeds shorter than 112 bits, so an account with one can no
+  longer sign in with its authenticator code. CTH has always generated 160-bit
+  seeds, so normally there are none. Confirm it with an aggregate count, as in
+  `SOP-DEP-002` §VII.C. If the count is not zero, each affected account must be
+  able to sign in with a passkey, then replace its authenticator on the
+  Security page. A teacher with neither uses teacher account recovery.
 - **Expect a sign-in requirement.** After the upgrade, every teacher and
-  operator account must hold both a verified authenticator app and at least
-  one passkey. An account missing either reaches only its Security page, sign
-  out and, for teachers, account deletion until it is complete. The page guides
-  each person through it; you don't need to contact anyone.
+  operator account must hold an authenticator seed of at least 112 bits and at
+  least one passkey. An account that signs in without both reaches only its
+  Security page, sign out and, for teachers, account deletion until it is
+  complete. The page guides each person through it.
 
 If you are skipping releases, upgrade straight to the target release in one
 run. The migrations apply in order, and these requirements still apply.
