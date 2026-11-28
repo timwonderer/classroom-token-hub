@@ -89,10 +89,43 @@ Before you start:
 - **Check authenticator seed lengths.** v2.7.0 upgrades `pyotp`, which refuses
   authenticator seeds shorter than 112 bits, so an account with one can no
   longer sign in with its authenticator code. CTH has always generated 160-bit
-  seeds, so normally there are none. Confirm it with an aggregate count, as in
-  `SOP-DEP-002` §VII.C. If the count is not zero, each affected account must be
-  able to sign in with a passkey, then replace its authenticator on the
-  Security page. A teacher with neither uses teacher account recovery.
+  seeds, so normally there are none. After step 1 has set `$old_sha`, confirm
+  it with this aggregate count. It runs the **old** release against the live
+  database, reads only each account's role and seed, and prints only counts.
+  It was checked against v2.6.0 and the v2.7.0 code on main:
+
+  ```bash
+  systemd-run --wait --pipe --collect \
+    -p User=cthapp -p Group=cthapp \
+    -p "WorkingDirectory=/opt/cth/releases/$old_sha" \
+    -p EnvironmentFile=/etc/cth/runtime.env \
+    -p Environment=PYTHONDONTWRITEBYTECODE=1 \
+    "/opt/cth/venvs/$old_sha/bin/python" - <<'PYTHON'
+  from collections import Counter
+  from sqlalchemy import text
+  from app import create_app
+  from app.extensions import db
+  from app.utils.encryption import decrypt_totp
+  counts = Counter()
+  with create_app().app_context():
+      rows = db.session.execute(text(
+          "SELECT user_role, totp_secret_encrypted FROM users "
+          "WHERE totp_secret_encrypted IS NOT NULL"))
+      for role, enc in rows:
+          try:
+              bits = 5 * len(decrypt_totp(enc).strip().rstrip('='))
+          except Exception:
+              bits = 0
+          counts[(str(role), 'ok' if bits >= 112 else 'below 112 bits')] += 1
+  for key, n in sorted(counts.items()):
+      print(*key, n)
+  print('accounts checked:', sum(counts.values()))
+  PYTHON
+  ```
+
+  If any line says `below 112 bits`, each of those accounts must be able to
+  sign in with a passkey, then replace its authenticator on the Security page.
+  A teacher with neither uses teacher account recovery.
 - **Expect a sign-in requirement.** After the upgrade, every teacher and
   operator account must hold an authenticator seed of at least 112 bits and at
   least one passkey. An account that signs in without both reaches only its
