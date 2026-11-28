@@ -47,6 +47,51 @@ otherwise. Run each block separately; stop after an error. Variables in this
 page disappear when you close the terminal. Re-establish and check them before
 continuing in a new session.
 
+## Releases with extra upgrade requirements
+
+Read this section only if you are **upgrading an existing installation**. A
+fresh installation has no earlier deployment to return to: if it fails, correct
+the problem and run the installer again.
+
+### Upgrading to v2.7.0
+
+v2.7.0 contains a forward-only migration (`e6f0a4b8c2d5`, listed in
+`migrations/forward_only_register.txt`). Once it commits, the database cannot
+be returned to the v2.6.0 shape, and **redeploying v2.6.0 is not a rollback**:
+the old application is not compatible with the changed database. The
+compatibility row of the table in
+[If the upgrade fails](#if-the-upgrade-fails-choose-the-way-back) does not apply
+to this release.
+
+Before you start:
+
+- **Take and verify a backup** in step 5, and test the restore. After the
+  migration, the supported ways back are restoring that backup onto a
+  replacement target ([replacement-server recovery](recovery.md)) or upgrading
+  to a reviewed fixed release.
+- **Configure passkeys.** Add `PASSKEY_EXPECTED_ORIGIN=https://<your hostname>`
+  to the candidate unit in step 7, as step 2 describes. In your Passwordless.dev
+  application, create a `totp-replace` authentication configuration with user
+  verification required and a token lifetime of 120 seconds or less. Existing
+  passkeys must have been registered under that same hostname.
+- **Grant the new table** in step 6. v2.7.0 adds `credential_operations`, which
+  has a UUID primary key and no sequence:
+
+  ```sql
+  BEGIN;
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.credential_operations TO cthapp;
+  COMMIT;
+  ```
+
+- **Expect a sign-in requirement.** After the upgrade, every teacher and
+  operator account must hold both a verified authenticator app and at least
+  one passkey. An account missing either reaches only its Security page, sign
+  out and, for teachers, account deletion until it is complete. The page guides
+  each person through it; you don't need to contact anyone.
+
+If you are skipping releases, upgrade straight to the target release in one
+run. The migrations apply in order, and these requirements still apply.
+
 ## 1. Record what is running
 
 Start with observation. These commands don't change CTH or show its keys:
@@ -858,7 +903,7 @@ mean running the migrations backward.
 | What happened | Your next action |
 | --- | --- |
 | New version never started and no database change committed | Restore the saved unit and start the old version. |
-| Database changed but the old application is explicitly compatible with it | Return the service to the old version; retain the changed database. Use the compatibility result from rehearsal. |
+| Database changed but the old application is explicitly compatible with it (never true after a forward-only migration; see [Releases with extra upgrade requirements](#releases-with-extra-upgrade-requirements)) | Return the service to the old version; retain the changed database. Use the compatibility result from rehearsal. |
 | Database changed incompatibly | Keep the site restricted. Use a verified eligible pre-upgrade backup on a replacement target, or a reviewed forward fix. |
 | Users or scheduled jobs wrote new records after the upgrade | Identify those records before choosing a restore. A pre-upgrade backup omits them. |
 | Whether the database changed is unclear | Inspect its revision and migration output while the app stays stopped. Don't guess based on the last line of output. |

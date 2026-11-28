@@ -55,6 +55,9 @@ and this project follows semantic versioning principles.
 
 ### Changed
 
+- <!-- notes: internal -->
+  **The self-hosting upgrade guide states v2.7.0's upgrade requirements.** `docs/self-hosting/upgrades.md` gains "Releases with extra upgrade requirements": v2.7.0's forward-only migration (`e6f0a4b8c2d5`) means redeploying v2.6.0 is not a rollback, and the supported recovery is a verified pre-upgrade backup restored onto a replacement target or a reviewed fix-forward. It also lists the passkey configuration (`PASSKEY_EXPECTED_ORIGIN`, the Passwordless `totp-replace` config), the `credential_operations` grant and the credential requirement for teacher and operator accounts. Fresh installations are told no recovery procedure applies. `DOM-CORE-002` notes that `hall_pass_logs.approved_by_seat_id` stays in the schema, retired and unused, until the DATABASE-phase drop, and that its presence is not part of the contract.
+
 - **Hall-pass logs no longer record an approving seat** (#1886; DOM-PROD-001 v1.17, FEAT-PROD-002 1.4). Approval authority is checked against the scoped request context when the approval runs, and a lawfully created log is itself the record of approval and consumption. `record_hall_pass_log` and request approval no longer take or write `approved_by_seat_id`, and no longer lock the approving teacher's seat; only the requesting seat is locked, before the class (INV-LED-015). The column stays, unwritten, until the database-phase migration removes it.
 
 - <!-- notes: security-reliability -->
