@@ -1067,7 +1067,8 @@ class HallPassLog(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     # The requesting seat owns the row and its lifecycle (DOM-PROD-001 INV-PROD-007).
     requested_by_seat_id = db.Column(db.Integer, db.ForeignKey('seats.id', ondelete='CASCADE'), nullable=False, index=True)
-    # Retiring (issue #1886): nullable so a later release can stop writing it and drop it.
+    # Retired (issue #1886, DOM-PROD-001 v1.17): never written or read; the
+    # column, its FK and index are dropped by the following DATABASE-phase migration.
     approved_by_seat_id = db.Column(db.Integer, db.ForeignKey('seats.id', ondelete='SET NULL'), nullable=True, index=True)
     correlation_id = db.Column(db.String(100), nullable=False, index=True)
     policy_uuid = db.Column(db.String(36), nullable=False, index=True)
@@ -1085,7 +1086,6 @@ class HallPassLog(db.Model):
     timestamp = db.Column(db.DateTime(timezone=True), default=_resolver_now, nullable=False)
 
     requested_by_seat = db.relationship('Seat', foreign_keys=[requested_by_seat_id], post_update=True)
-    approved_by_seat = db.relationship('Seat', foreign_keys=[approved_by_seat_id], post_update=True)
 
     __table_args__ = (
         db.Index(

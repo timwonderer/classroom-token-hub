@@ -41,7 +41,7 @@ def _teacher_ctx(classroom) -> CanonicalContext:
     )
 
 
-def _seed_hall_pass(classroom, seat_id, tag, *, approver_seat_id=None, grants=1):
+def _seed_hall_pass(classroom, seat_id, tag, *, grants=1):
     """Grant ``grants`` passes to the seat and record one approved, consumed pass."""
     from app.feats.prod import record_hall_pass_log
     from app.services.entitlement_service import grant_hall_passes
@@ -52,7 +52,6 @@ def _seed_hall_pass(classroom, seat_id, tag, *, approver_seat_id=None, grants=1)
     log = record_hall_pass_log(
         ctx=_teacher_ctx(classroom),
         requested_by_seat_id=seat_id,
-        approved_by_seat_id=approver_seat_id or classroom.teacher_seat.id,
         destination="Bathroom",
         reason="teacher_approved",
         idempotency_key=f"hp-life-log:{tag}",
@@ -111,7 +110,7 @@ def test_INV_PROD_007__destroying_an_approving_seat_keeps_the_requesters_history
     classroom = initialize("chemistry_p1", app)
     with app.app_context():
         requester, approver = classroom.students[0].seat.id, classroom.students[1].seat.id
-        log_id = _seed_hall_pass(classroom, requester, "appr", approver_seat_id=approver, grants=3)
+        log_id = _seed_hall_pass(classroom, requester, "appr", grants=3)
         balance_before = get_hall_pass_balance(requester, classroom.class_id)
 
         with FEATContext("FEAT-CLASS-002", idempotency_key="hp-life:appr"):
