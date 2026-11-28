@@ -105,17 +105,17 @@ def test_INV_PROD_007__destroying_the_requesting_seat_destroys_its_logs_only(app
         assert db.session.get(Seat, classroom.teacher_seat.id) is not None
 
 
-def test_INV_PROD_007__destroying_an_approving_seat_keeps_the_requesters_history_and_usage(app):
-    """Approval attribution is not ownership: the requester's row and count survive."""
+def test_INV_PROD_007__removing_a_non_requesting_seat_keeps_the_requesters_history_and_usage(app):
+    """Removing a seat that does not own the log leaves the requester's row and count intact."""
     classroom = initialize("chemistry_p1", app)
     with app.app_context():
-        requester, approver = classroom.students[0].seat.id, classroom.students[1].seat.id
+        requester, other = classroom.students[0].seat.id, classroom.students[1].seat.id
         log_id = _seed_hall_pass(classroom, requester, "appr", grants=3)
         balance_before = get_hall_pass_balance(requester, classroom.class_id)
 
         with FEATContext("FEAT-CLASS-002", idempotency_key="hp-life:appr"):
-            db.session.execute(sa.text("DELETE FROM identity_profiles WHERE seat_id = :s"), {"s": approver})
-            db.session.execute(sa.text("DELETE FROM seats WHERE id = :s"), {"s": approver})
+            db.session.execute(sa.text("DELETE FROM identity_profiles WHERE seat_id = :s"), {"s": other})
+            db.session.execute(sa.text("DELETE FROM seats WHERE id = :s"), {"s": other})
         db.session.commit()
         db.session.expire_all()
 

@@ -121,7 +121,6 @@ def _run_against_held_seat(app, *, held_seat_id, class_id, approve, expect_block
     def approval_scope():
         with app.app_context():
             try:
-                pids["approval"] = db.session.execute(text("SELECT pg_backend_pid()")).scalar_one()
                 attempted.set()
                 approve()
                 db.session.commit()
@@ -136,10 +135,23 @@ def _run_against_held_seat(app, *, held_seat_id, class_id, approve, expect_block
             approval = pool.submit(approval_scope)
             assert attempted.wait(10)
             if expect_block:
+                # The FEAT may begin its transaction on a different pooled
+                # connection, so find the backend the holder blocks rather
+                # than trusting a pid read before approve() ran.
                 deadline = monotonic() + 5
-                while pids["holder"] not in db.session.execute(
-                    text("SELECT pg_blocking_pids(:p)"), {"p": pids["approval"]}
-                ).scalar_one():
+                # pg_stat_activity is snapshotted per transaction, so each
+                # poll reads it on a fresh connection.
+                while True:
+                    with db.engine.connect() as probe:
+                        waiting = probe.execute(
+                            text(
+                                "SELECT count(*) FROM pg_stat_activity "
+                                "WHERE :h = ANY(pg_blocking_pids(pid))"
+                            ),
+                            {"h": pids["holder"]},
+                        ).scalar_one()
+                    if waiting:
+                        break
                     assert not approval.done(), "approval finished without waiting on its own seat"
                     assert monotonic() < deadline, "approval never blocked on the requesting seat"
                     Event().wait(.01)
