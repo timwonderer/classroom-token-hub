@@ -212,7 +212,7 @@ def test_long_request_id_grant_can_be_used(client, app, surface):
     result = record_hall_pass_log(
         ctx=CanonicalContext(user_id=classroom.teacher_user_id, class_id=classroom.class_id,
                              seat_id=classroom.teacher_seat_id, actor_role="teacher"),
-        requested_by_seat_id=student.seat_id, approved_by_seat_id=classroom.teacher_seat_id,
+        requested_by_seat_id=student.seat_id,
         destination="Bathroom", reason="teacher_approved", idempotency_key="hall-pass:use-long-key",
     )
     assert result.hall_pass_log.correlation_id == grant.correlation_id

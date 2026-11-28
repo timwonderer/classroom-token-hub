@@ -69,7 +69,10 @@ from app.auth import (
     end_signed_in_session,
     establish_teacher_session,
     find_canonical_user_by_auth_username,
+    credential_noncompliance,
     get_current_user,
+    security_active_tab,
+    teacher_credential_gate_response,
 )
 from app.services.context_resolver import CanonicalContext
 from app.forms import (
@@ -263,7 +266,7 @@ from app.services.admin_identity_service import (
     admin_has_passkeys,
     list_admin_credentials,
 )
-from app.routes import passkey_management
+from app.routes import passkey_management, totp_replacement
 from app.services import credential_lifecycle, passkey_service
 from app.services.recovery_service import (
     delete_recovery_rows_for_user,
@@ -611,6 +614,18 @@ def before_request():
     g.admin_join_code = None
 
     canonical_context = getattr(g, "canonical_context", None)
+    # The credential gate must run before any blueprint-level short circuit
+    # (class-context handling, disabled-feature pages), which otherwise answer
+    # before the view's own @admin_required gets to apply it.
+    view = current_app.view_functions.get(request.endpoint or "")
+    if (
+        getattr(view, "teacher_gated", False)
+        and canonical_context is not None
+        and getattr(canonical_context, "actor_role", None) == "teacher"
+    ):
+        gated = teacher_credential_gate_response(canonical_context.user_id)
+        if gated is not None:
+            return gated
     if canonical_context and _route_uses_admin_class_context():
         context = _resolve_admin_class_context(canonical_context)
         if context:
@@ -2162,6 +2177,12 @@ def select_class_context():
     if not ctx:
         flash("Admin session is invalid. Please log in again.", "error")
         return redirect(url_for("admin.login"))
+
+    # This surface is not behind @admin_required, so it takes the credential gate itself.
+    if ctx.actor_role == "teacher":
+        gated = teacher_credential_gate_response(ctx.user_id)
+        if gated is not None:
+            return gated
 
     raw_options = _get_validated_teacher_class_options(ctx.user_id)
     if not raw_options:
@@ -10210,10 +10231,7 @@ def api_economy_validate(feature):
 @admin_required
 @limiter.limit("10 per minute")
 def passkey_register_start():
-    """FEAT-IDEN-102: authorize with a fresh TOTP code, issue a registration token.
-
-    A ``replace_passkey_id`` in the body makes this a selected replacement.
-    """
+    """FEAT-IDEN-102: authorize with a fresh TOTP code, issue a registration token."""
     user = get_current_user()
     if not user or getattr(user.user_role, "value", user.user_role) != "teacher":
         abort(404)
@@ -10228,7 +10246,7 @@ def passkey_register_start():
 @admin_required
 @limiter.limit("10 per minute")
 def passkey_register_finish():
-    """FEAT-IDEN-102: verify the registration and complete the enrollment or replacement."""
+    """FEAT-IDEN-102: verify the registration and complete the enrollment."""
     return passkey_management.register_finish(
         user_id=g.canonical_context.user_id, login_endpoint="admin.login",
     )
@@ -10345,7 +10363,7 @@ def passkey_delete(passkey_id):
 @admin_required
 @limiter.limit("10 per minute")
 def passkey_resume():
-    """FEAT-IDEN-102/107: finish a committed passkey replacement or removal that the provider did not confirm."""
+    """FEAT-IDEN-102/107: finish a committed passkey removal that the provider did not confirm."""
     return passkey_management.resume(user_id=g.canonical_context.user_id, login_endpoint="admin.login")
 
 
@@ -10355,6 +10373,52 @@ def passkey_resume():
 def passkey_cancel():
     """FEAT-IDEN-102: cancel a passkey change that has not yet committed its retirement."""
     return passkey_management.cancel(user_id=g.canonical_context.user_id)
+
+
+def _totp_replacement_alias(user):
+    """The name the principal's passkeys were registered under, also used as the authenticator account label."""
+    return session.get("admin_auth_username") or f"user_{user.id}"
+
+
+def _teacher_for_totp_replacement():
+    user = db.session.get(User, g.canonical_context.user_id)
+    if not user or getattr(user.user_role, "value", user.user_role) != "teacher":
+        abort(404)
+    return user
+
+
+@admin_bp.route('/totp/replace/challenge', methods=['POST'])
+@admin_required
+@limiter.limit("10 per minute")
+def totp_replace_challenge():
+    """FEAT-IDEN-106: issue the challenge a fresh passkey assertion must answer."""
+    user = _teacher_for_totp_replacement()
+    return totp_replacement.challenge(user_id=user.id, alias=_totp_replacement_alias(user))
+
+
+@admin_bp.route('/totp/replace/start', methods=['POST'])
+@admin_required
+@limiter.limit("10 per minute")
+def totp_replace_start():
+    """FEAT-IDEN-106: verify the passkey assertion and stage the replacement authenticator."""
+    user = _teacher_for_totp_replacement()
+    return totp_replacement.start(user_id=user.id, account_name=_totp_replacement_alias(user))
+
+
+@admin_bp.route('/totp/replace/confirm', methods=['POST'])
+@admin_required
+@limiter.limit("10 per minute")
+def totp_replace_confirm():
+    """FEAT-IDEN-106: activate the replacement authenticator with its first code."""
+    return totp_replacement.confirm(user_id=g.canonical_context.user_id, login_endpoint="admin.login")
+
+
+@admin_bp.route('/totp/replace/cancel', methods=['POST'])
+@admin_required
+@limiter.limit("10 per minute")
+def totp_replace_cancel():
+    """FEAT-IDEN-106: cancel an unfinished replacement."""
+    return totp_replacement.cancel(user_id=g.canonical_context.user_id)
 
 
 @admin_bp.route('/passkey/settings')
@@ -10367,12 +10431,28 @@ def passkey_settings():
     credentials = build_passkey_credential_views(g.canonical_context, list_admin_credentials(user_id))
     operation_state, operation_binding = credential_lifecycle.open_passkey_operation_presentation(user_id)
 
+    # One read: the in-progress flag and the Cancel binding come from the same operation.
+    totp_replacement_binding = credential_lifecycle.open_totp_replacement_binding(user_id)
     return render_template('admin_passkey_settings.html',
                          admin=admin,
+                         active_tab=security_active_tab(),
+                         compliance=getattr(credential_noncompliance(user_id), 'value', None),
                          credentials=credentials,
                          operation_state=operation_state,
                          operation_binding=operation_binding,
-                         passkey_urls=_passkey_urls())
+                         totp_replacement_binding=totp_replacement_binding,
+                         totp_replacement_in_progress=totp_replacement_binding is not None,
+                         passkey_urls=_passkey_urls(),
+                         totp_urls=_totp_urls())
+
+
+def _totp_urls():
+    return {
+        "challenge": url_for("admin.totp_replace_challenge"),
+        "start": url_for("admin.totp_replace_start"),
+        "confirm": url_for("admin.totp_replace_confirm"),
+        "cancel": url_for("admin.totp_replace_cancel"),
+    }
 
 
 def _passkey_urls():

@@ -205,7 +205,6 @@ def _record_hall_pass_log_impl(
     *,
     ctx: CanonicalContext,
     requested_by_seat_id: int,
-    approved_by_seat_id: int,
     destination: str,
     reason: str,
     idempotency_key: str | None = None,
@@ -230,19 +229,14 @@ def _record_hall_pass_log_impl(
     # not this destination consumes a pass, keeps every writer that takes
     # both locks in the same Seat -> ClassEconomy order.
     #
-    # The HallPassLog row written below also carries a foreign key to
-    # approved_by_seat_id (the approving teacher's seat, ctx.seat_id for an
-    # approval; equal to requested_by_seat_id for a self-recorded entry), so
-    # Postgres takes an implicit FOR KEY SHARE lock on it at insert time too.
-    # Since #1640 widened rent reconciliation's lock set to every seat in the
-    # class -- the approver's seat included -- an unlocked approver seat can
-    # complete the same circular wait against reconciliation that #1640
-    # otherwise closed (Codex review on PR #1832). Lock both, ascending,
-    # before any class-scoped work.
+    # No approver reference is persisted in the hall-pass log (DOM-PROD-001
+    # v1.17), so the row's only seat foreign key is the requester's. Locking
+    # that one seat before any class-scoped work keeps the INV-LED-015 order
+    # (seats ascending, then the class) against rent reconciliation's
+    # class-wide seat lock set (#1640, #1832).
     from app.services.entitlement_service import lock_hall_pass_holder
 
-    for sid in sorted({requested_by_seat_id, approved_by_seat_id}):
-        lock_hall_pass_holder(sid, ctx.class_id)
+    lock_hall_pass_holder(requested_by_seat_id, ctx.class_id)
     evaluation = canonical_temporal_resolver(
         CLASS_LEVEL_EVALUATION,
         canonical_execution_context=ctx,
@@ -316,7 +310,6 @@ def _record_hall_pass_log_impl(
     )
     log = HallPassLog(
         requested_by_seat_id=requested_by_seat_id,
-        approved_by_seat_id=approved_by_seat_id,
         class_id=ctx.class_id,
         timestamp=now,
         hall_pass_id=used_pass.entitlement_id if used_pass else None,
@@ -350,7 +343,6 @@ def record_hall_pass_log(
     *,
     ctx: CanonicalContext,
     requested_by_seat_id: int,
-    approved_by_seat_id: int,
     destination: str,
     reason: str,
     idempotency_key: str | None = None,
@@ -363,7 +355,6 @@ def record_hall_pass_log(
     return _record_hall_pass_log_impl(
         ctx=ctx,
         requested_by_seat_id=requested_by_seat_id,
-        approved_by_seat_id=approved_by_seat_id,
         destination=destination,
         reason=reason,
         idempotency_key=idempotency_key,

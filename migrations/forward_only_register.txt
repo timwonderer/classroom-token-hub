@@ -15,3 +15,4 @@ f8b2d6e0a410  # f8b2d6e0a410_ledger_compensation_provenance.py: downgrade() rais
 f9a3c7d1e620  # f9a3c7d1e620_attendance_interval_invalidation.py: downgrade() raises
 
 c8f1a2b3d490  # configuration portability: successor publication; downgrade raises
+e6f0a4b8c2d5  # e6f0a4b8c2d5_hall_pass_requester_owns_row.py: downgrade refuses when any row has no approver (no fabricated attribution)

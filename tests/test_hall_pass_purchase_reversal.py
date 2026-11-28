@@ -83,7 +83,7 @@ def _use_one(shop, tag):
 
     log = record_hall_pass_log(
         ctx=shop["teacher"], requested_by_seat_id=shop["seat_id"],
-        approved_by_seat_id=shop["teacher"].seat_id, destination="Bathroom",
+        destination="Bathroom",
         reason="teacher_approved", idempotency_key=f"hp-reversal:use:{tag}",
     ).hall_pass_log
     db.session.commit()

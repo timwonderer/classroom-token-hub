@@ -80,7 +80,7 @@ def test_a_direct_use_skips_the_reserved_pass_and_approval_uses_exactly_it(app, 
 
         direct = record_hall_pass_log(
             ctx=seat["teacher"], requested_by_seat_id=seat["seat_id"],
-            approved_by_seat_id=seat["teacher"].seat_id, destination="Bathroom",
+            destination="Bathroom",
             reason="teacher_approved", idempotency_key="reserve:direct-log",
         ).hall_pass_log
         db.session.commit()

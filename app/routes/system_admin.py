@@ -34,6 +34,8 @@ from app.auth import (
     end_signed_in_session,
     establish_sysadmin_session,
     system_admin_required,
+    credential_noncompliance,
+    security_active_tab,
     _expire_system_admin_session,
     _system_admin_timeout_expired,
     find_canonical_user_by_auth_username,
@@ -54,7 +56,7 @@ from app.services.admin_identity_service import (
     admin_has_passkeys,
     list_admin_credentials,
 )
-from app.routes import passkey_management
+from app.routes import passkey_management, totp_replacement
 from app.services import credential_lifecycle, passkey_service
 from app.services.identity.builders import build_passkey_credential_rows
 from app.services.support.builders import (
@@ -222,10 +224,7 @@ def logout():
 @system_admin_required
 @limiter.limit("10 per minute")
 def passkey_register_start():
-    """FEAT-IDEN-102: authorize with a fresh TOTP code, issue a registration token.
-
-    A ``replace_passkey_id`` in the body makes this a selected replacement.
-    """
+    """FEAT-IDEN-102: authorize with a fresh TOTP code, issue a registration token."""
     ctx = g.canonical_context
     user = get_current_user()
     if not user or ctx.actor_role != 'sysadmin':
@@ -240,7 +239,7 @@ def passkey_register_start():
 @system_admin_required
 @limiter.limit("10 per minute")
 def passkey_register_finish():
-    """FEAT-IDEN-102: verify the registration and complete the enrollment or replacement."""
+    """FEAT-IDEN-102: verify the registration and complete the enrollment."""
     return passkey_management.register_finish(
         user_id=g.canonical_context.user_id, login_endpoint="sysadmin.login",
     )
@@ -355,7 +354,7 @@ def passkey_delete(credential_id):
 @system_admin_required
 @limiter.limit("10 per minute")
 def passkey_resume():
-    """FEAT-IDEN-102/107: finish a committed passkey replacement or removal that the provider did not confirm."""
+    """FEAT-IDEN-102/107: finish a committed passkey removal that the provider did not confirm."""
     return passkey_management.resume(user_id=g.canonical_context.user_id, login_endpoint="sysadmin.login")
 
 
@@ -365,6 +364,52 @@ def passkey_resume():
 def passkey_cancel():
     """FEAT-IDEN-102: cancel a passkey change that has not yet committed its retirement."""
     return passkey_management.cancel(user_id=g.canonical_context.user_id)
+
+
+def _sysadmin_for_totp_replacement():
+    user = db.session.get(User, g.canonical_context.user_id)
+    if not user or g.canonical_context.actor_role != 'sysadmin':
+        abort(404)
+    return user
+
+
+def _totp_replacement_alias(user):
+    """The name the principal's passkeys were registered under, also used as the authenticator account label."""
+    return session.get("sysadmin_auth_username") or user.auth_username or f"sysadmin_{user.id}"
+
+
+@sysadmin_bp.route('/totp/replace/challenge', methods=['POST'])
+@system_admin_required
+@limiter.limit("10 per minute")
+def totp_replace_challenge():
+    """FEAT-IDEN-106: issue the challenge a fresh passkey assertion must answer."""
+    user = _sysadmin_for_totp_replacement()
+    return totp_replacement.challenge(user_id=user.id, alias=_totp_replacement_alias(user))
+
+
+@sysadmin_bp.route('/totp/replace/start', methods=['POST'])
+@system_admin_required
+@limiter.limit("10 per minute")
+def totp_replace_start():
+    """FEAT-IDEN-106: verify the passkey assertion and stage the replacement authenticator."""
+    user = _sysadmin_for_totp_replacement()
+    return totp_replacement.start(user_id=user.id, account_name=_totp_replacement_alias(user))
+
+
+@sysadmin_bp.route('/totp/replace/confirm', methods=['POST'])
+@system_admin_required
+@limiter.limit("10 per minute")
+def totp_replace_confirm():
+    """FEAT-IDEN-106: activate the replacement authenticator with its first code."""
+    return totp_replacement.confirm(user_id=g.canonical_context.user_id, login_endpoint="sysadmin.login")
+
+
+@sysadmin_bp.route('/totp/replace/cancel', methods=['POST'])
+@system_admin_required
+@limiter.limit("10 per minute")
+def totp_replace_cancel():
+    """FEAT-IDEN-106: cancel an unfinished replacement."""
+    return totp_replacement.cancel(user_id=g.canonical_context.user_id)
 
 
 @sysadmin_bp.route('/passkey/settings')
@@ -379,11 +424,23 @@ def passkey_settings():
     credentials = build_passkey_credential_rows(list_admin_credentials(user.id))
     operation_state, operation_binding = credential_lifecycle.open_passkey_operation_presentation(user.id)
 
+    # One read: the in-progress flag and the Cancel binding come from the same operation.
+    totp_replacement_binding = credential_lifecycle.open_totp_replacement_binding(user.id)
     return render_template("system_admin_passkey_settings.html",
                          admin=user,
+                         active_tab=security_active_tab(),
+                         compliance=getattr(credential_noncompliance(user.id), 'value', None),
                          credentials=credentials,
                          operation_state=operation_state,
                          operation_binding=operation_binding,
+                         totp_replacement_binding=totp_replacement_binding,
+                         totp_replacement_in_progress=totp_replacement_binding is not None,
+                         totp_urls={
+                             "challenge": url_for("sysadmin.totp_replace_challenge"),
+                             "start": url_for("sysadmin.totp_replace_start"),
+                             "confirm": url_for("sysadmin.totp_replace_confirm"),
+                             "cancel": url_for("sysadmin.totp_replace_cancel"),
+                         },
                          passkey_urls={
                              "start": url_for("sysadmin.passkey_register_start"),
                              "finish": url_for("sysadmin.passkey_register_finish"),
@@ -815,6 +872,11 @@ def grafana_auth_check():
         return Response('Unauthorized', 401)
     if not isinstance(ctx, BoundaryContext) or ctx.actor_role != 'sysadmin':
         return Response('Unauthorized', 401)
+
+    # A credential-noncompliant system admin reaches nothing but credential maintenance
+    # (DOM-IDEN-003 §VII.A); Grafana is not that.
+    if credential_noncompliance(ctx.user_id) is not None:
+        return Response('Forbidden', 403)
 
     # Check session timeout
     last_activity_str = session.get("last_activity")
