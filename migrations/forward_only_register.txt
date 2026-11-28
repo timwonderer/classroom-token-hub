@@ -15,3 +15,4 @@ f8b2d6e0a410  # f8b2d6e0a410_ledger_compensation_provenance.py: downgrade() rais
 f9a3c7d1e620  # f9a3c7d1e620_attendance_interval_invalidation.py: downgrade() raises
 
 c8f1a2b3d490  # configuration portability: successor publication; downgrade raises
+d5e9f3a7b2c4  # d5e9f3a7b2c4_remove_hall_pass_approver_reference.py: drops approved_by_seat_id; downgrade() raises
