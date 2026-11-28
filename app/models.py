@@ -1067,9 +1067,9 @@ class HallPassLog(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     # The requesting seat owns the row and its lifecycle (DOM-PROD-001 INV-PROD-007).
     requested_by_seat_id = db.Column(db.Integer, db.ForeignKey('seats.id', ondelete='CASCADE'), nullable=False, index=True)
-    # Retired (issue #1886, DOM-PROD-001 v1.17): never written or read; the
-    # column, its FK and index are dropped by the following DATABASE-phase migration.
-    approved_by_seat_id = db.Column(db.Integer, db.ForeignKey('seats.id', ondelete='SET NULL'), nullable=True, index=True)
+    # hall_pass_logs.approved_by_seat_id (retired, issue #1886) is intentionally
+    # unmapped: the column, its FK and index remain in the database until the
+    # DATABASE-phase migration drops them (SOP-DB-001 §VIII Phase 2).
     correlation_id = db.Column(db.String(100), nullable=False, index=True)
     policy_uuid = db.Column(db.String(36), nullable=False, index=True)
     # FK-style reference to EntitlementEvent.entitlement_id for the consumed pass.

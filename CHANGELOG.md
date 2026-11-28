@@ -55,7 +55,7 @@ and this project follows semantic versioning principles.
 
 ### Changed
 
-- **Hall-pass logs no longer record an approving seat** (#1886; DOM-PROD-001 v1.17, FEAT-PROD-002 1.4). Approval authority is checked against the scoped request context when the approval runs, and a lawfully created log is itself the record of approval and consumption. `record_hall_pass_log` and request approval no longer take or write `approved_by_seat_id`, and no longer lock the approving teacher's seat; only the requesting seat is locked, before the class (INV-LED-015). The column stays, unwritten, until the database-phase migration removes it.
+- **Hall-pass logs no longer record an approving seat** (#1886; DOM-PROD-001 v1.17, FEAT-PROD-002 1.4). Approval authority is checked against the scoped request context when the approval runs, and a lawfully created log is itself the record of approval and consumption. `record_hall_pass_log` and request approval no longer take or write `approved_by_seat_id`, and no longer lock the approving teacher's seat; only the requesting seat is locked, before the class (INV-LED-015). The column stays in the database until the database-phase migration removes it. The `HallPassLog` model no longer maps it (SOP-DB-001 §VIII Phase 2), so nothing in the application selects it and the later drop cannot break a running release.
 
 - <!-- notes: security-reliability -->
 
