@@ -111,7 +111,10 @@ affects v2.2.1 and earlier. If you run one of those releases, move off it.
 > your school's or district's policies. This does not change how the
 > application itself behaves. If you change its foundational behavior, you are
 > maintaining a modified version of CTH, and this handbook and the matrix
-> above no longer apply to your installation.
+> above no longer apply to your installation. Documented settings are operator
+> choices; changes to code, migrations, supplied tools or safety checks are
+> modifications. Published security advisories still describe risks in the
+> release you started from.
 
 A CI check (`scripts/check_release_compatibility_matrix.py`) keeps the
 mechanical facts in this table aligned with the release tags, their Alembic

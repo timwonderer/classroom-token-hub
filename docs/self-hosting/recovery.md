@@ -64,7 +64,8 @@ and restoring it brings that data back.
 > The project does not provide a way to turn this check off. Changing it
 > changes CTH's foundational behavior: at that point you are maintaining a
 > modified version of CTH, and this handbook no longer describes your
-> installation.
+> installation. Published security advisories still describe risks in the
+> release you started from.
 
 **Record in your private installation note:** old server IP, replacement server
 IP, CTH hostname, backup filenames, backup time, matching release SHA and the

@@ -27,6 +27,14 @@ keys and backups. Your installation has its own classroom data, but you still re
 on your hosting and authentication providers. You are responsible for access,
 maintenance and recovery; the project does not administer your server for you.
 
+This handbook covers CTH as the project releases it. Anything it presents as a
+setting is your choice as operator, and your installation stays covered.
+Changing the application's code, its migrations, its supplied tools or one of
+its safety checks makes it a modified version of CTH that you maintain; the
+handbook and the [release compatibility matrix](upgrades.md#release-compatibility-matrix)
+no longer describe it. Published security advisories still describe risks in
+the release you started from, so keep reading them.
+
 **Start with a practice installation using made-up students.** It gives you a
 place to learn installation, backups and recovery before classroom records
 depend on it. Check [release compatibility and current limits](before-you-begin.md#which-release-this-guide-matches)
