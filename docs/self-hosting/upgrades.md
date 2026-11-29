@@ -47,6 +47,94 @@ otherwise. Run each block separately; stop after an error. Variables in this
 page disappear when you close the terminal. Re-establish and check them before
 continuing in a new session.
 
+## Releases with extra upgrade requirements
+
+Read this section only if you are **upgrading an existing installation**. A
+fresh installation has no earlier deployment or classroom data to return to, so
+none of the recovery below applies to it. If an installer stage fails, follow
+that stage's guidance in [Part 5](part-5-install-stages.md): rerunning a failed
+stage does not redo its work, and some failures leave state that means starting
+again on a fresh server.
+
+### Upgrading to v2.7.0
+
+v2.7.0 contains a forward-only migration (`e6f0a4b8c2d5`, listed in
+`migrations/forward_only_register.txt`). Once it commits, the database cannot
+be returned to the v2.6.0 shape, and **redeploying v2.6.0 is not a rollback**:
+the old application is not compatible with the changed database. The
+compatibility row of the table in
+[If the upgrade fails](#if-the-upgrade-fails-choose-the-way-back) does not apply
+to this release.
+
+Before you start:
+
+- **Take and verify a backup** in step 5, and test the restore. After the
+  migration, the supported ways back are restoring that backup onto a
+  replacement target ([replacement-server recovery](recovery.md)) or upgrading
+  to a reviewed fixed release.
+- **Configure passkeys.** Add `PASSKEY_EXPECTED_ORIGIN=https://<your hostname>`
+  to the candidate unit in step 7, as step 2 describes. In your Passwordless.dev
+  application, create a `totp-replace` authentication configuration with user
+  verification required and a token lifetime of 120 seconds or less. Existing
+  passkeys must have been registered under that same hostname.
+- **Grant the new table** in step 6. v2.7.0 adds `credential_operations`, which
+  has a UUID primary key and no sequence:
+
+  ```sql
+  BEGIN;
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.credential_operations TO cthapp;
+  COMMIT;
+  ```
+
+- **Check authenticator seed lengths.** v2.7.0 upgrades `pyotp`, which refuses
+  authenticator seeds shorter than 112 bits, so an account with one can no
+  longer sign in with its authenticator code. CTH has always generated 160-bit
+  seeds, so normally there are none. After step 1 has set `$old_sha`, confirm
+  it with this aggregate count. It runs the **old** release against the live
+  database, reads only each account's role and seed, and prints only counts.
+  It was checked against v2.6.0 and the v2.7.0 code on main:
+
+  ```bash
+  systemd-run --wait --pipe --collect \
+    -p User=cthapp -p Group=cthapp \
+    -p "WorkingDirectory=/opt/cth/releases/$old_sha" \
+    -p EnvironmentFile=/etc/cth/runtime.env \
+    -p Environment=PYTHONDONTWRITEBYTECODE=1 \
+    "/opt/cth/venvs/$old_sha/bin/python" - <<'PYTHON'
+  from collections import Counter
+  from sqlalchemy import text
+  from app import create_app
+  from app.extensions import db
+  from app.utils.encryption import decrypt_totp
+  counts = Counter()
+  with create_app().app_context():
+      rows = db.session.execute(text(
+          "SELECT user_role, totp_secret_encrypted FROM users "
+          "WHERE totp_secret_encrypted IS NOT NULL"))
+      for role, enc in rows:
+          try:
+              bits = 5 * len(decrypt_totp(enc).strip().rstrip('='))
+          except Exception:
+              bits = 0
+          counts[(str(role), 'ok' if bits >= 112 else 'below 112 bits')] += 1
+  for key, n in sorted(counts.items()):
+      print(*key, n)
+  print('accounts checked:', sum(counts.values()))
+  PYTHON
+  ```
+
+  If any line says `below 112 bits`, each of those accounts must be able to
+  sign in with a passkey, then replace its authenticator on the Security page.
+  A teacher with neither uses teacher account recovery.
+- **Expect a sign-in requirement.** After the upgrade, every teacher and
+  operator account must hold an authenticator seed of at least 112 bits and at
+  least one passkey. An account that signs in without both reaches only its
+  Security page, sign out and, for teachers, account deletion until it is
+  complete. The page guides each person through it.
+
+If you are skipping releases, upgrade straight to the target release in one
+run. The migrations apply in order, and these requirements still apply.
+
 ## 1. Record what is running
 
 Start with observation. These commands don't change CTH or show its keys:
@@ -858,7 +946,7 @@ mean running the migrations backward.
 | What happened | Your next action |
 | --- | --- |
 | New version never started and no database change committed | Restore the saved unit and start the old version. |
-| Database changed but the old application is explicitly compatible with it | Return the service to the old version; retain the changed database. Use the compatibility result from rehearsal. |
+| Database changed but the old application is explicitly compatible with it (never true after a forward-only migration; see [Releases with extra upgrade requirements](#releases-with-extra-upgrade-requirements)) | Return the service to the old version; retain the changed database. Use the compatibility result from rehearsal. |
 | Database changed incompatibly | Keep the site restricted. Use a verified eligible pre-upgrade backup on a replacement target, or a reviewed forward fix. |
 | Users or scheduled jobs wrote new records after the upgrade | Identify those records before choosing a restore. A pre-upgrade backup omits them. |
 | Whether the database changed is unclear | Inspect its revision and migration output while the app stays stopped. Don't guess based on the last line of output. |
