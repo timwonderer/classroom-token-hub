@@ -19,6 +19,10 @@ and this project follows semantic versioning principles.
 
   **Fresh-install database bundle for migration head `b1b2b4599b87`** (`migrations/fresh/b1b2b4599b87/`). It was derived with `scripts/generate_fresh_database.py` from `d079e10` on PostgreSQL 14.24 and passes `scripts/verify_fresh_bundles.py`. The supported fresh-install release (`migrations/fresh/supported_release.json`) stays v2.5.0 until the release that ships this bundle is tagged.
 
+- <!-- notes: internal -->
+
+  **Fresh-install database bundle for migration head `e6f0a4b8c2d5`** (`migrations/fresh/e6f0a4b8c2d5/`), the pending v2.7.0 head. It was derived with `scripts/generate_fresh_database.py` from `2461310` on PostgreSQL 14.24 and passes `scripts/verify_fresh_bundles.py` alongside the `a0faf8b2a35d` and `b1b2b4599b87` bundles. The supported fresh-install release (`migrations/fresh/supported_release.json`) stays v2.5.0 until the release that ships this bundle is tagged.
+
 - <!-- notes: new -->
 
   **Teachers and system admins can replace their authenticator app from Passkey Settings** (FEAT-IDEN-106; SPEC-IDEN-002 §V; DOM-IDEN-003 §VII.A). Select **Replace authenticator app** and approve with one of your passkeys. A QR code and key for the new authenticator are then shown once; enter a code from it to finish. Your current authenticator keeps working until that code is accepted, and cancelling, a wrong code or waiting out the replacement window (up to ten minutes, less if your sign-in ends sooner) changes nothing. After a replacement you sign in again with the new authenticator. No backup codes are issued.
