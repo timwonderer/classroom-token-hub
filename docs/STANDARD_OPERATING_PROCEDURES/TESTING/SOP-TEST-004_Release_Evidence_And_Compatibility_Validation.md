@@ -71,7 +71,7 @@ For each release R under ordinary conditions:
 
 1. **Rehearsed fresh install of R** on the reference environment, following the handbook as published in R. O is executed; S, D, R and A are executed on the result.
 2. **Rehearsed adjacent upgrade** to R, following the handbook. O, S, D, A and R are executed.
-3. **Automated validation of every skipped-release path** into R (§X–§XIV). S, D, A and R are executed for every applicable fixture. O is inherited only under §VIII.2.
+3. **Automated validation of every skipped-release path** into R (§X–§XIV). S, D, A and R are executed for every applicable fixture. O is inherited only under §VIII.2. Until the Automated class is available (§XVII), a skipped-release path is either rehearsed as its own path or stays **Unverified**.
 4. **Additional rehearsals** for every path and step that an invalidation (§IX) reaches, scoped to what it reaches.
 
 Rehearsals 1 and 2 are the only routine manual runs. Additional rehearsals are required only by a named invalidation.
@@ -204,8 +204,8 @@ The fingerprint is computed from the PostgreSQL catalogs, field by field.
 - sequences: type, start, increment, minimum, maximum, cycle, cache, ownership;
 - schemas, views and their definitions, extensions and versions;
 - ownership of every object, by role label;
-- privileges for the application role, the owner role and `PUBLIC` on every object, including schema `USAGE` and `CREATE` and function `EXECUTE`; default privileges;
-- attributes and memberships of the roles the installer creates;
+- every ACL entry on every included object, for every role that holds one, including the application role, the owner role and `PUBLIC`, and including schema `USAGE` and `CREATE` and function `EXECUTE`; default privileges;
+- attributes and memberships of every role the installer creates and of every role that holds an ACL entry on an included object;
 - row-level security: enablement and forcing per table, and every policy;
 - the Alembic revision.
 
@@ -244,7 +244,7 @@ Entries of different classes are never presented as the same kind of evidence, e
 ### XV.2 Rules
 
 1. An entry is Supported only when every applicable dimension has an executed or lawfully inherited result for that path, and no invalidation is open.
-2. External-provider behavior on an Automated path relies on the release's rehearsals; the entry says so.
+2. An Automated entry's claim excludes external-provider behavior, and the entry says so. Where a release's changes reach external-provider behavior on a skipped-release path (§IX.1, credential lifecycle), that path is rehearsed against its own migrated state before the behavior is claimed for it.
 3. The mechanical matrix guard (`scripts/check_release_compatibility_matrix.py`) is unchanged and is not evidence of compatibility.
 
 ## XVI. Reference Environment
