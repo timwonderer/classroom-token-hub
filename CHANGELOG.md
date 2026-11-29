@@ -21,6 +21,10 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
+  **Independent v2.5.0 → v2.6.0 self-hosting upgrade rehearsal** (`docs/self-hosting/rehearsal-findings.md#v250-to-v260-upgrade-rehearsal-november-29-2026`). An unassisted run of the whole documented upgrade walkthrough (`docs/self-hosting/upgrades.md`) — backup, restore-proof, audit-baseline capture, migration, service switch, readiness/scheduler/browser verification, and audit-chain `extends` check against the pre-migration baseline — completed successfully on an independently provisioned DigitalOcean Droplet, closing the gap the matrix's prior caveat named (production evidence existed for this release; a full handbook-driven rehearsal did not). The stale caveat in `upgrades.md` is corrected to link this record. v2.6.0 → v2.7.0 remains Unverified, unaffected by this change.
+
+- <!-- notes: internal -->
+
   **Fresh-install database bundle for migration head `e6f0a4b8c2d5`** (`migrations/fresh/e6f0a4b8c2d5/`), the pending v2.7.0 head. It was derived with `scripts/generate_fresh_database.py` from `2461310` on PostgreSQL 14.24 and passes `scripts/verify_fresh_bundles.py` alongside the `a0faf8b2a35d` and `b1b2b4599b87` bundles. The supported fresh-install release (`migrations/fresh/supported_release.json`) stays v2.5.0 until the release that ships this bundle is tagged.
 
 - <!-- notes: new -->

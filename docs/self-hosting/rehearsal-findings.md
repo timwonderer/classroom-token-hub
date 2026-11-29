@@ -209,3 +209,68 @@ and restored an encrypted staging database backup locally as recorded above.
 
 The owner reports the Droplet destroyed; no other billable cloud resources were created. These
 results do not establish full application acceptance or independent handbook reproducibility.
+
+## v2.5.0 to v2.6.0 upgrade rehearsal, November 29, 2026
+
+This rehearsal is separate from the fresh-install rehearsal above: it exercises
+[the upgrade walkthrough](upgrades.md) end to end, on both tagged releases named
+in the compatibility matrix, closing the gap the matrix's own caveat previously
+named ("the self-hosting sequence on this page" had not passed for v2.6.0).
+
+**Setup.** A disposable DigitalOcean Droplet (`release-candidate-staging-1`, Ubuntu
+22.04.5 x86-64) was created, verified by its console-observed SSH host key, firewalled
+to SSH and Cloudflare's IPv4 ranges, and pointed at a dedicated staging hostname
+(`staging.classroomtokenhub.com`, proxied, Full (strict) TLS) kept behind a standing
+Cloudflare Access application. A fresh install of the supported release, v2.5.0
+(`6251659c77abf7758765eea327bb78e5d73da5e1`, revision `a0faf8b2a35d`), completed all
+ten installer stages (`host`, `postgres`, `redis`, `release`, `config`, `database`,
+`services`, `scheduler`, `ingress`, `readiness`). A teacher account, one class, three
+student seats with ledger activity, and one hall-pass cycle were created through the
+running application's own flows (fictional names throughout). Because v2.5.0 predates
+passkeys (FEAT-IDEN-102), the teacher account is TOTP-only by construction, not by a
+workaround.
+
+**Backup drill (Part 7).** A dedicated `age` key was generated on the operator's own
+computer. A paired database dump, `/etc/cth` keys archive, and independent audit
+baseline were captured together from a writer-stopped state (`systemctl disable --now`
+on both services; the `pg_stat_activity` check for `cthapp`/`cthowner` connections
+returned zero rows). The dump was restored into a disposable, socket-only local
+PostgreSQL 14 instance: the restored revision matched (`a0faf8b2a35d`), the restored
+seat count matched the independently predicted total (5 — 3 claimed students, 1
+unclaimed seat, 1 teacher seat), and the key archive's file listing included
+`cth/runtime.env` and `cth/installation.json`. The drill's temporary instance and
+directory were torn down afterward per the documented cleanup steps.
+
+**Upgrade (Steps 1–8 of `upgrades.md`).** The intervening diff (`requirements.txt`,
+the service template, `infra/self-hosting/runtime.py`, `app/__init__.py`) was read
+directly from the two tagged commits rather than assumed: no new runtime settings or
+service-template changes were required for this release. The new release
+(`6f0089f5abf69b7d03392f668c1cb3f88b8137a8`, tag v2.6.0) was downloaded beside the old
+one, its virtual environment built and verified (`pip check`, exact-version check,
+`gunicorn --version`). With both services stopped, the runtime-settings validation
+confirmed the new release's parser accepted the existing runtime file and that all
+five generated application keys were unchanged. `flask db current`/`db heads` showed
+the expected revisions (`a0faf8b2a35d` → `4fad9d362d0d`) and exactly one head; the
+migration ran cleanly, dropping only `issues.eligible_for_reward` (no new tables or
+sequences, so no new grants were needed — recorded rather than assumed). The candidate
+systemd unit changed only its release-path fields (diffed against the original before
+installing); `systemd-analyze verify` reported no problem with the candidate itself
+(its only output concerned an unrelated pre-existing `snapd.service`). The service
+started, health-checked `ok`, and held exactly one scheduler lock.
+
+**Verification before reopening.** The release's internal readiness check passed. The
+audit chain's `extends` phase, run against the pre-migration baseline captured during
+the backup drill, passed: one complete nonempty chain checked, one protected ledger row
+spot-checked, with no shortened history and no hash mismatch. An admitted browser
+session confirmed the teacher dashboard, student roster, hall-pass history and a
+student's own dashboard were all unchanged after the upgrade. Boot-startup settings
+were restored to their recorded pre-upgrade state (`enabled` for both services) only
+after every other check passed.
+
+**What this establishes.** A complete, unassisted run of the documented upgrade
+walkthrough — including its backup, restore-proof and audit-continuity steps, not only
+the migration itself — succeeds for the v2.5.0 → v2.6.0 path on an independently
+provisioned host. This is in addition to, not a replacement for, the project-hosted
+production upgrade evidence already recorded for this release. It does not establish
+v2.6.0 → v2.7.0, which remains **Unverified** in the compatibility matrix pending
+v2.7.0's own release and rehearsal.

@@ -89,13 +89,15 @@ affects v2.0.0, and
 affects v2.2.1 and earlier. If you run one of those releases, move off it.
 
 > [!IMPORTANT]
-> **The v2.6.0 upgrade evidence comes from the project-hosted production
-> deployment, not from this walkthrough.** It shows that v2.6.0 runs correctly
-> after an upgrade from v2.5.0. It does not show that the self-hosting sequence
-> on this page has passed, and the procedure note at the top of this page still
-> applies. A project staging server built with this handbook was upgraded from
-> v2.5.0 to an unreleased development commit on 2026-11-28. That commit is not
-> v2.6.0 or v2.7.0, so the run is not evidence for any row above.
+> **The v2.6.0 row's evidence link is the project-hosted production deployment,
+> not this walkthrough.** It shows that v2.6.0 runs correctly after an upgrade
+> from v2.5.0. A separate, independent rehearsal of this page's own upgrade
+> sequence (including its backup, restore-proof and audit-continuity steps) for
+> v2.5.0 → v2.6.0 is recorded in
+> [rehearsal findings](rehearsal-findings.md#v250-to-v260-upgrade-rehearsal-november-29-2026).
+> The procedure note at the top of this page still applies: that one additional
+> successful run does not make every environment or topology verified. It is
+> not evidence for v2.6.0 → v2.7.0, which remains Unverified above.
 
 > [!IMPORTANT]
 > **This handbook informs your decisions; it does not govern your server.**
