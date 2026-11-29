@@ -97,6 +97,20 @@ affects v2.2.1 and earlier. If you run one of those releases, move off it.
 > v2.5.0 to an unreleased development commit on 2026-11-28. That commit is not
 > v2.6.0 or v2.7.0, so the run is not evidence for any row above.
 
+> [!IMPORTANT]
+> **This handbook informs your decisions; it does not govern your server.**
+> The CTH project is responsible for the application it distributes: enforcing
+> its architectural rules inside that application, describing its behavior
+> accurately, providing validated installation, upgrade, rollback and recovery
+> procedures, and communicating known security and data-integrity risks. It is
+> not responsible for governing independently operated infrastructure. The
+> identity management, backup retention, data governance and operational
+> recovery policies of the official CTH-hosted service are not requirements on
+> an independent installation. You are responsible for your infrastructure,
+> your data governance and the legal obligations that apply to you, such as
+> your school's or district's policies. This does not change how the
+> application itself behaves.
+
 A CI check (`scripts/check_release_compatibility_matrix.py`) keeps the
 mechanical facts in this table aligned with the release tags, their Alembic
 heads and the forward-only register. It cannot verify a compatibility claim;
