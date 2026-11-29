@@ -91,9 +91,11 @@ affects v2.2.1 and earlier. If you run one of those releases, move off it.
 > [!IMPORTANT]
 > **The v2.6.0 row has two kinds of evidence.** The project-hosted production
 > deployment shows that v2.6.0 runs correctly after an upgrade from v2.5.0. A
-> separate rehearsal on a server built with this handbook ran this page's whole
-> sequence from v2.5.0 to v2.6.0, including the backup, restore drill and audit
-> checks ([rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md)).
+> separate rehearsal on a server built with this handbook ran this page's
+> sequence from v2.5.0 to v2.6.0, including the backup, restore drill and the
+> audit `extends` check. On that hop it skipped the pre-migration `exact` check
+> and deferred the reboot test, so those two steps are not validated for this
+> path ([rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md)).
 > One successful run does not make every environment verified, and the
 > procedure note at the top of this page still applies. The same record covers
 > an untagged v2.7.0 release candidate; it is not evidence for the v2.7.0 row

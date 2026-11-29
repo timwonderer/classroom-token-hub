@@ -212,13 +212,15 @@ results do not establish full application acceptance or independent handbook rep
 
 ## Upgrade path and release-candidate rehearsal, November 28–29, 2026
 
-A second disposable Droplet was used to run this handbook's upgrade walkthrough
-end to end: a fresh v2.5.0 install, an upgrade to v2.6.0, and an upgrade to an
+A second disposable Droplet was used to run this handbook's upgrade walkthrough:
+a fresh v2.5.0 install, an upgrade to v2.6.0, and an upgrade to an
 untagged v2.7.0 release candidate (`021d625dfccad4c61b6ce1bc5ce49cf612668ec6`).
 The same Droplet was then rebuilt and the release candidate installed directly.
 Both legs passed, including backups, restore drills, a reboot with services
 disabled, the audit `exact` check before restart and `extends` after, and the
 passkey compliance gate (including direct-URL attempts while noncompliant).
+The v2.5.0 → v2.6.0 hop skipped the pre-migration `exact` check and the reboot
+test; both passed on the later hop and on the fresh install.
 
 The full results, findings and their handbook fixes are in the
 [rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md).

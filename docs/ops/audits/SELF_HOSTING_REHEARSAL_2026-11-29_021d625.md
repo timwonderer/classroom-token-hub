@@ -44,8 +44,9 @@ were fictional.
 | 8 Browser | teacher dashboard, roster, hall-pass history and student view match baseline | ✅ |
 | 8 Boot settings | restored to `enabled`/`enabled` | ✅ |
 
-Gaps on this hop, closed on the next: the pre-migration `exact` audit check was not
-run (D8), and the reboot test was deferred.
+Gaps on this hop: the pre-migration `exact` audit check was not run (D8), and the
+reboot test was deferred. Both steps passed on the RC hop and on leg B, but those runs
+do not validate them for the v2.5.0 → v2.6.0 path.
 
 ## 2. Leg A continued: upgrade v2.6.0 → RC
 
@@ -120,8 +121,8 @@ in the console; firewall and DNS unchanged) and Parts 3–7 were repeated agains
 | D5 | Step 7 nano edit: the origin first landed on its own line (caught in the diff). | Handbook clarity | Fixed in this change: the resulting line is shown. |
 | D6 | The v2.7.0 grant was applied with a heredoc rather than a saved SQL file. | Rehearsal deviation | Equivalent; no change. |
 | D7 | Homebrew `postgresql@14` on the operator's computer moved 14.24 → 14.25; bundles were generated on 14.24. | Toolchain note | No change; Part 7 requires major version 14 only. |
-| D8 | The v2.5.0 → v2.6.0 hop skipped the pre-migration `exact` audit check. | Rehearsal gap | Closed on the RC hop and on leg B. |
-| D9 | A Part 7 block meant for the operator's computer was pasted into the server terminal, leaving an empty `.partial` file in `/root/cth-installer`; the next readiness check refused with `installer checkout must be clean`. | Operator slip, handbook clarity | Fixed in this change: Part 7 says to check the prompt first. |
+| D8 | The v2.5.0 → v2.6.0 hop skipped the pre-migration `exact` audit check and deferred the reboot test. | Rehearsal gap | Open for that path (see §6). Both steps passed on the RC hop and on leg B. |
+| D9 | A Part 7 block meant for the operator's computer (adapted to a staging-specific backup folder that did not exist on the server) was pasted into the server terminal; its `cd` failed, so it left an empty `.partial` file in `/root/cth-installer`, and the next readiness check refused with `installer checkout must be clean`. The handbook's own block would instead write to `/root/cth-backups` on the server. | Operator slip, handbook clarity | Fixed in this change: Part 7 says to check the prompt first and what to do if the block ran on the server. |
 | D10 | The student dashboard greeting uses the browser clock rather than the class time zone ("Good morning" at 2 PM class time). | Application defect (pre-existing) | Tracked separately; not a release blocker. |
 
 ## 5. Deviations from the handbook
@@ -135,5 +136,7 @@ in the console; firewall and DNS unchanged) and Parts 3–7 were repeated agains
 
 - It is one successful run on one provider and topology, not proof for every environment.
 - v2.5.0 → v2.7.0 skipping v2.6.0 was not rehearsed.
+- For v2.5.0 → v2.6.0, the pre-migration `exact` audit check and the reboot test were
+  not run (D8).
 - It is not evidence for v2.7.0 as tagged until the tag is confirmed to name this RC's
   migration chain and handbook.
