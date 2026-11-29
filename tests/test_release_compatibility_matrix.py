@@ -120,3 +120,17 @@ def test_versions_in_evidence_links_are_not_rollback_targets():
     rows[1] = _row("v9.2.0", "Released", f"**Supported** v9.1.0 {EVIDENCE}",
                    "**Supported** v9.1.0 ([record](audit-v1.0.0.md))", "bbbb")
     assert _check(text=_doc(*rows)) == []
+
+
+def test_versions_in_explanatory_text_are_not_rollback_targets():
+    rows = list(GOOD_ROWS)
+    rows[1] = _row("v9.2.0", "Released", f"**Supported** v9.1.0 {EVIDENCE}",
+                   f"**Supported** v9.1.0, previously v1.0.0 {EVIDENCE}", "bbbb")
+    assert _check(text=_doc(*rows)) == []
+
+
+def test_mutation_rollback_entry_without_named_target():
+    rows = list(GOOD_ROWS)
+    rows[1] = _row("v9.2.0", "Released", f"**Supported** v9.1.0 {EVIDENCE}",
+                   f"**Supported** see {EVIDENCE}", "bbbb")
+    assert any("must name its target" in p for p in _check(text=_doc(*rows)))

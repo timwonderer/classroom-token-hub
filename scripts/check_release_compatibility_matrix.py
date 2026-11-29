@@ -155,10 +155,14 @@ def check(text, floor, tags, tag_heads, checkout_parents, forward_only):
                 if status.group(1) == "Supported" and "](" not in entry:
                     problems.append(f"{v}: Supported entry in {column!r} needs an evidence link: {entry!r}")
                 if column == "Code-only rollback to" and status.group(1) in ("Supported", "Unverified"):
-                    # The target is named before any evidence link or explanation,
-                    # e.g. "**Supported** v2.5.0 ([record](...v1.0.0.md))".
-                    named = re.split(r"[\[(:]", entry[status.end():], maxsplit=1)[0]
-                    for target in VERSION.findall(named):
+                    # The target is the version written immediately after the status,
+                    # e.g. "**Supported** v2.5.0 ([record](...v1.0.0.md))". Versions in
+                    # evidence links or explanatory text are not targets.
+                    named = re.match(r"\s+(v\d+\.\d+\.\d+)\b", entry[status.end():])
+                    if not named:
+                        problems.append(f"{v}: {status.group(1)} rollback entry must name its target "
+                                        f"version right after the status: {entry!r}")
+                    for target in VERSION.findall(named.group(1) if named else ""):
                         target_v = "v%s.%s.%s" % target
                         target_row = by_version.get(target_v)
                         if target_row is None:
