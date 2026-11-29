@@ -88,8 +88,14 @@ affects v2.0.0, and
 [GHSA-7fxj-gpw3-23g3](https://github.com/timwonderer/classroom-token-hub/security/advisories/GHSA-7fxj-gpw3-23g3)
 affects v2.2.1 and earlier. If you run one of those releases, move off it.
 
-**Upgrade from v2.6.0 is the project-hosted evidence, not a rehearsal of this
-walkthrough.** The procedure note at the top of this page still applies.
+> [!IMPORTANT]
+> **The v2.6.0 upgrade evidence comes from the project-hosted production
+> deployment, not from this walkthrough.** It shows that v2.6.0 runs correctly
+> after an upgrade from v2.5.0. It does not show that the self-hosting sequence
+> on this page has passed, and the procedure note at the top of this page still
+> applies. A project staging server built with this handbook was upgraded from
+> v2.5.0 to an unreleased development commit on 2026-11-28. That commit is not
+> v2.6.0 or v2.7.0, so the run is not evidence for any row above.
 
 A CI check (`scripts/check_release_compatibility_matrix.py`) keeps the
 mechanical facts in this table aligned with the release tags, their Alembic
