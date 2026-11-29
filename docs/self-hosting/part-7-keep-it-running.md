@@ -108,8 +108,11 @@ writes the encrypted result to **your computer**. The `pg_dump` command creates
 a consistent database copy while the app runs; it doesn't stop teaching or
 replace the live database. A **dump** is PostgreSQL's name for that saved copy.
 
-**Steps.** In each backup session, use a private local folder and replace
-`age1…` with your public key. Choose a new filename for each attempt:
+**Steps.** Run these on **your computer**, not on the server. Check your
+terminal prompt before pasting: a backup block pasted into the server's session
+leaves a stray file wherever you are, and inside `/root/cth-installer` that
+makes later installer checks refuse to run. In each backup session, use a
+private local folder and replace `age1…` with your public key. Choose a new filename for each attempt:
 
 ```bash
 umask 077

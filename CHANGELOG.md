@@ -21,6 +21,10 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
+  **Self-hosting rehearsal record for the v2.5.0 → v2.6.0 → v2.7.0 release-candidate upgrade path and the release-candidate fresh install** (`docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md`). Both legs passed on a disposable host, following the handbook: backups, restore drills, a reboot with services disabled, audit `exact` and `extends` checks, the credential compliance gate (including direct-URL attempts while noncompliant), passkey enrollment and TOTP replacement. The v2.6.0 matrix row now links this record beside the production release record; the v2.7.0 row is unchanged until the tag. Handbook fixes from its findings: the step 7 health check retries while the app starts (`upgrades.md`); step 7 shows the resulting `Environment=` line with the passkey origin; step 1 says how to name an untagged rehearsal commit; one-off audit checks note the expected origin warning; the plaintext audit baseline is removed from `/etc/cth` after verification so it is not swept into the key archive; Part 7.2 says to check the prompt before pasting computer-side backup blocks. `rehearsal-findings.md` summarizes the run. Supersedes #1895.
+
+- <!-- notes: internal -->
+
   **Fresh-install database bundle for migration head `e6f0a4b8c2d5`** (`migrations/fresh/e6f0a4b8c2d5/`), the pending v2.7.0 head. It was derived with `scripts/generate_fresh_database.py` from `2461310` on PostgreSQL 14.24 and passes `scripts/verify_fresh_bundles.py` alongside the `a0faf8b2a35d` and `b1b2b4599b87` bundles. The supported fresh-install release (`migrations/fresh/supported_release.json`) stays v2.5.0 until the release that ships this bundle is tagged.
 
 - <!-- notes: new -->
