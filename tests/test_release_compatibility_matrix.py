@@ -113,3 +113,10 @@ def test_readme_links_the_one_matrix():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "docs/self-hosting/upgrades.md#release-compatibility-matrix" in readme
     assert START not in readme
+
+
+def test_versions_in_evidence_links_are_not_rollback_targets():
+    rows = list(GOOD_ROWS)
+    rows[1] = _row("v9.2.0", "Released", f"**Supported** v9.1.0 {EVIDENCE}",
+                   "**Supported** v9.1.0 ([record](audit-v1.0.0.md))", "bbbb")
+    assert _check(text=_doc(*rows)) == []

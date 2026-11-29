@@ -59,9 +59,14 @@ and restoring it brings that data back.
 > permanently, and the [retention rules](../INVARIANT/ARCHITECTURE/INV-ARC-018_PII_STORAGE_AND_RETENTION_ENFORCEMENT.md#vii-prohibited-storage-patterns)
 > the application follows treat that as final. `cth_db_backup.py restore`
 > compares the restored copy with the live database and refuses the cutover
-> when the copy holds an identity the live database no longer has. When the
-> live database is gone, it cannot check, and reports the point as unverified.
-> The project does not provide a way to turn this check off. Changing it
+> when the copy holds an identity the live database no longer has. It will not
+> restore at all unless you either supply the live database (`--live-url`) or
+> state that it no longer exists (`--live-database-lost`). In that second case
+> there is nothing to compare against: the tool skips the check, reports the
+> point as `UNVERIFIED` and completes, so the restored copy may contain deleted
+> identities. Keep it private until you have established what it contains.
+> `--live-database-lost` is for a lost database only; while the live database
+> exists, the project provides no way to skip the check. Changing it
 > changes CTH's foundational behavior: at that point you are maintaining a
 > modified version of CTH, and this handbook no longer describes your
 > installation. Published security advisories still describe risks in the
