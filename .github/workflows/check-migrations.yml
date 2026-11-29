@@ -24,6 +24,10 @@ on:
       - 'migrations/fresh/**'
       - 'scripts/check_supported_release.py'
       - 'tests/test_supported_release_declaration.py'
+      - 'scripts/check_release_compatibility_matrix.py'
+      - 'tests/test_release_compatibility_matrix.py'
+      - 'docs/self-hosting/upgrades.md'
+      - 'migrations/forward_only_register.txt'
       - 'README.md'
       - 'docs/self-hosting/before-you-begin.md'
       - 'migrations/env.py'
@@ -48,6 +52,10 @@ on:
       - 'migrations/fresh/**'
       - 'scripts/check_supported_release.py'
       - 'tests/test_supported_release_declaration.py'
+      - 'scripts/check_release_compatibility_matrix.py'
+      - 'tests/test_release_compatibility_matrix.py'
+      - 'docs/self-hosting/upgrades.md'
+      - 'migrations/forward_only_register.txt'
       - 'README.md'
       - 'docs/self-hosting/before-you-begin.md'
       - 'migrations/env.py'
@@ -141,6 +149,12 @@ jobs:
         # SOP-DEP-002 §VII.B. No database: tags, the release's migration head and
         # its shipped bundle are read from git (this job checks out with full history).
         run: python scripts/check_supported_release.py
+
+      - name: Check the release compatibility matrix
+        # docs/self-hosting/upgrades.md. Mechanical facts only: tags, each release's
+        # migration head and the forward-only register. Compatibility claims rest on
+        # the evidence the matrix links, which this cannot verify.
+        run: python scripts/check_release_compatibility_matrix.py
 
       - name: Check forward-only revision register
         run: |

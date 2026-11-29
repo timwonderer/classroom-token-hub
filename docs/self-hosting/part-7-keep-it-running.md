@@ -363,10 +363,15 @@ Report what the drill proves and which recovery checks remain.
 - Choose a retention window that meets the classroom deletion rules and your
   approved local policy. A backup taken before a student, class or account
   deletion can contain the deleted records even if it is your newest backup.
-  Retire affected archives, restore-drill copies and provider snapshots, then
-  verify a replacement backup taken after the deletion. Do not restore an old
-  copy to recreate deleted identities. If provider retention or school policy
-  conflicts with this requirement, resolve that conflict before continuing.
+  When you give it the live database (`--live-url`), the supplied restore tool
+  refuses to bring those identities back. With `--live-database-lost`, meant
+  only for a database that is really gone, it cannot check and reports the
+  point as unverified (see
+  [recovery](recovery.md#1-decide-which-situation-you-are-recovering-from)),
+  so after a deletion, verify a replacement backup taken after it. Retiring
+  affected archives, restore-drill copies and provider snapshots keeps the
+  deleted data from lingering in them; how long you keep them is set by your
+  own retention policy and obligations.
   [Retention authority](../INVARIANT/ARCHITECTURE/INV-ARC-018_PII_STORAGE_AND_RETENTION_ENFORCEMENT.md#vii-prohibited-storage-patterns)
 - Test a backup with [7.4](#74-test-that-a-backup-restores) after your first
   backup, and again whenever your policy calls for it.

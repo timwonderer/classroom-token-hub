@@ -47,6 +47,80 @@ otherwise. Run each block separately; stop after an error. Variables in this
 page disappear when you close the terminal. Re-establish and check them before
 continuing in a new session.
 
+## Release compatibility matrix
+
+This table is the project's reference for which upgrades and code-only
+rollbacks are known to work between releases. It starts at the supported
+fresh-install release, which is this handbook's support boundary. It is not a
+complete release history. Read it before choosing a target in step 1 and again
+before choosing a way back in [If the upgrade fails](#if-the-upgrade-fails-choose-the-way-back).
+
+Each entry uses one of these statuses:
+
+| Status | Meaning |
+| --- | --- |
+| **Supported** | Compatibility is established by evidence, which the entry links. |
+| **Unverified** | Compatibility has not been established. This is not evidence that the path fails; it has not been shown to work. Rehearse it on a copy before relying on it. |
+| **Unsupported** | Outside this handbook's documented support boundary. |
+| **Prohibited** | A known security or data-integrity problem makes it unacceptable as a supported path. |
+| **None** | No compatible target exists. |
+
+A **code-only rollback** means returning the service to an earlier release's
+code while keeping the upgraded database. It is possible only when the older
+code works against the newer database. A schema migration that ran without
+error does not show that, so these entries rely on recorded evidence, not on
+the migration chain.
+
+<!-- release-compatibility-matrix:start -->
+| Release | State | Direct upgrade from | Code-only rollback to | Alembic head | Recovery when code-only rollback is unavailable |
+| --- | --- | --- | --- | --- | --- |
+| v2.5.0 | Released | **Unsupported** releases before v2.5.0 (outside the support boundary; see below) | **Unsupported** releases before v2.5.0<br>**Prohibited** v2.2.1 and earlier (published security advisories; see below) | `a0faf8b2a35d` | Supported fresh-install release. Restore a verified backup onto a replacement target ([recovery](recovery.md)). |
+| v2.6.0 | Released | **Supported** v2.5.0 (project-hosted production upgrade, [release record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/DEPLOY_2026-11-25_6f0089f.md)) | **None**: v2.5.0 code still maps `issues.eligible_for_reward`, which `4fad9d362d0d` removes ([release record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/DEPLOY_2026-11-25_6f0089f.md)) | `4fad9d362d0d` | Restore a verified pre-upgrade backup onto a replacement target, or apply a reviewed fix-forward. Downgrading `4fad9d362d0d` to `a0faf8b2a35d` and then returning to v2.5.0 code is defined but **Unverified** on this layout. |
+| v2.7.0 | Pending | **Unverified** v2.6.0 (release validation pending)<br>**Unverified** v2.5.0, skipping v2.6.0 (release validation pending) | **None**: `e6f0a4b8c2d5` is forward-only | `e6f0a4b8c2d5` (expected; confirmed at release) | Restore a verified pre-upgrade backup onto a replacement target, or upgrade to a reviewed fixed release. See [Upgrading to v2.7.0](#upgrading-to-v270). |
+<!-- release-compatibility-matrix:end -->
+
+**Releases before v2.5.0** fall outside this handbook's documented upgrade
+support boundary: no upgrade from them, and no rollback to them, is
+documented or validated here. Two of them carry published security advisories
+and are **Prohibited** as rollback targets:
+[GHSA-5v6c-mw3v-fmf2](https://github.com/timwonderer/classroom-token-hub/security/advisories/GHSA-5v6c-mw3v-fmf2)
+affects v2.0.0, and
+[GHSA-7fxj-gpw3-23g3](https://github.com/timwonderer/classroom-token-hub/security/advisories/GHSA-7fxj-gpw3-23g3)
+affects v2.2.1 and earlier. If you run one of those releases, move off it.
+
+> [!IMPORTANT]
+> **The v2.6.0 upgrade evidence comes from the project-hosted production
+> deployment, not from this walkthrough.** It shows that v2.6.0 runs correctly
+> after an upgrade from v2.5.0. It does not show that the self-hosting sequence
+> on this page has passed, and the procedure note at the top of this page still
+> applies. A project staging server built with this handbook was upgraded from
+> v2.5.0 to an unreleased development commit on 2026-11-28. That commit is not
+> v2.6.0 or v2.7.0, so the run is not evidence for any row above.
+
+> [!IMPORTANT]
+> **This handbook informs your decisions; it does not govern your server.**
+> The CTH project is responsible for the application it distributes: enforcing
+> its architectural rules inside that application, describing its behavior
+> accurately, providing validated installation, upgrade, rollback and recovery
+> procedures, and communicating known security and data-integrity risks. It is
+> not responsible for governing independently operated infrastructure. The
+> identity management, backup retention, data governance and operational
+> recovery policies of the official CTH-hosted service are not requirements on
+> an independent installation. You are responsible for your infrastructure,
+> your data governance and the legal obligations that apply to you, such as
+> your school's or district's policies. This does not change how the
+> application itself behaves. If you change its foundational behavior, you are
+> maintaining a modified version of CTH, and this handbook and the matrix
+> above no longer apply to your installation. Documented settings are operator
+> choices; changes to code, migrations, supplied tools or safety checks are
+> modifications. Published security advisories still describe risks in the
+> release you started from.
+
+A CI check (`scripts/check_release_compatibility_matrix.py`) keeps the
+mechanical facts in this table aligned with the release tags, their Alembic
+heads and the forward-only register. It cannot verify a compatibility claim;
+those rest on the linked evidence.
+
 ## Releases with extra upgrade requirements
 
 Read this section only if you are **upgrading an existing installation**. A

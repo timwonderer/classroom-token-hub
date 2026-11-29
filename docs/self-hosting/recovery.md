@@ -49,11 +49,30 @@ Pause on a failed check and identify the cause before attempting a repair.
 | You have a database archive but no matching application keys. | Find the protected settings backup or a surviving copy of the original runtime file. New keys cannot decrypt the old records. |
 | You suspect the server or its keys were compromised. | Preserve what remains and separate recovery from incident investigation. Have your agent identify exposed keys and the relevant rotation procedures before reusing them. This page assumes loss or failure, not a proven compromise. |
 
-A recovery point is **eligible** when it is complete, readable, and allowed to
-be restored. A recent date alone isn't enough: restoring an old class or
-account that was deliberately deleted would bring back data that should be
-gone. The [retention rules](../INVARIANT/ARCHITECTURE/INV-ARC-018_PII_STORAGE_AND_RETENTION_ENFORCEMENT.md#vii-prohibited-storage-patterns)
-apply to restored copies too.
+A recovery point is **eligible** when it is complete, readable, and contains
+no class, seat or account that has since been deleted. A recent date alone
+isn't enough: a backup taken before a deletion still holds the deleted data,
+and restoring it brings that data back.
+
+> [!IMPORTANT]
+> **What the supplied tool does.** CTH deletes classes, seats and accounts
+> permanently, and the [retention rules](../INVARIANT/ARCHITECTURE/INV-ARC-018_PII_STORAGE_AND_RETENTION_ENFORCEMENT.md#vii-prohibited-storage-patterns)
+> the application follows treat that as final. `cth_db_backup.py restore`
+> compares the restored copy with the live database and refuses the cutover
+> when the copy holds an identity the live database no longer has. It will not
+> restore at all unless you either supply the live database (`--live-url`) or
+> state that it no longer exists (`--live-database-lost`). In that second case
+> there is nothing to compare against: the tool skips the check, reports the
+> point as `UNVERIFIED` and completes, so the restored copy may contain deleted
+> identities. Keep it private until you have established what it contains.
+> The check runs whenever you supply `--live-url`. The tool cannot confirm that
+> a database you call lost is really gone, so `--live-database-lost` is a
+> statement you make, intended only for a lost database; the project provides
+> no other way to skip the check. Changing it
+> changes CTH's foundational behavior: at that point you are maintaining a
+> modified version of CTH, and this handbook no longer describes your
+> installation. Published security advisories still describe risks in the
+> release you started from.
 
 **Record in your private installation note:** old server IP, replacement server
 IP, CTH hostname, backup filenames, backup time, matching release SHA and the
@@ -389,7 +408,7 @@ missing newer records mean separately from deleted identities returning.
 verified post-deletion backup record to establish eligibility. A backup whose
 contents and deletion history cannot be reconciled stays offline. Preserve
 the evidence and identify the missing fact. Clearing a warning or deleting
-suspect rows by hand does not establish a lawful restored database.
+suspect rows by hand does not show which deleted identities the copy holds.
 
 **Checkpoint:** the restore's contents, original keys and release agree, and
 you have a recorded basis for allowing those identities to return.
