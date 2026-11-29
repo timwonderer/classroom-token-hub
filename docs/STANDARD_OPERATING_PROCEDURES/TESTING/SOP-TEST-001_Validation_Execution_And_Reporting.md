@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-TEST-001     | 1.1     | 2026-09-06     | SOP-TEST-001 v1.0 | Standard Operating Procedure |
+| SOP-TEST-001     | 1.2     | 2026-11-29     | SOP-TEST-001 v1.1 | Standard Operating Procedure |
 
 ## I. Purpose
 
@@ -15,6 +15,8 @@ This SOP defines how repository validation is executed and reported after the te
 - `docs/SPEC/SPEC-TEST-002_CANONICAL_TEST_IDENTITIES.md`
 - `docs/SPEC/SPEC-TIME-001_CANONICAL_TEMPORAL_RESOLVER.md`
 - `docs/STANDARD_OPERATING_PROCEDURES/TESTING/SOP-TEST-003_Test_Creation.md`
+- `docs/STANDARD_OPERATING_PROCEDURES/DATABASE/SOP-DB-006_Upgrade_Path_Evidence_And_Fixture_Lineage.md`
+  (inherited/automated/scope-labeled evidence for self-hosted upgrade paths, implementing `INV-ARC-017` §VIII)
 
 ## III. Canonical Test Scope Sets
 
@@ -128,3 +130,11 @@ Permitted outcome labels:
 - scoped expression: `pytest -q tests/test_domain.py -k "keyword"`
 - migration gate: `flask db upgrade`, `flask db downgrade`, `flask db upgrade`
 - syntax smoke: `python3 -m py_compile <files>`
+
+## VIII. Self-Hosted Upgrade-Path Evidence
+
+A validation claim for a self-hosted upgrade path (rehearsed, automated, or composed) follows
+`SOP-DB-006`, not this document — including what "inherited," "automated," and "scope-labeled"
+mean for such a claim, per `INV-ARC-017` §VIII. This document's ordinary evidence-based reporting
+requirements (§VI) still apply to every such claim; `SOP-DB-006` adds release-specific procedure on
+top, it does not replace this section.
