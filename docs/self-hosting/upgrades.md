@@ -75,7 +75,7 @@ the migration chain.
 | Release | State | Direct upgrade from | Code-only rollback to | Alembic head | Recovery when code-only rollback is unavailable |
 | --- | --- | --- | --- | --- | --- |
 | v2.5.0 | Released | **Unsupported** releases before v2.5.0 (outside the support boundary; see below) | **Unsupported** releases before v2.5.0<br>**Prohibited** v2.2.1 and earlier (published security advisories; see below) | `a0faf8b2a35d` | Supported fresh-install release. Restore a verified backup onto a replacement target ([recovery](recovery.md)). |
-| v2.6.0 | Released | **Supported** v2.5.0 (project-hosted production upgrade, [release record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/DEPLOY_2026-11-25_6f0089f.md)) | **None**: v2.5.0 code still maps `issues.eligible_for_reward`, which `4fad9d362d0d` removes ([release record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/DEPLOY_2026-11-25_6f0089f.md)) | `4fad9d362d0d` | Restore a verified pre-upgrade backup onto a replacement target, or apply a reviewed fix-forward. Downgrading `4fad9d362d0d` to `a0faf8b2a35d` and then returning to v2.5.0 code is defined but **Unverified** on this layout. |
+| v2.6.0 | Released | **Supported** v2.5.0 (project-hosted production upgrade, [release record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/DEPLOY_2026-11-25_6f0089f.md); this walkthrough, [rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md)) | **None**: v2.5.0 code still maps `issues.eligible_for_reward`, which `4fad9d362d0d` removes ([release record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/DEPLOY_2026-11-25_6f0089f.md)) | `4fad9d362d0d` | Restore a verified pre-upgrade backup onto a replacement target, or apply a reviewed fix-forward. Downgrading `4fad9d362d0d` to `a0faf8b2a35d` and then returning to v2.5.0 code is defined but **Unverified** on this layout. |
 | v2.7.0 | Pending | **Unverified** v2.6.0 (release validation pending)<br>**Unverified** v2.5.0, skipping v2.6.0 (release validation pending) | **None**: `e6f0a4b8c2d5` is forward-only | `e6f0a4b8c2d5` (expected; confirmed at release) | Restore a verified pre-upgrade backup onto a replacement target, or upgrade to a reviewed fixed release. See [Upgrading to v2.7.0](#upgrading-to-v270). |
 <!-- release-compatibility-matrix:end -->
 
@@ -89,13 +89,17 @@ affects v2.0.0, and
 affects v2.2.1 and earlier. If you run one of those releases, move off it.
 
 > [!IMPORTANT]
-> **The v2.6.0 upgrade evidence comes from the project-hosted production
-> deployment, not from this walkthrough.** It shows that v2.6.0 runs correctly
-> after an upgrade from v2.5.0. It does not show that the self-hosting sequence
-> on this page has passed, and the procedure note at the top of this page still
-> applies. A project staging server built with this handbook was upgraded from
-> v2.5.0 to an unreleased development commit on 2026-11-28. That commit is not
-> v2.6.0 or v2.7.0, so the run is not evidence for any row above.
+> **The v2.6.0 row has two kinds of evidence.** The project-hosted production
+> deployment shows that v2.6.0 runs correctly after an upgrade from v2.5.0. A
+> separate rehearsal on a server built with this handbook ran this page's
+> sequence from v2.5.0 to v2.6.0, including the backup, restore drill and the
+> audit `extends` check. On that hop it skipped the pre-migration `exact` check
+> and deferred the reboot test, so those two steps are not validated for this
+> path ([rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md)).
+> One successful run does not make every environment verified, and the
+> procedure note at the top of this page still applies. The same record covers
+> an untagged v2.7.0 release candidate; it is not evidence for the v2.7.0 row
+> until that release is tagged.
 
 > [!IMPORTANT]
 > **This handbook informs your decisions; it does not govern your server.**
@@ -236,6 +240,10 @@ new_tag=vX.Y.Z
 
 `old_sha` and `new_sha` identify code versions. They are not passwords. Never
 use the word `main` here: it can point at different code tomorrow.
+
+Project rehearsals sometimes test an untagged release candidate. It has no tag,
+so set `new_tag="$new_sha"` instead; step 2's SHA check still applies. A
+published release always uses its tag.
 
 **Checkpoint:** you can name the old code version, its database revision and
 the exact new published release. Your old release folder still exists.
@@ -628,7 +636,15 @@ nano "$cth_upgrade_record/candidate/cth-web.service"
 ```
 
 `nano` is a text editor. Change the release directory in `WorkingDirectory`,
-and both SHA paths in `ExecStart`. Save with **Ctrl+O**, Enter; exit with
+and both SHA paths in `ExecStart`. If step 2 found the passkey origin missing,
+add it to the existing `Environment=` line with a space, not as a new line.
+With your hostname, the line reads:
+
+```text
+Environment=PYTHONDONTWRITEBYTECODE=1 PASSKEY_EXPECTED_ORIGIN=https://classroom.example.org
+```
+
+Save with **Ctrl+O**, Enter; exit with
 **Ctrl+X**. If step 2 found service-template changes, include the reviewed
 changes you already tested in rehearsal. Compare before installing:
 
@@ -650,10 +666,12 @@ install -m 0644 "$cth_upgrade_record/candidate/cth-web.service" /etc/systemd/sys
 systemctl daemon-reload &&
 systemctl start cth-web.service &&
 systemctl status cth-web.service --no-pager &&
-curl --fail --show-error --silent http://127.0.0.1:8000/health
+curl --fail --show-error --silent --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:8000/health
 ```
 
-Expect `active (running)` and `ok`. Starting CTH also starts its scheduler;
+Expect `active (running)` and `ok`. The app takes a few seconds to start
+listening, so the health check retries a refused connection for up to about
+20 seconds before reporting a failure. Starting CTH also starts its scheduler;
 the maintenance gate does not freeze timed work. Note the restart time.
 
 If startup fails, inspect `journalctl -u cth-web.service -n 50 --no-pager`
@@ -982,7 +1000,10 @@ PYTHON
 
 For a nonempty audit history, expect `Expected-baseline comparison passed:`
 with the chosen phase and a positive nonempty-chain count, with no assertion
-or command failure.
+or command failure. On releases with passkeys, the output may also include a
+`PASSKEY_EXPECTED_ORIGIN is missing` warning. That is expected for one-off
+commands like this one: the origin is set only in the `cth-web` service unit,
+and this check does not use passkeys.
 The ledger spot-check may cover **zero rows** when no eligible protected
 ledger row exists; that does not invalidate matching audit history. You do
 not need to create a payment just to make a backup recoverable. This checks
@@ -1010,7 +1031,18 @@ reported as a successful nonempty-chain or financial verification.
 Explain new events using actual scheduler or browser activity. A retired
 signature format or missing expected record is unresolved evidence, not a
 reason to rewrite history. Preserve the original audit key, events and heads
-on any failure. See [audit lineage integrity](../DOMAIN/DOM-OPS-002_AUDIT_LINEAGE_INTEGRITY.md).
+on any failure.
+
+When you have finished the checks for this recovery point, including
+`extends` after startup, remove the plaintext expected file from the server:
+
+```bash
+rm -- /etc/cth/audit-baseline.expected.json
+```
+
+Your encrypted copy on your computer is the record to keep. Leaving the file in
+`/etc/cth` would sweep it into your next key archive (Part 7.3) and would block
+sending the next baseline, because the transfer refuses to overwrite it. See [audit lineage integrity](../DOMAIN/DOM-OPS-002_AUDIT_LINEAGE_INTEGRITY.md).
 
 ## If the upgrade fails: choose the way back
 
