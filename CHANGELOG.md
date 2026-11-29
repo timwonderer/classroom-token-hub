@@ -11,6 +11,10 @@ and this project follows semantic versioning principles.
 ### Added
 - <!-- notes: internal -->
 
+  **A release compatibility matrix in the self-hosting upgrade guide** (`docs/self-hosting/upgrades.md#release-compatibility-matrix`, pointed to from README). Per tagged release: which earlier releases are evidenced to upgrade into it directly, which earlier release (if any) a code-only redeploy can return to, the expected Alembic head, and the recovery path when code-only rollback isn't available. Releases before v2.5.0 are marked outside the documented support boundary, with the two published GHSAs (`GHSA-5v6c-mw3v-fmf2`, `GHSA-7fxj-gpw3-23g3`) called out as prohibited rollback targets rather than merely unsupported ones. `scripts/check_release_compatibility_matrix.py` (wired into `check-migrations.yml`) keeps the table's tags and declared heads from drifting from the real git tags and migration chain; it checks only what's mechanically derivable, never the Supported/Unverified/Unsupported/Prohibited judgments themselves. Also adds a short "Your installation, your authority" section distinguishing the project's own responsibilities (invariants, documentation, validated procedures, risk disclosure) from an independent operator's (their own infrastructure, data governance and legal obligations) — restoring your own backup onto your own server is never framed as an unauthorized action here.
+
+- <!-- notes: internal -->
+
   **Fresh-install database bundle for migration head `b1b2b4599b87`** (`migrations/fresh/b1b2b4599b87/`). It was derived with `scripts/generate_fresh_database.py` from `d079e10` on PostgreSQL 14.24 and passes `scripts/verify_fresh_bundles.py`. The supported fresh-install release (`migrations/fresh/supported_release.json`) stays v2.5.0 until the release that ships this bundle is tagged.
 
 - <!-- notes: new -->

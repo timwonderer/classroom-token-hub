@@ -24,6 +24,9 @@ on:
       - 'migrations/fresh/**'
       - 'scripts/check_supported_release.py'
       - 'tests/test_supported_release_declaration.py'
+      - 'scripts/check_release_compatibility_matrix.py'
+      - 'tests/test_release_compatibility_matrix.py'
+      - 'docs/self-hosting/upgrades.md'
       - 'README.md'
       - 'docs/self-hosting/before-you-begin.md'
       - 'migrations/env.py'
@@ -48,6 +51,9 @@ on:
       - 'migrations/fresh/**'
       - 'scripts/check_supported_release.py'
       - 'tests/test_supported_release_declaration.py'
+      - 'scripts/check_release_compatibility_matrix.py'
+      - 'tests/test_release_compatibility_matrix.py'
+      - 'docs/self-hosting/upgrades.md'
       - 'README.md'
       - 'docs/self-hosting/before-you-begin.md'
       - 'migrations/env.py'
@@ -142,10 +148,20 @@ jobs:
         # its shipped bundle are read from git (this job checks out with full history).
         run: python scripts/check_supported_release.py
 
+      # Keeps docs/self-hosting/upgrades.md's release compatibility matrix from
+      # drifting from the real tags and migration chain. No database: it only
+      # checks what's mechanically derivable from git, never the Supported/
+      # Unverified/Unsupported/Prohibited compatibility judgments themselves.
+      - name: Check the release compatibility matrix
+        run: python scripts/check_release_compatibility_matrix.py
+
       - name: Check forward-only revision register
         run: |
           pip install pytest
           python -m pytest tests/test_forward_only_revision_register.py -q --noconftest
+
+      - name: Check release compatibility matrix mutation tests
+        run: python -m pytest tests/test_release_compatibility_matrix.py -q --noconftest
 
       - name: Comment on PR (if check fails)
         if: failure() && github.event_name == 'pull_request'

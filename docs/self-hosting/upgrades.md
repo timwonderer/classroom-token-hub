@@ -47,6 +47,68 @@ otherwise. Run each block separately; stop after an error. Variables in this
 page disappear when you close the terminal. Re-establish and check them before
 continuing in a new session.
 
+## Your installation, your authority
+
+This project is responsible for implementing its architectural invariants in
+the code you run, documenting what that code actually does, publishing
+validated install, upgrade, rollback and disaster-recovery procedures, and
+telling you about a known security or data-integrity risk. It is not
+responsible for governing a server it does not operate. The backup
+retention, identity-recovery and data-governance rules written for the
+official hosted service are that service's own operating policy, not a
+requirement this project imposes on your installation. Restoring your own
+backup onto your own replacement server is an ordinary recovery action here,
+never an unauthorized one, even where the hosted service would not do the
+same thing with its own data. You are responsible for your own
+infrastructure, data governance and legal obligations; this project's
+invariants describe what the application does when it runs, not what you
+are allowed to do with the copy you run.
+
+For what a restored backup can and cannot prove about records written since
+it was taken, see
+[Check the complete audit history](#check-the-complete-audit-history) below.
+For what deleting a teacher account actually removes, see
+[Account Deletion](../user-guides/features/teacher/settings/account-deletion.md).
+
+## Release compatibility matrix
+
+This is an operational compatibility reference, not a complete release
+history. It tells you, for each tagged release, which earlier releases are
+known to upgrade into it directly, which earlier release (if any) you can
+return to by redeploying old code alone, the database revision ("Alembic
+head") that release expects, and what to do when a code-only return isn't
+available.
+
+| Status | Meaning |
+| --- | --- |
+| **Supported** | Compatibility is established by evidence: a rehearsal, a validated release, or an actual production run of this exact migration. |
+| **Unverified** | Nobody has established compatibility either way. Absence of validation is not evidence of incompatibility — treat it as untested, not unsafe. |
+| **Unsupported** | Outside this handbook's documented support boundary. No upgrade/rollback evidence exists or will be produced for it. |
+| **Prohibited** | A known security or data-integrity concern makes this unacceptable as a supported path, regardless of whether it would otherwise work. |
+| **None** | No compatible target exists for this operation at all. |
+
+| Tagged release | Supported source versions (direct upgrade) | Permitted code-only rollback targets | Expected Alembic head | Recovery when code-only rollback is unavailable |
+| --- | --- | --- | --- | --- |
+| Before v2.5.0 (v2.0.0 – v2.4.5) | **Unsupported.** Outside this handbook's documented boundary; no upgrade path from or within this band is validated here. | **Prohibited** as a rollback target for any version matching a published GHSA's affected range: [GHSA-5v6c-mw3v-fmf2](https://github.com/timwonderer/classroom-token-hub/security/advisories/GHSA-5v6c-mw3v-fmf2) (`= 2.0.0`) and [GHSA-7fxj-gpw3-23g3](https://github.com/timwonderer/classroom-token-hub/security/advisories/GHSA-7fxj-gpw3-23g3) (`<= 2.2.1`). Elsewhere in this band: **Unsupported**, not merely unverified. | Not tracked by this handbook. | Rebuild from a current fresh install (see the [supported fresh-install release](../../README.md)) rather than attempting to reach or return to a version in this band. |
+| `v2.5.0` | **Unsupported** above this row — it is the floor of the documented boundary; use a fresh install instead of upgrading into it. | **None.** It is the oldest release this handbook supports; there is nothing earlier to return to within the boundary. | `a0faf8b2a35d` | Restore from backup onto a [replacement server](recovery.md), or install fresh at v2.5.0. |
+| `v2.6.0` | **Supported** — `v2.5.0`. Production executed this exact migration (`a0faf8b2a35d` → `4fad9d362d0d`); see [`DEPLOY_2026-11-25_6f0089f.md`](../ops/audits/DEPLOY_2026-11-25_6f0089f.md). The self-hosting install sequence itself remains unrehearsed per the note at the top of this page. | **None.** The v2.5.0 application still references the column this release drops (`issues.eligible_for_reward`); redeploying v2.5.0 code against this schema is not compatible, independent of whether the migration itself can be reversed. | `4fad9d362d0d` | A reviewed downgrade of `4fad9d362d0d` (its downgrade is defined and was confirmed exact against production's own data — review yours before relying on it, don't run it blind) followed by redeploying v2.5.0, or restore from backup onto a replacement server. |
+| `v2.7.0` — **PENDING, not yet released** | **Unverified** — `v2.5.0` or `v2.6.0` (migrations apply in order; see [Upgrading to v2.7.0](#upgrading-to-v270)). Release validation is not yet complete; this row is not a supported path until it is tagged and this note is removed. | **None.** `e6f0a4b8c2d5` is forward-only (`migrations/forward_only_register.txt`); see [Upgrading to v2.7.0](#upgrading-to-v270). | `e6f0a4b8c2d5` | Restore from backup onto a replacement server, or upgrade to a later reviewed release once published. |
+
+Do not read the absence of a "Supported" upgrade row as evidence that a path
+fails — most of these are **Unverified**, not disproven. A successful Alembic
+migration on its own does not establish application compatibility; the
+"Supported" rows above are the ones with an actual recorded rehearsal or
+production run behind them, cited by link.
+
+`scripts/check_release_compatibility_matrix.py` keeps this table's tags and
+Alembic heads from drifting out of sync with the real release metadata and
+migration chain. It checks only what's mechanically verifiable — that a named
+tag resolves to the stated commit and that commit's migration chain has the
+stated single head, and that a tag named here as "pending" has not actually
+been cut yet. It cannot and does not check the Supported/Unverified/
+Unsupported/Prohibited compatibility judgments themselves; those stay a human
+call, recorded with their evidence.
+
 ## Releases with extra upgrade requirements
 
 Read this section only if you are **upgrading an existing installation**. A
