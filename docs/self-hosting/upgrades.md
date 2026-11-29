@@ -109,7 +109,9 @@ affects v2.2.1 and earlier. If you run one of those releases, move off it.
 > an independent installation. You are responsible for your infrastructure,
 > your data governance and the legal obligations that apply to you, such as
 > your school's or district's policies. This does not change how the
-> application itself behaves.
+> application itself behaves. If you change its foundational behavior, you are
+> maintaining a modified version of CTH, and this handbook and the matrix
+> below no longer apply to your installation.
 
 A CI check (`scripts/check_release_compatibility_matrix.py`) keeps the
 mechanical facts in this table aligned with the release tags, their Alembic

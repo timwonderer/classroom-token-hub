@@ -61,10 +61,10 @@ and restoring it brings that data back.
 > compares the restored copy with the live database and refuses the cutover
 > when the copy holds an identity the live database no longer has. When the
 > live database is gone, it cannot check, and reports the point as unverified.
-> The project does not provide a way to turn this check off. If your own
-> policies call for different behavior, that is your decision as the operator;
-> examine the change with an AI agent and understand what it would bring back
-> before making it.
+> The project does not provide a way to turn this check off. Changing it
+> changes CTH's foundational behavior: at that point you are maintaining a
+> modified version of CTH, and this handbook no longer describes your
+> installation.
 
 **Record in your private installation note:** old server IP, replacement server
 IP, CTH hostname, backup filenames, backup time, matching release SHA and the
