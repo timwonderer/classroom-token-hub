@@ -363,9 +363,10 @@ Report what the drill proves and which recovery checks remain.
 - Choose a retention window that meets the classroom deletion rules and your
   approved local policy. A backup taken before a student, class or account
   deletion can contain the deleted records even if it is your newest backup.
-  While your live database exists, the supplied restore tool refuses to bring
-  those identities back; if the live database is lost, it cannot check and
-  reports the point as unverified (see
+  When you give it the live database (`--live-url`), the supplied restore tool
+  refuses to bring those identities back. With `--live-database-lost`, meant
+  only for a database that is really gone, it cannot check and reports the
+  point as unverified (see
   [recovery](recovery.md#1-decide-which-situation-you-are-recovering-from)),
   so after a deletion, verify a replacement backup taken after it. Retiring
   affected archives, restore-drill copies and provider snapshots keeps the

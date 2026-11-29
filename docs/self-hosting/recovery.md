@@ -65,8 +65,10 @@ and restoring it brings that data back.
 > there is nothing to compare against: the tool skips the check, reports the
 > point as `UNVERIFIED` and completes, so the restored copy may contain deleted
 > identities. Keep it private until you have established what it contains.
-> `--live-database-lost` is for a lost database only; while the live database
-> exists, the project provides no way to skip the check. Changing it
+> The check runs whenever you supply `--live-url`. The tool cannot confirm that
+> a database you call lost is really gone, so `--live-database-lost` is a
+> statement you make, intended only for a lost database; the project provides
+> no other way to skip the check. Changing it
 > changes CTH's foundational behavior: at that point you are maintaining a
 > modified version of CTH, and this handbook no longer describes your
 > installation. Published security advisories still describe risks in the
