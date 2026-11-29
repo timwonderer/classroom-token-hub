@@ -14,6 +14,8 @@ The deployment record describes checks performed at release time, not a live hea
 
 **Supported fresh-install release:** [v2.5.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.5.0). This is the release the [self-hosting handbook](docs/self-hosting/README.md) and its fresh-install database bundle are validated against. It can be older than the latest stable release. A new installation starts from it, then follows the [upgrade walkthrough](docs/self-hosting/upgrades.md) to the latest stable release before real students join. The authoritative declaration is [`migrations/fresh/supported_release.json`](migrations/fresh/supported_release.json); CI checks that this line, the handbook and that file agree.
 
+**Upgrade and rollback compatibility:** before upgrading or rolling back a self-hosted installation, read the [release compatibility matrix](docs/self-hosting/upgrades.md#release-compatibility-matrix). It lists, for each supported release, the versions it can be upgraded from directly, the permitted code-only rollback targets, its Alembic head, and the recovery method when no code-only rollback exists. The matrix is maintained only there.
+
 **Branch:** `main`
 
 **License:** [Polyform Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0)
