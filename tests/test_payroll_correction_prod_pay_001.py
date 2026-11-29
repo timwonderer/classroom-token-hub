@@ -40,6 +40,7 @@ from app.services.payroll.settings import (
     payroll_setting_history,
 )
 from tests.helpers import temporal
+from tests.helpers.passkey import ensure_credential_compliance
 from tests.helpers.canonical_classroom import ProvisionedClassroom, ProvisionedStudent, login_student, login_teacher
 from tests.helpers.class_domain import enable_class_feature
 
@@ -116,6 +117,9 @@ def historical_incident_sources(app, request):
             students.append(ProvisionedStudent(user=user, seat=seat, profile=profile,
                 user_id=user.id, seat_id=seat.id, **student))
         teacher = db.session.get(User, UUID(record["teacher_user_id"]))
+        # Predecessor teachers predate the credential compliance gate; canonical teachers are
+        # compliant by default (SPEC-TEST-001), so these must be too to reach the review.
+        ensure_credential_compliance(teacher.id)
         classrooms[record["key"]] = ProvisionedClassroom(
             economy=db.session.get(ClassEconomy, record["class_id"]),
             class_id=record["class_id"], teacher_user=teacher,
