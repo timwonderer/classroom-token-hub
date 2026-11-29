@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.77 | 2026-11-28 | 3.76 | Normative |
+| SOP-DOC-001 | 3.78 | 2026-11-29 | 3.77 | Normative |
 
 ---
 
@@ -205,6 +205,7 @@ Archived material is deliberately absent; see §VI.
 - [SOP-TEST-001 — Validation Execution and Reporting](TESTING/SOP-TEST-001_Validation_Execution_And_Reporting.md)
 - [SOP-TEST-002 — Accessibility Validation and PR Gate](TESTING/SOP-TEST-002_Accessibility_Validation_And_PR_Gate.md)
 - [SOP-TEST-003 — Test Creation](TESTING/SOP-TEST-003_Test_Creation.md)
+- [SOP-TEST-004 — Release Evidence and Compatibility Validation](TESTING/SOP-TEST-004_Release_Evidence_And_Compatibility_Validation.md)
 
 ### Maps (MAP)
 - [MAP-ADV-001 — Adversarial Evidence Documentation Protocol](../MAP/MAP-ADV-001_ADVERSARIAL_EVIDENCE_DOCUMENTATION_PROTOCOL.md)
@@ -288,6 +289,10 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.78 (2026-11-29):**
+
+- Register owner approval 2026-11-29 (release evidence inheritance): INV-ARC-017 v1.4 (§V.A, evidence inheritance as a general validation principle), new SOP-TEST-004 v1.0 (release evidence and compatibility validation: five validation dimensions, two routine rehearsals per release, automated skipped-release validation on historical fixtures, synthetic keysets, structural fingerprint, invalidation and matrix evidence classes), and reference-only amendments SOP-TEST-001 v1.2, SOP-DB-004 v1.5 and SOP-DEP-002 v1.29. No tooling is introduced; v2.7.0 is unaffected.
 
 **Version 3.77 (2026-11-28):**
 
