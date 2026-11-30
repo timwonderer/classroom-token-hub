@@ -205,7 +205,7 @@ The fingerprint is computed from the PostgreSQL catalogs, field by field.
 - schemas, views and their definitions, extensions and versions;
 - ownership of every object, by role label;
 - every ACL entry on every included object, for every role that holds one, including the application role, the owner role and `PUBLIC`, and including schema `USAGE` and `CREATE` and function `EXECUTE`; default privileges;
-- attributes and memberships of every role the installer creates and of every role that holds an ACL entry on an included object;
+- attributes and memberships of every role the installer creates and of every role that holds an ACL entry on an included object, and the transitive membership closure of those roles in both directions: every membership edge reaching or leaving them (with its admin, inherit and set options), and the attributes of every role on those edges that bear on effective access;
 - row-level security: enablement and forcing per table, and every policy;
 - the Alembic revision.
 
