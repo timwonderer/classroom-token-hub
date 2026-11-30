@@ -60,12 +60,15 @@ on a custom database URL.
 ### Released baseline
 
 The latest application deployment record is [v2.7.0](docs/ops/audits/DEPLOY_2026-11-30_f4b1e39.md).
-It starts the supported migration lineage at the v2.0.0 launch baseline, makes simple interest
-non-compounding, fixes two production deadlocks and a bill-cycle race, keeps URLs, request ids,
-statement parameters and typed names out of logs, and drops the retired `issues.eligible_for_reward`
-(migration `4fad9d362d0d`). The supported fresh-install release stays v2.5.0. The record separates
-the passed deployment, backup and balance checks and owner sign-in/sign-out check from remaining
-scoped validation under [#1862](https://github.com/timwonderer/classroom-token-hub/issues/1862).
+It adds the passkey lifecycle, authenticator-app replacement behind a dedicated `totp-replace`
+passkey step-up, and the teacher and operator credential compliance gate with the Security page.
+It also fixes the ledger lineage guard and stops using the hall-pass approver column (the expand and
+code-only steps; the column drop follows in v2.8.0). Migration head `e6f0a4b8c2d5` is forward-only. The supported fresh-install release
+stays v2.5.0. The record separates the passed deployment, backup, balance and browser checks from the
+remaining items: [#1901](https://github.com/timwonderer/classroom-token-hub/issues/1901) (hall-pass
+production checks), [#1902](https://github.com/timwonderer/classroom-token-hub/issues/1902)
+(student greeting clock) and [#1903](https://github.com/timwonderer/classroom-token-hub/issues/1903)
+(first user-guide publication procedure).
 
 Recent releases also delivered Copy Configuration between classes, canonical temporal resolution,
 Hugo + Hextra developer documentation, and the host-side production release gate. The application,
