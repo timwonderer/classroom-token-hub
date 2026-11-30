@@ -6,7 +6,7 @@ A classroom behavior management and reward platform with built-in simulated fina
 
 Students earn tokens for the time they work, and spend them on rent, insurance and a class store. Teachers run the class economy without handing over student email addresses, phone numbers or school SSO. Built with Flask, SQLAlchemy and PostgreSQL. Each class period is its own isolated economy.
 
-**Latest recorded application deployment (2026-11-25 UTC):** [v2.6.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.6.0) (`6f0089f`, deployed 2026-11-25 UTC, [release record](docs/ops/audits/DEPLOY_2026-11-25_6f0089f.md)).
+**Latest recorded application deployment (2026-11-30 UTC):** [v2.7.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.0) (`f4b1e39`, deployed 2026-11-30 UTC, [release record](docs/ops/audits/DEPLOY_2026-11-30_f4b1e39.md)).
 
 The deployment record describes checks performed at release time, not a live health check.
 
