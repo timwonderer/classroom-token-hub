@@ -34,7 +34,10 @@ background reading if you want it.
 
 ## Which release this guide matches
 
-**Supported fresh-install release:** [v2.5.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.5.0)
+**Supported fresh-install release:** [v2.7.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.0)
+
+> [!NOTE]
+> [v2.5.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.5.0) also ships a fresh-install bundle and can be installed from empty, then upgraded. The [release compatibility matrix](upgrades.md#release-compatibility-matrix) lists the supported upgrade paths from it. New installations should start from v2.7.0.
 
 Two release names matter, and they can differ:
 

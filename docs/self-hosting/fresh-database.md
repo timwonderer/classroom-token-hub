@@ -28,9 +28,9 @@ Only the **supported fresh-install release** has a bundle for this procedure.
 It is declared once, in `migrations/fresh/supported_release.json` (tag, commit
 and Alembic revision), and named in the README and in
 [which release this guide matches](before-you-begin.md#which-release-this-guide-matches).
-It is currently v2.5.0, whose bundle is `migrations/fresh/a0faf8b2a35d/`,
-derived from Git commit `1e446b0ba0507df5a5075ec5c15e76b6502d6a01`. Other
-releases have no bundle of their own. Install the supported release, then
+It is currently v2.7.0, whose bundle is `migrations/fresh/e6f0a4b8c2d5/`,
+derived from Git commit `2461310a01e0fb18c9002f37f76446bcb51d9b80`. v2.5.0 also
+ships a bundle (`migrations/fresh/a0faf8b2a35d/`); other releases have none. Install the supported release, then
 upgrade. Use a trusted checkout of that release, containing the reviewed
 installer, manifest and schema together. The installer selects the bundle for
 the checkout's sole Alembic head and refuses a checkout without one. Checksums detect
@@ -135,7 +135,7 @@ For a complete installation, root runs the `postgres` and `database` stages in t
    It then locks the installed tables, exports a snapshot, checks the full
    schema digest, reads all sequence states and checks the permitted initial
    data. Only that verification transaction records the exact Alembic revision.
-   Success prints `Verified new database at revision a0faf8b2a35d`.
+   Success prints `Verified new database at revision e6f0a4b8c2d5`.
 
 5. Point the installation's application configuration at this database. Before
    opening traffic confirm `flask db current` equals `flask db heads` under
@@ -161,7 +161,7 @@ From the repository with release dependencies installed, place the reviewed
 PostgreSQL 14 binaries first on PATH. The output path must not exist:
 
 ```sh
-revision=a0faf8b2a35d  # the committed bundle to re-derive
+revision=e6f0a4b8c2d5  # the committed bundle to re-derive
 python scripts/generate_fresh_database.py \
   --source-sha "$(git rev-parse HEAD)" --revision "$revision" \
   --output /tmp/cth-reviewed-bundle

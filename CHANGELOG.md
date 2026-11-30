@@ -8,6 +8,11 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Changed
+- <!-- notes: internal -->
+
+  **Supported fresh-install release advanced to v2.7.0** (`migrations/fresh/supported_release.json`, README, `docs/self-hosting/before-you-begin.md`, `docs/self-hosting/fresh-database.md`), under SOP-DEP-002 §VII.B.2: v2.7.0 (`f4b1e39`) ships the `e6f0a4b8c2d5` bundle, and its release-candidate fresh install passed on staging (`docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md`). The README and handbook note that v2.5.0 also ships a bundle and can be installed from empty, then upgraded.
+
 ## [2.7.0] - 2026-11-30 — Passkeys, authenticator-app replacement and the credential compliance gate
 
 ### Added
