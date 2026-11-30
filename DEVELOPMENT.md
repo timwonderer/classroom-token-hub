@@ -1,7 +1,7 @@
 # Classroom Token Hub - Development Priorities
 
 **Last Reviewed:** 2026-11-03 UTC
-**Latest Recorded Application Deployment:** [v2.6.0 (`6f0089f`)](docs/ops/audits/DEPLOY_2026-11-25_6f0089f.md), 2026-11-25 UTC. This is release-record evidence, not a live production check
+**Latest Recorded Application Deployment:** [v2.7.0 (`f4b1e39`)](docs/ops/audits/DEPLOY_2026-11-30_f4b1e39.md), 2026-11-30 UTC. This is release-record evidence, not a live production check
 **Engineering State:** v2 in production; post-launch hardening
 **Integration Target:** `main` (feature branches and worktrees may differ)
 
@@ -59,7 +59,7 @@ on a custom database URL.
 
 ### Released baseline
 
-The latest application deployment record is [v2.6.0](docs/ops/audits/DEPLOY_2026-11-25_6f0089f.md).
+The latest application deployment record is [v2.7.0](docs/ops/audits/DEPLOY_2026-11-30_f4b1e39.md).
 It starts the supported migration lineage at the v2.0.0 launch baseline, makes simple interest
 non-compounding, fixes two production deadlocks and a bill-cycle race, keeps URLs, request ids,
 statement parameters and typed names out of logs, and drops the retired `issues.eligible_for_reward`
