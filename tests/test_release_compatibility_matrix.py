@@ -34,11 +34,12 @@ GOOD_ROWS = (
 )
 
 
-def _check(text=None, floor="v9.1.0", tags=("v9.1.0", "v9.2.0"), tag_heads=None, parents=None, forward_only=()):
+def _check(text=None, floor="v9.1.0", tags=("v9.1.0", "v9.2.0"), tag_heads=None, parents=None, forward_only=(),
+           recommended=None):
     return check(
         _doc(*GOOD_ROWS) if text is None else text, floor, set(tags),
         {"v9.1.0": "aaaa", "v9.2.0": "bbbb"} if tag_heads is None else tag_heads,
-        PARENTS if parents is None else parents, set(forward_only),
+        PARENTS if parents is None else parents, set(forward_only), recommended,
     )
 
 
@@ -51,7 +52,16 @@ def test_mutation_missing_markers():
 
 
 def test_mutation_wrong_floor():
-    assert any("not the supported fresh-install release v9.0.0" in p for p in _check(floor="v9.0.0"))
+    assert any("not the oldest supported release v9.0.0" in p for p in _check(floor="v9.0.0"))
+
+
+def test_recommending_a_newer_release_keeps_older_supported_rows():
+    assert _check(recommended="v9.2.0") == []
+
+
+def test_mutation_recommended_release_older_than_support_floor():
+    problems = _check(floor="v9.2.0", recommended="v9.1.0")
+    assert any("older than the oldest supported release v9.2.0" in p for p in problems)
 
 
 def test_mutation_new_tag_without_row():

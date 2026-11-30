@@ -50,8 +50,10 @@ continuing in a new session.
 ## Release compatibility matrix
 
 This table is the project's reference for which upgrades and code-only
-rollbacks are known to work between releases. It starts at the supported
-fresh-install release, which is this handbook's support boundary. It is not a
+rollbacks are known to work between releases. It starts at the oldest
+supported release, which is this handbook's support boundary. That can be
+older than the supported fresh-install release: recommending a newer release
+for new installations does not retire older ones. It is not a
 complete release history. Read it before choosing a target in step 1 and again
 before choosing a way back in [If the upgrade fails](#if-the-upgrade-fails-choose-the-way-back).
 
