@@ -8,6 +8,10 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Removed
+
+- **Retired Pulsetic and old firewall-builder scripts.** Removed `scripts/pulsetic_firewall.py`, `setup-pulsetic-firewall.sh`, `firewall_complete.py`, `setup-firewall-complete.sh` and `firewall-ips.json`, plus the Pulsetic monitoring-key comment in `templates/hall_pass_verify.html`. Pulsetic is no longer used. The scripts needed `pydo`, which is not a dependency, and they built a `cloudflare-pulsetic-firewall` rather than the production `Cloudflare` firewall. That firewall is managed in DigitalOcean, so its rules do not change.
+
 ## [2.7.0] - 2026-11-30 — Passkeys, authenticator-app replacement and the credential compliance gate
 
 ### Added
