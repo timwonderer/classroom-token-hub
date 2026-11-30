@@ -29,7 +29,7 @@ Released as `f4b1e39` on 2026-11-30 at 04:38 UTC by release run [46354471557](ht
 
 - <!-- notes: internal -->
 
-  **Fresh-install database bundle for migration head `e6f0a4b8c2d5`** (`migrations/fresh/e6f0a4b8c2d5/`), the v2.7.0 head. It was derived with `scripts/generate_fresh_database.py` from `2461310` on PostgreSQL 14.24 and passes `scripts/verify_fresh_bundles.py` alongside the `a0faf8b2a35d` and `b1b2b4599b87` bundles. The supported fresh-install release (`migrations/fresh/supported_release.json`) stays v2.5.0 until the release that ships this bundle is tagged.
+  **Fresh-install database bundle for migration head `e6f0a4b8c2d5`** (`migrations/fresh/e6f0a4b8c2d5/`), the v2.7.0 head. It was derived with `scripts/generate_fresh_database.py` from `2461310` on PostgreSQL 14.24 and passes `scripts/verify_fresh_bundles.py` alongside the `a0faf8b2a35d` and `b1b2b4599b87` bundles. The supported fresh-install release (`migrations/fresh/supported_release.json`) stays v2.5.0. v2.7.0 ships this bundle, but advancing the supported release to it is a separate owner decision under SOP-DEP-002 §VII.B.2.
 
 - <!-- notes: new, highlight -->
 
