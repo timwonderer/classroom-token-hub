@@ -6,9 +6,10 @@ must never hold the permission. The rules, over one parsed workflow:
 
 * the workflow-level `permissions` never grant `id-token: write`, nor `write-all`;
 * in a workflow triggered by `pull_request` or `pull_request_target`, a job granting
-  `id-token: write` (or `write-all`) carries an `if:` that excludes every such trigger: either
-  `github.event_name != '<trigger>'` for each, or only `github.event_name == '<other event>'`
-  alternatives joined by `||`.
+  `id-token: write` (or `write-all`) carries an `if:` that excludes every such trigger. Only two whole
+  expressions qualify: `github.event_name == '<other event>'` alternatives joined by `||`, or
+  `github.event_name != '<event>'` terms joined by `&&` naming every PR trigger. Anything else, such
+  as an exclusion inside an `||`, is a violation.
 
 Factored out of the test so it can be fed a synthetic violation (SOP-TEST-003 §IX.A).
 """
@@ -19,6 +20,7 @@ import re
 
 PR_EVENTS = {"pull_request", "pull_request_target"}
 _EQUALS_ONLY = re.compile(r"\s*github\.event_name\s*==\s*'([a-z_]+)'\s*(\|\|\s*github\.event_name\s*==\s*'([a-z_]+)'\s*)*")
+_NOT_EQUALS_ONLY = re.compile(r"\s*github\.event_name\s*!=\s*'([a-z_]+)'\s*(&&\s*github\.event_name\s*!=\s*'([a-z_]+)'\s*)*")
 
 
 def _grants_oidc(permissions) -> bool:
@@ -36,9 +38,12 @@ def _triggers(workflow: dict) -> set[str]:
 
 def _excludes(condition: str, triggers: set[str]) -> bool:
     condition = re.sub(r"^\$\{\{\s*|\s*\}\}$", "", condition.replace('"', "'").strip())
+    events = set(re.findall(r"'([a-z_]+)'", condition))
     if _EQUALS_ONLY.fullmatch(condition):
-        return not set(re.findall(r"'([a-z_]+)'", condition)) & PR_EVENTS
-    return all(re.search(rf"github\.event_name\s*!=\s*'{event}'", condition) for event in triggers)
+        return not events & PR_EVENTS
+    if _NOT_EQUALS_ONLY.fullmatch(condition):
+        return triggers <= events
+    return False
 
 
 def violations(workflow: dict) -> list[str]:

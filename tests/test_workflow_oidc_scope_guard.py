@@ -52,8 +52,16 @@ def _workflow(on, permissions=None, job_permissions=None, job_if=None):
               job_if="github.event_name == 'push' || github.event_name == 'pull_request'"),
     _workflow({"pull_request": None}, job_permissions={"id-token": "write"},
               job_if="github.event_name == 'push' || github.actor == 'someone'"),
+    # Review on #1913: an exclusion inside an OR, or OR-ed exclusions, still admit pull requests.
+    _workflow({"pull_request": None}, job_permissions={"id-token": "write"},
+              job_if="github.event_name != 'pull_request' || github.actor == 'dependabot[bot]'"),
+    _workflow({"pull_request": None, "pull_request_target": None}, job_permissions={"id-token": "write"},
+              job_if="github.event_name != 'pull_request' || github.event_name != 'pull_request_target'"),
+    _workflow({"pull_request": None}, job_permissions={"id-token": "write"},
+              job_if="!(github.event_name != 'pull_request')"),
 ], ids=["workflow-wide", "workflow-wide-push-only", "write-all", "job-no-if", "job-write-all-always",
-        "excludes-wrong-pr-event", "equality-includes-pr", "unrecognised-condition"])
+        "excludes-wrong-pr-event", "equality-includes-pr", "unrecognised-condition",
+        "exclusion-or-actor", "exclusions-or-ed", "negated-exclusion"])
 def test_guard_reports_oidc_reachable_from_pull_requests(workflow):
     assert violations(workflow)
 
@@ -65,3 +73,9 @@ def test_guard_reports_oidc_reachable_from_pull_requests(workflow):
 ])
 def test_guard_accepts_a_job_that_never_runs_on_pull_requests(job_if):
     assert violations(_workflow({"push": None, "pull_request": None}, job_permissions={"id-token": "write"}, job_if=job_if)) == []
+
+
+def test_guard_accepts_and_ed_exclusions_of_every_pr_trigger():
+    workflow = _workflow({"pull_request": None, "pull_request_target": None}, job_permissions={"id-token": "write"},
+                         job_if="github.event_name != 'pull_request' && github.event_name != 'pull_request_target'")
+    assert violations(workflow) == []
