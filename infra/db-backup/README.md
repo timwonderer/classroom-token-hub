@@ -180,7 +180,9 @@ Settings are environment variables, or `KEY=VALUE` lines in `~/cth-backup/schedu
    **YubiKey recipient** (`SOP-DB-005` D6). With the YubiKey plugged in: `age-plugin-yubikey` (follow its prompts;
    it creates the key on the YubiKey), then `age-plugin-yubikey --list >> ~/cth-backup/recipients.txt`. The file then
    holds two recipients, the owner's key and the YubiKey, and every point, pre-release ones included, is readable
-   with either. Save the YubiKey's PIN (which is also its PUK) in the password manager.
+   with either. Save the YubiKey's PIN (which is also its PUK) in the password manager. A file written under the
+   earlier two-YubiKey rule keeps a second YubiKey as a recipient: before the first point, check that
+   `grep -c '^age1' ~/cth-backup/recipients.txt` prints `2`, and delete any other `age1yubikey1…` line.
 
 2. **Read-only role on the droplet.** Only the first statement of step 3 above: `cth_backup_reader` with
    `pg_read_all_data` and `default_transaction_read_only`. The scratch database runs on the computer, so skip
@@ -192,11 +194,17 @@ Settings are environment variables, or `KEY=VALUE` lines in `~/cth-backup/schedu
    and list it in `/etc/crypttab`. The points are already encrypted to the owner's keys, so the
    volume's own encryption protects only file names, dates and sizes. No age identity is ever stored on it.
 
-   A volume formatted with ownership enabled has a `root`-owned top folder, so give the backups a folder of your own
-   (on Linux, with your user and group):
+   A volume formatted with ownership enabled has a `root`-owned top folder, so give the backups a folder of your own.
+   macOS:
 
    ```bash
    sudo install -d -o "$USER" -g staff -m 700 /Volumes/CTH-DR/cth-db-backups
+   ```
+
+   Linux:
+
+   ```bash
+   sudo install -d -o "$USER" -g "$(id -gn)" -m 700 "/media/$USER/CTH-DR/cth-db-backups"
    ```
 
 4. **Keep the points out of other backups.** A copy of a point in another backup outlives the purge that deletes it.
