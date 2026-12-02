@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.guards.browser_launch import unsafe_launches
+from tests.guards.browser_launch import docs_launch_problems, scan, unsafe_launches
 from tests.helpers.browser import browser_env, launch_chromium
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,20 +25,8 @@ except ImportError:  # pragma: no cover - environment without Playwright
 
 
 def test_every_test_browser_goes_through_the_sandboxed_launcher():
-    found = {}
-    for path in sorted((ROOT / "tests").rglob("*.py")):
-        rel = path.relative_to(ROOT).as_posix()
-        if rel.startswith("tests/guards/") or rel == "tests/test_browser_launch_guard.py":
-            continue
-        lines = unsafe_launches(rel, path.read_text())
-        if lines:
-            found[rel] = lines
-    assert found == {}
-
-
-def test_docs_browser_check_launches_sandboxed():
-    text = (ROOT / "docs-generator-proof/browser_check.py").read_text()
-    assert "chromium_sandbox=True" in text and "env=env" in text
+    # Also covers docs-generator-proof/browser_check.py; Architecture rules runs the same scan on every PR.
+    assert scan(ROOT) == {}
 
 
 @pytest.mark.parametrize("source", [
@@ -48,13 +36,45 @@ def test_docs_browser_check_launches_sandboxed():
     "browser = playwright.firefox.launch(headless=True)",
     "browser = playwright.chromium.connect_over_cdp(url)",
     "browser = playwright.chromium .launch(headless=True, chromium_sandbox=True)",
+    "browser_type = playwright.chromium",
+    "browser_type = getattr(playwright, 'x') or playwright. webkit",
 ])
 def test_guard_reports_a_direct_launch(source):
     assert unsafe_launches("tests/test_example.py", f"import x\n{source}\n") == [2]
 
 
+def test_guard_reports_a_launch_through_an_alias():
+    source = "browser_type = playwright.chromium\nbrowser = browser_type.launch(headless=True)\n"
+    assert unsafe_launches("tests/test_example.py", source) == [1]
+
+
 def test_guard_allows_the_launcher_itself():
     assert unsafe_launches("tests/helpers/browser.py", "playwright.chromium.launch(headless=True)") == []
+
+
+_DOCS_SAFE = (
+    "        env = {name: os.environ[name] for name in ('PATH', 'HOME') if name in os.environ}\n"
+    "        browser = playwright.chromium.launch(chromium_sandbox=True, env=env)\n"
+)
+
+
+def test_docs_guard_accepts_the_sandboxed_launch():
+    assert docs_launch_problems(_DOCS_SAFE) == []
+
+
+@pytest.mark.parametrize("old, new", [
+    ("{name: os.environ[name] for name in ('PATH', 'HOME') if name in os.environ}", "os.environ"),
+    ("{name: os.environ[name] for name in ('PATH', 'HOME') if name in os.environ}", "dict(os.environ)"),
+    ("chromium_sandbox=True, ", ""),
+    ("chromium_sandbox=True", "chromium_sandbox=False"),
+    (", env=env", ""),
+])
+def test_docs_guard_reports_a_near_miss(old, new):
+    assert docs_launch_problems(_DOCS_SAFE.replace(old, new))
+
+
+def test_docs_guard_reports_a_second_launch():
+    assert docs_launch_problems(_DOCS_SAFE + "        other = playwright.chromium.launch()\n")
 
 
 def test_browser_env_passes_locale_and_paths_but_no_credentials():
