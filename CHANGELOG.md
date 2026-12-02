@@ -8,6 +8,13 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Security
+
+- **EasyMDE is pinned to 2.21.0 and loaded with SRI.**
+  - **Before:** the Markdown editor on `admin_edit_item`, `admin_process_claim`, `admin_store` and `student_submit_issue` was loaded from `cdn.jsdelivr.net/npm/easymde/dist/...`, with no version and no integrity hash. Whatever npm next tagged `latest` would have run in teacher and student pages, and the CSP admits all of `cdn.jsdelivr.net`.
+  - **After:** 2.21.0, the version that URL served, with `integrity` and `crossorigin="anonymous"`. The hashes were checked against the npm tarball's published integrity, and Chromium refuses a tampered hash.
+  - **Guard:** `tests/dom/platform/test_cdn_asset_pins.py` requires every jsDelivr asset in templates to name a version and every EasyMDE tag to carry SRI.
+
 ## [2.7.0] - 2026-11-30 — Passkeys, authenticator-app replacement and the credential compliance gate
 
 Released as `f4b1e39` on 2026-11-30 at 04:38 UTC by release run [46354471557](https://github.com/timwonderer/classroom-token-hub/actions/runs/46354471557). Migration `e6f0a4b8c2d5`. Record: [DEPLOY_2026-11-30_f4b1e39.md](docs/ops/audits/DEPLOY_2026-11-30_f4b1e39.md).
