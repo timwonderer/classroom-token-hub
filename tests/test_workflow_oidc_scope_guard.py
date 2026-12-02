@@ -1,0 +1,67 @@
+"""No job that can run pull request code holds `id-token: write`.
+
+`deploy-status.yml` granted it to the whole workflow, so its pull-request `test` job could mint a
+Google Cloud identity token. The permission now sits on `deploy` alone, which runs only on push and
+manual dispatch. The guard's own rules are proved against near-miss workflows below.
+"""
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from tests.guards.workflow_oidc_scope import violations
+
+WORKFLOWS = sorted((Path(__file__).resolve().parent.parent / ".github" / "workflows").glob("*.yml"))
+
+
+@pytest.mark.parametrize("path", WORKFLOWS, ids=lambda p: p.name)
+def test_no_pull_request_job_can_mint_an_oidc_token(path):
+    assert violations(yaml.safe_load(path.read_text())) == []
+
+
+def test_status_deploy_grants_oidc_to_the_deploy_job_only():
+    workflow = yaml.safe_load((Path(__file__).resolve().parent.parent / ".github/workflows/deploy-status.yml").read_text())
+    assert "id-token" not in workflow["permissions"]
+    assert workflow["jobs"]["deploy"]["permissions"]["id-token"] == "write"
+    assert "id-token" not in (workflow["jobs"]["test"].get("permissions") or {})
+
+
+def _workflow(on, permissions=None, job_permissions=None, job_if=None):
+    job = {"runs-on": "ubuntu-latest", "steps": []}
+    if job_permissions is not None:
+        job["permissions"] = job_permissions
+    if job_if is not None:
+        job["if"] = job_if
+    workflow = {True: on, "jobs": {"deploy": job}}
+    if permissions is not None:
+        workflow["permissions"] = permissions
+    return workflow
+
+
+@pytest.mark.parametrize("workflow", [
+    # The shape deploy-status.yml had: workflow-wide, with a pull_request trigger.
+    _workflow({"push": None, "pull_request": None}, permissions={"contents": "read", "id-token": "write"}),
+    _workflow({"push": None}, permissions={"id-token": "write"}),
+    _workflow(["push", "pull_request"], permissions="write-all"),
+    _workflow({"pull_request": None}, job_permissions={"id-token": "write"}),
+    _workflow({"pull_request": None}, job_permissions="write-all", job_if="always()"),
+    _workflow({"pull_request_target": None}, job_permissions={"id-token": "write"},
+              job_if="github.event_name != 'pull_request'"),
+    _workflow({"pull_request": None}, job_permissions={"id-token": "write"},
+              job_if="github.event_name == 'push' || github.event_name == 'pull_request'"),
+    _workflow({"pull_request": None}, job_permissions={"id-token": "write"},
+              job_if="github.event_name == 'push' || github.actor == 'someone'"),
+], ids=["workflow-wide", "workflow-wide-push-only", "write-all", "job-no-if", "job-write-all-always",
+        "excludes-wrong-pr-event", "equality-includes-pr", "unrecognised-condition"])
+def test_guard_reports_oidc_reachable_from_pull_requests(workflow):
+    assert violations(workflow)
+
+
+@pytest.mark.parametrize("job_if", [
+    "github.event_name == 'push' || github.event_name == 'workflow_dispatch'",
+    "${{ github.event_name == 'push' }}",
+    "github.event_name != 'pull_request'",
+])
+def test_guard_accepts_a_job_that_never_runs_on_pull_requests(job_if):
+    assert violations(_workflow({"push": None, "pull_request": None}, job_permissions={"id-token": "write"}, job_if=job_if)) == []
