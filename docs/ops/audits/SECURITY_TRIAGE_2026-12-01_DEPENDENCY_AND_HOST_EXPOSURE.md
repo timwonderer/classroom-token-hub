@@ -21,11 +21,11 @@ Authority: INV-CORE-000 §III.2, INV-ARC-005, SOP-SEC-001 and SOP-SEC-002. The o
 |---|---|---|---|---|
 | 4.1 | `id-token: write` granted to the whole status workflow | Yes | Yes, for code pushed to an in-repo branch (136 PR runs held it) | **Fixed here**, with a guard |
 | 3.2 | Playwright 1.65.2's Chromium 159.0.8154.6 | Yes: built before the critical fixes in Chrome 158.0.8127.107 | Low in CI; real on the operator's computer, where the browser runs unsandboxed with credentials around it | Enable the sandbox; give the browser a minimal environment; move to the next Playwright release when it ships |
+| 1.1 | pip 26.2.1's vendored certifi 2026.06.17 | Yes (GHSA-6q48-6c7w-9gw2, critical) | Yes, narrowly: pip loads the vendored bundle into its `truststore` context as well, so on Linux it trusts the emSign roots. Needs an on-path attacker holding a certificate from a compromised emSign intermediate | Upgrade pip to 26.3 in the production venv now, not at the next release |
 | 5.7 | Ubuntu `redis-server` 6.0.16 (universe), the rate limiter | Yes: several post-2025 Redis advisories not patched | No remote path: loopback only, no SSRF to it found | Attach Ubuntu Pro (ESM), or move the limiter onto the 7.4 build |
 | 4.2 | Repository-level SSH deploy keys and GCP identifiers | n/a | Readable by any in-repo branch's PR run; SSH needs Tailscale, which only `main` can use | Move to `production` environment secrets |
 | 4.3 | Fork-PR approval: first-time contributors only | n/a | Approval policy, not a vulnerability | Consider "all outside collaborators" |
 | X.1 | `easymde` from jsDelivr with no version and no SRI (production pages) | n/a | Yes: npm "latest" runs in teacher and student pages | Pin a version with SRI, or self-host |
-| 1.1 | pip 26.2.1's vendored certifi 2026.06.17 | Yes (GHSA-6q48-6c7w-9gw2, critical) | No: pip uses the system trust store (`truststore`), which has no emSign root | Upgrade pip to 26.3 at the next release |
 | 1.3 | Self-hosting installs with Ubuntu's pip 22.0.2 | Yes: 7 pip advisories | Narrow: needs a malicious index response over TLS to pypi.org | Upgrade pip in the venv first; consider `--require-hashes` |
 | 1.4 | urllib3 not pinned | No: 2.8.0 is fixed | — | Pin it so a fresh install cannot drift |
 | 2.1 | Hugo 0.168.0 | Yes (GHSA-4whp, GHSA-r48v; moderate) | No: no `wrapperClass`, no vendored modules, trusted content | Upgrade to 0.170.0, verified compatible (§2.5) |
@@ -44,11 +44,21 @@ Authority: INV-CORE-000 §III.2, INV-ARC-005, SOP-SEC-001 and SOP-SEC-002. The o
 
 1. **Vendored CA bundle.** certifi before 2026.10.18 ships emSign roots whose intermediate keys were compromised
    (GHSA-6q48-6c7w-9gw2, critical). pip 26.2.1 vendors 2026.06.17, so it is **affected**; pip 26.3 vendors
-   2026.10.23 and is fixed. **Not reachable in production.**
-   - pip 26.2.1 uses the system trust store through `truststore` unless `legacy-certs` is enabled
-     (`pip/_internal/cli/index_command.py:98`).
-   - That store comes from Ubuntu's `ca-certificates` 20261130ubuntu0.22.04.1 and holds no emSign certificate.
-   - `REQUESTS_CA_BUNDLE`, `SSL_CERT_FILE`, `PIP_CERT` and every `pip.conf` are unset.
+   2026.10.23 and is fixed. **Reachable in production, narrowly.** An earlier draft of this report said it
+   was not, on the reasoning that pip uses the system trust store; that was wrong.
+   - pip 26.2.1 builds a `truststore` context unless `legacy-certs` is enabled
+     (`pip/_internal/cli/index_command.py:98`), and Ubuntu's `ca-certificates` 20261130ubuntu0.22.04.1 holds no
+     emSign certificate.
+   - But pip's session still verifies with `verify=True`, so requests sets the connection's `ca_certs` to the
+     vendored certifi bundle (`requests/adapters.py`, `cert_verify`), and urllib3 calls
+     `context.load_verify_locations(ca_certs)` on that same context (`urllib3/util/ssl_.py`). On Linux,
+     `truststore` verifies through OpenSSL with the context's store, so the vendored roots, emSign included, are
+     trusted alongside the system's. Read from pip 26.3's source, whose code path is the same as 26.2.1's; not
+     exercised on the droplet.
+   - `REQUESTS_CA_BUNDLE`, `SSL_CERT_FILE`, `PIP_CERT` and every `pip.conf` are unset, which changes none of this.
+   - Exploiting it needs a man-in-the-middle position on the droplet's path to `pypi.org` or
+     `files.pythonhosted.org` and a certificate issued under a compromised emSign intermediate. pip runs there only
+     during a release.
    The application's own certifi is 2026.10.23, which is fixed.
 2. **pip advisories.** The newest pip advisory, GHSA-qwm4-qh6w-59xr, is fixed in 26.2.0, so 26.2.1 is clear. pip's
    vendored urllib3 2.7.0 is inside the ranges of GHSA-vxq7-64xx-v4gw, GHSA-8988-9cw3-xx77 and GHSA-gh4c-6fx4-qh6g
@@ -230,14 +240,14 @@ the packages below is listed as upgradable, so each matches the archive. Ubuntu 
 
 1. Merge the `deploy-status.yml` OIDC scope fix (this change). Confirm the Workload Identity provider's attribute
    condition requires `main` or the `production` environment.
-2. Pin `easymde` to a version with SRI, or serve it from `static/`; add SRI to the other jsDelivr assets.
-3. Run browser tests with `chromium_sandbox=True` and a minimal `env`, at least on the operator's computer. Test
+2. Upgrade pip to 26.3 in the production venv before the next release runs `pip install` (§1.1).
+3. Pin `easymde` to a version with SRI, or serve it from `static/`; add SRI to the other jsDelivr assets.
+4. Run browser tests with `chromium_sandbox=True` and a minimal `env`, at least on the operator's computer. Test
    the sandbox on `ubuntu-latest` in CI. Move Playwright forward once a release ships a patched Chromium.
-4. Reboot production into kernel 5.15.0-204 in a maintenance window.
-5. Attach Ubuntu Pro (ESM) to the droplet, or point the rate limiter at the 7.4 Redis build.
-6. Move `DO_DEPLOY_KEY`, `RELEASE_DEPLOY_KEY`, `DOCS_DEPLOY_KEY` and the two GCP identifiers into the
+5. Reboot production into kernel 5.15.0-204 in a maintenance window.
+6. Attach Ubuntu Pro (ESM) to the droplet, or point the rate limiter at the 7.4 Redis build.
+7. Move `DO_DEPLOY_KEY`, `RELEASE_DEPLOY_KEY`, `DOCS_DEPLOY_KEY` and the two GCP identifiers into the
    `production` environment.
-7. Upgrade pip to 26.3 in the production venv. Have the self-hosting installer upgrade pip before installing. Pin
-   `urllib3`.
-8. Raise fork-PR approval to all outside collaborators.
-9. Move Hugo to 0.170.0 (§2.5); upgrade Tailscale to 1.104.7.
+8. Have the self-hosting installer upgrade pip before installing. Pin `urllib3`.
+9. Raise fork-PR approval to all outside collaborators.
+10. Move Hugo to 0.170.0 (§2.5); upgrade Tailscale to 1.104.7.

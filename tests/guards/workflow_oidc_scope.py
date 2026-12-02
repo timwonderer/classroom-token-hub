@@ -17,10 +17,16 @@ Factored out of the test so it can be fed a synthetic violation (SOP-TEST-003 §
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 PR_EVENTS = {"pull_request", "pull_request_target"}
 _EQUALS_ONLY = re.compile(r"\s*github\.event_name\s*==\s*'([a-z_]+)'\s*(\|\|\s*github\.event_name\s*==\s*'([a-z_]+)'\s*)*")
 _NOT_EQUALS_ONLY = re.compile(r"\s*github\.event_name\s*!=\s*'([a-z_]+)'\s*(&&\s*github\.event_name\s*!=\s*'([a-z_]+)'\s*)*")
+
+
+def workflow_files(directory: Path) -> list[Path]:
+    """Every workflow GitHub would run: both `.yml` and `.yaml`."""
+    return sorted(p for p in directory.iterdir() if p.suffix in (".yml", ".yaml"))
 
 
 def _grants_oidc(permissions) -> bool:
@@ -37,7 +43,14 @@ def _triggers(workflow: dict) -> set[str]:
 
 
 def _excludes(condition: str, triggers: set[str]) -> bool:
-    condition = re.sub(r"^\$\{\{\s*|\s*\}\}$", "", condition.replace('"', "'").strip())
+    condition = condition.replace('"', "'")
+    if "${{" in condition:
+        # Text outside `${{ }}`, even a space, makes the whole `if:` an interpolated string, always truthy.
+        wrapped = re.fullmatch(r"\$\{\{(.*)\}\}", condition, re.S)
+        if not wrapped:
+            return False
+        condition = wrapped.group(1)
+    condition = condition.strip()
     events = set(re.findall(r"'([a-z_]+)'", condition))
     if _EQUALS_ONLY.fullmatch(condition):
         return not events & PR_EVENTS

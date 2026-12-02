@@ -10,9 +10,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.guards.workflow_oidc_scope import violations
+from tests.guards.workflow_oidc_scope import violations, workflow_files
 
-WORKFLOWS = sorted((Path(__file__).resolve().parent.parent / ".github" / "workflows").glob("*.yml"))
+WORKFLOWS = workflow_files(Path(__file__).resolve().parent.parent / ".github" / "workflows")
 
 
 @pytest.mark.parametrize("path", WORKFLOWS, ids=lambda p: p.name)
@@ -59,9 +59,15 @@ def _workflow(on, permissions=None, job_permissions=None, job_if=None):
               job_if="github.event_name != 'pull_request' || github.event_name != 'pull_request_target'"),
     _workflow({"pull_request": None}, job_permissions={"id-token": "write"},
               job_if="!(github.event_name != 'pull_request')"),
+    # Review on #1913: text outside `${{ }}` turns the condition into a non-empty string, always true.
+    _workflow({"pull_request": None}, job_permissions={"id-token": "write"},
+              job_if=" ${{ github.event_name == 'push' }}"),
+    _workflow({"pull_request": None}, job_permissions={"id-token": "write"},
+              job_if="${{ github.event_name == 'push' }}\n"),
 ], ids=["workflow-wide", "workflow-wide-push-only", "write-all", "job-no-if", "job-write-all-always",
         "excludes-wrong-pr-event", "equality-includes-pr", "unrecognised-condition",
-        "exclusion-or-actor", "exclusions-or-ed", "negated-exclusion"])
+        "exclusion-or-actor", "exclusions-or-ed", "negated-exclusion", "text-before-expression",
+        "text-after-expression"])
 def test_guard_reports_oidc_reachable_from_pull_requests(workflow):
     assert violations(workflow)
 
@@ -79,3 +85,9 @@ def test_guard_accepts_and_ed_exclusions_of_every_pr_trigger():
     workflow = _workflow({"pull_request": None, "pull_request_target": None}, job_permissions={"id-token": "write"},
                          job_if="github.event_name != 'pull_request' && github.event_name != 'pull_request_target'")
     assert violations(workflow) == []
+
+
+def test_workflow_discovery_includes_yaml_and_yml(tmp_path):
+    for name in ("a.yml", "b.yaml", "notes.md"):
+        (tmp_path / name).write_text("")
+    assert [p.name for p in workflow_files(tmp_path)] == ["a.yml", "b.yaml"]

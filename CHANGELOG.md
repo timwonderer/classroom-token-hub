@@ -14,6 +14,7 @@ and this project follows semantic versioning principles.
 - **Dependency and host exposure triage** (`docs/ops/audits/SECURITY_TRIAGE_2026-12-01_DEPENDENCY_AND_HOST_EXPOSURE.md`). It covers pip and certificate trust, Hugo, Playwright and Chromium, GitHub Actions, and the production host, separating "the version is affected" from "CTH has a reachable path". Findings that need action:
   - unsandboxed browser tests on Chromium 159.0.8154.6;
   - unversioned `easymde` without SRI on teacher and student pages;
+  - production pip 26.2.1, which trusts its vendored certifi's compromised emSign roots alongside the system store;
   - the rate limiter's Redis 6.0.16 from universe without Ubuntu Pro;
   - a kernel reboot pending since 2026-11-20;
   - SSH deploy keys held as repository secrets.
