@@ -57,7 +57,14 @@ The owner deleted one test seat after the first point. The next scheduled `check
 the first point from the drive. Health CURRENT, one point on the drive and none on the computer. The seat was in a
 backup for about 25 minutes after its deletion.
 
-## 6. Found during the install
+## 6. First nightly run, unattended
+
+The computer woke at 03:10 local on its `pmset` schedule. The 03:15 `check` stood aside ("the nightly backup runs
+this hour; nothing done") and `backup` took `cth-db-20261202T111514Z-scheduled` (31,799 rows in 48 tables, restored
+and its drive copy verified), then deleted the §5 baseline from the drive. Health CURRENT, one point on the drive.
+Every hourly `check` before and after it, through 12:15 UTC, found no protected destruction since the newest point.
+
+## 7. Found during the install
 
 - The volume's top folder is owned by `root`, so the first run could not create its folder and stopped before
   touching production. The operator created an owned folder; the README drive step now includes it.

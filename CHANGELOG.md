@@ -11,7 +11,7 @@ and this project follows semantic versioning principles.
 ### Changed
 
 - **Backup drive volume renamed to `CTH-DR`** (SOP-DB-005). The scheduled backup runner now defaults to `/Volumes/CTH-DR` on macOS and `/media/$USER/CTH-DR` on Linux, the name the installed drive's backup partition carries; `CTH_BACKUP_DRIVE` still overrides it.
-- **Scheduled database backups installed** on the operator's computer and `CTH-DR` (`docs/ops/audits/BACKUP_INSTALL_2026-12-01.md`): first point verified, restore drills passed with both keys, nightly backup at 03:15 with a 03:10 wake and an hourly check at :15. The README's drive step now creates an operator-owned folder on a volume whose top folder belongs to `root`.
+- **Scheduled database backups installed** on the operator's computer and `CTH-DR` (`docs/ops/audits/BACKUP_INSTALL_2026-12-01.md`): first point verified, restore drills passed with both keys, nightly backup at 03:15 with a 03:10 wake (first unattended run 2026-12-02 passed) and an hourly check at :15. The README's drive step now creates an operator-owned folder on a volume whose top folder belongs to `root`.
 - **Backups are encrypted to the owner's key and one YubiKey** (SOP-DB-005 1.1, D6; owner ruling 2026-12-01), not two YubiKeys.
 
 ## [2.7.0] - 2026-11-30 — Passkeys, authenticator-app replacement and the credential compliance gate
