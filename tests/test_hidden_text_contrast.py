@@ -20,6 +20,7 @@ from tests.helpers.axe_wcag import (
     wcag_live_server,  # noqa: F401 -- fixture, used via pytest injection
 )
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
+from tests.helpers.browser import launch_chromium
 
 pytestmark = pytest.mark.skipif(sync_playwright is None, reason="Playwright Python package is unavailable")
 
@@ -88,7 +89,7 @@ def test_all_dashboard_text_meets_aa_contrast_hidden_text_included(app, client, 
     failures = {}
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover - browser installation varies
             skip_or_fail_without_browser(exc)
         with browser:
@@ -120,7 +121,7 @@ def test_translucent_colors_are_composited_not_skipped():
     """
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover - browser installation varies
             skip_or_fail_without_browser(exc)
         with browser:

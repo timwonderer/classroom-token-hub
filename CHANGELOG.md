@@ -8,6 +8,13 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Security
+
+- **Browser tests run Chromium sandboxed and without the developer's credentials.** Playwright adds `--no-sandbox` unless asked not to, and passes the whole process environment to the browser, so every browser test ran unsandboxed with the SSH agent socket, `gh` login and `.env` values in reach. The pages under test pull scripts from third-party CDNs.
+  - **One launcher:** all 26 test launches now go through `tests/helpers/browser.py`, which sets `chromium_sandbox=True` and passes only locale, time zone, temp and display variables. `docs-generator-proof/browser_check.py` does the same.
+  - **Guard:** `tests/test_browser_launch_guard.py` rejects any other launch, and, where Chromium is installed, checks that the real processes carry no `--no-sandbox` and cannot see a planted variable.
+  - **CI:** the accessibility gate and the full suite lift Ubuntu 24.04's AppArmor restriction on unprivileged user namespaces, which Chromium's sandbox needs.
+
 ## [2.7.0] - 2026-11-30 — Passkeys, authenticator-app replacement and the credential compliance gate
 
 Released as `f4b1e39` on 2026-11-30 at 04:38 UTC by release run [46354471557](https://github.com/timwonderer/classroom-token-hub/actions/runs/46354471557). Migration `e6f0a4b8c2d5`. Record: [DEPLOY_2026-11-30_f4b1e39.md](docs/ops/audits/DEPLOY_2026-11-30_f4b1e39.md).
