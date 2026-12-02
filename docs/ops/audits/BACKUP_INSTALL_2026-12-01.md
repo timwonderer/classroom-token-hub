@@ -49,7 +49,15 @@ and found no destroyed seat, class or user that the point would bring back. Each
 | `com.classroomtokenhub.db-backup-check` | `check` hourly at :15, except 03:15. A run started through launchd passed |
 | `pmset repeat wakeorpoweron MTWRFSU 03:10:00` | The computer wakes for the nightly run |
 
-## 5. Found during the install
+## 5. Replacement baseline, unprompted
+
+The owner deleted one test seat after the first point. The next scheduled `check`, started by launchd at
+2026-12-02 05:15 UTC with nobody triggering it, reported `protected destruction detected ({'seats': 1})`, took
+`cth-db-20261202T051510Z-baseline` (31,790 rows in 48 tables, restored and its drive copy re-hashed), then deleted
+the first point from the drive. Health CURRENT, one point on the drive and none on the computer. The seat was in a
+backup for about 25 minutes after its deletion.
+
+## 6. Found during the install
 
 - The volume's top folder is owned by `root`, so the first run could not create its folder and stopped before
   touching production. The operator created an owned folder; the README drive step now includes it.
