@@ -8,6 +8,10 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Changed
+
+- **Backup drive volume renamed to `CTH-DR`** (SOP-DB-005). The scheduled backup runner now defaults to `/Volumes/CTH-DR` on macOS and `/media/$USER/CTH-DR` on Linux, the name the installed drive's backup partition carries; `CTH_BACKUP_DRIVE` still overrides it.
+
 ## [2.7.0] - 2026-11-30 — Passkeys, authenticator-app replacement and the credential compliance gate
 
 Released as `f4b1e39` on 2026-11-30 at 04:38 UTC by release run [46354471557](https://github.com/timwonderer/classroom-token-hub/actions/runs/46354471557). Migration `e6f0a4b8c2d5`. Record: [DEPLOY_2026-11-30_f4b1e39.md](docs/ops/audits/DEPLOY_2026-11-30_f4b1e39.md).

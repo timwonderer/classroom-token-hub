@@ -154,8 +154,8 @@ platform has one (`osascript`, `notify-send`).
 
 | Platform | Scheduler | Drive mounts at | Logs |
 |---|---|---|---|
-| macOS | launchd, [`macos/`](macos/) | `/Volumes/CTH-Backup` | `~/Library/Logs/cth-db-backup/` |
-| Linux | systemd user units, [`linux/`](linux/) | `/media/$USER/CTH-Backup` | `journalctl --user -u 'cth-backup-scheduled*'` |
+| macOS | launchd, [`macos/`](macos/) | `/Volumes/CTH-DR` | `~/Library/Logs/cth-db-backup/` |
+| Linux | systemd user units, [`linux/`](linux/) | `/media/$USER/CTH-DR` | `journalctl --user -u 'cth-backup-scheduled*'` |
 
 Windows is not supported natively: `cth_db_backup.py` locks with `fcntl`. Under WSL2 the Linux steps apply, with
 the drive's WSL mount point (for example `/mnt/e`) in `CTH_BACKUP_DRIVE`; that path is untested.
@@ -186,7 +186,7 @@ Settings are environment variables, or `KEY=VALUE` lines in `~/cth-backup/schedu
    `pg_read_all_data` and `default_transaction_read_only`. The scratch database runs on the computer, so skip
    `cth_backup_verify`. Do not reuse the pre-release URL: it names the application role, which can write.
 
-3. **Drive.** Name the volume `CTH-Backup` and encrypt it: APFS (Encrypted) in Disk Utility on macOS, LUKS on Linux
+3. **Drive.** Name the volume `CTH-DR` and encrypt it: APFS (Encrypted) in Disk Utility on macOS, LUKS on Linux
    (`gnome-disks`, "Encrypt with LUKS + ext4"). Let it unlock unattended (`SOP-DB-005` D3): on macOS
    tick "Remember this password in my keychain" when first mounting it; on Linux add a key file to the LUKS volume
    and list it in `/etc/crypttab`. The points are already encrypted to the owner's keys, so the
@@ -197,7 +197,7 @@ Settings are environment variables, or `KEY=VALUE` lines in `~/cth-backup/schedu
 
    ```bash
    tmutil addexclusion ~/cth-backup
-   sudo tmutil addexclusion -v /Volumes/CTH-Backup
+   sudo tmutil addexclusion -v /Volumes/CTH-DR
    ```
 
    On Linux, exclude `~/cth-backup` and the drive from whatever backs up the home directory (Déjà Dup, Timeshift).
