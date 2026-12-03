@@ -14,6 +14,17 @@ and this project follows semantic versioning principles.
 - **Scheduled database backups installed** on the operator's computer and `CTH-DR` (`docs/ops/audits/BACKUP_INSTALL_2026-12-01.md`): first point verified, restore drills passed with both keys, nightly backup at 03:15 with a 03:10 wake (first unattended run 2026-12-02 passed) and an hourly check at :15. The README's drive step now creates an operator-owned folder on a volume whose top folder belongs to `root`.
 - **Backups are encrypted to the owner's key and one YubiKey** (SOP-DB-005 1.1, D6; owner ruling 2026-12-01), not two YubiKeys.
 
+### Security
+
+- **The status service's pull request test job can no longer mint a Google Cloud identity token.** `deploy-status.yml` granted `id-token: write` to the whole workflow, so its `test` job, which runs pull request code, held it on every PR run (136 since 2026-09-07). It is now granted to the `deploy` job alone, which runs only on push to `main` or a manual run. A new guard (`tests/test_workflow_oidc_scope_guard.py`) fails any workflow that lets a pull-request job hold the permission.
+- **Dependency and host exposure triage** (`docs/ops/audits/SECURITY_TRIAGE_2026-12-01_DEPENDENCY_AND_HOST_EXPOSURE.md`). It covers pip and certificate trust, Hugo, Playwright and Chromium, GitHub Actions, and the production host, separating "the version is affected" from "CTH has a reachable path". Findings that need action:
+  - unsandboxed browser tests on Chromium 159.0.8154.6;
+  - unversioned `easymde` without SRI on teacher and student pages;
+  - production pip 26.2.1, which trusts its vendored certifi's compromised emSign roots alongside the system store;
+  - the rate limiter's Redis 6.0.16 from universe without Ubuntu Pro;
+  - a kernel reboot pending since 2026-11-20;
+  - SSH deploy keys held as repository secrets.
+
 ## [2.7.0] - 2026-11-30 — Passkeys, authenticator-app replacement and the credential compliance gate
 
 Released as `f4b1e39` on 2026-11-30 at 04:38 UTC by release run [46354471557](https://github.com/timwonderer/classroom-token-hub/actions/runs/46354471557). Migration `e6f0a4b8c2d5`. Record: [DEPLOY_2026-11-30_f4b1e39.md](docs/ops/audits/DEPLOY_2026-11-30_f4b1e39.md).
