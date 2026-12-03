@@ -16,10 +16,11 @@ on:
       - ".github/workflows/deploy-status.yml"
   workflow_dispatch:
 
+# OIDC belongs only to `deploy`: `test` runs pull request code, which must not be
+# able to mint a Google Cloud identity token.
 permissions:
   contents: read
   packages: read
-  id-token: write
 
 env:
   GCP_PROJECT_ID: cth-production-status
@@ -68,6 +69,9 @@ jobs:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     environment: production
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
