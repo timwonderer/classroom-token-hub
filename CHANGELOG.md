@@ -24,6 +24,10 @@ and this project follows semantic versioning principles.
   - the rate limiter's Redis 6.0.16 from universe without Ubuntu Pro;
   - a kernel reboot pending since 2026-11-20;
   - SSH deploy keys held as repository secrets.
+- **Browser tests run Chromium sandboxed and without the developer's credentials.** Playwright adds `--no-sandbox` unless asked not to, and passes the whole process environment to the browser, so every browser test ran unsandboxed with the SSH agent socket, `gh` login and `.env` values in reach. The pages under test pull scripts from third-party CDNs.
+  - **One launcher:** all 26 test launches now go through `tests/helpers/browser.py`, which sets `chromium_sandbox=True` and passes only locale, time zone, temp and display variables. `docs-generator-proof/browser_check.py` does the same.
+  - **Guard:** `tests/test_browser_launch_guard.py` rejects any other launch, and, where Chromium is installed, checks that the real processes carry no `--no-sandbox` and cannot see a planted variable.
+  - **CI:** the accessibility gate and the full suite lift Ubuntu 24.04's AppArmor restriction on unprivileged user namespaces, which Chromium's sandbox needs.
 
 ## [2.7.0] - 2026-11-30 — Passkeys, authenticator-app replacement and the credential compliance gate
 

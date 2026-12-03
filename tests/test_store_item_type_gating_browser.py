@@ -27,6 +27,7 @@ from app.feats.base import FEATContext
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.store_products import publish_store_product
+from tests.helpers.browser import launch_chromium
 
 pytestmark = pytest.mark.skipif(sync_playwright is None, reason="Playwright Python package is unavailable")
 
@@ -54,7 +55,7 @@ _READ_STATE = """() => {
 def page():
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover - browser installation varies
             pytest.skip(f"Chromium is unavailable: {exc}")
         with browser:

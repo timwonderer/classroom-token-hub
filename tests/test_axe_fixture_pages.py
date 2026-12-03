@@ -20,6 +20,7 @@ from tests.helpers.axe_wcag import (
     sync_playwright,
     wcag_live_server,  # noqa: F401 -- fixture, used via pytest injection
 )
+from tests.helpers.browser import launch_chromium
 
 
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright Python package is unavailable")
@@ -29,7 +30,7 @@ def test_no_axe_violations_in_registered_fixture_states(app, wcag_live_server):
 
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover - browser installation varies
             skip_or_fail_without_browser(exc)
         with browser:

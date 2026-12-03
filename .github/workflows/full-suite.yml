@@ -75,6 +75,11 @@ jobs:
       - name: Install browser test runtime
         run: python -m playwright install --with-deps chromium
 
+      # Tests run Chromium sandboxed (tests/helpers/browser.py). Its sandbox needs unprivileged user
+      # namespaces, which Ubuntu 24.04's AppArmor restricts; this runner is discarded after the job.
+      - name: Allow the Chromium sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Run full suite
         env:
           FLASK_APP: app
