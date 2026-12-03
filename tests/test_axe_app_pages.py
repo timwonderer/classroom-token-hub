@@ -47,6 +47,7 @@ from tests.helpers.canonical_classroom import login_teacher
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
 from tests.helpers.support_domain import initialize_support_student, seed_support_issue_categories
 from tests.helpers.store_products import publish_store_product
+from tests.helpers.browser import launch_chromium
 
 
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright Python package is unavailable")
@@ -141,7 +142,7 @@ def test_no_axe_violations_across_pages_needing_no_domain_setup(app, client, wca
 
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover - browser installation varies
             skip_or_fail_without_browser(exc)
 
@@ -195,7 +196,7 @@ def test_no_axe_violations_across_feature_gated_pages(app, client, wcag_live_ser
 
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover - browser installation varies
             skip_or_fail_without_browser(exc)
 
@@ -259,7 +260,7 @@ def test_no_axe_violations_on_sysadmin_pages_with_tickets(app, client, wcag_live
 
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover - browser installation varies
             skip_or_fail_without_browser(exc)
 
@@ -301,7 +302,7 @@ def test_no_axe_violations_across_student_feature_gated_pages(app, client, wcag_
 
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover - browser installation varies
             skip_or_fail_without_browser(exc)
 
