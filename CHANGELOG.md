@@ -28,6 +28,10 @@ and this project follows semantic versioning principles.
   - **One launcher:** all 26 test launches now go through `tests/helpers/browser.py`, which sets `chromium_sandbox=True` and passes only locale, time zone, temp and display variables. `docs-generator-proof/browser_check.py` does the same.
   - **Guard:** `tests/test_browser_launch_guard.py` rejects any other launch, and, where Chromium is installed, checks that the real processes carry no `--no-sandbox` and cannot see a planted variable.
   - **CI:** the accessibility gate and the full suite lift Ubuntu 24.04's AppArmor restriction on unprivileged user namespaces, which Chromium's sandbox needs.
+- **EasyMDE is pinned to 2.21.0 and loaded with SRI.**
+  - **Before:** the Markdown editor on `admin_edit_item`, `admin_process_claim`, `admin_store` and `student_submit_issue` was loaded from `cdn.jsdelivr.net/npm/easymde/dist/...`, with no version and no integrity hash. Whatever npm next tagged `latest` would have run in teacher and student pages, and the CSP admits all of `cdn.jsdelivr.net`.
+  - **After:** 2.21.0, the version that URL served, with `integrity` and `crossorigin="anonymous"`. The hashes were checked against the npm tarball's published integrity, and Chromium refuses a tampered hash.
+  - **Guard:** `tests/dom/platform/test_cdn_asset_pins.py` requires every jsDelivr asset in templates to name a version and every EasyMDE tag to carry SRI.
 
 ## [2.7.0] - 2026-11-30 — Passkeys, authenticator-app replacement and the credential compliance gate
 
