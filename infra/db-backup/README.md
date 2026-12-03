@@ -154,8 +154,8 @@ platform has one (`osascript`, `notify-send`).
 
 | Platform | Scheduler | Drive mounts at | Logs |
 |---|---|---|---|
-| macOS | launchd, [`macos/`](macos/) | `/Volumes/CTH-Backup` | `~/Library/Logs/cth-db-backup/` |
-| Linux | systemd user units, [`linux/`](linux/) | `/media/$USER/CTH-Backup` | `journalctl --user -u 'cth-backup-scheduled*'` |
+| macOS | launchd, [`macos/`](macos/) | `/Volumes/CTH-DR` | `~/Library/Logs/cth-db-backup/` |
+| Linux | systemd user units, [`linux/`](linux/) | `/media/$USER/CTH-DR` | `journalctl --user -u 'cth-backup-scheduled*'` |
 
 Windows is not supported natively: `cth_db_backup.py` locks with `fcntl`. Under WSL2 the Linux steps apply, with
 the drive's WSL mount point (for example `/mnt/e`) in `CTH_BACKUP_DRIVE`; that path is untested.
@@ -177,27 +177,42 @@ Settings are environment variables, or `KEY=VALUE` lines in `~/cth-backup/schedu
      repository if the distribution lacks 14) and `age-plugin-yubikey` from its release page;
      `CTH_BACKUP_PG_BIN=/usr/lib/postgresql/14/bin`. Add yourself to the `docker` group.
 
-   **YubiKey recipients** (`SOP-DB-005` D6). For each of the two YubiKeys: `age-plugin-yubikey` (follow its prompts;
-   it creates the key on the YubiKey and prints an `age1yubikey1…` recipient), then append that recipient to
-   `~/cth-backup/recipients.txt`, which then holds three lines: the owner's key and the two YubiKeys. Every point,
-   pre-release ones included, is then readable with any one of the three. Keep one YubiKey away from the computer.
+   **YubiKey recipient** (`SOP-DB-005` D6). With the YubiKey plugged in: `age-plugin-yubikey` (follow its prompts;
+   it creates the key on the YubiKey), then `age-plugin-yubikey --list >> ~/cth-backup/recipients.txt`. The file then
+   holds two recipients, the owner's key and the YubiKey, and every point, pre-release ones included, is readable
+   with either. Save the YubiKey's PIN (which is also its PUK) in the password manager. A file written under the
+   earlier two-YubiKey rule keeps a second YubiKey as a recipient: before the first point, check that
+   `grep -c '^age1' ~/cth-backup/recipients.txt` prints `2`, and delete any other `age1yubikey1…` line.
 
 2. **Read-only role on the droplet.** Only the first statement of step 3 above: `cth_backup_reader` with
    `pg_read_all_data` and `default_transaction_read_only`. The scratch database runs on the computer, so skip
    `cth_backup_verify`. Do not reuse the pre-release URL: it names the application role, which can write.
 
-3. **Drive.** Name the volume `CTH-Backup` and encrypt it: APFS (Encrypted) in Disk Utility on macOS, LUKS on Linux
+3. **Drive.** Name the volume `CTH-DR` and encrypt it: APFS (Encrypted) in Disk Utility on macOS, LUKS on Linux
    (`gnome-disks`, "Encrypt with LUKS + ext4"). Let it unlock unattended (`SOP-DB-005` D3): on macOS
    tick "Remember this password in my keychain" when first mounting it; on Linux add a key file to the LUKS volume
    and list it in `/etc/crypttab`. The points are already encrypted to the owner's keys, so the
    volume's own encryption protects only file names, dates and sizes. No age identity is ever stored on it.
+
+   A volume formatted with ownership enabled has a `root`-owned top folder, so give the backups a folder of your own.
+   macOS:
+
+   ```bash
+   sudo install -d -o "$USER" -g staff -m 700 /Volumes/CTH-DR/cth-db-backups
+   ```
+
+   Linux:
+
+   ```bash
+   sudo install -d -o "$USER" -g "$(id -gn)" -m 700 "/media/$USER/CTH-DR/cth-db-backups"
+   ```
 
 4. **Keep the points out of other backups.** A copy of a point in another backup outlives the purge that deletes it.
    On macOS, even with no Time Machine destination today (`tmutil destinationinfo`):
 
    ```bash
    tmutil addexclusion ~/cth-backup
-   sudo tmutil addexclusion -v /Volumes/CTH-Backup
+   sudo tmutil addexclusion -v /Volumes/CTH-DR
    ```
 
    On Linux, exclude `~/cth-backup` and the drive from whatever backs up the home directory (Déjà Dup, Timeshift).
@@ -229,7 +244,7 @@ Settings are environment variables, or `KEY=VALUE` lines in `~/cth-backup/schedu
    ~/cth-backup-venv/bin/python ~/cth-backup/scheduled/bin/cth_backup_scheduled.py drill   # deletes the identity
    ```
 
-   Then once per YubiKey, with it plugged in: `age-plugin-yubikey --identity > ~/cth-backup/identity.txt` (a stub
+   Then with the YubiKey plugged in: `age-plugin-yubikey --identity > ~/cth-backup/identity.txt` (a stub
    naming the key on the YubiKey, not the key itself) and the same `drill`. It asks for the PIN and a touch.
 
 8. **Enable the schedule and the wake.** The computer wakes five minutes before the nightly run and the runner keeps

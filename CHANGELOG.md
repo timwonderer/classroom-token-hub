@@ -8,6 +8,12 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Changed
+
+- **Backup drive volume renamed to `CTH-DR`** (SOP-DB-005). The scheduled backup runner now defaults to `/Volumes/CTH-DR` on macOS and `/media/$USER/CTH-DR` on Linux, the name the installed drive's backup partition carries; `CTH_BACKUP_DRIVE` still overrides it.
+- **Scheduled database backups installed** on the operator's computer and `CTH-DR` (`docs/ops/audits/BACKUP_INSTALL_2026-12-01.md`): first point verified, restore drills passed with both keys, nightly backup at 03:15 with a 03:10 wake (first unattended run 2026-12-02 passed) and an hourly check at :15. The README's drive step now creates an operator-owned folder on a volume whose top folder belongs to `root`.
+- **Backups are encrypted to the owner's key and one YubiKey** (SOP-DB-005 1.1, D6; owner ruling 2026-12-01), not two YubiKeys.
+
 ### Security
 
 - **The status service's pull request test job can no longer mint a Google Cloud identity token.** `deploy-status.yml` granted `id-token: write` to the whole workflow, so its `test` job, which runs pull request code, held it on every PR run (136 since 2026-09-07). It is now granted to the `deploy` job alone, which runs only on push to `main` or a manual run. A new guard (`tests/test_workflow_oidc_scope_guard.py`) fails any workflow that lets a pull-request job hold the permission.
