@@ -134,7 +134,7 @@ restore)
   # Last step: the tunnel is closed and any identity deleted however this exits, including the guards below.
   trap 'if [ -f "$ID" ]; then { rm -P "$ID" 2>/dev/null || rm -f "$ID"; }; echo "identity deleted"; fi; close_tunnel' EXIT
   [ -f "$ID" ] || { echo "missing $ID"; exit 1; }
-  # recipients.txt may hold several keys (the owner's and two YubiKeys, SOP-DB-005 D6); this identity must be one.
+  # recipients.txt may hold several keys (the owner's and a YubiKey, SOP-DB-005 D6); this identity must be one.
   grep -qxF "$(age-keygen -y "$ID")" "$CTH_BACKUP_AGE_RECIPIENTS_FILE" \
     || { echo "identity is not one of the keys in recipients.txt"; exit 1; }
   P=$(latest dump.age); [ -n "$P" ] || { echo "no point in $CTH_BACKUP_STATE_DIR (set CTH_BACKUP_STATE_DIR to the backup's directory)"; exit 1; }
