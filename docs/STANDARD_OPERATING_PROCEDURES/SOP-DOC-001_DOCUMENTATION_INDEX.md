@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.77 | 2026-11-28 | 3.76 | Normative |
+| SOP-DOC-001 | 3.78 | 2026-12-01 | 3.77 | Normative |
 
 ---
 
@@ -180,7 +180,7 @@ Archived material is deliberately absent; see §VI.
 - [SOP-DB-002 — Deprecated Symbols Registry](DATABASE/SOP-DB-002_Deprecated_Symbols_Registry.md)
 - [SOP-DB-003 — Schema Change Gate](DATABASE/SOP-DB-003_Schema_Change_Proposals.md)
 - [SOP-DB-004 — Live-v2 Migration and Semantic-Versioning Contract](DATABASE/SOP-DB-004_Live_V2_Migration_And_Versioning_Contract.md)
-- [SOP-DB-005 — Database Backup and Restore](DATABASE/SOP-DB-005_Database_Backup_And_Restore.md) — v1.0 (2026-11-25): scheduled, encrypted, verified recovery points on an encrypted external drive from the operator's computer; one copy of the newest verified point; no restore of destroyed identities. Not yet installed.
+- [SOP-DB-005 — Database Backup and Restore](DATABASE/SOP-DB-005_Database_Backup_And_Restore.md) — v1.1 (2026-12-01; D6: one YubiKey). v1.0 (2026-11-25): scheduled, encrypted, verified recovery points on an encrypted external drive from the operator's computer; one copy of the newest verified point; no restore of destroyed identities. Installed 2026-12-01.
 
 ### Procedures — Deployment (SOP-DEP)
 - [SOP-DEP-001 — v2 Live-Test Runbook](DEPLOYMENT/SOP-DEP-001_Live_Test_Runbook.md) — v2.13: initial-host and rehearsal scope; §VI lists `CONFIGURATION_EXPORT_KEY`; §XI points to the two browser-validation templates; §XI.A no cross-scope attempts on a host serving live classes.
@@ -288,6 +288,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.78 (2026-12-01):**
+- SOP-DB-005 v1.1: D6 uses one YubiKey (owner ruling 2026-12-01); installed the same day.
 
 **Version 3.77 (2026-11-28):**
 
