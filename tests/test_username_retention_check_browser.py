@@ -31,6 +31,7 @@ from flask import render_template
 
 from app import app as flask_app
 from app.forms import StudentPinPassphraseForm, StudentVerifySavedUsernameForm
+from tests.helpers.browser import launch_chromium
 
 pytestmark = pytest.mark.skipif(sync_playwright is None, reason="Playwright Python package is unavailable")
 
@@ -73,7 +74,7 @@ def _setup_page_html():
 def page():
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover - browser installation varies
             pytest.skip(f"Chromium is unavailable: {exc}")
         with browser:

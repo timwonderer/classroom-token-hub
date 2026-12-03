@@ -25,6 +25,7 @@ from tests.helpers.axe_wcag import (
     sync_playwright,
     wcag_live_server,  # noqa: F401 -- fixture, used via pytest injection
 )
+from tests.helpers.browser import launch_chromium
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES_DIR = REPO_ROOT / "templates"
@@ -233,7 +234,7 @@ def test_4_an_axe_violation_in_fixture_rendered_markup_fails(app, wcag_live_serv
     states = [_state("probe_bad.html"), _state("probe_good.html")]
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover - browser installation varies
             skip_or_fail_without_browser(exc)
         with browser:
@@ -254,7 +255,7 @@ def test_a_fixture_that_cannot_render_is_reported_by_the_audit(app, wcag_live_se
         raise RuntimeError("boom")
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover
             skip_or_fail_without_browser(exc)
         with browser:
