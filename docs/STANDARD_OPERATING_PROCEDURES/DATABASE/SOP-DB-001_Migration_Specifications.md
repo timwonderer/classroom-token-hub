@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DB-001       | 1.9     | 2026-11-24     | 1.8 | Normative |
+| SOP-DB-001       | 1.10    | 2026-11-29     | 1.9 | Normative |
 
 > [!IMPORTANT]
 > This is the **Single Source of Truth** for all database migration policies, best practices, and workflows in the Classroom Economy project. All contributors must adhere to these standards.
@@ -23,6 +23,9 @@ Normative (SOP Tier). Subordinate to INV-CORE-000.
 - `INV-CORE-001_CAPABILITY_BASED_ARCHITECTURE_AND_AUTHORITY_MODEL.md`
 - `INV-ARC-017_GENERAL_TESTING_INVARIANTS.md`
 - `SOP-DB-003_Schema_Change_Proposals.md`
+- `SOP-DB-006_Upgrade_Path_Evidence_And_Fixture_Lineage.md` — self-hosted upgrade-path compatibility
+  claims and historical fixture lineages built from this document's schema-era/baseline vocabulary
+  (§V.C) are governed there, not here
 
 ## V. The Golden Rules
 
@@ -606,6 +609,8 @@ for fk in inspector.get_foreign_keys('students'):
 ## XI. Resources
 - [Alembic Documentation](https://alembic.sqlalchemy.org/)
 - [SQLAlchemy Inspector API](https://docs.sqlalchemy.org/en/20/core/reflection.html)
+- `SOP-DB-006_Upgrade_Path_Evidence_And_Fixture_Lineage.md` — self-hosted upgrade-path evidence,
+  composed/skip-path validation, and historical fixture lineages
 ## XII. Amendment
 
 ### Revision History
@@ -635,5 +640,10 @@ for fk in inspector.get_foreign_keys('students'):
 > supported v2 lineage begins at the v2.0.0 launch baseline `d7a3e9b1c5f2`; the 171 pre-launch
 > revisions and the 2026-09-28 frozen SQL become provenance. §V.B is retired as an exception and kept
 > as provenance; Golden Rule 3 now names §V.A only.
+>
+> v1.10 (2026-11-29): cross-references `SOP-DB-006`, which implements `INV-ARC-017` §VIII for
+> self-hosted upgrade-path evidence and historical fixture lineages built on this document's §V.C
+> schema-era vocabulary (owner rulings 2026-11-29). No rule in this document changes; §V.C remains
+> the sole normative source for schema-era and baseline-replacement equivalence.
 
 Revisions to this document require incrementing the version number, updating the Effective Date, and populating the Supersedes field.

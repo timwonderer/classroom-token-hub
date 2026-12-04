@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| INV-ARC-017      | 1.3     | 2026-09-06     | INV-ARC-017 v1.2 | Constitutional |
+| INV-ARC-017      | 1.4     | 2026-11-29     | INV-ARC-017 v1.3 | Constitutional |
 
 ## I. Purpose
 
@@ -41,6 +41,7 @@ Constitutional within `INV-ARC`. Derived from `INV-CORE-000` Section III.7, `No 
 - `docs/STANDARD_OPERATING_PROCEDURES/TESTING/SOP-TEST-001_Validation_Execution_And_Reporting.md`
 - `docs/STANDARD_OPERATING_PROCEDURES/TESTING/SOP-TEST-002_Accessibility_Validation_And_PR_Gate.md`
 - `docs/FEATURE-EXECUTION/FEAT-CORE-000_FEATURE_EXECUTION_CONSTITUTIONAL_DIRECTIVE.md`
+- `docs/STANDARD_OPERATING_PROCEDURES/DATABASE/SOP-DB-006_Upgrade_Path_Evidence_And_Fixture_Lineage.md` (implements §VIII)
 
 ## V. Testing Invariants
 
@@ -91,6 +92,19 @@ Every validation claim must preserve:
 
 Do not claim broader coverage than the executed evidence supports.
 
-## VIII. Amendment
+## VIII. Evidence Inheritance for Upgrade-Path Validation
+
+Validating every upgrade path between every pair of supported releases by full manual rehearsal does not scale with the number of supported releases. This section establishes, as a constitutional validation principle, when and how evidence already established for one upgrade path may justify treating a related, not-yet-rehearsed path as validated — without weakening §V.6 or §V.10 above. It states the principle and its limits only; release-specific procedure is implemented by the dedicated SOP named in Dependencies, which may not narrow or contradict it.
+
+1. **Dimensions.** Evidence for an upgrade path is evaluated across five independent dimensions, each proven or not on its own terms: Structural equivalence (S), Data integrity (D), Audit continuity (A), Operational correctness (O), and Runtime evidence (R — itself split into locally-exercisable behavior and externally-dependent behavior requiring a live third party). No dimension may be inferred from another, and no compatibility claim may cite fewer dimensions than it actually covers.
+2. **Methodology reuse is not result inheritance.** An unchanged domain contract permits reusing the same validation methodology — the same invariant query, the same structural comparator, the same audit-continuity check — against a new path. It never permits treating that methodology's prior output as proof for the new path. Every applicable dimension's check executes fresh against the actual migrated state of the specific path being evaluated, consistent with §V.6.
+3. **Composed evidence is a distinct, labeled category.** A validation claim for a path established through automated execution against representative historical data, rather than through a full manual rehearsal, must be labeled as such and must state which dimensions it covers and which it does not — it is never represented as equivalent to a full rehearsal, consistent with §V.10 and §VII.
+4. **Invalidation is path-specific, not merely step-specific.** A procedure, check, or operational step being textually unchanged does not establish that it is unaffected; an explicit applicability check must confirm that nothing upstream of it in the validated span changed what it actually receives or produces, particularly for cumulative operational prerequisites across every intermediate release.
+5. **Historical representativeness cannot be assumed from structural similarity.** Data reaching a given release through its actual historical migration path is not established to be equivalent to freshly-synthesized data at the same schema revision. Representative historical data used for composed evidence must be reconstructed through the actual chain of lawful release execution it is meant to represent, not synthesized independently at each revision.
+6. **No cryptographic or authentication bypass.** Nothing in this section authorizes weakening, replacing, or exempting any authentication, authorization, or cryptographic verification step to make evidence easier to produce or compare. A reproducible, isolated synthetic environment for generating and reusing evidence is permitted; a verification exemption is not.
+
+## IX. Amendment
 
 Revisions to this document must increment the version number, update the effective date, preserve compatibility with `INV-CORE-000` and `INV-CORE-001`, and update any dependent SOP or tracker references that rely on this invariant.
+
+> v1.4 (2026-11-29): adds §VIII, Evidence Inheritance for Upgrade-Path Validation (owner rulings 2026-11-29), establishing the five-dimension (S/D/A/O/R) evidence model and the methodology-reuse-not-result-inheritance principle for self-hosted upgrade-path compatibility claims. Procedure, fixture-lineage construction, and compatibility-matrix labeling are implemented by `SOP-DB-006`, not by this invariant. No other rule changes.
