@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DEP-002 | 1.29 | 2026-11-29 | 1.28 | Normative |
+| SOP-DEP-002 | 1.30 | 2026-12-04 | 1.29 | Normative |
 
 ## I. Purpose
 
@@ -299,6 +299,14 @@ proves that bundle derives from the migration lineage.
    instructions with a notice in `before-you-begin.md` and the README until a safe release is declared. The security
    release record says which was done.
 
+4. **Support lifecycle.** Recommending a release and supporting a release are separate decisions. The oldest supported
+   release is declared once, in `release/support.json` (`oldest_supported`), and the release compatibility matrix in
+   `docs/self-hosting/upgrades.md` starts at it. Advancing the supported fresh-install release under rule 2 does not
+   retire an older release, and shipping a fresh-install bundle does not confer support indefinitely. A release leaves
+   support only by an explicit owner lifecycle decision that moves `oldest_supported` and removes its matrix rows in the
+   same PR. The supported fresh-install release may not be older than `oldest_supported`. CI
+   (`scripts/check_release_compatibility_matrix.py`) enforces both.
+
 ### VII.C Credential migration
 
 The `pyotp` dependency gate that stood here is superseded: enforcement is the credential compliance gate
@@ -424,7 +432,9 @@ Record:
 
 Revisions to this document require incrementing the version number, updating the Effective Date, and populating the Supersedes field. Subordinate to CORE changes.
 
-**Version 1.29 (2026-11-29):** §XII: compatibility claims for self-hosted upgrade paths follow `SOP-TEST-004`; owner approval 2026-11-29.
+**Version 1.30 (2026-12-04):** §XII: compatibility claims for self-hosted upgrade paths follow `SOP-TEST-004`; owner approval 2026-11-29.
+
+**Version 1.29 (2026-11-30):** §VII.B.4: support lifecycle separated from the fresh-install recommendation; the oldest supported release is declared in `release/support.json` and retired only by explicit owner decision; owner ruling 2026-11-30.
 
 **Version 1.28 (2026-11-28):** §VII.C: the dependency-gated pyotp migration is superseded by the credential compliance gate (DOM-IDEN-003 §VII.A); the rule against accelerating a credential migration is kept; owner approval 2026-11-28.
 

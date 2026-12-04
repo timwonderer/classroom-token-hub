@@ -9,6 +9,12 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Changed
+- <!-- notes: internal -->
+
+  **Supported fresh-install release advanced to v2.7.0** (`migrations/fresh/supported_release.json`, README, `docs/self-hosting/before-you-begin.md`, `docs/self-hosting/fresh-database.md`), under SOP-DEP-002 §VII.B.2: v2.7.0 (`f4b1e39`) ships the `e6f0a4b8c2d5` bundle, and its release-candidate fresh install passed on staging (`docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md`). The README and handbook note that v2.5.0 also ships a bundle and can be installed from empty, then upgraded.
+- <!-- notes: internal -->
+
+  **Support lifecycle separated from the fresh-install recommendation** (SOP-DEP-002 v1.29 §VII.B.4, `release/support.json`, `scripts/check_release_compatibility_matrix.py`). The oldest supported release (v2.5.0) is declared explicitly and is where the compatibility matrix starts. Recommending a newer release does not retire an older one, shipping a bundle does not confer lasting support, and a release leaves support only by an owner decision that moves the declaration. CI refuses a fresh-install release older than the declared floor.
 
 - **Backup drive volume renamed to `CTH-DR`** (SOP-DB-005). The scheduled backup runner now defaults to `/Volumes/CTH-DR` on macOS and `/media/$USER/CTH-DR` on Linux, the name the installed drive's backup partition carries; `CTH_BACKUP_DRIVE` still overrides it.
 - **Scheduled database backups installed** on the operator's computer and `CTH-DR` (`docs/ops/audits/BACKUP_INSTALL_2026-12-01.md`): first point verified, restore drills passed with both keys, nightly backup at 03:15 with a 03:10 wake (first unattended run 2026-12-02 passed) and an hourly check at :15. The README's drive step now creates an operator-owned folder on a volume whose top folder belongs to `root`.

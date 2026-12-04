@@ -50,8 +50,10 @@ continuing in a new session.
 ## Release compatibility matrix
 
 This table is the project's reference for which upgrades and code-only
-rollbacks are known to work between releases. It starts at the supported
-fresh-install release, which is this handbook's support boundary. It is not a
+rollbacks are known to work between releases. It starts at the oldest
+supported release, which is this handbook's support boundary. That can be
+older than the supported fresh-install release: recommending a newer release
+for new installations does not retire older ones. It is not a
 complete release history. Read it before choosing a target in step 1 and again
 before choosing a way back in [If the upgrade fails](#if-the-upgrade-fails-choose-the-way-back).
 
@@ -74,7 +76,7 @@ the migration chain.
 <!-- release-compatibility-matrix:start -->
 | Release | State | Direct upgrade from | Code-only rollback to | Alembic head | Recovery when code-only rollback is unavailable |
 | --- | --- | --- | --- | --- | --- |
-| v2.5.0 | Released | **Unsupported** releases before v2.5.0 (outside the support boundary; see below) | **Unsupported** releases before v2.5.0<br>**Prohibited** v2.2.1 and earlier (published security advisories; see below) | `a0faf8b2a35d` | Supported fresh-install release. Restore a verified backup onto a replacement target ([recovery](recovery.md)). |
+| v2.5.0 | Released | **Unsupported** releases before v2.5.0 (outside the support boundary; see below) | **Unsupported** releases before v2.5.0<br>**Prohibited** v2.2.1 and earlier (published security advisories; see below) | `a0faf8b2a35d` | Oldest supported release (ships a fresh-install bundle; new installations start from the supported fresh-install release instead). Restore a verified backup onto a replacement target ([recovery](recovery.md)). |
 | v2.6.0 | Released | **Supported** v2.5.0 (project-hosted production upgrade, [release record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/DEPLOY_2026-11-25_6f0089f.md); this walkthrough, [rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md)) | **None**: v2.5.0 code still maps `issues.eligible_for_reward`, which `4fad9d362d0d` removes ([release record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/DEPLOY_2026-11-25_6f0089f.md)) | `4fad9d362d0d` | Restore a verified pre-upgrade backup onto a replacement target, or apply a reviewed fix-forward. Downgrading `4fad9d362d0d` to `a0faf8b2a35d` and then returning to v2.5.0 code is defined but **Unverified** on this layout. |
 | v2.7.0 | Released | **Supported** v2.6.0 (project-hosted production upgrade, [release record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/DEPLOY_2026-11-30_f4b1e39.md))<br>**Unverified** v2.5.0, skipping v2.6.0 (no skipped-release run of the tagged release) | **None**: `e6f0a4b8c2d5` is forward-only | `e6f0a4b8c2d5` | Restore a verified pre-upgrade backup onto a replacement target, or upgrade to a reviewed fixed release. See [Upgrading to v2.7.0](#upgrading-to-v270). |
 <!-- release-compatibility-matrix:end -->

@@ -292,7 +292,7 @@ Their surviving content lives at:
 
 **Version 3.79 (2026-12-03):**
 
-- Register owner approval 2026-11-29 (release evidence inheritance): INV-ARC-017 v1.4 (§V.A, evidence inheritance as a general validation principle), new SOP-TEST-004 v1.0 (release evidence and compatibility validation: five validation dimensions, two routine rehearsals per release, automated skipped-release validation on historical fixtures, synthetic keysets, structural fingerprint, invalidation and matrix evidence classes), and reference-only amendments SOP-TEST-001 v1.2, SOP-DB-004 v1.5 and SOP-DEP-002 v1.29. No tooling is introduced; v2.7.0 is unaffected.
+- Register owner approval 2026-11-29 (release evidence inheritance): INV-ARC-017 v1.4 (§V.A, evidence inheritance as a general validation principle), new SOP-TEST-004 v1.0 (release evidence and compatibility validation: five validation dimensions, two routine rehearsals per release, automated skipped-release validation on historical fixtures, synthetic keysets, structural fingerprint, invalidation and matrix evidence classes), and reference-only amendments SOP-TEST-001 v1.2, SOP-DB-004 v1.5 and SOP-DEP-002 v1.30. No tooling is introduced; v2.7.0 is unaffected.
 
 **Version 3.78 (2026-12-01):**
 - SOP-DB-005 v1.1: D6 uses one YubiKey (owner ruling 2026-12-01); installed the same day.

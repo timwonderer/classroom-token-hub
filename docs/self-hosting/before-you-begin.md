@@ -34,7 +34,10 @@ background reading if you want it.
 
 ## Which release this guide matches
 
-**Supported fresh-install release:** [v2.5.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.5.0)
+**Supported fresh-install release:** [v2.7.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.0)
+
+> [!NOTE]
+> [v2.5.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.5.0) also ships a fresh-install bundle and remains a supported release, and the [release compatibility matrix](upgrades.md#release-compatibility-matrix) lists the supported upgrade paths from it. This handbook's install steps are written and validated for v2.7.0 only, so follow them with v2.7.0.
 
 Two release names matter, and they can differ:
 
@@ -51,8 +54,9 @@ release. If the two are the same, there is nothing to upgrade. With only
 practice data in it, the installation is at its safest point for a first
 upgrade.
 
-Install no other release from scratch. A release that isn't the supported
-fresh-install release has no validated fresh-install bundle in this guide, and
+With this guide, install no other release from scratch. A release that isn't
+the supported fresh-install release has no validated fresh-install bundle in
+this guide, and
 the database stage refuses a checkout whose release has no bundle. Do not use a
 branch such as `main`, a pre-release, or an untagged commit. Testing an exact
 unreleased commit is a separate maintainer rehearsal.
