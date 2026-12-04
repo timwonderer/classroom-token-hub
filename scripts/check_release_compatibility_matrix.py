@@ -5,8 +5,11 @@ releases can be upgraded from and rolled back to. This check needs no database a
 covers only what can be verified mechanically. It fails unless:
 
 * the matrix is present, has the expected columns, and lists releases in ascending order;
-* its first row is the supported fresh-install release (``migrations/fresh/supported_release.json``);
-* every tag at or after that release has exactly one ``Released`` row, every ``Released``
+* its first row is the oldest supported release (``release/support.json``), an explicit
+  support-lifecycle declaration: shipping a fresh-install bundle neither confers nor ends support;
+* the supported fresh-install release (``migrations/fresh/supported_release.json``) is not older
+  than that floor, so recommending a newer release for new installs never retires an older one;
+* every tag at or after the floor has exactly one ``Released`` row, every ``Released``
   row has a tag, and a ``Pending`` row exists only for an untagged version, as the last row;
 * each ``Released`` row's Alembic head is that tag's sole migration head, and a ``Pending``
   row's head is this checkout's sole head;
@@ -28,6 +31,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 MATRIX_DOC = "docs/self-hosting/upgrades.md"
 DECLARATION = "migrations/fresh/supported_release.json"
+SUPPORT = "release/support.json"
 REGISTER = "migrations/forward_only_register.txt"
 START, END = "<!-- release-compatibility-matrix:start -->", "<!-- release-compatibility-matrix:end -->"
 COLUMNS = ["Release", "State", "Direct upgrade from", "Code-only rollback to", "Alembic head",
@@ -100,10 +104,11 @@ def sole_head(parents):
     return heads.pop() if len(heads) == 1 else None
 
 
-def check(text, floor, tags, tag_heads, checkout_parents, forward_only):
+def check(text, floor, tags, tag_heads, checkout_parents, forward_only, recommended=None):
     """Every problem with the matrix. Inputs are plain data, so each rule is testable.
 
-    ``tags``: every vX.Y.Z tag. ``tag_heads``: {tag: sole head at that tag, or None}.
+    ``floor``: the oldest supported release. ``recommended``: the supported fresh-install release
+    (defaults to ``floor``). ``tags``: every vX.Y.Z tag. ``tag_heads``: {tag: sole head at that tag, or None}.
     ``checkout_parents``: this checkout's revision graph. ``forward_only``: registered revisions.
     """
     rows, problems = parse_matrix(text)
@@ -116,7 +121,11 @@ def check(text, floor, tags, tag_heads, checkout_parents, forward_only):
     if versions != sorted(versions, key=vkey) or len(set(versions)) != len(versions):
         problems.append(f"matrix releases must be unique and ascending: {versions}")
     if versions[0] != floor:
-        problems.append(f"the matrix starts at {versions[0]}, not the supported fresh-install release {floor}")
+        problems.append(f"the matrix starts at {versions[0]}, not the oldest supported release {floor} ({SUPPORT})")
+    recommended = recommended or floor
+    if VERSION.fullmatch(recommended) and vkey(recommended) < vkey(floor):
+        problems.append(f"the supported fresh-install release {recommended} is older than the oldest supported "
+                        f"release {floor}; retire releases only by moving {SUPPORT} deliberately")
     by_version = {r["Release"]: r for r in rows}
     in_scope = sorted((t for t in tags if VERSION.fullmatch(t) and vkey(t) >= vkey(floor)), key=vkey)
     for tag in in_scope:
@@ -187,7 +196,8 @@ def read_register(path):
 
 
 def main():
-    floor = json.loads((ROOT / DECLARATION).read_text())["tag"]
+    floor = json.loads((ROOT / SUPPORT).read_text())["oldest_supported"]
+    recommended = json.loads((ROOT / DECLARATION).read_text())["tag"]
     tags = set((git("tag", "--list", "v*") or "").split())
     tag_heads = {}
     for tag in tags:
@@ -197,7 +207,7 @@ def main():
             tag_heads[tag] = sole_head(parse_revisions([s for s in sources if s]))
     checkout = parse_revisions(p.read_text() for p in sorted((ROOT / "migrations/versions").glob("*.py")))
     problems = check((ROOT / MATRIX_DOC).read_text(encoding="utf-8"), floor, tags, tag_heads, checkout,
-                     read_register(ROOT / REGISTER))
+                     read_register(ROOT / REGISTER), recommended)
     if problems:
         sys.exit("Release compatibility matrix check failed:\n" + "\n".join(problems))
     print(f"Release compatibility matrix agrees with tags from {floor}, migration heads and the forward-only register.")

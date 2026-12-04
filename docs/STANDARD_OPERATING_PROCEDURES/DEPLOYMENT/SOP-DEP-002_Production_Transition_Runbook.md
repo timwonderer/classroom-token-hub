@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DEP-002 | 1.28 | 2026-11-28 | 1.27 | Normative |
+| SOP-DEP-002 | 1.29 | 2026-11-30 | 1.28 | Normative |
 
 ## I. Purpose
 
@@ -299,6 +299,14 @@ proves that bundle derives from the migration lineage.
    instructions with a notice in `before-you-begin.md` and the README until a safe release is declared. The security
    release record says which was done.
 
+4. **Support lifecycle.** Recommending a release and supporting a release are separate decisions. The oldest supported
+   release is declared once, in `release/support.json` (`oldest_supported`), and the release compatibility matrix in
+   `docs/self-hosting/upgrades.md` starts at it. Advancing the supported fresh-install release under rule 2 does not
+   retire an older release, and shipping a fresh-install bundle does not confer support indefinitely. A release leaves
+   support only by an explicit owner lifecycle decision that moves `oldest_supported` and removes its matrix rows in the
+   same PR. The supported fresh-install release may not be older than `oldest_supported`. CI
+   (`scripts/check_release_compatibility_matrix.py`) enforces both.
+
 ### VII.C Credential migration
 
 The `pyotp` dependency gate that stood here is superseded: enforcement is the credential compliance gate
@@ -422,6 +430,8 @@ Record:
 > **v1.11 (2026-10-14), documentation modernization.** §VIII and §X's verification checklist cited verification routes by `join_code`: `/admin/export-students?join_code=<owned-join-code>` and `POST /student/switch-class/<join_code>`. Checked against the live routes — `/admin/export-students` takes no query parameter at all (the class comes from the admin's session/sidebar context via `_resolve_admin_class_context`), and `/student/switch-class/<class_id>` takes `class_id` as its path parameter, not `join_code`. Corrected both to match, bringing this document in line with `SOP-DEP-001` §XI, which already states the canonical route takes `class_id` and that `join_code` there is the retired alias form.
 
 Revisions to this document require incrementing the version number, updating the Effective Date, and populating the Supersedes field. Subordinate to CORE changes.
+
+**Version 1.29 (2026-11-30):** §VII.B.4: support lifecycle separated from the fresh-install recommendation; the oldest supported release is declared in `release/support.json` and retired only by explicit owner decision; owner ruling 2026-11-30.
 
 **Version 1.28 (2026-11-28):** §VII.C: the dependency-gated pyotp migration is superseded by the credential compliance gate (DOM-IDEN-003 §VII.A); the rule against accelerating a credential migration is kept; owner approval 2026-11-28.
 
