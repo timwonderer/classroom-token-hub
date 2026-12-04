@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DEP-002 | 1.29 | 2026-11-30 | 1.28 | Normative |
+| SOP-DEP-002 | 1.30 | 2026-12-04 | 1.29 | Normative |
 
 ## I. Purpose
 
@@ -417,6 +417,7 @@ Record:
 ## XII. Scope Boundary
 
 - This runbook governs production release execution and operator records.
+- Evidence for compatibility claims about self-hosted upgrade paths (the release compatibility matrix) follows `SOP-TEST-004`; this runbook does not restate it.
 - Broader operational taxonomy changes and route-family cleanup are outside this runbook and are tracked as issues on the [CTH Backlog](https://github.com/users/timwonderer/projects/6) project.
 - Version 1.5 deferred them until after two documents. One, `SPECS/V2_ADMIN_ROUTE_REFACTOR.md`, was never written. The other, `MAP-CLASS-002` (archived 2026-09-28), described the `class_id`-first model that INV-ARC-019 and DOM-IDEN-001 now govern. Version 1.6 changes no procedure in this runbook.
 
@@ -430,6 +431,8 @@ Record:
 > **v1.11 (2026-10-14), documentation modernization.** §VIII and §X's verification checklist cited verification routes by `join_code`: `/admin/export-students?join_code=<owned-join-code>` and `POST /student/switch-class/<join_code>`. Checked against the live routes — `/admin/export-students` takes no query parameter at all (the class comes from the admin's session/sidebar context via `_resolve_admin_class_context`), and `/student/switch-class/<class_id>` takes `class_id` as its path parameter, not `join_code`. Corrected both to match, bringing this document in line with `SOP-DEP-001` §XI, which already states the canonical route takes `class_id` and that `join_code` there is the retired alias form.
 
 Revisions to this document require incrementing the version number, updating the Effective Date, and populating the Supersedes field. Subordinate to CORE changes.
+
+**Version 1.30 (2026-12-04):** §XII: compatibility claims for self-hosted upgrade paths follow `SOP-TEST-004`; owner approval 2026-11-29.
 
 **Version 1.29 (2026-11-30):** §VII.B.4: support lifecycle separated from the fresh-install recommendation; the oldest supported release is declared in `release/support.json` and retired only by explicit owner decision; owner ruling 2026-11-30.
 

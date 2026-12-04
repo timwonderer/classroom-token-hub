@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DB-004 | 1.4 | 2026-11-24 | 1.3 | Normative |
+| SOP-DB-004 | 1.5 | 2026-11-29 | 1.4 | Normative |
 
 > [!NOTE]
 > §VII and §VIII record the owner ruling of 2026-10-06 on compatibility: physical schema coexistence
@@ -282,8 +282,13 @@ the named independent observer; and the version assigned under §X with the leve
 - `SOP-DEP-001` §XIV defers to `migrations/forward_only_register.txt` for the complete list of
   forward-only revisions; §V.5 gives the definition.
 - `SOP-DEP-002` is unchanged. §IX adds evidence to its checklist; it removes none.
+- `SOP-TEST-004` governs evidence for release compatibility claims. The classes and historical states
+  defined in §VI determine which of its invalidation triggers a release fires.
 
 ## XIII. Amendment
+
+> v1.5 (2026-11-29): §XII refers release compatibility evidence to `SOP-TEST-004`. No classification
+> or versioning rule changes. Owner approval 2026-11-29.
 
 > v1.4 (2026-11-24): §V.1 described production's history as the frozen baseline plus the chain;
 > production never executed the frozen baseline. §V.1 now separates what production executed, what
