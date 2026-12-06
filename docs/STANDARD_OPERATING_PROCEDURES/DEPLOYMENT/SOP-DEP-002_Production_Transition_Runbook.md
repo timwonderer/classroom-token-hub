@@ -234,7 +234,8 @@ advisory and are recorded as such, never as the independent verifier.
     restore results), the step 8 summary row, release run, §VIII results, rollback, follow-ups. Each follow-up is an issue on the
     [CTH Backlog](https://github.com/users/timwonderer/projects/6) project, opened before the record merges, and the record links it rather than
     describing open work in prose. In the same PR, update the
-    version in `README.md` and `DEVELOPMENT.md`; where §VII.B.6 calls for it, move the recommended release for running
+    version in `README.md` and `DEVELOPMENT.md`; change this release's matrix row in `docs/self-hosting/upgrades.md`
+    from `Pending` to `Released`, leaving its designation and path entries as their evidence supports; where §VII.B.6 calls for it, move the recommended release for running
     installations to this release and update its security notice to say the release is published; and make the first
     line of the CHANGELOG section exactly:
 
