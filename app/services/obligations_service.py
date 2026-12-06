@@ -8,8 +8,11 @@ Does not perform writes; FEATs own all mutation.
 from __future__ import annotations
 
 import enum
+from collections import defaultdict
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import NamedTuple
@@ -217,8 +220,7 @@ def resolve_assessment_amount(assessment: ObligationAssessment) -> Decimal:
     policy_uuid = assessment.policy_uuid
 
     if obligation_type == 'RENT' and policy_uuid:
-        from app.models import RentSettings
-        rent = RentSettings.query.filter_by(policy_uuid=policy_uuid).first()
+        rent = get_rent_settings_for_policy_uuid(policy_uuid)
         if rent and rent.rent_amount is not None:
             return Decimal(str(rent.rent_amount))
 
@@ -228,8 +230,7 @@ def resolve_assessment_amount(assessment: ObligationAssessment) -> Decimal:
         # amount is the rent policy's configured late penalty, NOT the rent
         # principal. The LATE_FEE assessment carries the same rent policy_uuid so
         # the penalty amount resolves from the same authoritative settings row.
-        from app.models import RentSettings
-        rent = RentSettings.query.filter_by(policy_uuid=policy_uuid).first()
+        rent = get_rent_settings_for_policy_uuid(policy_uuid)
         if rent and rent.late_penalty_amount is not None:
             return Decimal(str(rent.late_penalty_amount))
 
@@ -323,12 +324,108 @@ class ObligationState:
         return self.status is ObligationStatusCode.OUTSTANDING
 
 
+@dataclass
+class _ClassObligationSnapshot:
+    """Every obligation event of one class, loaded at once and grouped by correlation."""
+    class_id: str
+    events: list = field(default_factory=list)
+    assessment: dict = field(default_factory=dict)
+    satisfaction: dict = field(default_factory=lambda: defaultdict(list))
+    withdrawal: dict = field(default_factory=dict)
+    rent_settings: dict = field(default_factory=dict)
+    # The identity map holds rows weakly; these references keep them there.
+    pinned: list = field(default_factory=list)
+
+    def covers(self, correlation_id: str) -> bool:
+        return correlation_id in self.assessment or correlation_id in self.satisfaction \
+            or correlation_id in self.withdrawal
+
+
+_active_snapshot: ContextVar[_ClassObligationSnapshot | None] = ContextVar(
+    "class_obligation_snapshot", default=None,
+)
+
+
+def _snapshot_covering(correlation_id: str) -> _ClassObligationSnapshot | None:
+    snapshot = _active_snapshot.get()
+    return snapshot if snapshot is not None and snapshot.covers(correlation_id) else None
+
+
+@contextmanager
+def class_obligation_snapshot(class_id: str):
+    """Answer per-correlation reads for ``class_id`` from one batch load.
+
+    The class-wide rent views derive the state of every assessment the class has
+    ever issued; one query per correlation made them grow with every cycle. Inside
+    this block the per-correlation getters below, and the Ledger rows and bill
+    cycles they reach through the session identity map, come from a handful of
+    queries. Correlations outside the class fall through to the normal queries.
+    For read paths only: a write inside the block would not be seen.
+    """
+    if (active := _active_snapshot.get()) is not None and active.class_id == class_id:
+        yield active
+        return
+
+    from app.models import RentSettings
+
+    events = (
+        db.session.query(ObligationAssessment)
+        .filter(ObligationAssessment.class_id == class_id)
+        .order_by(ObligationAssessment.timestamp.asc(), ObligationAssessment.id.asc())
+        .all()
+    )
+    snapshot = _ClassObligationSnapshot(class_id=class_id, events=events)
+    for event in events:
+        if event.event_type == 'ASSESSMENT':
+            snapshot.assessment.setdefault(event.correlation_id, event)
+        elif event.event_type in ('PAYMENT', 'WAIVED'):
+            snapshot.satisfaction[event.correlation_id].append(event)
+        elif event.event_type == 'WITHDRAWN':
+            snapshot.withdrawal.setdefault(event.correlation_id, event)
+
+    # Loaded for the identity map: db.session.get() then serves them without SQL.
+    txn_ids = {e.ledger_transaction_id for e in events if e.ledger_transaction_id}
+    if txn_ids:
+        snapshot.pinned += db.session.query(Transaction).filter(Transaction.id.in_(txn_ids)).all()
+    cycle_ids = {e.bill_cycle_id for e in events if e.bill_cycle_id}
+    cycles = (
+        db.session.query(BillCycle).filter(BillCycle.id.in_(cycle_ids)).all() if cycle_ids else []
+    )
+    snapshot.pinned += cycles
+    policy_uuids = {e.policy_uuid for e in events if e.policy_uuid}
+    policy_uuids |= {c.policy_uuid for c in cycles if c.policy_uuid}
+    if policy_uuids:
+        snapshot.rent_settings = {
+            r.policy_uuid: r
+            for r in RentSettings.query.filter(RentSettings.policy_uuid.in_(policy_uuids)).all()
+        }
+
+    token = _active_snapshot.set(snapshot)
+    try:
+        yield snapshot
+    finally:
+        _active_snapshot.reset(token)
+
+
+def get_rent_settings_for_policy_uuid(policy_uuid: str | None):
+    """The RentSettings version a ``policy_uuid`` names, or None."""
+    if not policy_uuid:
+        return None
+    snapshot = _active_snapshot.get()
+    if snapshot is not None and policy_uuid in snapshot.rent_settings:
+        return snapshot.rent_settings[policy_uuid]
+    from app.models import RentSettings
+    return RentSettings.query.filter_by(policy_uuid=policy_uuid).first()
+
+
 def get_assessment_for_correlation(correlation_id: str) -> ObligationAssessment | None:
     """
     Retrieve the original ASSESSMENT event for a correlation.
 
     Per DOM-OBL-001 §VII: exactly one ASSESSMENT per correlation_id.
     """
+    if (snapshot := _snapshot_covering(correlation_id)) is not None:
+        return snapshot.assessment.get(correlation_id)
     return (
         db.session.query(ObligationAssessment)
         .filter_by(correlation_id=correlation_id, event_type='ASSESSMENT')
@@ -360,6 +457,8 @@ def get_obligations_arising_from(source_correlation_id: str) -> list[ObligationA
 
 def get_withdrawal_event(correlation_id: str) -> ObligationAssessment | None:
     """The WITHDRAWN event for a correlation, if the assessment was withdrawn (§V.8)."""
+    if (snapshot := _snapshot_covering(correlation_id)) is not None:
+        return snapshot.withdrawal.get(correlation_id)
     return (
         db.session.query(ObligationAssessment)
         .filter_by(correlation_id=correlation_id, event_type="WITHDRAWN")
@@ -369,6 +468,8 @@ def get_withdrawal_event(correlation_id: str) -> ObligationAssessment | None:
 
 def get_satisfaction_events(correlation_id: str) -> list[ObligationAssessment]:
     """Retrieve all PAYMENT and WAIVED events for a correlation (in order)."""
+    if (snapshot := _snapshot_covering(correlation_id)) is not None:
+        return list(snapshot.satisfaction.get(correlation_id, ()))
     return (
         db.session.query(ObligationAssessment)
         .filter(
@@ -566,6 +667,12 @@ def get_assessment_events_for_seat_class(
     Optionally filter by obligation_type (RENT, INSURANCE_PREMIUM).
     Returns in creation order (immutable append-only facts).
     """
+    snapshot = _active_snapshot.get()
+    if snapshot is not None and snapshot.class_id == class_id:
+        return [
+            e for e in snapshot.events
+            if e.seat_id == seat_id and (not obligation_type or e.obligation_type == obligation_type)
+        ]
     query = (
         db.session.query(ObligationAssessment)
         .filter_by(seat_id=seat_id, class_id=class_id)

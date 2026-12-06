@@ -199,9 +199,7 @@ def build_rent_policy_projection(
 
 
 def _resolve_rent_settings_for_policy_uuid(policy_uuid: str | None) -> RentSettings | None:
-    if not policy_uuid:
-        return None
-    return db.session.query(RentSettings).filter_by(policy_uuid=policy_uuid).first()
+    return obligations_service.get_rent_settings_for_policy_uuid(policy_uuid)
 
 
 def _build_late_fee_rows(seat_id: int, class_id: str, now_utc) -> tuple[list, Decimal]:
@@ -718,51 +716,52 @@ def build_class_obligation_summary(
         'past_due_overdue': 0,
     }
 
-    for seat in seats:
-        view = build_student_obligation_view(seat.id, class_id, obligation_type)
-        if not view:
-            # No obligations for this seat yet
-            continue
+    with obligations_service.class_obligation_snapshot(class_id):
+        for seat in seats:
+            view = build_student_obligation_view(seat.id, class_id, obligation_type)
+            if not view:
+                # No obligations for this seat yet
+                continue
 
-        current = view.current_period
-        if not current:
-            continue
+            current = view.current_period
+            if not current:
+                continue
 
-        # Map to status bucket
-        if current.get('is_paid') or current.get('is_waived'):
-            status = 'up_to_date'
-            status_counts['up_to_date'] += 1
-        elif current.get('is_preview'):
-            status = 'outstanding'
-            status_counts['outstanding'] += 1
-        elif current.get('is_past_due'):
-            # TODO: Distinguish between grace period and truly overdue
-            # For now, lump all past_due together
-            status = 'past_due_overdue'
-            status_counts['past_due_overdue'] += 1
-        else:
-            status = 'outstanding'
-            status_counts['outstanding'] += 1
+            # Map to status bucket
+            if current.get('is_paid') or current.get('is_waived'):
+                status = 'up_to_date'
+                status_counts['up_to_date'] += 1
+            elif current.get('is_preview'):
+                status = 'outstanding'
+                status_counts['outstanding'] += 1
+            elif current.get('is_past_due'):
+                # TODO: Distinguish between grace period and truly overdue
+                # For now, lump all past_due together
+                status = 'past_due_overdue'
+                status_counts['past_due_overdue'] += 1
+            else:
+                status = 'outstanding'
+                status_counts['outstanding'] += 1
 
-        # Get student name from IdentityProfile
-        profile = db.session.query(IdentityProfile).filter_by(seat_id=seat.id).first()
-        if profile:
-            student_name = f"{profile.first_name} {profile.last_name}".strip()
-        else:
-            student_name = "Unnamed student"
+            # Get student name from IdentityProfile
+            profile = db.session.query(IdentityProfile).filter_by(seat_id=seat.id).first()
+            if profile:
+                student_name = f"{profile.first_name} {profile.last_name}".strip()
+            else:
+                student_name = "Unnamed student"
 
-        student_rows.append({
-            'seat_id': seat.id,
-            'public_id': seat.public_id,
-            'student_name': student_name,
-            'status': status,
-            'due_date': current.get('due_date'),
-            'amount_due': current.get('amount_due', Decimal('0.00')),
-            'amount_paid': current.get('amount_paid', Decimal('0.00')),
-            'balance': current.get('balance', Decimal('0.00')),
-            'days_overdue': current.get('days_overdue'),
-            'is_waived': current.get('is_waived', False),
-        })
+            student_rows.append({
+                'seat_id': seat.id,
+                'public_id': seat.public_id,
+                'student_name': student_name,
+                'status': status,
+                'due_date': current.get('due_date'),
+                'amount_due': current.get('amount_due', Decimal('0.00')),
+                'amount_paid': current.get('amount_paid', Decimal('0.00')),
+                'balance': current.get('balance', Decimal('0.00')),
+                'days_overdue': current.get('days_overdue'),
+                'is_waived': current.get('is_waived', False),
+            })
 
     now_utc = canonical_temporal_resolver(
         CLASS_LEVEL_EVALUATION,
@@ -864,39 +863,40 @@ def get_outstanding_rent_by_seat(class_id: str) -> list[dict]:
         .all()
     )
     rows: list[dict] = []
-    for seat in seats:
-        assessments = get_rent_assessments_for_seat_class(seat.id, class_id)
-        outstanding = [a for a in assessments if a.is_outstanding]
-        if not outstanding:
-            continue
-        profile = db.session.query(IdentityProfile).filter_by(seat_id=seat.id).first()
-        student_name = (
-            f"{profile.first_name} {profile.last_name}".strip()
-            if profile else "Unnamed student"
-        )
-        rows.append({
-            'seat_id': seat.id,
-            'public_id': seat.public_id,
-            'student_name': student_name,
-            'outstanding_count': len(outstanding),
-            'outstanding_total': sum(
-                (a.assessed_amount - a.total_paid for a in outstanding),
-                Decimal('0.00'),
-            ),
-            'assessments': [
-                {
-                    'correlation_id': a.correlation_id,
-                    'assessment_id': a.assessment_id,
-                    'due_at': a.due_at,
-                    'due_at_iso': _utc_iso(a.due_at),
-                    'due_on_display': format_date(SimpleNamespace(class_id=class_id), a.due_at) if a.due_at else None,
-                    'assessed_amount': a.assessed_amount,
-                    'remaining_amount': a.assessed_amount - a.total_paid,
-                    'is_past_due': a.is_past_due,
-                }
-                for a in outstanding
-            ],
-        })
+    with obligations_service.class_obligation_snapshot(class_id):
+        for seat in seats:
+            assessments = get_rent_assessments_for_seat_class(seat.id, class_id)
+            outstanding = [a for a in assessments if a.is_outstanding]
+            if not outstanding:
+                continue
+            profile = db.session.query(IdentityProfile).filter_by(seat_id=seat.id).first()
+            student_name = (
+                f"{profile.first_name} {profile.last_name}".strip()
+                if profile else "Unnamed student"
+            )
+            rows.append({
+                'seat_id': seat.id,
+                'public_id': seat.public_id,
+                'student_name': student_name,
+                'outstanding_count': len(outstanding),
+                'outstanding_total': sum(
+                    (a.assessed_amount - a.total_paid for a in outstanding),
+                    Decimal('0.00'),
+                ),
+                'assessments': [
+                    {
+                        'correlation_id': a.correlation_id,
+                        'assessment_id': a.assessment_id,
+                        'due_at': a.due_at,
+                        'due_at_iso': _utc_iso(a.due_at),
+                        'due_on_display': format_date(SimpleNamespace(class_id=class_id), a.due_at) if a.due_at else None,
+                        'assessed_amount': a.assessed_amount,
+                        'remaining_amount': a.assessed_amount - a.total_paid,
+                        'is_past_due': a.is_past_due,
+                    }
+                    for a in outstanding
+                ],
+            })
 
     rows.sort(key=lambda r: (r['student_name'].lower(), r['seat_id']))
     return rows
