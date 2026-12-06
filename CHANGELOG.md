@@ -22,6 +22,7 @@ and this project follows semantic versioning principles.
 
 ### Security
 
+- **cryptography 51.0.1.** Moves the OpenSSL bundled in the `cryptography` wheel from 4.0.3 to 4.1.1. Skips 51.0.0, whose Fernet rejects keys with surrounding whitespace or non-canonical base64; the production key was checked and is canonical.
 - **The status service's pull request test job can no longer mint a Google Cloud identity token.** `deploy-status.yml` granted `id-token: write` to the whole workflow, so its `test` job, which runs pull request code, held it on every PR run (136 since 2026-09-07). It is now granted to the `deploy` job alone, which runs only on push to `main` or a manual run. A new guard (`tests/test_workflow_oidc_scope_guard.py`) fails any workflow that lets a pull-request job hold the permission.
 - **Dependency and host exposure triage** (`docs/ops/audits/SECURITY_TRIAGE_2026-12-01_DEPENDENCY_AND_HOST_EXPOSURE.md`). It covers pip and certificate trust, Hugo, Playwright and Chromium, GitHub Actions, and the production host, separating "the version is affected" from "CTH has a reachable path". Findings that need action:
   - unsandboxed browser tests on Chromium 159.0.8154.6;
