@@ -39,20 +39,32 @@ background reading if you want it.
 > [!NOTE]
 > [v2.5.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.5.0) also ships a fresh-install bundle and remains a supported release, and the [release compatibility matrix](upgrades.md#release-compatibility-matrix) lists the supported upgrade paths from it. This handbook's install steps are written and validated for v2.7.0 only, so follow them with v2.7.0.
 
-Two release names matter, and they can differ:
+**Recommended release for running installations:** [v2.7.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.0)
 
-| Name | What it is | Where to find it |
+Several release facts matter, and they can differ:
+
+| Name | What it tells you | Where to find it |
 | --- | --- | --- |
-| **Supported fresh-install release** | The tagged release this handbook and its fresh-install database bundle were validated against. Every new installation starts from it. | The line above, the project README, and `migrations/fresh/supported_release.json` in the repository, which is the authoritative declaration; CI checks that all three agree. |
-| **Latest stable release** | The newest published stable version of CTH. | The [Releases page](https://github.com/timwonderer/classroom-token-hub/releases) and the project README |
+| **Latest stable release** | The newest published version of CTH. Publishing a release does not mean this handbook has been checked against it. | The [Releases page](https://github.com/timwonderer/classroom-token-hub/releases) and the project README |
+| **Support lifecycle** | Which releases this handbook still covers: every release in the [release compatibility matrix](upgrades.md#release-compatibility-matrix). | The matrix, which starts at the oldest supported release |
+| **Self-hosting validation** | Whether the project has checked this handbook's install and upgrade steps on a release: **Supported**, **Not yet validated** or **Validation withdrawn**. This is a record of past checks, not advice about which release to run. | The Self-hosting column of the [release compatibility matrix](upgrades.md#release-compatibility-matrix) |
+| **Supported fresh-install release** | The release every new installation starts from. Its fresh install was rehearsed with this handbook. Starting from it does not make it the release to keep running. | The line above, the project README, and `migrations/fresh/supported_release.json`, the authoritative declaration; CI checks that all three agree. |
+| **Upgrade paths** | Whether an upgrade from one particular release to another has been rehearsed (**Supported**) or not (**Unverified**). | The Direct upgrade from column of the [release compatibility matrix](upgrades.md#release-compatibility-matrix) |
+| **Recommended release for running installations** | The release the project currently advises every installation to run, usually because of security fixes. It is always a published release, and it can be newer than any release whose upgrade has been rehearsed. | The line above, the project README, and `release/support.json`; CI checks that all three agree. |
 
 **Install the supported fresh-install release, then upgrade.** Parts 3 to 6
 install the supported fresh-install release exactly and check it with practice
 data. Once Part 7's backup and restore drill passes, and **before real students
-join**, follow the [upgrade walkthrough](upgrades.md) to the latest stable
-release. If the two are the same, there is nothing to upgrade. With only
-practice data in it, the installation is at its safest point for a first
-upgrade.
+join**, follow the [upgrade walkthrough](upgrades.md) to the recommended release
+for running installations. If the two are the same, there is nothing to
+upgrade. With only practice data in it, the installation is at its safest point
+for a first upgrade.
+
+> [!WARNING]
+> **v2.7.0 has security problems that v2.7.1 fixes, and v2.7.1 is being
+> released.** Read [Security notices](upgrades.md#security-notices). Until a new
+> installation runs the fixed release, keep it out of reach of anyone you do
+> not trust; that section says how.
 
 With this guide, install no other release from scratch. A release that isn't
 the supported fresh-install release has no validated fresh-install bundle in

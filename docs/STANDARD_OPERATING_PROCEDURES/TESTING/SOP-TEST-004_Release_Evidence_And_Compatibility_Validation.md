@@ -2,11 +2,11 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-TEST-004     | 1.0     | 2026-11-29     | None       | Standard Operating Procedure |
+| SOP-TEST-004     | 1.1     | 2026-12-06     | 1.0        | Standard Operating Procedure |
 
 ## I. Purpose
 
-This SOP defines how evidence for release compatibility claims is produced, recorded, reused and invalidated, so that each release needs two ordinary manual staging rehearsals and every other supported path is established by scoped automated runtime evidence, without weakening the integrity, provenance or scope of any claim.
+This SOP defines how evidence for release compatibility claims is produced, recorded, reused and invalidated, so that a release is designated Supported for self-hosting after two ordinary manual staging rehearsals and every other supported path is established by scoped automated runtime evidence, without weakening the integrity, provenance or scope of any claim.
 
 ## II. Scope
 
@@ -67,14 +67,23 @@ A **path** is a source release (or an empty server) and a target release. The **
 
 ## VI. Release Validation Set
 
-For each release R under ordinary conditions:
+A release R is designated **Supported** for self-hosting (`SOP-DEP-002` §VII.B.5) only when, under ordinary conditions:
 
-1. **Rehearsed fresh install of R** on the reference environment, following the handbook as published in R. O is executed; S, D, R and A are executed on the result.
-2. **Rehearsed adjacent upgrade** to R, following the handbook. O, S, D, A and R are executed.
+1. **Rehearsed fresh install of R** on the reference environment, following the handbook as published in R. Where R ships no fresh-install bundle, this is the handbook's documented fresh-install path to R: a fresh install of the supported fresh-install release followed by the documented upgrade to R. O is executed; S, D, R and A are executed on the result.
+2. **Rehearsed adjacent upgrade** to R from the newest earlier release designated Supported, following the handbook. O, S, D, A and R are executed.
 3. **Automated validation of every skipped-release path** into R (§X–§XIV). S, D, A and R are executed for every applicable fixture. O is inherited only under §VIII.2. Until the Automated class is available (§XVII), a skipped-release path is either rehearsed as its own path or stays **Unverified**.
 4. **Additional rehearsals** for every path and step that an invalidation (§IX) reaches, scoped to what it reaches.
 
 Rehearsals 1 and 2 are the only routine manual runs. Additional rehearsals are required only by a named invalidation.
+
+### VI.1 Validation is separate from release
+
+1. A software release and its project-hosted deployment are established under `SOP-DEP-002` §VII.A. Neither the tag, the GitHub release, the version number nor the project-hosted deployment establishes any self-hosting claim. For releases after v2.7.0, a project-hosted deployment is not evidence for a matrix entry or a designation; it may be recorded beside them as production evidence, labeled as such.
+2. A release may be tagged and deployed before its validation set is complete. Its designation is then **Not yet validated** and its path entries are **Unverified**.
+3. Each path entry is established by its own evidence. The adjacent-upgrade rehearsal (§VI, item 2) makes that path **Supported** when it passes, without waiting for the fresh-install rehearsal (§VI, item 1). The designation becomes Supported only when both have passed.
+4. The validation set may be completed after the tag. The designation and entries then change by PR, linking the records, with no new tag or version.
+5. When a release that is not yet validated fixes defects reachable on self-hosted installations (`SOP-DEP-002` §VII.B.3), or is the recommended release for running installations (§VII.B.6), its adjacent-upgrade rehearsal is scheduled ahead of other validation work, with priority proportional to the severity and applicability of the fixes it carries, and is tracked as a backlog issue linked from the release record.
+6. An invalidation (§IX) that reaches a Supported entry returns it to **Unverified** until the affected steps are rehearsed again; the designation is reviewed in the same PR.
 
 ## VII. Evidence Records
 
@@ -260,5 +269,7 @@ This SOP takes effect for releases after v2.7.0. The Automated class is unavaila
 Revisions require incrementing the version, updating the Effective Date and populating the Supersedes field, and must remain consistent with `INV-ARC-017` §V.A.
 
 ### Revision History
+
+**Version 1.1 (2026-12-06):** §I and §VI: the validation set establishes the self-hosting designation, not the release; the fresh-install leg follows the documented path where R has no bundle, and the upgrade leg starts from the newest Supported release. New §VI.1 separates validation from release: tag and deploy may precede validation; project-hosted deployment is not self-hosting evidence after v2.7.0; each path is established by its own evidence, so the adjacent upgrade can become Supported before the fresh install; validation can complete after the tag; the upgrade rehearsal of an unvalidated release carrying reachable security fixes is prioritized ahead of its fresh-install rehearsal. Owner direction 2026-12-06.
 
 **Version 1.0 (2026-11-29):** Initial release. Owner approval 2026-11-29.

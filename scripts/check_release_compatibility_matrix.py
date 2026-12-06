@@ -13,6 +13,16 @@ covers only what can be verified mechanically. It fails unless:
   row has a tag, and a ``Pending`` row exists only for an untagged version, as the last row;
 * each ``Released`` row's Alembic head is that tag's sole migration head, and a ``Pending``
   row's head is this checkout's sole head;
+* every row's self-hosting designation is one of ``Supported``, ``Not yet validated`` or
+  ``Validation withdrawn`` (SOP-DEP-002 §VII.B.5); a ``Supported`` designation carries an evidence
+  link, a ``Pending`` row is ``Not yet validated``, and the supported fresh-install release is
+  ``Supported``. A tag or a ``Released`` state never implies the designation;
+* the recommended release for running installations (``recommended_for_operation`` in
+  ``release/support.json``) is a ``Released`` (tagged) row, so the handbook never points at a release
+  that cannot be downloaded yet; it is not ``Validation withdrawn``, is not older than the
+  supported fresh-install release, and is named exactly once on the ``Recommended release for
+  running installations`` line of the README and the handbook. Recommending it validates nothing:
+  its upgrade entries keep their own statuses;
 * every upgrade and rollback entry starts with one of the defined statuses, and a
   ``Supported`` entry carries an evidence link;
 * no rollback entry offers a code-only return (``Supported`` or ``Unverified``) across a
@@ -34,10 +44,14 @@ DECLARATION = "migrations/fresh/supported_release.json"
 SUPPORT = "release/support.json"
 REGISTER = "migrations/forward_only_register.txt"
 START, END = "<!-- release-compatibility-matrix:start -->", "<!-- release-compatibility-matrix:end -->"
-COLUMNS = ["Release", "State", "Direct upgrade from", "Code-only rollback to", "Alembic head",
+COLUMNS = ["Release", "State", "Self-hosting", "Direct upgrade from", "Code-only rollback to", "Alembic head",
            "Recovery when code-only rollback is unavailable"]
 ROW_STATES = {"Released", "Pending"}
 STATUSES = ("Supported", "Unverified", "Unsupported", "Prohibited", "None")
+OPERATION_DOCUMENTS = ("README.md", "docs/self-hosting/before-you-begin.md")
+OPERATION_MARKER = re.compile(r"Recommended release for running installations:\*\*\s*\[?(v\d+\.\d+\.\d+)")
+DESIGNATIONS = ("Supported", "Not yet validated", "Validation withdrawn")
+DESIGNATION = re.compile(r"^\*\*([^*]+)\*\*")
 VERSION = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 ENTRY = re.compile(r"^\*\*(\w+)\*\*")
 CODE = re.compile(r"`([0-9a-z_]+)`")
@@ -104,12 +118,15 @@ def sole_head(parents):
     return heads.pop() if len(heads) == 1 else None
 
 
-def check(text, floor, tags, tag_heads, checkout_parents, forward_only, recommended=None):
+def check(text, floor, tags, tag_heads, checkout_parents, forward_only, recommended=None, operating=None,
+          documents=None):
     """Every problem with the matrix. Inputs are plain data, so each rule is testable.
 
     ``floor``: the oldest supported release. ``recommended``: the supported fresh-install release
     (defaults to ``floor``). ``tags``: every vX.Y.Z tag. ``tag_heads``: {tag: sole head at that tag, or None}.
     ``checkout_parents``: this checkout's revision graph. ``forward_only``: registered revisions.
+    ``operating``: the recommended release for running installations (defaults to ``recommended``).
+    ``documents``: {path: text} of the documents that must name ``operating``; None skips that rule.
     """
     rows, problems = parse_matrix(text)
     if problems:
@@ -127,6 +144,24 @@ def check(text, floor, tags, tag_heads, checkout_parents, forward_only, recommen
         problems.append(f"the supported fresh-install release {recommended} is older than the oldest supported "
                         f"release {floor}; retire releases only by moving {SUPPORT} deliberately")
     by_version = {r["Release"]: r for r in rows}
+    operating = operating or recommended
+    if operating not in by_version:
+        problems.append(f"the recommended release for running installations {operating} has no matrix row")
+    else:
+        if by_version[operating]["State"] != "Released":
+            problems.append(f"the recommended release for running installations {operating} is not tagged yet; "
+                            f"recommend it in the release record PR, after the tag exists")
+        if by_version[operating]["Self-hosting"].startswith("**Validation withdrawn**"):
+            problems.append(f"{operating} is Validation withdrawn, so it cannot be the recommended release "
+                            f"for running installations")
+        if VERSION.fullmatch(recommended) and vkey(operating) < vkey(recommended):
+            problems.append(f"the recommended release for running installations {operating} is older than "
+                            f"the supported fresh-install release {recommended}")
+    for path, doc in (documents or {}).items():
+        named = OPERATION_MARKER.findall(doc)
+        if named != [operating]:
+            problems.append(f"{path} must name {operating} once on its 'Recommended release for running "
+                            f"installations' line, found {named}")
     in_scope = sorted((t for t in tags if VERSION.fullmatch(t) and vkey(t) >= vkey(floor)), key=vkey)
     for tag in in_scope:
         row = by_version.get(tag)
@@ -151,6 +186,18 @@ def check(text, floor, tags, tag_heads, checkout_parents, forward_only, recommen
             if head != sole_head(checkout_parents):
                 problems.append(f"{v}: pending head {head} differs from this checkout's sole head "
                                 f"{sole_head(checkout_parents)}; update the matrix with the migration")
+        designation = DESIGNATION.match(row["Self-hosting"])
+        designation = designation.group(1) if designation else None
+        if designation not in DESIGNATIONS:
+            problems.append(f"{v}: self-hosting designation must start with one of "
+                            f"{', '.join(f'**{d}**' for d in DESIGNATIONS)}: {row['Self-hosting']!r}")
+        elif designation == "Supported" and "](" not in row["Self-hosting"]:
+            problems.append(f"{v}: a Supported self-hosting designation needs an evidence link")
+        elif state == "Pending" and designation != "Not yet validated":
+            problems.append(f"{v}: an untagged release is Not yet validated, not {designation}")
+        if v == recommended and designation != "Supported":
+            problems.append(f"{v} is the supported fresh-install release ({DECLARATION}), so its "
+                            f"self-hosting designation must be Supported, not {designation}")
         for column in ("Direct upgrade from", "Code-only rollback to"):
             cell_entries = entries(row[column])
             if not cell_entries:
@@ -196,7 +243,8 @@ def read_register(path):
 
 
 def main():
-    floor = json.loads((ROOT / SUPPORT).read_text())["oldest_supported"]
+    support = json.loads((ROOT / SUPPORT).read_text())
+    floor, operating = support["oldest_supported"], support.get("recommended_for_operation")
     recommended = json.loads((ROOT / DECLARATION).read_text())["tag"]
     tags = set((git("tag", "--list", "v*") or "").split())
     tag_heads = {}
@@ -207,7 +255,8 @@ def main():
             tag_heads[tag] = sole_head(parse_revisions([s for s in sources if s]))
     checkout = parse_revisions(p.read_text() for p in sorted((ROOT / "migrations/versions").glob("*.py")))
     problems = check((ROOT / MATRIX_DOC).read_text(encoding="utf-8"), floor, tags, tag_heads, checkout,
-                     read_register(ROOT / REGISTER), recommended)
+                     read_register(ROOT / REGISTER), recommended, operating,
+                     {p: (ROOT / p).read_text(encoding="utf-8") for p in OPERATION_DOCUMENTS})
     if problems:
         sys.exit("Release compatibility matrix check failed:\n" + "\n".join(problems))
     print(f"Release compatibility matrix agrees with tags from {floor}, migration heads and the forward-only register.")

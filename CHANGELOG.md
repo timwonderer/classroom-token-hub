@@ -8,6 +8,17 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+## [2.7.1] - 2026-12-06 — Security fixes and a faster rent page
+
+### Added
+- <!-- notes: internal -->
+
+  **Release evidence model for compatibility claims** (`SOP-TEST-004`, `INV-ARC-017` §V.A). Evidence is split into five independent dimensions (structural, data integrity, audit continuity, operational, runtime). Each release routinely needs two manual staging rehearsals (fresh install and the adjacent upgrade); skipped-release paths are to be validated by automated runs on historical fixtures reconstructed from tagged releases under synthetic keysets the installer rejects. Only operational results may be inherited, after a path-specific applicability check; every other check executes on the migrated state. Normative documents only; tooling follows in separate PRs, and v2.7.0 is unaffected.
+
+- <!-- notes: internal -->
+
+  **Software release, production deployment and self-hosting support are established separately** (`SOP-DEP-002` v1.31 §VII.B, `SOP-TEST-004` v1.1 §VI.1). A tag, a GitHub release or a project-hosted deployment no longer implies anything about self-hosting. The compatibility matrix gains a Self-hosting column (**Supported**, **Not yet validated**, **Validation withdrawn**); a release can become Supported later without a new tag, and each upgrade path is established by its own rehearsal. `release/support.json` now also declares the recommended release for running installations, which the README and handbook name, and `docs/self-hosting/upgrades.md` gains Security notices that apply whether or not the fixing release is validated. `scripts/check_release_compatibility_matrix.py` checks the designations and that the recommendation agrees everywhere, is not withdrawn and is not older than the fresh-install release. The recommendation must name a tagged release, so it moves in the release record PR. Validation records past evidence and is never withdrawn because a newer release fixes something. The handbook's rule that a new installation stays out of reach of untrusted people until it runs the fixed release accepts any method, not only Cloudflare Access. For v2.7.1: v2.7.0 stays the fresh-install release; v2.7.1 is Not yet validated and becomes the recommended release for running installations once tagged; its upgrade from v2.7.0 is the next rehearsal.
+
 ### Changed
 - <!-- notes: internal -->
 
@@ -16,31 +27,53 @@ and this project follows semantic versioning principles.
 
   **Support lifecycle separated from the fresh-install recommendation** (SOP-DEP-002 v1.29 §VII.B.4, `release/support.json`, `scripts/check_release_compatibility_matrix.py`). The oldest supported release (v2.5.0) is declared explicitly and is where the compatibility matrix starts. Recommending a newer release does not retire an older one, shipping a bundle does not confer lasting support, and a release leaves support only by an owner decision that moves the declaration. CI refuses a fresh-install release older than the declared floor.
 
-- **Backup drive volume renamed to `CTH-DR`** (SOP-DB-005). The scheduled backup runner now defaults to `/Volumes/CTH-DR` on macOS and `/media/$USER/CTH-DR` on Linux, the name the installed drive's backup partition carries; `CTH_BACKUP_DRIVE` still overrides it.
-- **Scheduled database backups installed** on the operator's computer and `CTH-DR` (`docs/ops/audits/BACKUP_INSTALL_2026-12-01.md`): first point verified, restore drills passed with both keys, nightly backup at 03:15 with a 03:10 wake (first unattended run 2026-12-02 passed) and an hourly check at :15. The README's drive step now creates an operator-owned folder on a volume whose top folder belongs to `root`.
-- **Backups are encrypted to the owner's key and one YubiKey** (SOP-DB-005 1.1, D6; owner ruling 2026-12-01), not two YubiKeys.
+- <!-- notes: internal -->
+
+  **Backup drive volume renamed to `CTH-DR`** (SOP-DB-005). The scheduled backup runner now defaults to `/Volumes/CTH-DR` on macOS and `/media/$USER/CTH-DR` on Linux, the name the installed drive's backup partition carries; `CTH_BACKUP_DRIVE` still overrides it.
+- <!-- notes: internal -->
+
+  **Scheduled database backups installed** on the operator's computer and `CTH-DR` (`docs/ops/audits/BACKUP_INSTALL_2026-12-01.md`): first point verified, restore drills passed with both keys, nightly backup at 03:15 with a 03:10 wake (first unattended run 2026-12-02 passed) and an hourly check at :15. The README's drive step now creates an operator-owned folder on a volume whose top folder belongs to `root`.
+- <!-- notes: internal -->
+
+  **Backups are encrypted to the owner's key and one YubiKey** (SOP-DB-005 1.1, D6; owner ruling 2026-12-01), not two YubiKeys.
 
 ### Fixed
-- **Teacher rent page no longer slows down as rent history accumulates** (`obligations_service.class_obligation_snapshot`). `GET /admin/rent-settings` derived every rent assessment the class had ever issued with its own queries, about 14 per assessment, so the page took longer each cycle (5–6 s in production by 2026-12-03, blocking the single worker). The class-wide rent summary and the waivable-rent list now read the class's obligation events, payments, bill cycles and rent policies in one batch, and the query count stays flat as cycles accrue (`tests/test_rent_settings_query_budget.py`).
-- **`test_recovery_concurrent_completion_has_one_winner` no longer fails when it is the first test to use the student-setup Redis.** The session fixture starts `redis-server` on the first connection; this test makes that connection from two threads at once, both started a server on the same socket, and one thread's `SetupUnavailable` left the other waiting at the barrier until `BrokenBarrierError`. The start is now serialized. Introduced with the fixture in #1442 (2026-09-29); hidden whenever an earlier test in the run had already started Redis.
+- <!-- notes: fixed, highlight -->
+
+  **Teacher rent page no longer slows down as rent history accumulates** (`obligations_service.class_obligation_snapshot`). `GET /admin/rent-settings` derived every rent assessment the class had ever issued with its own queries, about 14 per assessment, so the page took longer each cycle (5–6 s in production by 2026-12-03, blocking the single worker). The class-wide rent summary and the waivable-rent list now read the class's obligation events, payments, bill cycles and rent policies in one batch, and the query count stays flat as cycles accrue (`tests/test_rent_settings_query_budget.py`).
+- <!-- notes: internal -->
+
+  **`test_recovery_concurrent_completion_has_one_winner` no longer fails when it is the first test to use the student-setup Redis.** The session fixture starts `redis-server` on the first connection; this test makes that connection from two threads at once, both started a server on the same socket, and one thread's `SetupUnavailable` left the other waiting at the barrier until `BrokenBarrierError`. The start is now serialized. Introduced with the fixture in #1442 (2026-09-29); hidden whenever an earlier test in the run had already started Redis.
 
 ### Security
 
-- **Teacher-written Markdown can no longer stall the server (CVE-2019-25781).** Markdown 3.10.3 is slow on some inputs, and the fixed 3.11.4 needs Python ≥3.11. `render_markdown` now shows text over 2,000 characters, 100 `[` or 50 backticks, or nested deeper than the parser can recurse, as escaped plain text without parsing it. No stored text exceeds these limits. Remove the guard once the app runs Markdown ≥3.11.4. Tests: `tests/test_markdown_render_guard.py`.
-- **cryptography 51.0.1.** Moves the OpenSSL bundled in the `cryptography` wheel from 4.0.3 to 4.1.1. Skips 51.0.0, whose Fernet rejects keys with surrounding whitespace or non-canonical base64; the production key was checked and is canonical.
-- **The status service's pull request test job can no longer mint a Google Cloud identity token.** `deploy-status.yml` granted `id-token: write` to the whole workflow, so its `test` job, which runs pull request code, held it on every PR run (136 since 2026-09-07). It is now granted to the `deploy` job alone, which runs only on push to `main` or a manual run. A new guard (`tests/test_workflow_oidc_scope_guard.py`) fails any workflow that lets a pull-request job hold the permission.
-- **Dependency and host exposure triage** (`docs/ops/audits/SECURITY_TRIAGE_2026-12-01_DEPENDENCY_AND_HOST_EXPOSURE.md`). It covers pip and certificate trust, Hugo, Playwright and Chromium, GitHub Actions, and the production host, separating "the version is affected" from "CTH has a reachable path". Findings that need action:
+- <!-- notes: security-reliability -->
+
+  **Teacher-written Markdown can no longer stall the server (CVE-2019-25781).** Markdown 3.10.3 is slow on some inputs, and the fixed 3.11.4 needs Python ≥3.11. `render_markdown` now shows text over 2,000 characters, 100 `[` or 50 backticks, or nested deeper than the parser can recurse, as escaped plain text without parsing it. No stored text exceeds these limits. Remove the guard once the app runs Markdown ≥3.11.4. Tests: `tests/test_markdown_render_guard.py`.
+- <!-- notes: security-reliability -->
+
+  **cryptography 51.0.1.** Moves the OpenSSL bundled in the `cryptography` wheel from 4.0.3 to 4.1.1. Skips 51.0.0, whose Fernet rejects keys with surrounding whitespace or non-canonical base64; the production key was checked and is canonical.
+- <!-- notes: internal -->
+
+  **The status service's pull request test job can no longer mint a Google Cloud identity token.** `deploy-status.yml` granted `id-token: write` to the whole workflow, so its `test` job, which runs pull request code, held it on every PR run (136 since 2026-09-07). It is now granted to the `deploy` job alone, which runs only on push to `main` or a manual run. A new guard (`tests/test_workflow_oidc_scope_guard.py`) fails any workflow that lets a pull-request job hold the permission.
+- <!-- notes: internal -->
+
+  **Dependency and host exposure triage** (`docs/ops/audits/SECURITY_TRIAGE_2026-12-01_DEPENDENCY_AND_HOST_EXPOSURE.md`). It covers pip and certificate trust, Hugo, Playwright and Chromium, GitHub Actions, and the production host, separating "the version is affected" from "CTH has a reachable path". Findings that need action:
   - unsandboxed browser tests on Chromium 159.0.8154.6;
   - unversioned `easymde` without SRI on teacher and student pages;
   - production pip 26.2.1, which trusts its vendored certifi's compromised emSign roots alongside the system store;
   - the rate limiter's Redis 6.0.16 from universe without Ubuntu Pro;
   - a kernel reboot pending since 2026-11-20;
   - SSH deploy keys held as repository secrets.
-- **Browser tests run Chromium sandboxed and without the developer's credentials.** Playwright adds `--no-sandbox` unless asked not to, and passes the whole process environment to the browser, so every browser test ran unsandboxed with the SSH agent socket, `gh` login and `.env` values in reach. The pages under test pull scripts from third-party CDNs.
+- <!-- notes: internal -->
+
+  **Browser tests run Chromium sandboxed and without the developer's credentials.** Playwright adds `--no-sandbox` unless asked not to, and passes the whole process environment to the browser, so every browser test ran unsandboxed with the SSH agent socket, `gh` login and `.env` values in reach. The pages under test pull scripts from third-party CDNs.
   - **One launcher:** all 26 test launches now go through `tests/helpers/browser.py`, which sets `chromium_sandbox=True` and passes only locale, time zone, temp and display variables. `docs-generator-proof/browser_check.py` does the same.
   - **Guard:** `tests/test_browser_launch_guard.py` rejects any other launch, and, where Chromium is installed, checks that the real processes carry no `--no-sandbox` and cannot see a planted variable.
   - **CI:** the accessibility gate and the full suite lift Ubuntu 24.04's AppArmor restriction on unprivileged user namespaces, which Chromium's sandbox needs.
-- **EasyMDE is pinned to 2.21.0 and loaded with SRI.**
+- <!-- notes: security-reliability -->
+
+  **EasyMDE is pinned to 2.21.0 and loaded with SRI.**
   - **Before:** the Markdown editor on `admin_edit_item`, `admin_process_claim`, `admin_store` and `student_submit_issue` was loaded from `cdn.jsdelivr.net/npm/easymde/dist/...`, with no version and no integrity hash. Whatever npm next tagged `latest` would have run in teacher and student pages, and the CSP admits all of `cdn.jsdelivr.net`.
   - **After:** 2.21.0, the version that URL served, with `integrity` and `crossorigin="anonymous"`. The hashes were checked against the npm tarball's published integrity, and Chromium refuses a tampered hash.
   - **Guard:** `tests/dom/platform/test_cdn_asset_pins.py` requires every jsDelivr asset in templates to name a version and every EasyMDE tag to carry SRI.
@@ -50,10 +83,6 @@ and this project follows semantic versioning principles.
 Released as `f4b1e39` on 2026-11-30 at 04:38 UTC by release run [46354471557](https://github.com/timwonderer/classroom-token-hub/actions/runs/46354471557). Migration `e6f0a4b8c2d5`. Record: [DEPLOY_2026-11-30_f4b1e39.md](docs/ops/audits/DEPLOY_2026-11-30_f4b1e39.md).
 
 ### Added
-- <!-- notes: internal -->
-
-  **Release evidence model for compatibility claims** (`SOP-TEST-004`, `INV-ARC-017` §V.A). Evidence is split into five independent dimensions (structural, data integrity, audit continuity, operational, runtime). Each release routinely needs two manual staging rehearsals (fresh install and the adjacent upgrade); skipped-release paths are to be validated by automated runs on historical fixtures reconstructed from tagged releases under synthetic keysets the installer rejects. Only operational results may be inherited, after a path-specific applicability check; every other check executes on the migrated state. Normative documents only; tooling follows in separate PRs, and v2.7.0 is unaffected.
-
 - <!-- notes: internal -->
 
   **Release compatibility matrix for self-hosted installations** (`docs/self-hosting/upgrades.md#release-compatibility-matrix`, linked from the README). For each release from the supported fresh-install release (v2.5.0) on, it gives the direct upgrade sources, permitted code-only rollback targets, the Alembic head and the recovery method when no code-only rollback exists, each marked Supported, Unverified, Unsupported, Prohibited or None. Releases before v2.5.0 are outside the support boundary, and those affected by GHSA-5v6c-mw3v-fmf2 and GHSA-7fxj-gpw3-23g3 are Prohibited as rollback targets. The v2.7.0 row moved to Released with this release's record. `scripts/check_release_compatibility_matrix.py`, run in `check-migrations.yml`, checks only mechanical facts: row order, the fresh-install floor, one row per tag, each tag's sole migration head, the pending head against the checkout, status vocabulary, evidence links on Supported entries, and that no code-only rollback crosses a registered forward-only revision.

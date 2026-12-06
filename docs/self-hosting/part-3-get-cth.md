@@ -32,8 +32,9 @@ know which one, so you can tell later what's running and what to upgrade from.
    [which release this guide matches](before-you-begin.md#which-release-this-guide-matches).
    Use that release, not simply the newest one: it is the release this guide
    and its database bundle were validated against. Do this before Part 2 if you
-   have not yet rented a server. You upgrade to the latest stable release after
-   Part 7's backup drill, before real students join.
+   have not yet rented a server. After Part 7's backup drill, before real
+   students join, you upgrade to the
+   [recommended release for running installations](before-you-begin.md#which-release-this-guide-matches).
 2. Open that release on the [Releases page](https://github.com/timwonderer/classroom-token-hub/releases)
    and note its **tag**, such as `v2.5.0`.
 3. Click the commit link on the release (a short code like `1d74ea8`). The

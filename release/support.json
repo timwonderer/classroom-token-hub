@@ -1,3 +1,4 @@
 {
-  "oldest_supported": "v2.5.0"
+  "oldest_supported": "v2.5.0",
+  "recommended_for_operation": "v2.7.0"
 }

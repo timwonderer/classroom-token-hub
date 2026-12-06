@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DEP-002 | 1.30 | 2026-12-04 | 1.29 | Normative |
+| SOP-DEP-002 | 1.31 | 2026-12-06 | 1.30 | Normative |
 
 ## I. Purpose
 
@@ -131,8 +131,10 @@ advisory and are recorded as such, never as the independent verifier.
 
    Valid tags are `new`, `fixed`, `security-reliability`, `accessibility` and `internal`, optionally
    followed by `, highlight`. The blank line ends the HTML comment block so GitHub renders the
-   paragraph as Markdown. Required checks green and review threads resolved; merge. The merge commit, now
-   the tip of `main`, is the release SHA.
+   paragraph as Markdown. In the same PR, add the release's matrix row with its self-hosting designation
+   (§VII.B.5) and, where the release fixes a problem reachable on self-hosted installations, the security
+   evaluation and notice of §VII.B.3. The recommendation of §VII.B.6 moves later, in step 12. Required checks green and review threads
+   resolved; merge. The merge commit, now the tip of `main`, is the release SHA.
 2. **Full suite on the release SHA or a validated equivalent.** A full suite SHALL pass on the release SHA before
    deployment. If only documentation changed after a full-suite run, that run stands and the applicable documentation
    and template tests are run on the release SHA instead. Any change outside `CHANGELOG.md` and the documentation
@@ -232,7 +234,10 @@ advisory and are recorded as such, never as the independent verifier.
     restore results), the step 8 summary row, release run, §VIII results, rollback, follow-ups. Each follow-up is an issue on the
     [CTH Backlog](https://github.com/users/timwonderer/projects/6) project, opened before the record merges, and the record links it rather than
     describing open work in prose. In the same PR, update the
-    version in `README.md` and `DEVELOPMENT.md`, and make the first line of the CHANGELOG section exactly:
+    version in `README.md` and `DEVELOPMENT.md`; change this release's matrix row in `docs/self-hosting/upgrades.md`
+    from `Pending` to `Released`, leaving its designation and path entries as their evidence supports; where §VII.B.6 calls for it, move the recommended release for running
+    installations to this release and update its security notice to say the release is published; and make the first
+    line of the CHANGELOG section exactly:
 
     ```text
     Released as `<short SHA>` on <YYYY-MM-DD> at <HH:MM> UTC by release run [<run id>](<run url>). No migration.|Migration `<rev>`. Record: <record link>.
@@ -260,16 +265,31 @@ Untagged hotfixes follow steps 2-12 and record any step they skip, except step 2
 no tag, so no step 13.
 
 Step 12's README update changes the deployment and latest-release lines only. The supported fresh-install release
-line changes only under §VII.B.
+line changes only under §VII.B.2, and the recommended release for running installations only under §VII.B.6.
 
 ### VII.B Supported fresh-install release
 
-Two release identities are kept apart:
+Three assurances are established independently, and none implies another:
+
+- **Software release:** the release has met the runtime, regression, security and data-integrity requirements of
+  §VII.A steps 1-3 and `INV-ARC-017`.
+- **Upstream production deployment:** it has met §VI, §VII.A steps 4-12 and §VIII for the project-hosted service.
+- **Supported self-hosting:** the handbook's documented installation and upgrade have been validated for it under
+  `SOP-TEST-004`.
+
+Neither the version number, the tag nor the GitHub release establishes self-hosting support. The self-hosting
+facts are kept apart as follows:
 
 - **Latest stable release:** the newest published stable tag. Every tagged release under §VII.A becomes it.
+- **Support lifecycle:** which releases the handbook supports at all, from `oldest_supported` (rule 4), and each
+  release's self-hosting designation (rule 5).
 - **Supported fresh-install release:** the tagged release that the self-hosting handbook and its fresh-install
   bundle (`migrations/fresh/<revision>/`, `SOP-DB-001` §V.C.1(4)) were validated against, and from which every new
-  installation starts (`SOP-DEP-001` §IX.5). It may be older than the latest stable release.
+  installation starts (`SOP-DEP-001` §IX.5). It may be older than the latest stable release. Being a safe starting
+  point does not make it the release to keep running.
+- **Upgrade paths:** the matrix's per-path entries, each established by its own evidence (`SOP-TEST-004` §VI.1).
+- **Recommended release for running installations:** the release every self-hosted installation is advised to run
+  (rule 6). It is a security and operational recommendation, not a validation claim.
 
 The one authoritative declaration is `migrations/fresh/supported_release.json` (`tag`, `commit`, `revision`). The
 README and `docs/self-hosting/before-you-begin.md` each name it on one `Supported fresh-install release` line, and
@@ -299,6 +319,21 @@ proves that bundle derives from the migration lineage.
    instructions with a notice in `before-you-begin.md` and the README until a safe release is declared. The security
    release record says which was done.
 
+   For every release that fixes security defects, the release PR evaluates each fix for self-hosted installations,
+   separating application-level exposure from the project's own infrastructure and from development-only tooling.
+   Where a fix is reachable on a self-hosted installation of a supported release, a notice in the Security notices
+   section of `docs/self-hosting/upgrades.md` names the affected releases, who can reach the defect, its effect, any
+   mitigation available before upgrading, the fixing release, and how much of its installation and upgrade has been
+   rehearsed. The notice is published whether or not the fixing release is validated. A release with a known
+   reachable defect is not recommended for continued operation only because it was validated earlier. Where no
+   validated, unaffected release exists, the notice says so. The release record names the notice, and the
+   validation priority under `SOP-TEST-004` §VI.1(5).
+
+   When the supported fresh-install release carries such a defect but remains a safe baseline, the handbook tells
+   operators to keep a new installation inaccessible to untrusted users until it runs the recommended release. The
+   requirement is stated independently of any vendor: the handbook documents one way to meet it and accepts any
+   equivalent, such as a firewall, VPN, private network or local-only access.
+
 4. **Support lifecycle.** Recommending a release and supporting a release are separate decisions. The oldest supported
    release is declared once, in `release/support.json` (`oldest_supported`), and the release compatibility matrix in
    `docs/self-hosting/upgrades.md` starts at it. Advancing the supported fresh-install release under rule 2 does not
@@ -306,6 +341,27 @@ proves that bundle derives from the migration lineage.
    support only by an explicit owner lifecycle decision that moves `oldest_supported` and removes its matrix rows in the
    same PR. The supported fresh-install release may not be older than `oldest_supported`. CI
    (`scripts/check_release_compatibility_matrix.py`) enforces both.
+
+5. **Self-hosting designation.** Each matrix row carries one of three designations in its Self-hosting column:
+   **Supported** (the `SOP-TEST-004` §VI validation set passed, with linked records), **Not yet validated**
+   (released and within support, but the set is incomplete), or **Validation withdrawn** (an owner decision that the
+   handbook's installation or upgrade procedure for the release is no longer relied on, because it was found to fail
+   or to be unsafe, explained in a notice; the release stays within support and upgrading away from it stays
+   documented). The designation records validation evidence; it is not a recommendation. A release enters the matrix as
+   Not yet validated unless the set is already complete, and may become Supported later by PR without a new tag. A
+   release that is no longer recommended for continued operation keeps its designation and its lifecycle support;
+   withdrawal is never automatic, and leaving support altogether remains rule 4's lifecycle decision. The supported fresh-install release must be Supported. CI enforces the vocabulary, evidence
+   links and that rule.
+6. **Recommended release for running installations.** Declared once, as `recommended_for_operation` in
+   `release/support.json`, and named on one `Recommended release for running installations` line in the README and
+   `docs/self-hosting/before-you-begin.md`; CI fails unless the three agree, the release is tagged (a Released matrix
+   row), it is not Validation withdrawn and it is not older than the supported fresh-install release. The owner moves
+   it in the release record PR (§VII.A step 12) of a release that fixes defects reachable on self-hosted
+   installations, after the tag exists, so the handbook never names a release that cannot be downloaded. Until then,
+   the security notice says that the fixing release is pending. It may name a release that is Not yet validated; the handbook then says plainly which
+   of its installation and upgrade paths are unrehearsed, and never presents them as validated. It is advice: the
+   project adds no forced upgrade, installation restriction, telemetry or registration to enforce it, and operators
+   remain free to run any published release.
 
 ### VII.C Credential migration
 
@@ -431,6 +487,14 @@ Record:
 > **v1.11 (2026-10-14), documentation modernization.** §VIII and §X's verification checklist cited verification routes by `join_code`: `/admin/export-students?join_code=<owned-join-code>` and `POST /student/switch-class/<join_code>`. Checked against the live routes — `/admin/export-students` takes no query parameter at all (the class comes from the admin's session/sidebar context via `_resolve_admin_class_context`), and `/student/switch-class/<class_id>` takes `class_id` as its path parameter, not `join_code`. Corrected both to match, bringing this document in line with `SOP-DEP-001` §XI, which already states the canonical route takes `class_id` and that `join_code` there is the retired alias form.
 
 Revisions to this document require incrementing the version number, updating the Effective Date, and populating the Supersedes field. Subordinate to CORE changes.
+
+**Version 1.31 (2026-12-06):** §VII.B separates the three assurances (software release, upstream production
+deployment, supported self-hosting) and five self-hosting facts (latest stable release, support lifecycle, supported
+fresh-install release, upgrade paths, recommended release for running installations). Rule 3 adds the per-release
+security evaluation and the Security notices requirement; new rule 5 is the per-release self-hosting designation and
+rule 6 the recommended release for running installations (`release/support.json`), moved in the step 12 record PR
+once the release is tagged. Rule 3 states the pre-upgrade exposure requirement independently of any vendor. Owner
+direction 2026-12-06, refined after review the same day.
 
 **Version 1.30 (2026-12-04):** §XII: compatibility claims for self-hosted upgrade paths follow `SOP-TEST-004`; owner approval 2026-11-29.
 
