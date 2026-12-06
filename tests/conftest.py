@@ -888,6 +888,7 @@ def volatile_student_setup_store():
     """Use the real memory-only backend on an isolated socket, started on demand."""
     import shutil
     import tempfile
+    import threading
     import time
     from unittest.mock import patch
     from app.services import student_setup
@@ -899,8 +900,14 @@ def volatile_student_setup_store():
         processes = []
         previous = flask_app.config.get('STUDENT_SETUP_REDIS_URL')
         flask_app.config['STUDENT_SETUP_REDIS_URL'] = url
+        # Concurrency tests can make the first connection from two threads at once.
+        starting = threading.Lock()
 
         def connection(requested_url):
+            with starting:
+                return _start_once(requested_url)
+
+        def _start_once(requested_url):
             if requested_url == url and not processes:
                 binary = shutil.which('redis-server')
                 if not binary:

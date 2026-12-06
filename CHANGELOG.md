@@ -20,6 +20,10 @@ and this project follows semantic versioning principles.
 - **Scheduled database backups installed** on the operator's computer and `CTH-DR` (`docs/ops/audits/BACKUP_INSTALL_2026-12-01.md`): first point verified, restore drills passed with both keys, nightly backup at 03:15 with a 03:10 wake (first unattended run 2026-12-02 passed) and an hourly check at :15. The README's drive step now creates an operator-owned folder on a volume whose top folder belongs to `root`.
 - **Backups are encrypted to the owner's key and one YubiKey** (SOP-DB-005 1.1, D6; owner ruling 2026-12-01), not two YubiKeys.
 
+### Fixed
+- **Teacher rent page no longer slows down as rent history accumulates** (`obligations_service.class_obligation_snapshot`). `GET /admin/rent-settings` derived every rent assessment the class had ever issued with its own queries, about 14 per assessment, so the page took longer each cycle (5–6 s in production by 2026-12-03, blocking the single worker). The class-wide rent summary and the waivable-rent list now read the class's obligation events, payments, bill cycles and rent policies in one batch, and the query count stays flat as cycles accrue (`tests/test_rent_settings_query_budget.py`).
+- **`test_recovery_concurrent_completion_has_one_winner` no longer fails when it is the first test to use the student-setup Redis.** The session fixture starts `redis-server` on the first connection; this test makes that connection from two threads at once, both started a server on the same socket, and one thread's `SetupUnavailable` left the other waiting at the barrier until `BrokenBarrierError`. The start is now serialized. Introduced with the fixture in #1442 (2026-09-29); hidden whenever an earlier test in the run had already started Redis.
+
 ### Security
 
 - **cryptography 51.0.1.** Moves the OpenSSL bundled in the `cryptography` wheel from 4.0.3 to 4.1.1. Skips 51.0.0, whose Fernet rejects keys with surrounding whitespace or non-canonical base64; the production key was checked and is canonical.
