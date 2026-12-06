@@ -17,7 +17,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **A release can ship before the self-hosting rehearsals** (`SOP-TEST-004` v1.1 §VI.1, `docs/self-hosting/`, README). Security and bug-fix releases are no longer held for the two staging rehearsals. Until a path is rehearsed, its matrix entry is Unverified, and the handbook now sends self-hosters to the newest release the matrix marks Supported from theirs, not simply the latest stable release. v2.7.1 is the first such release; the supported fresh-install release stays v2.7.0.
+  **Software release, production deployment and self-hosting support are established separately** (`SOP-DEP-002` v1.31 §VII.B, `SOP-TEST-004` v1.1 §VI.1). A tag, a GitHub release or a project-hosted deployment no longer implies anything about self-hosting. The compatibility matrix gains a Self-hosting column (**Supported**, **Not yet validated**, **Support withdrawn**); a release can become Supported later without a new tag, and each upgrade path is established by its own rehearsal. `release/support.json` now also declares the recommended release for running installations, which the README and handbook name, and `docs/self-hosting/upgrades.md` gains Security notices that apply whether or not the fixing release is validated. `scripts/check_release_compatibility_matrix.py` checks the designations and that the recommendation agrees everywhere, is not withdrawn and is not older than the fresh-install release. For v2.7.1: v2.7.0 stays the fresh-install release, v2.7.1 is recommended for running installations and is Not yet validated, and its upgrade from v2.7.0 is the next rehearsal.
 
 ### Changed
 - <!-- notes: internal -->

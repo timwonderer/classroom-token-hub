@@ -229,6 +229,6 @@ and restore drill in Part 7 passes. You have a teacher account, a class and a cl
 
 **Next:** [Part 7: Keep it running](part-7-keep-it-running.md). Set up backups
 before real students join. Then, if the
-[release compatibility matrix](upgrades.md#release-compatibility-matrix) marks
-a newer release **Supported** as an upgrade from the one you installed, follow
-the [upgrade walkthrough](upgrades.md) to it, still before real students join.
+[recommended release for running installations](before-you-begin.md#which-release-this-guide-matches)
+is newer than the release you installed, follow the
+[upgrade walkthrough](upgrades.md) to it, still before real students join.

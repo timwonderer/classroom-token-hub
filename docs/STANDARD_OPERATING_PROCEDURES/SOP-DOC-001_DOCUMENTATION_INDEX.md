@@ -292,7 +292,7 @@ Their surviving content lives at:
 
 **Version 3.80 (2026-12-06):**
 
-- Register owner direction 2026-12-06: SOP-TEST-004 v1.1 (§VI.1, a release may be tagged and deployed before its validation set is complete; its matrix entries stay Unverified and the handbook directs no installation to it). First used for v2.7.1.
+- Register owner direction 2026-12-06 (release and self-hosting assurances separated): SOP-DEP-002 v1.31 (§VII.B: software release, upstream production deployment and supported self-hosting established independently; per-release self-hosting designation; recommended release for running installations; security notices for self-hosted installations) and SOP-TEST-004 v1.1 (§VI.1, validation separate from release; per-path evidence; prioritized upgrade rehearsal for a recommended but unvalidated release). First used for v2.7.1.
 
 **Version 3.79 (2026-12-03):**
 
