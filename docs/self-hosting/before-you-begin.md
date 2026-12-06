@@ -49,8 +49,13 @@ Two release names matter, and they can differ:
 **Install the supported fresh-install release, then upgrade.** Parts 3 to 6
 install the supported fresh-install release exactly and check it with practice
 data. Once Part 7's backup and restore drill passes, and **before real students
-join**, follow the [upgrade walkthrough](upgrades.md) to the latest stable
-release. If the two are the same, there is nothing to upgrade. With only
+join**, follow the [upgrade walkthrough](upgrades.md) to the newest release
+that the [release compatibility matrix](upgrades.md#release-compatibility-matrix)
+marks **Supported** as a direct upgrade from yours. If there is none, there is
+nothing to upgrade. The latest stable release can be newer than that: a
+security or bug-fix release can be published before this handbook has
+validated an upgrade to it, and the matrix marks that upgrade **Unverified**
+until it has. With only
 practice data in it, the installation is at its safest point for a first
 upgrade.
 

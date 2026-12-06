@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-TEST-004     | 1.0     | 2026-11-29     | None       | Standard Operating Procedure |
+| SOP-TEST-004     | 1.1     | 2026-12-06     | 1.0        | Standard Operating Procedure |
 
 ## I. Purpose
 
@@ -75,6 +75,10 @@ For each release R under ordinary conditions:
 4. **Additional rehearsals** for every path and step that an invalidation (§IX) reaches, scoped to what it reaches.
 
 Rehearsals 1 and 2 are the only routine manual runs. Additional rehearsals are required only by a named invalidation.
+
+### VI.1 Releases published before validation
+
+A release may be tagged and deployed to the project-hosted service before its validation set is complete, so that security and bug fixes are not held for the rehearsals. Until the set is complete for a path, that path's matrix entry is **Unverified**, and the handbook directs no installation to the release, because it sends self-hosters only to releases the matrix marks **Supported**. A project-hosted deployment is not evidence for a self-hosted path. The set may be completed later for that release, or the release may be passed over and a later release validated instead.
 
 ## VII. Evidence Records
 
@@ -260,5 +264,7 @@ This SOP takes effect for releases after v2.7.0. The Automated class is unavaila
 Revisions require incrementing the version, updating the Effective Date and populating the Supersedes field, and must remain consistent with `INV-ARC-017` §V.A.
 
 ### Revision History
+
+**Version 1.1 (2026-12-06):** Adds §VI.1: a release may be tagged and deployed before its validation set is complete, with its matrix entries Unverified and no handbook direction to it. Owner direction 2026-12-06, for v2.7.1.
 
 **Version 1.0 (2026-11-29):** Initial release. Owner approval 2026-11-29.
