@@ -158,7 +158,7 @@ def _with_v92_designation(designation, state="Released"):
 def test_released_row_may_be_not_yet_validated_or_withdrawn():
     """A tag is a software release; it confers no self-hosting designation (SOP-DEP-002 §VII.B.5)."""
     assert _check(text=_with_v92_designation("**Not yet validated**")) == []
-    assert _check(text=_with_v92_designation("**Support withdrawn**: see the notice")) == []
+    assert _check(text=_with_v92_designation("**Validation withdrawn**: see the notice")) == []
 
 
 def test_mutation_undefined_designation():
@@ -189,7 +189,14 @@ def _named(version):
 
 def test_operating_release_may_be_newer_and_not_yet_validated():
     """Recommending a release for operation validates nothing; its paths keep their statuses."""
-    assert _check(operating="v9.3.0", documents=_named("v9.3.0")) == []
+    text = _with_v92_designation("**Not yet validated**")
+    assert _check(text=text, operating="v9.2.0", documents=_named("v9.2.0")) == []
+
+
+def test_mutation_operating_release_not_tagged_yet():
+    """The release PR must not point operators at a release they cannot download yet."""
+    problems = _check(operating="v9.3.0", documents=_named("v9.3.0"))
+    assert any("v9.3.0 is not tagged yet" in p for p in problems)
 
 
 def test_mutation_operating_release_without_row():
@@ -197,7 +204,7 @@ def test_mutation_operating_release_without_row():
 
 
 def test_mutation_operating_release_withdrawn():
-    problems = _check(text=_with_v92_designation("**Support withdrawn**: see notice"), operating="v9.2.0")
+    problems = _check(text=_with_v92_designation("**Validation withdrawn**: see notice"), operating="v9.2.0")
     assert any("cannot be the recommended release for running installations" in p for p in problems)
 
 
@@ -207,5 +214,5 @@ def test_mutation_operating_release_older_than_fresh_install_release():
 
 
 def test_mutation_document_names_a_different_operating_release():
-    problems = _check(operating="v9.3.0", documents=_named("v9.2.0"))
-    assert any("must name v9.3.0 once" in p for p in problems)
+    problems = _check(operating="v9.2.0", documents=_named("v9.1.0"))
+    assert any("must name v9.2.0 once" in p for p in problems)

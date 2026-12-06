@@ -14,11 +14,12 @@ covers only what can be verified mechanically. It fails unless:
 * each ``Released`` row's Alembic head is that tag's sole migration head, and a ``Pending``
   row's head is this checkout's sole head;
 * every row's self-hosting designation is one of ``Supported``, ``Not yet validated`` or
-  ``Support withdrawn`` (SOP-DEP-002 §VII.B.5); a ``Supported`` designation carries an evidence
+  ``Validation withdrawn`` (SOP-DEP-002 §VII.B.5); a ``Supported`` designation carries an evidence
   link, a ``Pending`` row is ``Not yet validated``, and the supported fresh-install release is
   ``Supported``. A tag or a ``Released`` state never implies the designation;
 * the recommended release for running installations (``recommended_for_operation`` in
-  ``release/support.json``) has a matrix row, is not ``Support withdrawn``, is not older than the
+  ``release/support.json``) is a ``Released`` (tagged) row, so the handbook never points at a release
+  that cannot be downloaded yet; it is not ``Validation withdrawn``, is not older than the
   supported fresh-install release, and is named exactly once on the ``Recommended release for
   running installations`` line of the README and the handbook. Recommending it validates nothing:
   its upgrade entries keep their own statuses;
@@ -49,7 +50,7 @@ ROW_STATES = {"Released", "Pending"}
 STATUSES = ("Supported", "Unverified", "Unsupported", "Prohibited", "None")
 OPERATION_DOCUMENTS = ("README.md", "docs/self-hosting/before-you-begin.md")
 OPERATION_MARKER = re.compile(r"Recommended release for running installations:\*\*\s*\[?(v\d+\.\d+\.\d+)")
-DESIGNATIONS = ("Supported", "Not yet validated", "Support withdrawn")
+DESIGNATIONS = ("Supported", "Not yet validated", "Validation withdrawn")
 DESIGNATION = re.compile(r"^\*\*([^*]+)\*\*")
 VERSION = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 ENTRY = re.compile(r"^\*\*(\w+)\*\*")
@@ -147,8 +148,11 @@ def check(text, floor, tags, tag_heads, checkout_parents, forward_only, recommen
     if operating not in by_version:
         problems.append(f"the recommended release for running installations {operating} has no matrix row")
     else:
-        if by_version[operating]["Self-hosting"].startswith("**Support withdrawn**"):
-            problems.append(f"{operating} is Support withdrawn, so it cannot be the recommended release "
+        if by_version[operating]["State"] != "Released":
+            problems.append(f"the recommended release for running installations {operating} is not tagged yet; "
+                            f"recommend it in the release record PR, after the tag exists")
+        if by_version[operating]["Self-hosting"].startswith("**Validation withdrawn**"):
+            problems.append(f"{operating} is Validation withdrawn, so it cannot be the recommended release "
                             f"for running installations")
         if VERSION.fullmatch(recommended) and vkey(operating) < vkey(recommended):
             problems.append(f"the recommended release for running installations {operating} is older than "

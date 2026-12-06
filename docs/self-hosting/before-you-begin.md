@@ -39,17 +39,18 @@ background reading if you want it.
 > [!NOTE]
 > [v2.5.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.5.0) also ships a fresh-install bundle and remains a supported release, and the [release compatibility matrix](upgrades.md#release-compatibility-matrix) lists the supported upgrade paths from it. This handbook's install steps are written and validated for v2.7.0 only, so follow them with v2.7.0.
 
-**Recommended release for running installations:** [v2.7.1](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.1)
+**Recommended release for running installations:** [v2.7.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.0)
 
 Several release facts matter, and they can differ:
 
 | Name | What it tells you | Where to find it |
 | --- | --- | --- |
 | **Latest stable release** | The newest published version of CTH. Publishing a release does not mean this handbook has been checked against it. | The [Releases page](https://github.com/timwonderer/classroom-token-hub/releases) and the project README |
-| **Self-hosting support** | Whether the project still supports a release for self-hosting, and whether it has checked this handbook's install and upgrade steps on it: **Supported**, **Not yet validated** or **Support withdrawn**. | The Self-hosting column of the [release compatibility matrix](upgrades.md#release-compatibility-matrix) |
+| **Support lifecycle** | Which releases this handbook still covers: every release in the [release compatibility matrix](upgrades.md#release-compatibility-matrix). | The matrix, which starts at the oldest supported release |
+| **Self-hosting validation** | Whether the project has checked this handbook's install and upgrade steps on a release: **Supported**, **Not yet validated** or **Validation withdrawn**. This is a record of past checks, not advice about which release to run. | The Self-hosting column of the [release compatibility matrix](upgrades.md#release-compatibility-matrix) |
 | **Supported fresh-install release** | The release every new installation starts from. Its fresh install was rehearsed with this handbook. Starting from it does not make it the release to keep running. | The line above, the project README, and `migrations/fresh/supported_release.json`, the authoritative declaration; CI checks that all three agree. |
 | **Upgrade paths** | Whether an upgrade from one particular release to another has been rehearsed (**Supported**) or not (**Unverified**). | The Direct upgrade from column of the [release compatibility matrix](upgrades.md#release-compatibility-matrix) |
-| **Recommended release for running installations** | The release the project advises every installation to run, usually because of security fixes. It can be newer than any release whose upgrade has been rehearsed. | The line above, the project README, and `release/support.json`; CI checks that all three agree. |
+| **Recommended release for running installations** | The release the project currently advises every installation to run, usually because of security fixes. It is always a published release, and it can be newer than any release whose upgrade has been rehearsed. | The line above, the project README, and `release/support.json`; CI checks that all three agree. |
 
 **Install the supported fresh-install release, then upgrade.** Parts 3 to 6
 install the supported fresh-install release exactly and check it with practice
@@ -60,15 +61,10 @@ upgrade. With only practice data in it, the installation is at its safest point
 for a first upgrade.
 
 > [!WARNING]
-> **The upgrade from v2.7.0 to v2.7.1 has not been rehearsed yet.** v2.7.1
-> fixes security problems in v2.7.0, so the project recommends it, but nobody
-> has yet run this handbook's upgrade steps from v2.7.0 to v2.7.1 on a test
-> server. It changes no database tables, which makes it the simplest kind of
-> upgrade, and the walkthrough's backup step is your way back. Read
-> [Security notices](upgrades.md#security-notices) before you start. Until you
-> have upgraded, keep the site behind the
-> [Access gate](part-7-keep-it-running.md#710-optional-maintenance-mode-with-cloudflare-access)
-> so that only you can reach it.
+> **v2.7.0 has security problems that v2.7.1 fixes, and v2.7.1 is being
+> released.** Read [Security notices](upgrades.md#security-notices). Until a new
+> installation runs the fixed release, keep it out of reach of anyone you do
+> not trust; that section says how.
 
 With this guide, install no other release from scratch. A release that isn't
 the supported fresh-install release has no validated fresh-install bundle in

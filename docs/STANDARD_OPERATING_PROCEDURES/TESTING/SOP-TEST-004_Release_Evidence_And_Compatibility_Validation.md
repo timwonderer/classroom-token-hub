@@ -82,7 +82,7 @@ Rehearsals 1 and 2 are the only routine manual runs. Additional rehearsals are r
 2. A release may be tagged and deployed before its validation set is complete. Its designation is then **Not yet validated** and its path entries are **Unverified**.
 3. Each path entry is established by its own evidence. The adjacent-upgrade rehearsal (§VI, item 2) makes that path **Supported** when it passes, without waiting for the fresh-install rehearsal (§VI, item 1). The designation becomes Supported only when both have passed.
 4. The validation set may be completed after the tag. The designation and entries then change by PR, linking the records, with no new tag or version.
-5. When a release is the recommended release for running installations (`SOP-DEP-002` §VII.B.6) while not yet validated, its adjacent-upgrade rehearsal is scheduled ahead of other validation work, with priority proportional to the severity and applicability of the fixes it carries, and is tracked as a backlog issue linked from the release record.
+5. When a release that is not yet validated fixes defects reachable on self-hosted installations (`SOP-DEP-002` §VII.B.3), or is the recommended release for running installations (§VII.B.6), its adjacent-upgrade rehearsal is scheduled ahead of other validation work, with priority proportional to the severity and applicability of the fixes it carries, and is tracked as a backlog issue linked from the release record.
 6. An invalidation (§IX) that reaches a Supported entry returns it to **Unverified** until the affected steps are rehearsed again; the designation is reviewed in the same PR.
 
 ## VII. Evidence Records
@@ -270,6 +270,6 @@ Revisions require incrementing the version, updating the Effective Date and popu
 
 ### Revision History
 
-**Version 1.1 (2026-12-06):** §I and §VI: the validation set establishes the self-hosting designation, not the release; the fresh-install leg follows the documented path where R has no bundle, and the upgrade leg starts from the newest Supported release. New §VI.1 separates validation from release: tag and deploy may precede validation; project-hosted deployment is not self-hosting evidence after v2.7.0; each path is established by its own evidence, so the adjacent upgrade can become Supported before the fresh install; validation can complete after the tag; a recommended but unvalidated release's upgrade rehearsal is prioritized. Owner direction 2026-12-06.
+**Version 1.1 (2026-12-06):** §I and §VI: the validation set establishes the self-hosting designation, not the release; the fresh-install leg follows the documented path where R has no bundle, and the upgrade leg starts from the newest Supported release. New §VI.1 separates validation from release: tag and deploy may precede validation; project-hosted deployment is not self-hosting evidence after v2.7.0; each path is established by its own evidence, so the adjacent upgrade can become Supported before the fresh install; validation can complete after the tag; the upgrade rehearsal of an unvalidated release carrying reachable security fixes is prioritized ahead of its fresh-install rehearsal. Owner direction 2026-12-06.
 
 **Version 1.0 (2026-11-29):** Initial release. Owner approval 2026-11-29.
