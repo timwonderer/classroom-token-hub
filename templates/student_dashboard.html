@@ -52,28 +52,21 @@
 
 {% block content %}
 
-<!-- Personalized Time-Based Greeting -->
+<!-- Personalized Time-Based Greeting: the period comes from class time (`now`), not the browser clock -->
+{% if 5 <= now.hour < 12 %}{% set greeting_period = 'morning' %}{% elif 12 <= now.hour < 17 %}{% set greeting_period = 'midday' %}{% else %}{% set greeting_period = 'evening' %}{% endif %}
 <div class="mb-4">
     <h2 class="h3 fw-bold text-primary mb-0 text-center" id="dashboard-greeting">
-        <span id="greeting-text" class="fw-light">Good day</span>, {{ student_layout_view.student_display_first_name }}!
+        <span id="greeting-text" class="fw-light" data-greeting-period="{{ greeting_period }}">{{ {'morning': 'Good morning', 'evening': 'Good evening'}.get(greeting_period, 'Good day') }}</span>, {{ student_layout_view.student_display_first_name }}!
     </h2>
 </div>
 
 <script>
-    // Set time-based greeting
+    // Vary the midday greeting; the period itself is decided on the server.
     (function () {
-        const hour = new Date().getHours();
-        let greeting = 'Good day';
+        const el = document.getElementById('greeting-text');
+        if (el.dataset.greetingPeriod !== 'midday') return;
         const midDayGreeting = ['Howdy', 'Good day to you', 'Good to see you again', 'Great timing', 'Let us get started'];
-        if (hour >= 5 && hour < 12) {
-            greeting = 'Good morning';
-        } else if (hour >= 12 && hour < 17) {
-            greeting = midDayGreeting[Math.floor(Math.random() * midDayGreeting.length)];
-        } else if (hour >= 17 || hour < 5) {
-            greeting = 'Good evening';
-        }
-
-        document.getElementById('greeting-text').textContent = greeting;
+        el.textContent = midDayGreeting[Math.floor(Math.random() * midDayGreeting.length)];
     })();
 </script>
 <!-- Toast Container for Notifications -->

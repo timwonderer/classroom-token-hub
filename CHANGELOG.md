@@ -8,6 +8,11 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: fixed -->
+
+  **The student dashboard greeting follows class time** ([#1902](https://github.com/timwonderer/classroom-token-hub/issues/1902)). "Good morning" or "Good evening" was chosen from the device's clock, so a student whose device was set to another time zone saw "Good morning" in the afternoon. The server now chooses morning, midday or evening from the class time zone (SPEC-TIME-001); the browser only varies the midday wording.
+
 ## [2.7.1] - 2026-12-06 — Security fixes and a faster rent page
 
 Released as `c69bf82` on 2026-12-06 at 23:04 UTC by release run [47713941787](https://github.com/timwonderer/classroom-token-hub/actions/runs/47713941787). No migration. Record: [DEPLOY_2026-12-06_c69bf82.md](docs/ops/audits/DEPLOY_2026-12-06_c69bf82.md).
