@@ -8,6 +8,11 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Changed
+- <!-- notes: internal -->
+
+  **The public district brief is revised** (`github-pages/district.html`, #1925). §9 explains why SSO and roster sync are not offered and points districts that need them to self-hosting, noting that SSO requires overriding an invariant and leaves the deployment unsupported. §10 becomes *School Adoption and Compliance Certification*: it states that no formal accessibility or data-protection certification is held and links `INV-ARC-020` and `SOP-TEST-002`. Contact Information adds adoption, technical and personal contact addresses and a response-time note, and moves the no-superuser statement into a callout. Copy only.
+
 ### Fixed
 - <!-- notes: fixed -->
 
