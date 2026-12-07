@@ -10,6 +10,8 @@ and this project follows semantic versioning principles.
 
 ## [2.7.1] - 2026-12-06 — Security fixes and a faster rent page
 
+Released as `c69bf82` on 2026-12-06 at 23:04 UTC by release run [47713941787](https://github.com/timwonderer/classroom-token-hub/actions/runs/47713941787). No migration. Record: [DEPLOY_2026-12-06_c69bf82.md](docs/ops/audits/DEPLOY_2026-12-06_c69bf82.md).
+
 ### Added
 - <!-- notes: internal -->
 

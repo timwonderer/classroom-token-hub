@@ -39,7 +39,7 @@ background reading if you want it.
 > [!NOTE]
 > [v2.5.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.5.0) also ships a fresh-install bundle and remains a supported release, and the [release compatibility matrix](upgrades.md#release-compatibility-matrix) lists the supported upgrade paths from it. This handbook's install steps are written and validated for v2.7.0 only, so follow them with v2.7.0.
 
-**Recommended release for running installations:** [v2.7.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.0)
+**Recommended release for running installations:** [v2.7.1](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.1)
 
 Several release facts matter, and they can differ:
 
@@ -61,10 +61,10 @@ upgrade. With only practice data in it, the installation is at its safest point
 for a first upgrade.
 
 > [!WARNING]
-> **v2.7.0 has security problems that v2.7.1 fixes, and v2.7.1 is being
-> released.** Read [Security notices](upgrades.md#security-notices). Until a new
-> installation runs the fixed release, keep it out of reach of anyone you do
-> not trust; that section says how.
+> **v2.7.0 has security problems that v2.7.1 fixes, and v2.7.1 is published.**
+> Read [Security notices](upgrades.md#security-notices). Until a new
+> installation runs v2.7.1, keep it out of reach of anyone you do not trust;
+> that section says how.
 
 With this guide, install no other release from scratch. A release that isn't
 the supported fresh-install release has no validated fresh-install bundle in
