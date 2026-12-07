@@ -8,6 +8,11 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Changed
+- <!-- notes: internal -->
+
+  **The public district brief is revised** (`github-pages/district.html`, #1925). §9 explains why SSO and roster sync are not offered and points districts that need them to self-hosting, noting that SSO would carry identity data `INV-CORE-000` §III.2 prohibits, so a deployment adding it must override that invariant and is unsupported. §10 becomes *School Adoption and Compliance Certification*: it states that no formal accessibility or data-protection certification is held links `INV-ARC-020` and `SOP-TEST-002` while stating that the automated scans cover WCAG 2 A/AA rules rather than a full WCAG 2.1 AA audit, and keeps the pre-adoption checklist and the note that there is no parent-consent workflow. Contact Information adds adoption, technical and personal contact addresses and a response-time note, and moves the no-superuser statement into a callout with an `h3` heading. Copy and markup only.
+
 ### Fixed
 - <!-- notes: fixed -->
 
