@@ -16,7 +16,15 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: fixed -->
 
+  **The self-hosting installer accepts Ubuntu's PostgreSQL 14.25 security update** (USN-9533-1). The installer required exactly 14.24 (`infra/self-hosting/host.py`), so after Jammy moved to `14.25-0ubuntu0.22.04.2` on 2026-12-07, `apply host` refused every fresh server and `check host` and `check postgres` failed on patched ones. The pin is now 14.25, which upstream expects to be the last 14.x release; any later Ubuntu revision of it is still accepted, and 14.24 is refused. `pg_dump` 14.25 reproduces all three committed fresh-database bundles byte for byte, so the bundles are unchanged. `verify_database_stages.py`, the installer tests and the current self-hosting guides move with it. Production updated itself to 14.25 on 2026-12-09; no index it holds is one the release notes ask to rebuild. The move off PostgreSQL 14 stays in [#1773](https://github.com/timwonderer/classroom-token-hub/issues/1773).
+- <!-- notes: fixed -->
+
   **The student dashboard greeting follows class time** ([#1902](https://github.com/timwonderer/classroom-token-hub/issues/1902)). "Good morning" or "Good evening" was chosen from the device's clock, so a student whose device was set to another time zone saw "Good morning" in the afternoon. The server now chooses morning, midday or evening from the class time zone (SPEC-TIME-001); the browser only varies the midday wording.
+
+### Security
+- <!-- notes: internal -->
+
+  **The backup tool refuses a `pg_restore` without the CVE-2026-116314 fix.** Before 14.25, 15.20, 16.16, 17.12 and 18.7, `pg_restore` can run code from a crafted archive. Recovery points are encrypted with `age` to a public key and are not signed, so anyone able to write to the backup remote could supply one. `require_matching_clients` in `infra/db-backup/cth_db_backup.py` now refuses an unpatched `pg_restore` before any backup or restore runs. Tests: `tests/test_db_backup_client_versions.py`.
 
 ## [2.7.1] - 2026-12-06 — Security fixes and a faster rent page
 

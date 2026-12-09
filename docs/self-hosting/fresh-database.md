@@ -36,7 +36,7 @@ installer, manifest and schema together. The installer selects the bundle for
 the checkout's sole Alembic head and refuses a checkout without one. Checksums detect
 corruption; authenticating the release itself remains the operator's job.
 
-**Tested database profile:** PostgreSQL server and `pg_dump` 14.24, local Unix
+**Tested database profile:** PostgreSQL server and `pg_dump` 14.24 and 14.25, local Unix
 socket, UTF-8, C collation and C character classification. Use matching server
 and client tools on PATH and the release Python environment with psycopg2 and
 Alembic installed. An alternate OS, PostgreSQL major, collation or client format

@@ -92,9 +92,9 @@ procedures still need a complete rehearsal on this installation layout. Use
 them with fictional data first; reading a procedure isn't a completed test.
 Certificate renewal in this tutorial is manual.
 
-**Database support.** This installer pins PostgreSQL 14.24 from Ubuntu
-22.04. As checked on November 22, 2026, Ubuntu publishes
-`14.24-0ubuntu0.22.04.1` in Jammy's `main` security channel. Ubuntu 22.04
+**Database support.** This installer pins PostgreSQL 14.25 from Ubuntu
+22.04. As checked on December 9, 2026, Ubuntu publishes
+`14.25-0ubuntu0.22.04.2` in Jammy's `main` security channel (USN-9533-1). Ubuntu 22.04
 standard security maintenance runs through May 2027. That is separate from
 PostgreSQL 14's upstream end of life on November 12, 2026. Keep Ubuntu security
 updates enabled; an exact-version installer check is not a reason to downgrade.
