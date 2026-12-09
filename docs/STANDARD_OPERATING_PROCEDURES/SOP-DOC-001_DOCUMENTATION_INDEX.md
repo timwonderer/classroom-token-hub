@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.80 | 2026-12-06 | 3.79 | Normative |
+| SOP-DOC-001 | 3.81 | 2026-12-09 | 3.80 | Normative |
 
 ---
 
@@ -289,6 +289,10 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.81 (2026-12-09):**
+
+- Register DOM-OPS-001 v2.18, SPEC-OPS-003 v1.3, SPEC-OPS-006 v1.9 and SOP-DEP-001 v2.16: scheduler recovery and privacy-bounded executor liveness required for public availability; completion evidence and log-level prerequisites.
 
 **Version 3.80 (2026-12-06):**
 

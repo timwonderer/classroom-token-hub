@@ -39,3 +39,28 @@ def test_DOM_OPS_001__bounded_status_signals(client):
 
 def test_DOM_OPS_001__deep_health_surface_is_retired(client):
     assert client.get('/health/deep').status_code == 404
+
+
+def test_scheduler_status_reads_no_class_data_and_never_renews_evidence(client, app, monkeypatch, tmp_path):
+    from app.scheduler_health import record_execution
+    path = tmp_path / 'heartbeat.json'
+    app.config['SCHEDULER_HEALTH_PATH'] = str(path)
+    statements = []
+    def scalar(statement):
+        statements.append(str(statement))
+        return 1
+    def forbidden(*args, **kwargs):
+        raise AssertionError('Health must not query domain data or mutate')
+    monkeypatch.setattr(db.session, 'scalar', scalar)
+    for method in ('execute', 'query', 'commit', 'flush', 'add'):
+        monkeypatch.setattr(db.session, method, forbidden)
+    with app.app_context():
+        record_execution()
+    before = path.read_bytes()
+    response = client.get('/health/status')
+    assert response.status_code == 200
+    assert statements == ['SELECT 1']
+    assert path.read_bytes() == before
+    signal = next(s for s in response.json['signals'] if s['key'] == 'background_jobs')
+    assert signal['outcome'] == 'PASS'
+    app.config.pop('SCHEDULER_HEALTH_PATH', None)

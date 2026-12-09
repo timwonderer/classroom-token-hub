@@ -16,7 +16,7 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: fixed -->
 
-  **Scheduled jobs recover after a database connection loss.** Scheduler shutdown now removes its closed executor after waiting for running jobs, so reacquiring ownership creates a fresh thread pool. Previously, a database restart could leave the website available while every scheduled job failed to submit. Regression coverage executes jobs after repeated lock losses and preserves exclusive ownership and in-flight shutdown ordering. Deployment and backlog recovery still require separate production verification.
+  **Scheduled jobs recover after a database connection loss.** Scheduler shutdown now removes its closed executor after waiting for running jobs, so reacquiring ownership creates a fresh thread pool. Previously, a database restart could leave the website available while every scheduled job failed to submit. Regression coverage executes jobs after repeated lock losses and preserves exclusive ownership and in-flight shutdown ordering. The public status page now requires fresh scheduler execution evidence before reporting no known issues and reports missing execution as a processing problem. The probe reads no class-scoped data and certifies no business outcome. Deployment and backlog recovery still require separate production verification.
 
 - <!-- notes: fixed -->
 

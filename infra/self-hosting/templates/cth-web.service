@@ -10,6 +10,9 @@ WorkingDirectory=/opt/cth/releases/@SHA@
 EnvironmentFile=@ENVFILE@
 Environment=PYTHONDONTWRITEBYTECODE=1 PASSKEY_EXPECTED_ORIGIN=https://@HOST@
 ExecStart=/opt/cth/venvs/@SHA@/bin/gunicorn --config /opt/cth/releases/@SHA@/gunicorn.conf.py --workers 2 --bind 127.0.0.1:8000 wsgi:app
+RuntimeDirectory=cth-web
+RuntimeDirectoryMode=0700
+Environment=SCHEDULER_HEALTH_PATH=/run/cth-web/scheduler-heartbeat.json
 LogsDirectory=cth-web
 LogsDirectoryMode=0750
 LimitCORE=0

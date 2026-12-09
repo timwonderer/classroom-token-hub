@@ -195,9 +195,18 @@ git status --porcelain  # must be empty
 >
 > Ownership is necessary but does not prove jobs can execute. After application
 > recovery or a database restart, also observe a subsequent scheduled job's
-> completion in the journal, with its outcome counters, and check for
+> completion in the journal, with its outcome counters (requires `LOG_LEVEL=INFO`
+> configured during the authorized maintenance restart; WARNING filters these
+> INFO completion records), and check for
 > `Error submitting job` / `cannot schedule new futures after shutdown`.
 > A successful `/health` response or `Scheduler started` message is insufficient.
+> Independently of log level, `/health/status` must show `background_jobs` PASS
+> with an advancing execution timestamp. All workers must share a writable
+> `SCHEDULER_HEALTH_PATH` (default: application instance directory); hardened
+> self-hosted units use `/run/cth-web/scheduler-heartbeat.json`. Verify source,
+> collector, persisted platform record and rendered Automatic processing row.
+> The probe has a 30-second interval and a 120-second freshness limit. It proves
+> executor liveness only; it does not replace domain completion evidence.
 > Verify affected domain backlogs separately through scoped reads; a successful
 > job submission does not prove settlement or other business work completed.
 > Missed cron invocations are not automatically replayed: any recovery command

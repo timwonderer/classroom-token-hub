@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| SPEC-OPS-006 | 1.8 | 2026-11-24 | 1.7 | Subordinate implementation contract |
+| SPEC-OPS-006 | 1.9 | 2026-12-09 | 1.8 | Subordinate implementation contract |
 
 ## I. Purpose
 
@@ -206,8 +206,8 @@ Precedence is top to bottom; the first condition that holds decides:
 |---|---|---|
 | `maintenance` | `Under maintenance` | A fresh `gate` check reports the Application Availability Gate closed (§Independent platform checks) |
 | `unavailable` | `Mostly unavailable` | A fresh endpoint or database check is FAIL |
-| `degraded` | `Detected problems` | A current operator notice, a fresh nonzero HTTP 5xx count, or a fresh window meeting the failed-request rule (§VI) |
-| `available` | `No known issues` | Both endpoint and database checks are fresh PASS, including during idle request traffic |
+| `degraded` | `Detected problems` | A fresh scheduler FAIL, a current operator notice, a fresh nonzero HTTP 5xx count, or a fresh window meeting the failed-request rule (§VI) |
+| `available` | `No known issues` | Endpoint, database and scheduler execution checks are fresh PASS, including during idle request traffic |
 | `unknown` | `Unknown` | Anything else: missing, unknown, stale or future checks |
 
 `Under maintenance` is gate messaging under DOM-OPS-001 §Application Availability
@@ -218,7 +218,7 @@ known problem: reachability establishes connectivity, not business correctness.
 `Detected problems` means signals of possible issues were observed. It does not
 declare an outage, open an incident or create a notice; the wording that accompanies
 it on the page names what was seen and never says or implies an outage. The
-hero's timestamp is the older of the two fresh endpoint/database PASS/FAIL check
+hero's timestamp is the oldest of the fresh endpoint/database/scheduler PASS/FAIL check
 timestamps, never stale/future evidence or the request snapshot time. Each state
 carries a visible word as well as its colour (INV-ARC-020).
 
@@ -284,17 +284,44 @@ Installing the sampler and endpoint is a separate reviewed deployment operation.
 
 ### Independent platform checks
 
+The scheduler probe executes every 30 seconds on the same default executor as
+business jobs and atomically replaces a shared file (at most 256 bytes) containing
+exactly `schema_version: scheduler-heartbeat-v1` and UTC ISO `executed_at`.
+`SCHEDULER_HEALTH_PATH` selects the file; the default is the application instance
+directory. All web workers must read the same file. No class-scoped data, database
+query, job arguments, identities or financial values are used by this probe.
+The existing database check remains SELECT 1 only.
+
+The health response exposes one `background_jobs` platform signal with the same six
+fields as the database signal. Execution at most 120 seconds old is PASS/KNOWN
+`SCHEDULER_EXECUTING` with the original execution timestamp. An older timestamp is
+FAIL/KNOWN `SCHEDULER_EXECUTION_OVERDUE`; no file is FAIL/KNOWN
+`SCHEDULER_EXECUTION_MISSING`; both carry the assessment timestamp. Unreadable,
+malformed, oversized or future evidence is UNKNOWN/UNAVAILABLE
+`SCHEDULER_EVIDENCE_UNAVAILABLE` with null timestamp. Reads never renew evidence.
+
+The collector persists these closed diagnostics; UNKNOWN also permits
+ACCESS_DENIED, TRANSPORT_UNAVAILABLE, HTTP_REFUSED, INVALID_RESPONSE, STALE_SOURCE
+and NOT_COLLECTED. At ingestion and presentation, a scheduler PASS expires after
+120 seconds from execution; other measured checks expire after 300 seconds. Unknown
+or stale evidence prevents a green hero; a fresh scheduler FAIL makes it degraded
+unless maintenance or endpoint/database failure takes precedence. A probe proves
+only executor liveness, never payments, settlement or other domain correctness.
+Current writers emit v3 only; historical records are not backfilled.
+
+
 Platform connectivity is persisted separately from request telemetry. Its record has exactly
-`schema_version`, UTC ISO `received_at`, and `checks`. A `platform-check-v2` record contains exactly
-one `endpoint`, one `database` and one `gate` result; a `platform-check-v1` record, written before
-v2, contains exactly the first two and is read as carrying no gate evidence. Each result has `key`,
+`schema_version`, UTC ISO `received_at`, and `checks`. A `platform-check-v3` record contains exactly
+one `endpoint`, one `database`, one `gate` and one `background_jobs` result. Retained
+v1 records contain the first two; retained v2 records additionally contain gate.
+Absent scheduler evidence in either historical schema is unknown, never inferred PASS. Each result has `key`,
 `outcome` (PASS/FAIL/UNKNOWN), `checked_at` (UTC ISO or null), and a closed diagnostic.
 
 Endpoint HTTP_OK is PASS; HTTP_UNAVAILABLE is FAIL. Actual database DATABASE_REACHABLE is PASS and
 DATABASE_UNAVAILABLE is FAIL. ACCESS_DENIED, TRANSPORT_UNAVAILABLE, HTTP_REFUSED, INVALID_RESPONSE
 and NOT_COLLECTED are UNKNOWN for either check; STALE_SOURCE is additionally permitted for database
 UNKNOWN. UNKNOWN carries null checked_at; proven checks preserve their source timestamp, never later
-than receipt. Current results expire after 300 seconds; future or malformed evidence is unknown.
+than receipt. Except for the 120-second scheduler PASS limit, current results expire after 300 seconds; future or malformed evidence is unknown.
 
 The health read's HTTP status maps to exactly one endpoint diagnostic. A 2xx body
 that validates is HTTP_OK. HTTP_UNAVAILABLE is an HTTP 5xx response and nothing
@@ -304,7 +331,7 @@ other HTTP error status, for example 429 (rate limited) or 404, is HTTP_REFUSED:
 the request was refused before health was observed, so the check is UNKNOWN with
 null `checked_at`, never FAIL, and the database result carries the same
 diagnostic. A refusal is not executed evidence of failure (INV-ARC-017).
-A bounded read of the existing health endpoint may obtain these two actual checks
+A bounded read of the existing health endpoint may obtain connectivity and executor checks
 without collecting its feature placeholders. This is connectivity, not domain proof.
 
 The `gate` check observes whether the Application Availability Gate (DOM-OPS-001) is closed. Outside
@@ -323,7 +350,7 @@ gate is closed.
 
 The collector probes the gate before anything else. While the gate is `GATE_CLOSED`, it
 reads nothing from the application: it makes no health read and stores no request
-telemetry, and the platform record carries the endpoint and database as UNKNOWN
+telemetry, and the platform record carries the endpoint, database and scheduler as UNKNOWN
 `NOT_COLLECTED` with null `checked_at` beside the gate result. The hero is `Under
 maintenance` from the gate alone. A closed gate is an access restriction, not an application failure,
 and never contributes FAIL to the endpoint or database results.
@@ -351,6 +378,8 @@ evidence.
 ## X. Amendment
 
 ### Revision History
+
+*Revision 1.9 (2026-12-09; owner-requested scheduler observability): add privacy-bounded executor evidence and require it for a green summary. No classroom reads or business certification.*
 
 *Revision 1.8 (2026-11-24; owner ruling 2026-11-24): the sampler excludes `/teapot`, the easter egg that always answers 418 (§VI), so visiting it never adds to the 4xx request-error count.*
 

@@ -28,6 +28,8 @@ def source(*, failed=False, checked_at=NOW):
          "epistemic_state": "UNAVAILABLE" if failed else "KNOWN",
          "diagnostic_code": "DATABASE_UNAVAILABLE" if failed else "DATABASE_REACHABLE",
          "checked_at": checked_at.isoformat()},
+        {"key": "background_jobs", "layer": "platform", "outcome": "PASS", "epistemic_state": "KNOWN",
+         "diagnostic_code": "SCHEDULER_EXECUTING", "checked_at": checked_at.isoformat()},
         {"key": "attendance", "layer": "capability", "outcome": "UNKNOWN", "epistemic_state": "UNAVAILABLE", "diagnostic_code": "CHECK_NOT_REGISTERED", "checked_at": None},
     ]}
 
@@ -126,7 +128,7 @@ ACCESS_LOGIN = "https://cth.cloudflareaccess.com/cdn-cgi/access/login/app.classr
 def gate_result(fetch_gate, fetch=lambda *_: json.dumps(source()).encode()):
     record = collect_platform(Store(), now=NOW,
                               fetch=fetch, fetch_gate=fetch_gate)
-    assert record["schema_version"] == "platform-check-v2"
+    assert record["schema_version"] == "platform-check-v3"
     return next(check for check in record["checks"] if check["key"] == "gate"), record
 
 
@@ -138,7 +140,7 @@ def test_access_login_redirect_is_a_closed_gate(code):
     # An access restriction never becomes an application or database failure, and
     # nothing is read from the application behind it (SPEC-OPS-006 1.6).
     assert [(c["outcome"], c["diagnostic"], c["checked_at"]) for c in record["checks"] if c["key"] != "gate"] == [
-        ("UNKNOWN", "NOT_COLLECTED", None), ("UNKNOWN", "NOT_COLLECTED", None)]
+        ("UNKNOWN", "NOT_COLLECTED", None)] * 3
 
 
 def test_closed_gate_reads_nothing_from_the_application():
@@ -237,16 +239,19 @@ def test_gate_probe_sends_no_credential(monkeypatch):
 
 def test_v1_records_stay_readable_and_carry_no_gate():
     from tests.test_status_store import platform_record
-    record = validate_platform(platform_record(NOW))
+    record = platform_record(NOW)
+    record.update(schema_version="platform-check-v1", checks=record["checks"][:2])
+    validate_platform(record)
     rows = platform_rows(record, now=NOW)
-    assert [row["key"] for row in rows] == ["endpoint", "database"]
+    assert [row["key"] for row in rows] == ["endpoint", "database", "background_jobs"]
+    assert overall_observation(rows, [], [], now=NOW)["state"] == "unknown"
 
 
 @pytest.mark.parametrize("change", [
     lambda r: r["checks"].pop(),  # v2 without its gate
     lambda r: r["checks"][2].update(outcome="PASS", diagnostic="GATE_CLOSED"),
     lambda r: r["checks"][2].update(outcome="FAIL", diagnostic="ACCESS_DENIED"),
-    lambda r: r.update(schema_version="platform-check-v3"),
+    lambda r: r.update(schema_version="platform-check-v4"),
 ])
 def test_invalid_gate_records_are_rejected(change):
     _, record = gate_result(lambda: (302, ACCESS_LOGIN))
@@ -279,3 +284,38 @@ def test_malformed_health_response_is_transport_failure_not_a_lost_record():
     record = collect_platform(store, now=NOW, fetch=broken, fetch_gate=OPEN)
     assert [c["diagnostic"] for c in record["checks"][:2]] == ["TRANSPORT_UNAVAILABLE", "TRANSPORT_UNAVAILABLE"]
     assert store.platform == record
+
+@pytest.mark.parametrize('diagnostic,outcome', [('SCHEDULER_EXECUTION_OVERDUE', 'FAIL'), ('SCHEDULER_EXECUTION_MISSING', 'FAIL'), ('SCHEDULER_EVIDENCE_UNAVAILABLE', 'UNKNOWN')])
+def test_scheduler_failure_prevents_green_with_healthy_http_and_database(diagnostic, outcome):
+    payload = source()
+    signal = payload['signals'][1]
+    signal.update(outcome=outcome, epistemic_state='KNOWN' if outcome == 'FAIL' else 'UNAVAILABLE',
+                  diagnostic_code=diagnostic, checked_at=NOW.isoformat() if outcome == 'FAIL' else None)
+    record = collect_platform(Store(), now=NOW, fetch_gate=OPEN, fetch=lambda: json.dumps(payload).encode())
+    assert record['checks'][3]['outcome'] == outcome
+    assert overall_observation(platform_rows(record, now=NOW), [], [], now=NOW)['state'] == ('degraded' if outcome == 'FAIL' else 'unknown')
+
+
+def test_scheduler_execution_expires_without_receipt_renewal():
+    record = collect_platform(Store(), now=NOW, fetch_gate=OPEN, fetch=lambda: json.dumps(source()).encode())
+    assert overall_observation(platform_rows(record, now=NOW), [], [], now=NOW)['state'] == 'available'
+    later = NOW + timedelta(seconds=121)
+    assert overall_observation(platform_rows(record, now=later), [], [], now=later)['state'] == 'unknown'
+    payload = source()
+    payload['observed_at'] = later.isoformat()
+    payload['signals'][0]['checked_at'] = later.isoformat()
+    record = collect_platform(Store(), now=later, fetch_gate=OPEN, fetch=lambda: json.dumps(payload).encode())
+    assert record['checks'][3]['diagnostic'] == 'STALE_SOURCE'
+
+@pytest.mark.parametrize('mutation', [
+    lambda s: s.pop(1),
+    lambda s: s.append(dict(s[1])),
+    lambda s: s[1].update(class_id='PRIVATE'),
+    lambda s: s[1].update(checked_at=(NOW + timedelta(seconds=1)).isoformat()),
+])
+def test_untrusted_scheduler_signal_never_becomes_success(mutation):
+    payload = source()
+    mutation(payload['signals'])
+    record = collect_platform(Store(), now=NOW, fetch_gate=OPEN, fetch=lambda: json.dumps(payload).encode())
+    assert record['checks'][3]['outcome'] == 'UNKNOWN'
+    assert 'PRIVATE' not in json.dumps(record)

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-OPS-003 | 1.2 | 2026-09-21 | SPEC-OPS-003 v1.1 | Normative |
+| SPEC-OPS-003 | 1.3 | 2026-12-09 | SPEC-OPS-003 v1.2 | Normative |
 
 > [!NOTE]
 > v1.1 (2026-09-06) is a conformance amendment only. It replaces a non-standard
@@ -87,6 +87,16 @@ HTTP observations only. An HTTP 500 count is not a classification of FEAT outcom
 or proof of business-domain failure. The existing semantic outcome vocabulary,
 privacy restrictions and noninterference requirements below remain unchanged.
 Public request snapshots do not pass through the internal capability projection.
+
+### Scheduler execution evidence
+
+DOM-OPS-001 and SPEC-OPS-006 authorize a separate bounded platform probe every
+30 seconds on the scheduler default executor. It atomically writes only schema
+version and UTC execution time to a shared local file. This operational writer
+reads no database or class data and invokes no business command. Health GET only
+reads the file; it must not create, refresh or repair it. Write failure may produce
+a fixed operational error, never exception text or identifiers, and must not
+change business execution. This is executor liveness, not FEAT outcome telemetry.
 
 ## VI. Operational outcome vocabulary
 

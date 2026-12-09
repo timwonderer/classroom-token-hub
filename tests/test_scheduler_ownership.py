@@ -32,7 +32,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(autouse=True)
-def _no_scheduler_left_running():
+def _no_scheduler_left_running(monkeypatch, tmp_path):
+    monkeypatch.setenv("SCHEDULER_HEALTH_PATH", str(tmp_path / "heartbeat.json"))
     yield
     stop_scheduler_ownership()
     assert not scheduler.running
@@ -309,3 +310,21 @@ def test_the_gunicorn_worker_hook_is_the_path_that_starts_the_scheduler(monkeypa
     config = runpy.run_path(str(REPO_ROOT / "gunicorn.conf.py"))
     config["post_worker_init"](worker=None)
     assert len(calls) == 1
+
+
+def test_registered_probe_executes_on_default_pool_and_recovers(app, monkeypatch, tmp_path):
+    from datetime import datetime, timezone
+    from app.scheduler_health import PROBE_JOB_ID
+    path = tmp_path / 'shared-execution.json'
+    monkeypatch.setenv('SCHEDULER_HEALTH_PATH', str(path))
+    start_scheduler_when_owner(app, retry_seconds=0.05)
+    assert _wait_for(lambda: scheduler.running and scheduler.get_job(PROBE_JOB_ID) is not None)
+    assert scheduler.get_job(PROBE_JOB_ID).executor == 'default'
+    scheduler.modify_job(PROBE_JOB_ID, next_run_time=datetime.now(timezone.utc))
+    assert _wait_for(path.exists)
+    previous = path.read_bytes()
+    stop_scheduler_ownership()
+    start_scheduler_when_owner(app, retry_seconds=0.05)
+    assert _wait_for(lambda: scheduler.running and scheduler.get_job(PROBE_JOB_ID) is not None)
+    scheduler.modify_job(PROBE_JOB_ID, next_run_time=datetime.now(timezone.utc))
+    assert _wait_for(lambda: path.read_bytes() != previous)
