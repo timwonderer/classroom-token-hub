@@ -425,6 +425,8 @@ Operational jobs that consume policy (payroll, rent reconciliation, interest) re
 
 ### Revision History
 
+> **v2.18 (2026-12-09), owner-requested observability correction.** Public availability additionally requires fresh executor evidence. The bounded scheduler probe reads no class-scoped data and certifies no business result.
+
 > [!IMPORTANT]
 > **v2.17 (2026-11-26), merge reconciliation.** Combines the 2026-11-23 credential-lifecycle amendment with v2.16 (documentation modernization). No substantive rule changed.
 >
