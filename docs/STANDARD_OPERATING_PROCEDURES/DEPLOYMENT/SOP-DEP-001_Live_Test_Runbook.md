@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DEP-001      | 2.15    | 2026-11-25     | 2.14 | Normative |
+| SOP-DEP-001      | 2.16    | 2026-12-09     | 2.15 | Normative |
 
 ## I. Purpose
 
@@ -163,6 +163,9 @@ git status --porcelain  # must be empty
 > the hourly jobs — ledger settlement, savings interest, automatic payroll, rent
 > reconciliation, insurance expiry. Every other worker waits and retries, and
 > takes over only after the owner's database session ends.
+> On ownership loss, shutdown waits for in-flight jobs and removes the closed
+> default executor. Reacquisition creates a fresh executor before jobs resume;
+> a shut-down Python thread pool cannot accept new work.
 > `tests/test_scheduler_ownership.py` holds this, including a second worker
 > running as a separate process.
 >
@@ -189,6 +192,16 @@ git status --porcelain  # must be empty
 > `Scheduler started in pid <pid>: this process holds the scheduler lock.` line;
 > a startup-line count alone cannot show who holds the lock now, since the owner
 > can lose it (`Scheduler lock no longer held`) and another worker take over.
+>
+> Ownership is necessary but does not prove jobs can execute. After application
+> recovery or a database restart, also observe a subsequent scheduled job's
+> completion in the journal, with its outcome counters, and check for
+> `Error submitting job` / `cannot schedule new futures after shutdown`.
+> A successful `/health` response or `Scheduler started` message is insufficient.
+> Verify affected domain backlogs separately through scoped reads; a successful
+> job submission does not prove settlement or other business work completed.
+> Missed cron invocations are not automatically replayed: any recovery command
+> must use the existing owning FEAT and its idempotency contract.
 
 ### Cloudflare Access gate verification
 
@@ -505,6 +518,7 @@ revision; where they disagree, the code wins and this document is corrected.
 
 | Version | Date | Change |
 |---------|------|--------|
+| 2.16 | 2026-12-09 | §VII: describe executor replacement after ownership loss and require actual job-completion evidence plus scoped backlog checks after scheduler recovery. |
 | 2.15 | 2026-11-25 | §IX.5: a new installation starts from the declared supported fresh-install release (`SOP-DEP-002` §VII.B) and reaches a newer intended release by ordinary upgrade before classroom use. Initializing any other release from empty is withdrawn; replaying the lineage is the CI/test path. Owner ruling 2026-11-25. |
 | 2.14 | 2026-11-15 | §IX: distinguish the release-specific, verified empty-database installation from Alembic upgrades of existing installations. |
 | 2.13 | 2026-11-04 | Clarify initial-host/rehearsal scope after the completed v2 launch, replace the stale holding-page assumption with target verification, and point recurring releases to SOP-DEP-002. |
