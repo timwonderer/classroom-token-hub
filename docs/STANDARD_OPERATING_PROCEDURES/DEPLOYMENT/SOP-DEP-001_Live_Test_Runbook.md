@@ -300,13 +300,19 @@ service is restarted only after the completeness check passes.
 3. Confirm the logs carry no missing-key, database, Redis, import, or migration
    errors.
 4. Confirm `/health` returns `ok` with HTTP 200 (it executes `SELECT 1`).
-5. Confirm `/health/status` returns its bounded signal set. Expect exactly one
-   executed check — `database` as PASS/KNOWN. The `login`, `attendance`,
-   `payroll`, `roster` and `classroom_economy` capabilities and the
-   `background_jobs`, `external_integrations`, `monitoring_freshness` and
-   `invariant_verification` platform signals report UNKNOWN/UNAVAILABLE with
-   `CHECK_NOT_REGISTERED`. **That is the contract, not a failure:** an
-   unmonitored surface must not read as a healthy one (INV-ARC-017).
+5. Confirm the host-local `/health/status` returns its bounded signal set:
+   `database` is PASS/KNOWN after SELECT 1, and `background_jobs` is PASS/KNOWN
+   once the scheduler probe has executed. Before its first execution (30-second
+   interval), a missing heartbeat reports FAIL/KNOWN `SCHEDULER_EXECUTION_MISSING`;
+   evidence older than 120 seconds reports `SCHEDULER_EXECUTION_OVERDUE`.
+   Unreadable, malformed or future evidence is UNKNOWN/UNAVAILABLE. Wait for a
+   fresh, advancing execution timestamp before accepting scheduler readiness;
+   this proves no domain completion. Follow §VII for log evidence and post-gate
+   collector verification. The `login`, `attendance`, `payroll`, `roster` and
+   `classroom_economy` capabilities and the `external_integrations`,
+   `monitoring_freshness` and `invariant_verification` platform signals remain
+   UNKNOWN/UNAVAILABLE with `CHECK_NOT_REGISTERED`. An unmonitored surface must
+   not read as a healthy one (INV-ARC-017).
 6. `/health/deep` is retired and returns 404 by design. A 404 there is correct;
    a 200 means something reintroduced it.
 7. Point Nginx at the service only after local health passes, then confirm
