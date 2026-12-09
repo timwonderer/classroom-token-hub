@@ -45,14 +45,27 @@ def record_execution() -> None:
                 pass
 
 
-def execution_signal(*, now) -> dict:
-    """Pure bounded file read, shared by all web workers; never renew evidence."""
+def read_execution_evidence() -> bytes | None:
+    """Read once before capturing evaluation time; never create or renew evidence."""
+    try:
+        with _path().open("rb") as handle:
+            return handle.read(257)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return b""  # Unreadable evidence is unavailable, like malformed evidence.
+
+
+def execution_signal(raw: bytes | None, *, now) -> dict:
+    """Evaluate the captured evidence at a time obtained after that read."""
     signal = {"key": "background_jobs", "layer": "platform", "outcome": "UNKNOWN",
               "epistemic_state": "UNAVAILABLE", "diagnostic_code": "SCHEDULER_EVIDENCE_UNAVAILABLE",
               "checked_at": None}
+    if raw is None:
+        signal.update(outcome="FAIL", epistemic_state="KNOWN", diagnostic_code="SCHEDULER_EXECUTION_MISSING",
+                      checked_at=now.isoformat())
+        return signal
     try:
-        with _path().open("rb") as handle:
-            raw = handle.read(257)
         if len(raw) > 256:
             return signal
         payload = json.loads(raw)
@@ -69,9 +82,6 @@ def execution_signal(*, now) -> dict:
         else:
             signal.update(outcome="FAIL", epistemic_state="KNOWN", diagnostic_code="SCHEDULER_EXECUTION_OVERDUE",
                           checked_at=now.isoformat())
-    except FileNotFoundError:
-        signal.update(outcome="FAIL", epistemic_state="KNOWN", diagnostic_code="SCHEDULER_EXECUTION_MISSING",
-                      checked_at=now.isoformat())
-    except (OSError, ValueError, TypeError, OverflowError):
+    except (ValueError, TypeError, OverflowError):
         pass
     return signal

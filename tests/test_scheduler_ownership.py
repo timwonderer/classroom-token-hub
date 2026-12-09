@@ -313,18 +313,18 @@ def test_the_gunicorn_worker_hook_is_the_path_that_starts_the_scheduler(monkeypa
 
 
 def test_registered_probe_executes_on_default_pool_and_recovers(app, monkeypatch, tmp_path):
-    from datetime import datetime, timezone
+    from tests.helpers import temporal
     from app.scheduler_health import PROBE_JOB_ID
     path = tmp_path / 'shared-execution.json'
     monkeypatch.setenv('SCHEDULER_HEALTH_PATH', str(path))
     start_scheduler_when_owner(app, retry_seconds=0.05)
     assert _wait_for(lambda: scheduler.running and scheduler.get_job(PROBE_JOB_ID) is not None)
     assert scheduler.get_job(PROBE_JOB_ID).executor == 'default'
-    scheduler.modify_job(PROBE_JOB_ID, next_run_time=datetime.now(timezone.utc))
+    scheduler.modify_job(PROBE_JOB_ID, next_run_time=temporal.now())
     assert _wait_for(path.exists)
     previous = path.read_bytes()
     stop_scheduler_ownership()
     start_scheduler_when_owner(app, retry_seconds=0.05)
     assert _wait_for(lambda: scheduler.running and scheduler.get_job(PROBE_JOB_ID) is not None)
-    scheduler.modify_job(PROBE_JOB_ID, next_run_time=datetime.now(timezone.utc))
+    scheduler.modify_job(PROBE_JOB_ID, next_run_time=temporal.now())
     assert _wait_for(lambda: path.read_bytes() != previous)

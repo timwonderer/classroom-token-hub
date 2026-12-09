@@ -1,5 +1,6 @@
 """Actual endpoint/database checks stay distinct from request-family proxies."""
 from datetime import timedelta
+from tests.helpers import temporal
 import json
 from urllib.error import HTTPError
 
@@ -93,7 +94,7 @@ def test_platform_outage_does_not_discard_request_telemetry():
     lambda data: data["signals"].append(data["signals"][0]),
     lambda data: data["signals"][0].update(outcome="PASS", diagnostic_code="DATABASE_UNAVAILABLE"),
     lambda data: data["signals"][0].update(checked_at=None),
-    lambda data: data["signals"][0].update(checked_at=(NOW + timedelta(seconds=1)).isoformat()),
+    lambda data: data["signals"][0].update(checked_at=(temporal.shifted(NOW, seconds=1)).isoformat()),
     lambda data: data["signals"][0].update(raw_error="private"),
     lambda data: data.update(raw_error="private"),
 ])
@@ -299,7 +300,7 @@ def test_scheduler_failure_prevents_green_with_healthy_http_and_database(diagnos
 def test_scheduler_execution_expires_without_receipt_renewal():
     record = collect_platform(Store(), now=NOW, fetch_gate=OPEN, fetch=lambda: json.dumps(source()).encode())
     assert overall_observation(platform_rows(record, now=NOW), [], [], now=NOW)['state'] == 'available'
-    later = NOW + timedelta(seconds=121)
+    later = temporal.shifted(NOW, seconds=121)
     assert overall_observation(platform_rows(record, now=later), [], [], now=later)['state'] == 'unknown'
     payload = source()
     payload['observed_at'] = later.isoformat()
@@ -311,7 +312,7 @@ def test_scheduler_execution_expires_without_receipt_renewal():
     lambda s: s.pop(1),
     lambda s: s.append(dict(s[1])),
     lambda s: s[1].update(class_id='PRIVATE'),
-    lambda s: s[1].update(checked_at=(NOW + timedelta(seconds=1)).isoformat()),
+    lambda s: s[1].update(checked_at=(temporal.shifted(NOW, seconds=1)).isoformat()),
 ])
 def test_untrusted_scheduler_signal_never_becomes_success(mutation):
     payload = source()

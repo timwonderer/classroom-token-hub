@@ -203,8 +203,11 @@ git status --porcelain  # must be empty
 > Independently of log level, `/health/status` must show `background_jobs` PASS
 > with an advancing execution timestamp. All workers must share a writable
 > `SCHEDULER_HEALTH_PATH` (default: application instance directory); hardened
-> self-hosted units use `/run/cth-web/scheduler-heartbeat.json`. Verify source,
-> collector, persisted platform record and rendered Automatic processing row.
+> self-hosted units use `/run/cth-web/scheduler-heartbeat.json`. While the Access
+> gate is closed, verify the host-local source only: the collector deliberately
+> stores NOT_COLLECTED and does not read the application. After reopening the gate,
+> verify collector ingestion, the persisted platform record and the rendered
+> Automatic processing row.
 > The probe has a 30-second interval and a 120-second freshness limit. It proves
 > executor liveness only; it does not replace domain completion evidence.
 > Verify affected domain backlogs separately through scoped reads; a successful
