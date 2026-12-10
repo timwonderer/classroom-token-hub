@@ -68,7 +68,7 @@ list, in order. Actions are defined in §VII.
 | 403 | Forbidden | Permission required | You do not have permission to access this page. | Return to a page you have access to. · If you believe you should have access, contact your teacher or the instance operator, as appropriate. |
 | 404 | Not Found | Page unavailable | The requested page could not be found. | Check the address if you entered it manually. · The page may no longer be available. · Return to a known page. |
 | 405 | Method Not Allowed | Action not supported | The requested action is not supported at this address. | Return to a known page. · Use the available controls to perform your intended action. |
-| 418 | I'm a Teapot | BREW is not defined | This server is a teapot, so it will not brew coffee. | Admire the short and stout teapot. · 418 comes from RFC 2324, a 1998 April Fools' RFC. · Perhaps you would like a cup of Darjeeling? · Looking for coffee? Not here! · Visiting this page changes nothing. |
+| 418 | I'm a Teapot | BREW is not defined | This server is a teapot, so it will not brew coffee. | Admire the short and stout teapot. · 418 comes from RFC 2324, a 1998 April Fools' RFC. · Perhaps you would like a cup of Darjeeling? · Looking for coffee? Not here! · Visiting this page changes nothing (conditional, §IX.4). |
 | 429 | Too Many Requests | Request limit reached | Too many requests have been made in a short time. | Wait before trying again. · Avoid repeatedly refreshing the page or submitting the same request. |
 | 500 | Internal Server Error | Something went wrong | An unexpected error occurred while processing your request. | Return to a known page. · Check the service status if available. · Provide the support reference if you need assistance. |
 | 502 | Bad Gateway | Service communication problem | The server received an invalid response from another service. | Try again later. · Check the service status if available. · Provide the support reference if you need assistance. |
@@ -102,6 +102,7 @@ Only the following governed items may vary what a page shows. Each is a fact, no
 | Wait time (§V.3) | §XIII.2 | 429 and 503, when `Retry-After` is established |
 | Role for the safe-destination link (§VII.1) | the decoded session cookie, read only | every page; the link target only |
 | Status link (§VII.4) | instance configuration | 5xx rows, when valid |
+| 418 reassurance "Visiting this page changes nothing." (§IX.4) | §IX.4 | a 418 response to a safe-method request only |
 
 No other input changes what a page shows. A request header, query, cookie value or form field never selects a
 row, a title, a body, a level, an icon or wording. The `Accept` header selects only the representation (§XII.1).
@@ -109,7 +110,7 @@ row, a title, a body, a level, an icon or wording. The `Accept` header selects o
 ### V.5 Required content
 
 On every page: the status code, the heading, the card title, the body, the safe destination (§VII.1), and the
-page `<title>`, and the guidance from §V.1 or §V.2. Where they apply, the status-specific components are also required: the 401 sign-in choices (§VII.3), the 418 external link (§VII.5), the status link on a 5xx page when it is valid (§VII.4), and Try again when §VII.2 applies. Anything else is conditional and appears only under §V.4.
+page `<title>`, and the guidance from §V.1 or §V.2, except items marked conditional, which appear only when their condition in §V.4 or §IX holds. Where they apply, the status-specific components are also required: the 401 sign-in choices (§VII.3), the 418 external link (§VII.5), the status link on a 5xx page when it is valid (§VII.4), and Try again when §VII.2 applies. Anything else is conditional and appears only under §V.4.
 
 ---
 
