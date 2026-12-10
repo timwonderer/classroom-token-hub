@@ -16,7 +16,7 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: docs -->
 
-  **Error-page specifications are incorporated.** `INV-ARC-020` v1.4 incorporates `SPEC-DES-002`. `DOM-OPS-001` v2.19 names HTTP Error Communication and depends on `SPEC-OPS-007` and `SPEC-OPS-003`. `SPEC-DES-001` v2.7 and `SPEC-OPS-004` v1.9 cross-reference the error-page contract, and the probe set covers every dedicated error status. `SOP-DOC-001` v3.82 registers both specifications. The earlier decision package is archived under `docs/archive/v2-tracking-2026/`.
+  **Error-page specifications are incorporated.** `INV-ARC-020` v1.4 incorporates `SPEC-DES-002`. `DOM-OPS-001` v2.19 names HTTP Error Communication and depends on `SPEC-OPS-007` and `SPEC-OPS-003`. `SPEC-DES-001` v2.7 and `SPEC-OPS-004` v1.9 cross-reference the error-page contract. `SPEC-OPS-004` sets the probe set's target as every dedicated error status; the probes for 405, 418, 429, 502 and 504 are pending implementation. `SOP-DOC-001` v3.82 registers both specifications. The earlier decision package is archived under `docs/archive/v2-tracking-2026/`.
 
 - <!-- notes: internal -->
 

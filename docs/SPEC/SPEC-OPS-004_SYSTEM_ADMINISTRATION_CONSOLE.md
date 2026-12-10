@@ -141,7 +141,7 @@ The console has no log viewer (owner ruling 2026-10-07). Application logs, error
 
 ### 6.6 Error-handler probes
 
-`/sysadmin/test-errors/<code>` deliberately raises the named HTTP error to exercise error handlers. These are diagnostic probes, not operator features. The probe set covers every dedicated error status in `SPEC-OPS-007` §V.1 (400, 401, 403, 404, 405, 418, 429, 500, 502, 503 and 504).
+`/sysadmin/test-errors/<code>` deliberately raises the named HTTP error to exercise error handlers. These are diagnostic probes, not operator features. The probe set's target is every dedicated error status in `SPEC-OPS-007` §V.1 (400, 401, 403, 404, 405, 418, 429, 500, 502, 503 and 504). At the date of this version, probes exist for 400, 401, 403, 404, 500 and 503 only; the remaining probes are pending implementation. This section describes the target, not the current route set.
 
 ## VII. Mutation Boundary
 
@@ -189,7 +189,7 @@ The prior guides at `docs/user-guides/features/sysadmin/` and `docs/user-guides/
 ## X. Change Notes
 
 **Version 1.9 (2026-12-09):**
-- §6.6: the probe set covers every dedicated error status in `SPEC-OPS-007` §V.1 (owner decision, error-page contract). The 429 probe continues to bypass the rate limiter.
+- §6.6: the probe set's target is every dedicated error status in `SPEC-OPS-007` §V.1 (owner decision, error-page contract). Implementation of the probes for 405, 418, 429, 502 and 504 is pending.
 
 **Version 1.8 (2026-11-28):**
 - §6.1: the navigation destination formerly named Passkeys is named Security and covers both credentials: the page has a Passkeys tab and an Authenticator app tab, selected by `?tab=`. The route is unchanged. Owner approval 2026-11-28.

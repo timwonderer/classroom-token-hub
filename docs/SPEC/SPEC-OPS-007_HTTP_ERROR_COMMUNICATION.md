@@ -109,7 +109,7 @@ row, a title, a body, a level, an icon or wording. The `Accept` header selects o
 ### V.5 Required content
 
 On every page: the status code, the heading, the card title, the body, the safe destination (§VII.1), and the
-page `<title>`. Anything else is conditional and appears only under §V.4.
+page `<title>`, and the guidance from §V.1 or §V.2. Where they apply, the status-specific components are also required: the 401 sign-in choices (§VII.3), the 418 external link (§VII.5), the status link on a 5xx page when it is valid (§VII.4), and Try again when §VII.2 applies. Anything else is conditional and appears only under §V.4.
 
 ---
 
@@ -142,10 +142,10 @@ Every destination enforces its own authentication, and every destination is a GE
 
 ### VII.2 Try again
 
-1. Offered only when the request method is safe (GET, HEAD or OPTIONS). It re-issues that same request.
+1. Offered only when the failed request was a GET. It re-issues that same GET. A link or a form cannot issue HEAD or OPTIONS, so no retry is offered for them, and the page is complete without scripts.
 2. Never offered for a failed non-safe request, and never as a GET of the failed request's URL.
 3. Never auto-refreshes. The page does not reload itself.
-4. Offered on 429 and on the 5xx statuses in §V.1 when the request is safe. Not offered on 400, 401, 403, 404,
+4. Offered on 429 and on the 5xx statuses in §V.1 when the failed request was a GET. Not offered on 400, 401, 403, 404,
    405 or 418.
 
 ### VII.3 Sign-in choices
@@ -161,8 +161,7 @@ shown. The choice does not depend on the session cookie, which is not validated.
 
 ### VII.5 External link (418)
 
-The 418 page additionally shows the fixed external link "Read RFC 2324", after the safe destination. It is the
-only external link on an error page. It carries `rel="noopener"`.
+The 418 page additionally shows the fixed external link "Read RFC 2324", after the safe destination. Apart from the configured status link on 5xx pages (§VII.4), it is the only external link on an error page. It carries `rel="noopener"`.
 
 ### VII.6 Order
 
@@ -192,9 +191,7 @@ only external link on an error page. It carries `rel="noopener"`.
    establishes otherwise.
 3. Handlers and templates never query domain state to reconstruct an outcome, and never claim that an account,
    balance, transaction, attendance record or class is unchanged unless an execution contract supports that claim.
-4. The 418 statement "Visiting this page changes nothing." is permitted because the 418 response is produced only
-   for a GET to `/teapot`, a safe method. Under §IX.1 its outcome is Not applicable. The statement may appear only
-   on that response.
+4. The 418 statement "Visiting this page changes nothing." is permitted only on a 418 response to a safe-method request: the `/teapot` page and its sysadmin diagnostic probe at `/sysadmin/test-errors/418`. Both are GET requests, so under §IX.1 their outcome is Not applicable. The statement appears on no other response.
 
 ---
 
@@ -214,7 +211,7 @@ In every representation, and in every log record the response causes (`SPEC-OPS-
    3. A 403 is used only where the refusal itself may lawfully be disclosed. A refusal that depends on a
       protected resource uses the indistinguishable response in item 2.
 4. Internal identifiers, other than the support reference in §VIII.
-5. Explanations other than the approved wording in §V. Each producer owns its explanations.
+5. Explanations other than the approved wording in §V. In JSON, a producer's vetted `message` under §XII.2 is the one permitted exception. Exception text, `abort()` descriptions, paths, query values and caller-controlled content are never permitted in any representation. Plain-text bodies use the §V wording only.
 6. Any claim about an account, balance, transaction, record or class that no execution contract establishes
    (§IX.3). The single exception is the 418 statement in §IX.4.
 
@@ -222,8 +219,7 @@ In every representation, and in every log record the response causes (`SPEC-OPS-
 
 ## XI. Diagnostics
 
-Every dedicated status in §V.1 has a sysadmin probe at `/sysadmin/test-errors/<code>` (`SPEC-OPS-004` §6.6). Probes
-never call the rate limiter. The 429 probe is exempt, so it consumes no rate-limit budget.
+The target is a sysadmin probe at `/sysadmin/test-errors/<code>` for every dedicated status in §V.1 (`SPEC-OPS-004` §6.6). At the date of this version, probes exist for 400, 401, 403, 404, 500 and 503 only; the probes for 405, 418, 429, 502 and 504 are pending implementation. When implemented, probes never call the rate limiter, and the 429 probe is exempt, so it consumes no rate-limit budget.
 
 ---
 
@@ -274,8 +270,7 @@ applies, and no URL except the safe destination as an absolute path without a ho
 3. No `WWW-Authenticate` on 401 (owner ruling H-1). This is a bounded, documented deviation from RFC 9110 §15.5.2 for
    cookie-session responses. No document, test or response claims RFC 9110 conformance for it. Any other 401 without
    a challenge is a defect.
-4. 401 is returned for programmatic requests without a valid session and for failed credential submissions. Browser
-   navigation to a protected page without a valid session is redirected to the role's sign-in page.
+4. 401 is returned for programmatic requests without a valid session and for failed credential submissions. Browser navigation to a protected page without a valid session is redirected to the role's sign-in page. A background request outside `/api/` (`Sec-Fetch-Mode` present and not `navigate`, a JSON body, or `X-Requested-With: XMLHttpRequest`, as `_is_background_request` in `app/auth.py` defines it) that has no valid session is answered 401 in JSON, even when its `Accept` is a wildcard. This exception covers authentication failures only. Every other error on such a request follows §XII.1, and an authentication failure is never redirected to an HTML sign-in page (owner ruling H-1; archived decision package Part E §X.5.2).
 5. A refusal of scope (a valid session asking for a class or role it may not use) is never 401.
 
 ### XII.5 Fallback
