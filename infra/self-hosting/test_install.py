@@ -34,7 +34,7 @@ class ManifestTests(unittest.TestCase):
                     pw_gecos=comment, pw_shell='/usr/sbin/nologin',
                     pw_gid=900, pw_uid=900)
             if args[:2] == ('apt-cache', 'policy'):
-                return 'Candidate: 14.24-0ubuntu0.22.04.1'
+                return 'Candidate: 14.25-0ubuntu0.22.04.2'
             if args[0] == '/usr/bin/python3.10':
                 return 'Python 3.10.12'
             if args[0] == 'dpkg-query':
@@ -47,7 +47,7 @@ class ManifestTests(unittest.TestCase):
                 patch.object(host, 'BASE', Path(tmp).resolve()/'cth'), \
                 patch.object(host, 'command', side_effect=command), \
                 patch.object(host, 'status', return_value=1), \
-                patch.object(host, 'package_version', return_value='14.24-0ubuntu0.22.04.1'), \
+                patch.object(host, 'package_version', return_value='14.25-0ubuntu0.22.04.2'), \
                 patch.object(host.pwd, 'getpwnam', side_effect=accounts.__getitem__), \
                 patch.object(host.grp, 'getgrnam', return_value=SimpleNamespace(gr_gid=900, gr_mem=['cthapp'])):
             # Real temporary directories; only root ownership is simulated on macOS.
@@ -62,6 +62,17 @@ class ManifestTests(unittest.TestCase):
                 accounts['cthapp'].pw_gecos = 'cth-foreign-installation'
                 with self.assertRaisesRegex(ValueError, 'unexpected service identity'):
                     host.host_stage('check', cfg)
+
+    def test_superseded_postgresql_14_24_is_refused(self):
+        # USN-9533-1 moved Jammy to 14.25; a 14.24 candidate or install predates its fixes.
+        def command(*args):
+            return 'Candidate: 14.24-0ubuntu0.22.04.1' if args[:2] == ('apt-cache', 'policy') else ''
+        with patch.object(host, 'command', side_effect=command):
+            with self.assertRaisesRegex(ValueError, 'must be PostgreSQL 14.25'):
+                host.host_stage('apply', manifest())
+        with patch.object(host, 'package_version', return_value='14.24-0ubuntu0.22.04.1'):
+            with self.assertRaisesRegex(ValueError, 'requires PostgreSQL 14.25 packages'):
+                host.host_stage('check', manifest())
 
     def test_standalone_interpreter_is_checksum_verified_and_used_for_the_venv(self):
         cfg = dict(manifest(), python='3.14')
@@ -85,7 +96,7 @@ class ManifestTests(unittest.TestCase):
                 (Path(args[args.index('-C') + 1])/'bin/python3.14').write_text('')
                 (Path(args[args.index('-C') + 1])/'bin/python3.14').chmod(mode)
             if args[:2] == ('apt-cache', 'policy'):
-                return 'Candidate: 14.24-0ubuntu0.22.04.1'
+                return 'Candidate: 14.25-0ubuntu0.22.04.2'
             if str(args[0]).endswith('python3.10'):
                 return 'Python 3.10.12'
             if str(args[0]).endswith('python3.14'):
@@ -103,7 +114,7 @@ class ManifestTests(unittest.TestCase):
                     patch.dict(host.STANDALONE, {'3.14': ('https://example.invalid/python.tar.gz', digest)}), \
                     patch.object(host, 'command', side_effect=command), \
                     patch.object(host, 'status', return_value=1), \
-                    patch.object(host, 'package_version', return_value='14.24-0ubuntu0.22.04.1'), \
+                    patch.object(host, 'package_version', return_value='14.25-0ubuntu0.22.04.2'), \
                     patch.object(host.pwd, 'getpwnam', side_effect=lambda n: accounts[n]), \
                     patch.object(host.grp, 'getgrnam', return_value=SimpleNamespace(gr_gid=900, gr_mem=['cthapp'])):
                 original_stat = Path.stat
