@@ -13,9 +13,9 @@ from tests.test_status_store import platform_record
 
 
 def gated_record(at, *, gate="GATE_OPEN", failed=False):
-    """A platform-check-v2 record carrying the access-gate check."""
+    """A current platform record carrying the access-gate check."""
     record = platform_record(at, failed=failed)
-    record["schema_version"] = "platform-check-v2"
+    record["checks"] = [c for c in record["checks"] if c["key"] != "gate"]
     outcome = {"GATE_OPEN": "PASS", "GATE_CLOSED": "FAIL"}.get(gate, "UNKNOWN")
     record["checks"].append({"key": "gate", "outcome": outcome,
                              "checked_at": at.isoformat() if outcome != "UNKNOWN" else None,
@@ -65,7 +65,7 @@ def test_public_page_separates_measurements_and_notices(page):
     html = client.get("/").get_data(as_text=True)
     assert "Within expected range" in html
     assert "HTTP 500" in html and "p80" in html and "p95" in html
-    assert "The app is responding and its database connection check passed." in html
+    assert "The app is responding, its database connection check passed, and automatic processing was recently observed." in html
     assert "Everything is working" not in html and "Platform health" not in html
     # One per component, hall passes included (SPEC-OPS-006 v1.4).
     assert "90-day measured history" not in html
@@ -322,3 +322,19 @@ def test_page_carries_no_inline_script_or_presentational_style(page):
     html = client.get('/').get_data(as_text=True)
     assert '<script>' not in html and ' style="' not in html
     assert not re.search(r'#[0-9a-fA-F]{6}\b', html)
+
+
+@pytest.mark.parametrize('outcome,diagnostic,expected', [
+    ('FAIL', 'SCHEDULER_EXECUTION_OVERDUE', 'Detected problems'),
+    ('UNKNOWN', 'SCHEDULER_EVIDENCE_UNAVAILABLE', 'Unknown'),
+])
+def test_rendered_scheduler_problem_cannot_claim_no_known_issues(page, outcome, diagnostic, expected):
+    client, store, snapshot = page
+    record = platform_record(datetime.fromisoformat(snapshot['sampled_at']))
+    record['checks'][3].update(outcome=outcome, diagnostic=diagnostic,
+                               checked_at=record['received_at'] if outcome == 'FAIL' else None)
+    store.current_platform = lambda: record
+    html = client.get('/').get_data(as_text=True)
+    assert expected in hero(html)
+    assert 'No known issues' not in hero(html)
+    assert 'Automatic processing' in html

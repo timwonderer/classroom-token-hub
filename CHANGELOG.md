@@ -16,6 +16,10 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: fixed -->
 
+  **Scheduled jobs recover after a database connection loss.** Scheduler shutdown now removes its closed executor after waiting for running jobs, so reacquiring ownership creates a fresh thread pool. Previously, a database restart could leave the website available while every scheduled job failed to submit. Regression coverage executes jobs after repeated lock losses and preserves exclusive ownership and in-flight shutdown ordering. The public status page now requires fresh scheduler execution evidence before reporting no known issues and reports missing execution as a processing problem. The probe reads no class-scoped data and certifies no business outcome. Deployment and backlog recovery still require separate production verification.
+
+- <!-- notes: fixed -->
+
   **The student dashboard greeting follows class time** ([#1902](https://github.com/timwonderer/classroom-token-hub/issues/1902)). "Good morning" or "Good evening" was chosen from the device's clock, so a student whose device was set to another time zone saw "Good morning" in the afternoon. The server now chooses morning, midday or evening from the class time zone (SPEC-TIME-001); the browser only varies the midday wording.
 
 ## [2.7.1] - 2026-12-06 — Security fixes and a faster rent page
