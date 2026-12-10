@@ -31,6 +31,10 @@ ship tracker had done its job.
   — investigation and session-handoff notes whose outcomes have landed.
 - `PYTEST_BASELINE_dc5e0efb.md` — test baseline for a commit far behind current HEAD.
 
+### Archived 2026-12-09 (after error-page specifications)
+
+- `HTTP_ERROR_PAGE_CONTRACT_DECISION_PACKAGE_20261124.md` — the unratified HTTP error-page decision package (r5). Its drafts are now `SPEC-DES-002` and `SPEC-OPS-007`, registered in `SOP-DOC-001` v3.82. Its open decisions (D1–D7, D7c, and the 2026-12-09 rulings) are recorded in those specifications' Amendment sections. **Read the specifications, not this package.**
+
 ### Archived 2026-09-28 (after launch)
 
 - `PRODUCTION_READINESS_2026-09.md` — the pre-launch ship tracker (canonical 2026-09-03 → 2026-09-28).

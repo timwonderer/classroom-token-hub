@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-OPS-004 | 1.8 | 2026-11-28 | 1.7 | Normative |
+| SPEC-OPS-004 | 1.9 | 2026-12-09 | 1.8 | Normative |
 
 > [!NOTE]
 > Renumbered from `SPEC-OPS-003` on 2026-09-06. This document and
@@ -141,7 +141,7 @@ The console has no log viewer (owner ruling 2026-10-07). Application logs, error
 
 ### 6.6 Error-handler probes
 
-`/sysadmin/test-errors/<code>` deliberately raises the named HTTP error to exercise error handlers. These are diagnostic probes, not operator features.
+`/sysadmin/test-errors/<code>` deliberately raises the named HTTP error to exercise error handlers. These are diagnostic probes, not operator features. The probe set covers every dedicated error status in `SPEC-OPS-007` §V.1 (400, 401, 403, 404, 405, 418, 429, 500, 502, 503 and 504).
 
 ## VII. Mutation Boundary
 
@@ -187,6 +187,9 @@ Rationale: the user guide corpus is audience-isolated at the docs route — a re
 The prior guides at `docs/user-guides/features/sysadmin/` and `docs/user-guides/sysadmin_manual.md` are superseded by this specification.
 
 ## X. Change Notes
+
+**Version 1.9 (2026-12-09):**
+- §6.6: the probe set covers every dedicated error status in `SPEC-OPS-007` §V.1 (owner decision, error-page contract). The 429 probe continues to bypass the rate limiter.
 
 **Version 1.8 (2026-11-28):**
 - §6.1: the navigation destination formerly named Passkeys is named Security and covers both credentials: the page has a Passkeys tab and an Authenticator app tab, selected by `?tab=`. The route is unchanged. Owner approval 2026-11-28.

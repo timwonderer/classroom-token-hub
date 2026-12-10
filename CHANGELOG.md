@@ -8,7 +8,16 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Added
+- <!-- notes: docs -->
+
+  **HTTP error pages have one canonical presentation and one communication contract.** `SPEC-DES-002` (presentation) and `SPEC-OPS-007` (communication) govern every full-page error response the application generates. They fix the layout, tokens, Material Symbols icons, alert levels, approved wording, guidance, recovery actions, the 418 page, the wait-time rule, the safe destination for visitors without a recognized role (the public home page), the generic 4xx and 5xx wording, and the reference and status-link rules. Infrastructure-generated responses are out of scope.
+
 ### Changed
+- <!-- notes: docs -->
+
+  **Error-page specifications are incorporated.** `INV-ARC-020` v1.4 incorporates `SPEC-DES-002`. `DOM-OPS-001` v2.19 names HTTP Error Communication and depends on `SPEC-OPS-007` and `SPEC-OPS-003`. `SPEC-DES-001` v2.7 and `SPEC-OPS-004` v1.9 cross-reference the error-page contract, and the probe set covers every dedicated error status. `SOP-DOC-001` v3.82 registers both specifications. The earlier decision package is archived under `docs/archive/v2-tracking-2026/`.
+
 - <!-- notes: internal -->
 
   **The public district brief is revised** (`github-pages/district.html`, #1925). §9 explains why SSO and roster sync are not offered and points districts that need them to self-hosting, noting that SSO would carry identity data `INV-CORE-000` §III.2 prohibits, so a deployment adding it must override that invariant and is unsupported. §10 becomes *School Adoption and Compliance Certification*: it states that no formal accessibility or data-protection certification is held links `INV-ARC-020` and `SOP-TEST-002` while stating that the automated scans cover WCAG 2 A/AA rules rather than a full WCAG 2.1 AA audit, and keeps the pre-adoption checklist and the note that there is no parent-consent workflow. Contact Information adds adoption, technical and personal contact addresses and a response-time note, and moves the no-superuser statement into a callout with an `h3` heading. Copy and markup only.
