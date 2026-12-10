@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-OPS-001      | 2.17    | 2026-11-26     | 2.16       | Constitutional  |
+| DOM-OPS-001      | 2.18    | 2026-12-09     | 2.17       | Constitutional  |
 
 ## 0. Authority Level and Dependencies
 
@@ -86,13 +86,23 @@ that a user journey completed. HTTP 404, 500 and 5xx rates and p80/p95 latency m
 be displayed with request counts, observation window, source freshness and coverage.
 
 The approved numerical contract is documented in `SPEC-OPS-006`. Overall public
-availability follows the minute-by-minute application endpoint and database checks,
-with five-minute expiry if checks stop. Quiet request traffic does not revoke fresh
+availability follows the minute-by-minute application endpoint, database and scheduler
+execution checks. Connectivity expires after five minutes; scheduler execution evidence
+expires after two minutes. Missing or stale scheduler evidence cannot establish availability. Quiet request traffic does not revoke fresh
 connectivity evidence. Active operator notices, fresh observed server errors, and
 failed-request 404s that reach the `SPEC-OPS-006` rule qualify the summary as
 `Detected problems`: signals of possible issues were observed. That state does not
 declare an outage, does not open an incident and never creates either automatically.
 Reachability never certifies business correctness.
+
+Owner-authorized scheduler observation (2026-12-09) uses a bounded timestamp written
+by a periodic probe on the same default executor as scheduled work. The health read
+only reads this shared evidence; it never renews it or runs a job. It MUST NOT read
+class-scoped data, business backlogs, identities or financial values. Missing or
+overdue execution is a detected processing problem, while unavailable or malformed
+evidence is unknown. Neither permits a green overall summary. A fresh probe proves
+executor liveness only, never completion of any domain operation. SPEC-OPS-006
+defines the closed wire contract and precedence. This adds no FEAT command authority.
 
 Feature cards report request outcomes without a minimum traffic count. Idle windows
 show `No recent activity` with the last observed outcome and original window timestamp
@@ -414,6 +424,8 @@ Operational jobs that consume policy (payroll, rent reconciliation, interest) re
 ## 9. Amendment
 
 ### Revision History
+
+> **v2.18 (2026-12-09), owner-requested observability correction.** Public availability additionally requires fresh executor evidence. The bounded scheduler probe reads no class-scoped data and certifies no business result.
 
 > [!IMPORTANT]
 > **v2.17 (2026-11-26), merge reconciliation.** Combines the 2026-11-23 credential-lifecycle amendment with v2.16 (documentation modernization). No substantive rule changed.

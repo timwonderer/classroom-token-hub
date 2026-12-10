@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DEP-001      | 2.15    | 2026-11-25     | 2.14 | Normative |
+| SOP-DEP-001      | 2.16    | 2026-12-09     | 2.15 | Normative |
 
 ## I. Purpose
 
@@ -163,6 +163,9 @@ git status --porcelain  # must be empty
 > the hourly jobs — ledger settlement, savings interest, automatic payroll, rent
 > reconciliation, insurance expiry. Every other worker waits and retries, and
 > takes over only after the owner's database session ends.
+> On ownership loss, shutdown waits for in-flight jobs and removes the closed
+> default executor. Reacquisition creates a fresh executor before jobs resume;
+> a shut-down Python thread pool cannot accept new work.
 > `tests/test_scheduler_ownership.py` holds this, including a second worker
 > running as a separate process.
 >
@@ -189,6 +192,28 @@ git status --porcelain  # must be empty
 > `Scheduler started in pid <pid>: this process holds the scheduler lock.` line;
 > a startup-line count alone cannot show who holds the lock now, since the owner
 > can lose it (`Scheduler lock no longer held`) and another worker take over.
+>
+> Ownership is necessary but does not prove jobs can execute. After application
+> recovery or a database restart, also observe a subsequent scheduled job's
+> completion in the journal, with its outcome counters (requires `LOG_LEVEL=INFO`
+> configured during the authorized maintenance restart; WARNING filters these
+> INFO completion records), and check for
+> `Error submitting job` / `cannot schedule new futures after shutdown`.
+> A successful `/health` response or `Scheduler started` message is insufficient.
+> Independently of log level, `/health/status` must show `background_jobs` PASS
+> with an advancing execution timestamp. All workers must share a writable
+> `SCHEDULER_HEALTH_PATH` (default: application instance directory); hardened
+> self-hosted units use `/run/cth-web/scheduler-heartbeat.json`. While the Access
+> gate is closed, verify the host-local source only: the collector deliberately
+> stores NOT_COLLECTED and does not read the application. After reopening the gate,
+> verify collector ingestion, the persisted platform record and the rendered
+> Automatic processing row.
+> The probe has a 30-second interval and a 120-second freshness limit. It proves
+> executor liveness only; it does not replace domain completion evidence.
+> Verify affected domain backlogs separately through scoped reads; a successful
+> job submission does not prove settlement or other business work completed.
+> Missed cron invocations are not automatically replayed: any recovery command
+> must use the existing owning FEAT and its idempotency contract.
 
 ### Cloudflare Access gate verification
 
@@ -275,13 +300,19 @@ service is restarted only after the completeness check passes.
 3. Confirm the logs carry no missing-key, database, Redis, import, or migration
    errors.
 4. Confirm `/health` returns `ok` with HTTP 200 (it executes `SELECT 1`).
-5. Confirm `/health/status` returns its bounded signal set. Expect exactly one
-   executed check — `database` as PASS/KNOWN. The `login`, `attendance`,
-   `payroll`, `roster` and `classroom_economy` capabilities and the
-   `background_jobs`, `external_integrations`, `monitoring_freshness` and
-   `invariant_verification` platform signals report UNKNOWN/UNAVAILABLE with
-   `CHECK_NOT_REGISTERED`. **That is the contract, not a failure:** an
-   unmonitored surface must not read as a healthy one (INV-ARC-017).
+5. Confirm the host-local `/health/status` returns its bounded signal set:
+   `database` is PASS/KNOWN after SELECT 1, and `background_jobs` is PASS/KNOWN
+   once the scheduler probe has executed. Before its first execution (30-second
+   interval), a missing heartbeat reports FAIL/KNOWN `SCHEDULER_EXECUTION_MISSING`;
+   evidence older than 120 seconds reports `SCHEDULER_EXECUTION_OVERDUE`.
+   Unreadable, malformed or future evidence is UNKNOWN/UNAVAILABLE. Wait for a
+   fresh, advancing execution timestamp before accepting scheduler readiness;
+   this proves no domain completion. Follow §VII for log evidence and post-gate
+   collector verification. The `login`, `attendance`, `payroll`, `roster` and
+   `classroom_economy` capabilities and the `external_integrations`,
+   `monitoring_freshness` and `invariant_verification` platform signals remain
+   UNKNOWN/UNAVAILABLE with `CHECK_NOT_REGISTERED`. An unmonitored surface must
+   not read as a healthy one (INV-ARC-017).
 6. `/health/deep` is retired and returns 404 by design. A 404 there is correct;
    a 200 means something reintroduced it.
 7. Point Nginx at the service only after local health passes, then confirm
@@ -505,6 +536,7 @@ revision; where they disagree, the code wins and this document is corrected.
 
 | Version | Date | Change |
 |---------|------|--------|
+| 2.16 | 2026-12-09 | §VII: describe executor replacement after ownership loss and require actual job-completion evidence plus scoped backlog checks after scheduler recovery. |
 | 2.15 | 2026-11-25 | §IX.5: a new installation starts from the declared supported fresh-install release (`SOP-DEP-002` §VII.B) and reaches a newer intended release by ordinary upgrade before classroom use. Initializing any other release from empty is withdrawn; replaying the lineage is the CI/test path. Owner ruling 2026-11-25. |
 | 2.14 | 2026-11-15 | §IX: distinguish the release-specific, verified empty-database installation from Alembic upgrades of existing installations. |
 | 2.13 | 2026-11-04 | Clarify initial-host/rehearsal scope after the completed v2 launch, replace the stale holding-page assumption with target verification, and point recurring releases to SOP-DEP-002. |

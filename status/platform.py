@@ -5,15 +5,21 @@ from datetime import datetime
 
 from .measurements import parse_time
 
-PLATFORM_SCHEMA = "platform-check-v2"
+PLATFORM_SCHEMA = "platform-check-v3"
+SCHEDULER_MAX_AGE_SECONDS = 120
 # Each schema version names exactly the checks its records carry. v1 records,
 # written before the gate check existed, carry no gate evidence.
 SCHEMA_KEYS = {
     "platform-check-v1": ("endpoint", "database"),
     "platform-check-v2": ("endpoint", "database", "gate"),
+    "platform-check-v3": ("endpoint", "database", "gate", "background_jobs"),
 }
 PLATFORM_KEYS = SCHEMA_KEYS[PLATFORM_SCHEMA]
 _OUTCOMES = {
+    "background_jobs": {"SCHEDULER_EXECUTING": "PASS", "SCHEDULER_EXECUTION_OVERDUE": "FAIL",
+                        "SCHEDULER_EXECUTION_MISSING": "FAIL", "SCHEDULER_EVIDENCE_UNAVAILABLE": "UNKNOWN",
+                        "ACCESS_DENIED": "UNKNOWN", "TRANSPORT_UNAVAILABLE": "UNKNOWN", "HTTP_REFUSED": "UNKNOWN",
+                        "INVALID_RESPONSE": "UNKNOWN", "STALE_SOURCE": "UNKNOWN", "NOT_COLLECTED": "UNKNOWN"},
     "endpoint": {"HTTP_OK": "PASS", "HTTP_UNAVAILABLE": "FAIL", "ACCESS_DENIED": "UNKNOWN", "TRANSPORT_UNAVAILABLE": "UNKNOWN", "HTTP_REFUSED": "UNKNOWN", "INVALID_RESPONSE": "UNKNOWN", "NOT_COLLECTED": "UNKNOWN"},
     "database": {"DATABASE_REACHABLE": "PASS", "DATABASE_UNAVAILABLE": "FAIL", "ACCESS_DENIED": "UNKNOWN", "TRANSPORT_UNAVAILABLE": "UNKNOWN", "HTTP_REFUSED": "UNKNOWN", "INVALID_RESPONSE": "UNKNOWN", "STALE_SOURCE": "UNKNOWN", "NOT_COLLECTED": "UNKNOWN"},
     # The Application Availability Gate (DOM-OPS-001): FAIL means the gate is
@@ -56,8 +62,12 @@ def platform_rows(record: dict | None, *, now: datetime) -> list[dict]:
             record = validate_platform(record)
         except (ValueError, TypeError):
             record = None
-    names = {"endpoint": "Application endpoint", "database": "Database access", "gate": "Public access"}
+    names = {"endpoint": "Application endpoint", "database": "Database access", "gate": "Public access", "background_jobs": "Automatic processing"}
     details = {
+        "SCHEDULER_EXECUTING": "The scheduled execution probe ran recently. This does not verify individual payments or other classroom work.",
+        "SCHEDULER_EXECUTION_OVERDUE": "Automatic processing has not demonstrated execution within two minutes; scheduled work may be delayed.",
+        "SCHEDULER_EXECUTION_MISSING": "No scheduled execution has been observed; scheduled work may be delayed.",
+        "SCHEDULER_EVIDENCE_UNAVAILABLE": "Monitoring could not verify automatic processing.",
         "HTTP_OK": "The monitored application endpoint responded with HTTP 200.",
         "HTTP_UNAVAILABLE": "The monitored application endpoint returned a server error.",
         "DATABASE_REACHABLE": "The application completed its database connection check (SELECT 1).",
@@ -67,7 +77,7 @@ def platform_rows(record: dict | None, *, now: datetime) -> list[dict]:
         "TRANSPORT_UNAVAILABLE": "Monitoring could not retrieve this check.",
         "HTTP_REFUSED": "The application declined the monitoring request, so this check could not run.",
         "INVALID_RESPONSE": "Monitoring could not validate this check's response.",
-        "STALE_SOURCE": "The application returned an outdated database check.",
+        "STALE_SOURCE": "The application returned an outdated check.",
         "GATE_OPEN": "Public pages are open; no access restriction is in place.",
         "GATE_CLOSED": "Access is temporarily restricted for maintenance.",
         "UNEXPECTED_DENIAL": "A public page was refused without the access restriction being confirmed.",
@@ -85,10 +95,12 @@ def platform_rows(record: dict | None, *, now: datetime) -> list[dict]:
             age = (now - source_time).total_seconds()
             if age < 0:
                 state, detail = "UNKNOWN", "The monitoring timestamp is ahead of the current time."
-            elif age > 300:
+            elif age > (SCHEDULER_MAX_AGE_SECONDS if key == "background_jobs" and state == "PASS" else 300):
                 state, detail = "STALE", "No recent measured check is available."
         label = {"PASS": "Responding", "FAIL": "Check failed", "UNKNOWN": "Not verified", "STALE": "Out of date"}[state]
         if key == "gate" and state in {"PASS", "FAIL"}:
             label = "Open" if state == "PASS" else "Restricted"
+        if key == "background_jobs" and state in {"PASS", "FAIL"}:
+            label = "Executing" if state == "PASS" else "Execution not observed"
         rows.append({"key": key, "name": names[key], "state": state, "label": label, "checked_at": checked_at, "detail": detail})
     return rows

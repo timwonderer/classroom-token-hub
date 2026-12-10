@@ -84,18 +84,9 @@ def health_check():
 def health_status():
     """Return bounded capability and platform signals for status publication.
 
-    Exactly one check is executed: `SELECT 1`, reported as the `database`
-    platform signal (PASS/KNOWN or FAIL/UNAVAILABLE).
-
-    Every other signal — the `login`, `attendance`, `payroll`, `roster` and
-    `classroom_economy` capabilities, and the `background_jobs`,
-    `external_integrations`, `monitoring_freshness` and
-    `invariant_verification` platform signals — is emitted as
-    UNKNOWN/UNAVAILABLE with `CHECK_NOT_REGISTERED`. That is the contract, not
-    a gap: a capability reports UNKNOWN until a lawful read-only probe is
-    registered for it, so the endpoint can never imply health it has not
-    observed (INV-ARC-017: executed evidence is not the same as inferred
-    coverage).
+    Executes SELECT 1 and reads the scheduler's bounded executor heartbeat.
+    Capability placeholders remain UNKNOWN: executor liveness does not certify
+    payroll, attendance, or any other business-domain result.
 
     This endpoint intentionally exposes no table counts, tenant data, raw
     errors, or internal diagnostics.
@@ -112,7 +103,14 @@ def health_status():
         signals.append({"key": "database", "layer": "platform", "outcome": "FAIL", "epistemic_state": "UNAVAILABLE", "diagnostic_code": "DATABASE_UNAVAILABLE", "checked_at": observed_at})
     for key in ("login", "attendance", "payroll", "roster", "classroom_economy"):
         signals.append({"key": key, "layer": "capability", "outcome": "UNKNOWN", "epistemic_state": "UNAVAILABLE", "diagnostic_code": "CHECK_NOT_REGISTERED", "checked_at": None})
-    for key in ("background_jobs", "external_integrations", "monitoring_freshness", "invariant_verification"):
+    from app.scheduler_health import execution_signal, read_execution_evidence
+    from status.measurements import parse_time
+    evidence = read_execution_evidence()
+    observed_at = canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="current_time",
+    ).canonical_now_utc.isoformat()
+    signals.append(execution_signal(evidence, now=parse_time(observed_at)))
+    for key in ("external_integrations", "monitoring_freshness", "invariant_verification"):
         signals.append({"key": key, "layer": "platform", "outcome": "UNKNOWN", "epistemic_state": "UNAVAILABLE", "diagnostic_code": "CHECK_NOT_REGISTERED", "checked_at": None})
     return jsonify({"observed_at": observed_at, "signals": signals}), 200
 

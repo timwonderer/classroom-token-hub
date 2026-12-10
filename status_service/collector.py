@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from status.measurements import parse_time, validate_fresh_snapshot, validate_snapshot
-from status.platform import PLATFORM_SCHEMA, validate_platform
+from status.platform import PLATFORM_SCHEMA, SCHEDULER_MAX_AGE_SECONDS, validate_platform
 from .store import FirestoreNoticeStore
 
 TELEMETRY_URL = "https://app.classroomtokenhub.com/health/telemetry"
@@ -115,8 +115,41 @@ def collect(store: FirestoreNoticeStore, *, now: datetime | None = None, fetch=f
     return snapshot
 
 
+def _scheduler_check(signals, *, observed, received):
+    check = {"key": "background_jobs", "outcome": "UNKNOWN", "checked_at": None, "diagnostic": "INVALID_RESPONSE"}
+    matches = [s for s in signals if isinstance(s, dict) and s.get("key") == "background_jobs"]
+    if len(matches) != 1:
+        return check
+    signal = matches[0]
+    fields = {"key", "layer", "outcome", "epistemic_state", "diagnostic_code", "checked_at"}
+    expected = {"SCHEDULER_EXECUTING": ("PASS", "KNOWN"),
+                "SCHEDULER_EXECUTION_OVERDUE": ("FAIL", "KNOWN"),
+                "SCHEDULER_EXECUTION_MISSING": ("FAIL", "KNOWN"),
+                "SCHEDULER_EVIDENCE_UNAVAILABLE": ("UNKNOWN", "UNAVAILABLE")}
+    try:
+        diagnostic = signal["diagnostic_code"]
+        if (set(signal) != fields or signal["layer"] != "platform" or not isinstance(diagnostic, str)
+                or diagnostic not in expected or (signal["outcome"], signal["epistemic_state"]) != expected[diagnostic]):
+            return check
+        if signal["outcome"] == "UNKNOWN":
+            if signal["checked_at"] is None:
+                check["diagnostic"] = diagnostic
+            return check
+        checked = parse_time(signal["checked_at"])
+        if checked > observed or observed > received:
+            return check
+        max_age = SCHEDULER_MAX_AGE_SECONDS if signal["outcome"] == "PASS" else 300
+        if (received - observed).total_seconds() > 300 or (received - checked).total_seconds() > max_age:
+            check["diagnostic"] = "STALE_SOURCE"
+        else:
+            check.update(outcome=signal["outcome"], checked_at=signal["checked_at"], diagnostic=diagnostic)
+    except (ValueError, TypeError, KeyError, OverflowError):
+        pass
+    return check
+
+
 def collect_platform(store, *, now: datetime | None = None, fetch=fetch_platform, fetch_gate=fetch_gate) -> dict:
-    """Keep the real SELECT1 result; discard every feature placeholder.
+    """Keep database and executor evidence; discard every feature placeholder.
 
     The gate is probed first. While it is closed the collector reads nothing
     from the application: the endpoint and database are NOT_COLLECTED (owner
@@ -124,10 +157,10 @@ def collect_platform(store, *, now: datetime | None = None, fetch=fetch_platform
     gate = gate_check((now or datetime.now(timezone.utc)).isoformat(), fetch_gate)
     if gate["diagnostic"] == "GATE_CLOSED":
         skipped = [{"key": key, "outcome": "UNKNOWN", "checked_at": None, "diagnostic": "NOT_COLLECTED"}
-                   for key in ("endpoint", "database")]
+                   for key in ("endpoint", "database", "background_jobs")]
         record = validate_platform({"schema_version": PLATFORM_SCHEMA,
                                     "received_at": (now or datetime.now(timezone.utc)).isoformat(),
-                                    "checks": [*skipped, gate]})
+                                    "checks": [*skipped[:2], gate, skipped[2]]})
         store.append_platform(record)
         return record
     body = None
@@ -157,6 +190,8 @@ def collect_platform(store, *, now: datetime | None = None, fetch=fetch_platform
         endpoint.update(outcome="FAIL", checked_at=stamp, diagnostic="HTTP_UNAVAILABLE")
     database = {"key": "database", "outcome": "UNKNOWN", "checked_at": None,
                 "diagnostic": transport or "INVALID_RESPONSE"}
+    scheduler = {"key": "background_jobs", "outcome": "UNKNOWN", "checked_at": None,
+                 "diagnostic": transport or "INVALID_RESPONSE"}
     if transport is None:
         try:
             if not isinstance(body, bytes) or len(body) > 16_384:
@@ -168,6 +203,7 @@ def collect_platform(store, *, now: datetime | None = None, fetch=fetch_platform
             signals = payload["signals"]
             if not isinstance(signals, list) or len(signals) > 64:
                 raise ValueError("Invalid signal list")
+            scheduler = _scheduler_check(signals, observed=observed, received=received)
             matches = [signal for signal in signals if isinstance(signal, dict) and signal.get("key") == "database"]
             if len(matches) != 1:
                 raise ValueError("Database check missing or duplicated")
@@ -188,7 +224,7 @@ def collect_platform(store, *, now: datetime | None = None, fetch=fetch_platform
         except (ValueError, TypeError, KeyError, OverflowError):
             database["diagnostic"] = "INVALID_RESPONSE"
     record = validate_platform({"schema_version": PLATFORM_SCHEMA, "received_at": stamp,
-                                "checks": [endpoint, database, gate]})
+                                "checks": [endpoint, database, gate, scheduler]})
     store.append_platform(record)
     return record
 
