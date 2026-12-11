@@ -381,8 +381,8 @@ def emit_markdown(
     if git_head:
         lines.append(f"**Commit:** `{git_head}`")
     lines.append(
-        f"**Plan:** [V2_FEAT_BYPASS_DEFAULT_FLIP_PLAN.md]"
-        f"(./V2_FEAT_BYPASS_DEFAULT_FLIP_PLAN.md) — this is the Phase 1 output."
+        # Plain text: the plan is not in the repository, so a link fails the docs citation check.
+        "**Plan:** `V2_FEAT_BYPASS_DEFAULT_FLIP_PLAN.md` — the Phase 1 output (not in the repository)."
     )
     lines.append("")
     lines.append("---")
