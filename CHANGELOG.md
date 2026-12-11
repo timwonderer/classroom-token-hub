@@ -8,6 +8,8 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+## [2.7.2] - 2026-12-10 — Scheduler recovery and class-time greetings
+
 ### Changed
 - <!-- notes: internal -->
 
@@ -39,6 +41,9 @@ and this project follows semantic versioning principles.
 - <!-- notes: internal -->
 
   **The backup tool refuses a `pg_restore` without the CVE-2026-116314 fix.** Before 14.25, 15.20, 16.16, 17.12 and 18.7, `pg_restore` can run code from a crafted archive. Recovery points are encrypted with `age` to a public key and are not signed, so anyone able to write to the backup remote could supply one. `require_matching_clients` in `infra/db-backup/cth_db_backup.py` now refuses an unpatched `pg_restore` before any backup or restore runs. Tests: `tests/test_db_backup_client_versions.py`.
+- <!-- notes: security-reliability -->
+
+  **Self-hosting security notice for the PostgreSQL 14.24 pin** (`docs/self-hosting/upgrades.md` Security notices, `docs/self-hosting/before-you-begin.md`, `SOP-DEP-002` §VII.B.3). v2.5.0 to v2.7.1 require exactly PostgreSQL 14.24, which Ubuntu replaced with the 14.25 security update (USN-9533-1) on 2026-12-07. On those releases a new installation stops at `apply host`, and a running installation's `check host` and `check postgres` fail once the update installs. The notice tells operators to keep the update and not hold back or downgrade PostgreSQL to pass the checks, and to confirm `pg_restore` reports 14.25 or later before any restore (CVE-2026-116314). The handbook's restore steps are unchanged in this release. The v2.7.2 matrix row links the notice.
 
 ## [2.7.1] - 2026-12-06 — Security fixes and a faster rent page
 
