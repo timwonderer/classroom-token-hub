@@ -1,7 +1,7 @@
 # Classroom Token Hub - Development Priorities
 
 **Last Reviewed:** 2026-11-03 UTC
-**Latest Recorded Application Deployment:** [v2.7.1 (`c69bf82`)](docs/ops/audits/DEPLOY_2026-12-06_c69bf82.md), 2026-12-06 UTC. This is release-record evidence, not a live production check
+**Latest Recorded Application Deployment:** [v2.7.2 (`977331b`)](docs/ops/audits/DEPLOY_2026-12-11_977331b.md), 2026-12-11 UTC. This is release-record evidence, not a live production check
 **Engineering State:** v2 in production; post-launch hardening
 **Integration Target:** `main` (feature branches and worktrees may differ)
 
@@ -59,7 +59,7 @@ on a custom database URL.
 
 ### Released baseline
 
-The latest application deployment record is [v2.7.1](docs/ops/audits/DEPLOY_2026-12-06_c69bf82.md).
+The latest application deployment record is [v2.7.2](docs/ops/audits/DEPLOY_2026-12-11_977331b.md).
 It adds the passkey lifecycle, authenticator-app replacement behind a dedicated `totp-replace`
 passkey step-up, and the teacher and operator credential compliance gate with the Security page.
 It also fixes the ledger lineage guard and stops using the hall-pass approver column (the expand and
