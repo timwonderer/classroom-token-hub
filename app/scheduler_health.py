@@ -8,7 +8,11 @@ import tempfile
 
 from flask import current_app
 
-from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
+from app.utils.canonical_temporal_resolver import (
+    SYSTEM_LEVEL_EVALUATION,
+    TemporalResolutionError,
+    canonical_temporal_resolver,
+)
 from status.measurements import parse_time
 from status.platform import SCHEDULER_MAX_AGE_SECONDS
 
@@ -73,15 +77,16 @@ def execution_signal(raw: bytes | None, *, now) -> dict:
                 or payload["schema_version"] != "scheduler-heartbeat-v1"):
             return signal
         executed = parse_time(payload["executed_at"])
-        age = (now - executed).total_seconds()
-        if age < 0:
-            return signal
+        # A heartbeat from the future raises TemporalResolutionError and stays UNKNOWN.
+        age = canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="time_since", start=executed, reference_time_utc=now,
+        ).elapsed_seconds
         if age <= SCHEDULER_MAX_AGE_SECONDS:
             signal.update(outcome="PASS", epistemic_state="KNOWN", diagnostic_code="SCHEDULER_EXECUTING",
                           checked_at=executed.isoformat())
         else:
             signal.update(outcome="FAIL", epistemic_state="KNOWN", diagnostic_code="SCHEDULER_EXECUTION_OVERDUE",
                           checked_at=now.isoformat())
-    except (ValueError, TypeError, OverflowError):
+    except (ValueError, TypeError, OverflowError, TemporalResolutionError):
         pass
     return signal

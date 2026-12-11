@@ -28,6 +28,12 @@ and this project follows semantic versioning principles.
 - <!-- notes: fixed -->
 
   **The student dashboard greeting follows class time** ([#1902](https://github.com/timwonderer/classroom-token-hub/issues/1902)). "Good morning" or "Good evening" was chosen from the device's clock, so a student whose device was set to another time zone saw "Good morning" in the afternoon. The server now chooses morning, midday or evening from the class time zone (SPEC-TIME-001); the browser only varies the midday wording.
+- <!-- notes: internal -->
+
+  **The FEAT bypass dependency report no longer links a missing plan.** `docs/TRACKING/V2_FEAT_BYPASS_DEPENDENCY_REPORT.md` linked to `V2_FEAT_BYPASS_DEFAULT_FLIP_PLAN.md`, which is not in the repository, and `tests/test_docs_archive_citations.py` failed on it. The name now appears as plain text with a note that the Phase 1 output is not yet in the repository.
+- <!-- notes: fixed -->
+
+  **The scheduler heartbeat age uses the canonical time resolver.** The public status check computed heartbeat age with raw `.total_seconds()` arithmetic, which SPEC-TIME-001 forbids; the test that enforces the rule failed on it. `execution_signal` in `app/scheduler_health.py` now calls `time_since` through `canonical_temporal_resolver`. A heartbeat from the future still reports UNKNOWN, as before. The resolver truncates to whole seconds, so a heartbeat under one second in the future can now count as fresh.
 
 ### Security
 - <!-- notes: internal -->
