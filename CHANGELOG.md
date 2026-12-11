@@ -18,6 +18,11 @@ and this project follows semantic versioning principles.
 
   **Error-page specifications are incorporated.** `INV-ARC-020` v1.4 incorporates `SPEC-DES-002`. `DOM-OPS-001` v2.19 names HTTP Error Communication and depends on `SPEC-OPS-007` and `SPEC-OPS-003`. `SPEC-DES-001` v2.7 and `SPEC-OPS-004` v1.9 cross-reference the error-page contract. `SPEC-OPS-004` sets the probe set's target as every dedicated error status; the probes for 405, 418, 429, 502 and 504 are pending implementation. `SOP-DOC-001` v3.82 registers both specifications. The earlier decision package is archived under `docs/archive/v2-tracking-2026/`.
 
+### Security
+- <!-- notes: security, highlight -->
+
+  **Obligation reads are scoped to one class again.** v2.4.5 to v2.7.2 dropped the `class_id` condition from eleven obligation queries in `app/services/obligations_service.py` (#1752). On the teacher Rent page, **Waiver History** listed the most recent rent waivers from every class on the installation, including other teachers' classes: a row from another class showed its internal seat number, the bill's due date, when it was waived, and the waiving teacher's note. Interpretation's obligation observations ("How obligations were resolved", "How much was covered", "Obligation events recorded", and the obligation and teacher-support signals under resilience) counted other classes' obligations in the same cycle window, and payroll completion stored those values. No obligation was paid, waived or changed across classes: the waiver and payment commands check the assessment's class and seat before writing. Every query now filters by the active class; `tests/test_obligation_reads_class_scoped.py` covers reads, Interpretation output, commands and rendered pages across two classes of one teacher and a class of another. Interpretation records stored from v2.4.5 to v2.7.2 are not rewritten by this release (DOM-ITR-001 §IX).
+
 ## [2.7.2] - 2026-12-11 — Scheduler recovery and class-time greetings
 
 Released as `977331b` on 2026-12-11 at 04:10 UTC by release run [48711256779](https://github.com/timwonderer/classroom-token-hub/actions/runs/48711256779). No migration. Record: [DEPLOY_2026-12-11_977331b.md](docs/ops/audits/DEPLOY_2026-12-11_977331b.md).
