@@ -71,7 +71,9 @@ for a first upgrade.
 > security update on 2026-12-07. v2.7.2 fixes this and is being released.**
 > Read [Security notices](upgrades.md#security-notices). Don't hold back or
 > downgrade PostgreSQL to pass the installer's checks. For now, a new
-> installation that follows this guide stops at `apply host`.
+> installation that follows this guide stops at `apply host`; v2.7.2 is to
+> become the supported fresh-install release once its fresh installation has
+> been rehearsed.
 
 With this guide, install no other release from scratch. A release that isn't
 the supported fresh-install release has no validated fresh-install bundle in

@@ -183,7 +183,9 @@ own backup tool, not to this handbook's procedures.
 **Starting a new installation now.** The supported fresh-install release,
 v2.7.0, has the 14.24 requirement, so on a server with Ubuntu's current
 packages, a new installation that follows this handbook stops at `apply host`.
-Don't downgrade PostgreSQL to get past it.
+Don't downgrade PostgreSQL to get past it. v2.7.2 ships the same fresh-install
+bundle and is to become the supported fresh-install release once its fresh
+installation has been rehearsed with this handbook.
 
 ### v2.7.0: fixed in v2.7.1 (2026-12-06)
 
