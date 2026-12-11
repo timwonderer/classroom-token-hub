@@ -8,7 +8,7 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
-## [2.7.2] - 2026-12-10 — Scheduler recovery and class-time greetings
+## [2.7.2] - 2026-12-11 — Scheduler recovery and class-time greetings
 
 Released as `977331b` on 2026-12-11 at 04:10 UTC by release run [48711256779](https://github.com/timwonderer/classroom-token-hub/actions/runs/48711256779). No migration. Record: [DEPLOY_2026-12-11_977331b.md](docs/ops/audits/DEPLOY_2026-12-11_977331b.md).
 
