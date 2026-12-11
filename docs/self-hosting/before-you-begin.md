@@ -39,7 +39,7 @@ background reading if you want it.
 > [!NOTE]
 > [v2.5.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.5.0) also ships a fresh-install bundle and remains a supported release, and the [release compatibility matrix](upgrades.md#release-compatibility-matrix) lists the supported upgrade paths from it. This handbook's install steps are written and validated for v2.7.0 only, so follow them with v2.7.0.
 
-**Recommended release for running installations:** [v2.7.1](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.1)
+**Recommended release for running installations:** [v2.7.2](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.2)
 
 Several release facts matter, and they can differ:
 
@@ -68,7 +68,7 @@ for a first upgrade.
 
 > [!WARNING]
 > **v2.5.0 to v2.7.1 require PostgreSQL 14.24, which Ubuntu replaced with a
-> security update on 2026-12-07. v2.7.2 fixes this and is being released.**
+> security update on 2026-12-07. v2.7.2 fixes this and is published.**
 > Read [Security notices](upgrades.md#security-notices). Don't hold back or
 > downgrade PostgreSQL to pass the installer's checks. For now, a new
 > installation that follows this guide stops at `apply host`; v2.7.2 is to

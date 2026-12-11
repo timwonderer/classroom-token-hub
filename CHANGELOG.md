@@ -18,7 +18,9 @@ and this project follows semantic versioning principles.
 
   **Error-page specifications are incorporated.** `INV-ARC-020` v1.4 incorporates `SPEC-DES-002`. `DOM-OPS-001` v2.19 names HTTP Error Communication and depends on `SPEC-OPS-007` and `SPEC-OPS-003`. `SPEC-DES-001` v2.7 and `SPEC-OPS-004` v1.9 cross-reference the error-page contract. `SPEC-OPS-004` sets the probe set's target as every dedicated error status; the probes for 405, 418, 429, 502 and 504 are pending implementation. `SOP-DOC-001` v3.82 registers both specifications. The earlier decision package is archived under `docs/archive/v2-tracking-2026/`.
 
-## [2.7.2] - 2026-12-10 — Scheduler recovery and class-time greetings
+## [2.7.2] - 2026-12-11 — Scheduler recovery and class-time greetings
+
+Released as `977331b` on 2026-12-11 at 04:10 UTC by release run [48711256779](https://github.com/timwonderer/classroom-token-hub/actions/runs/48711256779). No migration. Record: [DEPLOY_2026-12-11_977331b.md](docs/ops/audits/DEPLOY_2026-12-11_977331b.md).
 
 ### Changed
 - <!-- notes: internal -->
