@@ -53,7 +53,6 @@
 {% block content %}
 
 <!-- Personalized Time-Based Greeting: the period comes from class time (`now`), not the browser clock -->
-{% if 5 <= now.hour < 12 %}{% set greeting_period = 'morning' %}{% elif 12 <= now.hour < 17 %}{% set greeting_period = 'midday' %}{% else %}{% set greeting_period = 'evening' %}{% endif %}
 <div class="mb-4">
     <h2 class="h3 fw-bold text-primary mb-0 text-center" id="dashboard-greeting">
         <span id="greeting-text" class="fw-light" data-greeting-period="{{ greeting_period }}">{{ {'morning': 'Good morning', 'evening': 'Good evening'}.get(greeting_period, 'Good day') }}</span>, {{ student_layout_view.student_display_first_name }}!

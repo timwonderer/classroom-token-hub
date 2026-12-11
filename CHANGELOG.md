@@ -18,6 +18,9 @@ and this project follows semantic versioning principles.
 
   **Error-page specifications are incorporated.** `INV-ARC-020` v1.4 incorporates `SPEC-DES-002`. `DOM-OPS-001` v2.19 names HTTP Error Communication and depends on `SPEC-OPS-007` and `SPEC-OPS-003`. `SPEC-DES-001` v2.7 and `SPEC-OPS-004` v1.9 cross-reference the error-page contract. `SPEC-OPS-004` sets the probe set's target as every dedicated error status; the probes for 405, 418, 429, 502 and 504 are pending implementation. `SOP-DOC-001` v3.82 registers both specifications. The earlier decision package is archived under `docs/archive/v2-tracking-2026/`.
 
+## [2.7.2] - 2026-12-10 — Scheduler recovery and class-time greetings
+
+### Changed
 - <!-- notes: internal -->
 
   **The public district brief is revised** (`github-pages/district.html`, #1925). §9 explains why SSO and roster sync are not offered and points districts that need them to self-hosting, noting that SSO would carry identity data `INV-CORE-000` §III.2 prohibits, so a deployment adding it must override that invariant and is unsupported. §10 becomes *School Adoption and Compliance Certification*: it states that no formal accessibility or data-protection certification is held links `INV-ARC-020` and `SOP-TEST-002` while stating that the automated scans cover WCAG 2 A/AA rules rather than a full WCAG 2.1 AA audit, and keeps the pre-adoption checklist and the note that there is no parent-consent workflow. Contact Information adds adoption, technical and personal contact addresses and a response-time note, and moves the no-superuser statement into a callout with an `h3` heading. Copy and markup only.
@@ -37,11 +40,20 @@ and this project follows semantic versioning principles.
 - <!-- notes: fixed -->
 
   **The student dashboard greeting follows class time** ([#1902](https://github.com/timwonderer/classroom-token-hub/issues/1902)). "Good morning" or "Good evening" was chosen from the device's clock, so a student whose device was set to another time zone saw "Good morning" in the afternoon. The server now chooses morning, midday or evening from the class time zone (SPEC-TIME-001); the browser only varies the midday wording.
+- <!-- notes: internal -->
+
+  **The FEAT bypass audit report no longer links a missing plan.** The report generator in `tests/_feat_bypass_audit.py` linked `V2_FEAT_BYPASS_DEFAULT_FLIP_PLAN.md`, which is not in the repository, so any local `FEAT_BYPASS_AUDIT=1` run left a `docs/TRACKING/V2_FEAT_BYPASS_DEPENDENCY_REPORT.md` that failed `tests/test_docs_archive_citations.py`. The generator now writes the plan's name as plain text, and for a run in which no test flushed it states that the run supports no finding instead of printing dead-route, GET-purity and fixture conclusions. The report itself stays out of the repository.
+- <!-- notes: fixed -->
+
+  **The scheduler heartbeat age uses the canonical time resolver.** The public status check computed heartbeat age with raw `.total_seconds()` arithmetic, which SPEC-TIME-001 forbids; the test that enforces the rule failed on it. `execution_signal` in `app/scheduler_health.py` now compares instants through `canonical_temporal_resolver` (`later_than` against the observation time and against the execution time shifted by `SCHEDULER_MAX_AGE_SECONDS`). Comparisons are exact to the fraction of a second: a heartbeat from the future still reports UNKNOWN and one even slightly older than 120 seconds reports FAIL, as before. Tests: `tests/test_scheduler_health.py`.
 
 ### Security
 - <!-- notes: internal -->
 
   **The backup tool refuses a `pg_restore` without the CVE-2026-116314 fix.** Before 14.25, 15.20, 16.16, 17.12 and 18.7, `pg_restore` can run code from a crafted archive. Recovery points are encrypted with `age` to a public key and are not signed, so anyone able to write to the backup remote could supply one. `require_matching_clients` in `infra/db-backup/cth_db_backup.py` now refuses an unpatched `pg_restore` before any backup or restore runs. Tests: `tests/test_db_backup_client_versions.py`.
+- <!-- notes: security-reliability -->
+
+  **Self-hosting security notice for the PostgreSQL 14.24 pin** (`docs/self-hosting/upgrades.md` Security notices, `docs/self-hosting/before-you-begin.md`, `SOP-DEP-002` §VII.B.3). v2.5.0 to v2.7.1 require exactly PostgreSQL 14.24, which Ubuntu replaced with the 14.25 security update (USN-9533-1) on 2026-12-07. On those releases a new installation stops at `apply host`, and a running installation's `check host` and `check postgres` fail once the update installs. The notice tells operators to keep the update and not hold back or downgrade PostgreSQL to pass the checks, and to confirm `pg_restore` reports 14.25 or later before any restore (CVE-2026-116314). The handbook's restore steps are unchanged in this release. The v2.7.2 matrix row links the notice.
 
 ## [2.7.1] - 2026-12-06 — Security fixes and a faster rent page
 
