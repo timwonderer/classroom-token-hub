@@ -382,36 +382,45 @@ def emit_markdown(
         lines.append(f"**Commit:** `{git_head}`")
     lines.append(
         # Plain text: the plan is not in the repository, so a link fails the docs citation check.
-        "**Plan:** `V2_FEAT_BYPASS_DEFAULT_FLIP_PLAN.md` — the Phase 1 output (not in the repository)."
+        "**Plan:** `V2_FEAT_BYPASS_DEFAULT_FLIP_PLAN.md` (not in the repository). "
+        "This report is a Phase 1 output of that plan."
     )
     lines.append("")
     lines.append("---")
     lines.append("")
     lines.append("## Executive findings")
     lines.append("")
-    lines.append(
-        f"**Dead-route surface is {len(endpoint_counts)} unique mutating "
-        f"endpoints — far smaller than the audit-plan ceiling of ~78** "
-        f"derived from `143 mutating route decls − 65 @feat_shell decorators`. "
-        f"Most undecorated routes delegate to FEAT-wrapped service functions. "
-        f"The Phase 4 dead-route backlog is bounded."
-    )
-    lines.append("")
-    lines.append(
-        f"**GET-side-effect surface is {len(get_endpoint_counts)} unique "
-        f"endpoints.** INV-ARC-007 (GETs must be pure) is largely respected "
-        f"in runtime — a meaningful absence of a finding."
-    )
-    lines.append("")
-    lines.append(
-        f"**Fixture-only bypass dependency: "
-        f"{len(by_bucket['fixture_only_bypass'])} tests.** The bulk of Phase 2 "
-        f"migration work is fixture-seeding consolidation, not route fixing. "
-        f"The top callsite hotspot is "
-        f"`tests/helpers/class_scope.py:create_class_scope` (several line "
-        f"numbers — see Fixture callsites section)."
-    )
-    lines.append("")
+    if not test_ids:
+        # An empty cohort measures nothing; the findings below would read as a clean result.
+        lines.append(
+            "**No test produced a flush in this run, so it supports no finding** about "
+            "dead routes, GET side effects or fixture dependency. Re-run the audited suite."
+        )
+        lines.append("")
+    else:
+        lines.append(
+            f"**Dead-route surface is {len(endpoint_counts)} unique mutating "
+            f"endpoints — far smaller than the audit-plan ceiling of ~78** "
+            f"derived from `143 mutating route decls − 65 @feat_shell decorators`. "
+            f"Most undecorated routes delegate to FEAT-wrapped service functions. "
+            f"The Phase 4 dead-route backlog is bounded."
+        )
+        lines.append("")
+        lines.append(
+            f"**GET-side-effect surface is {len(get_endpoint_counts)} unique "
+            f"endpoints.** INV-ARC-007 (GETs must be pure) is largely respected "
+            f"in runtime — a meaningful absence of a finding."
+        )
+        lines.append("")
+        lines.append(
+            f"**Fixture-only bypass dependency: "
+            f"{len(by_bucket['fixture_only_bypass'])} tests.** The bulk of Phase 2 "
+            f"migration work is fixture-seeding consolidation, not route fixing. "
+            f"The top callsite hotspot is "
+            f"`tests/helpers/class_scope.py:create_class_scope` (several line "
+            f"numbers — see Fixture callsites section)."
+        )
+        lines.append("")
     lines.append(
         f"**{total_collected - len(test_ids)} of {total_collected} collected "
         f"tests produced no flushes** — either they errored before reaching "
