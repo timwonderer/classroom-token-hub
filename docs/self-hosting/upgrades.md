@@ -100,6 +100,7 @@ the migration chain.
 | v2.7.0 | Released | **Supported**: rehearsed on release candidate `021d625`, not on the tag: fresh install and v2.6.0 → candidate upgrade ([rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md), legs A and B), under the procedure before `SOP-TEST-004`. The tag `f4b1e39` adds documentation, including handbook corrections made after that rehearsal, and one test; those corrections were not rehearsed again | **Supported** v2.6.0 (project-hosted production upgrade, [release record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/DEPLOY_2026-11-30_f4b1e39.md))<br>**Unverified** v2.5.0, skipping v2.6.0 (no skipped-release run of the tagged release) | **None**: `e6f0a4b8c2d5` is forward-only | `e6f0a4b8c2d5` | Restore a verified pre-upgrade backup onto a replacement target, or upgrade to a reviewed fixed release. See [Upgrading to v2.7.0](#upgrading-to-v270). |
 | v2.7.1 | Released | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run. It fixes security problems in v2.7.0; see [Security notices](#security-notices) | **Unverified** v2.7.0 (security and bug-fix release published without the handbook's release rehearsals; no migration, so the database is unchanged) | **Unverified** v2.7.0 (same Alembic head; not rehearsed) | `e6f0a4b8c2d5` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
 | v2.7.2 | Released | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run. It fixes a problem in v2.5.0 to v2.7.1; see [Security notices](#security-notices) | **Unverified** v2.7.1 (bug-fix release published without the handbook's release rehearsals; no migration, so the database is unchanged) | **Unverified** v2.7.1 (same Alembic head; not rehearsed) | `e6f0a4b8c2d5` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
+| v2.7.3 | Pending | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run. It fixes a security problem in v2.5.0 to v2.7.2; see [Security notices](#security-notices) | **Unverified** v2.7.2 (security release published without the handbook's release rehearsals; no migration, so the database is unchanged) | **Unverified** v2.7.2 (same Alembic head; not rehearsed) | `e6f0a4b8c2d5` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
 <!-- release-compatibility-matrix:end -->
 
 **Releases before v2.5.0** fall outside this handbook's documented upgrade
@@ -154,6 +155,27 @@ A notice here applies whether or not the release that fixes the problem has
 been validated for self-hosting. Each notice says who can reach the problem on
 a self-hosted installation, what you can do before upgrading, and how much of
 the upgrade has been rehearsed.
+
+### v2.5.0 to v2.7.2: fixed in v2.7.3 (being released)
+
+v2.7.3 fixes the problem in the table below. **It is being released; this
+notice will link it once it is published.** It has no database migration.
+**Its upgrade from v2.7.2 has not been rehearsed with this handbook yet**, and
+neither has a fresh installation followed by that upgrade. Take the backup in
+step 5 and keep it until v2.7.3 has run correctly for a while. If the upgrade
+fails, restoring that backup is the way back.
+
+| Problem in v2.5.0 to v2.7.2 | Who can reach it on your installation | What could happen | Until you upgrade |
+| --- | --- | --- | --- |
+| Several rent and Interpretation reads stopped limiting themselves to the class being viewed. | Any teacher account on the installation, by opening the Rent page; nothing unusual is needed. It matters only when the installation holds more than one class, including several classes of one teacher. | **Waiver History** on the Rent page lists the most recent rent waivers from every class on the installation, including other teachers' classes. A row from another class shows its internal seat number, the bill's due date, when it was waived, and the note the waiving teacher typed. Interpretation's obligation observations count other classes' obligations in the same payroll cycle, and payroll completion stores those values; upgrading does not rewrite cycles stored before it. No money, payment or waiver moves between classes. | Don't put names or other identifying details in rent waiver notes. If teachers you do not trust share the installation, keep it reachable only by trusted users until you upgrade. Read Interpretation's obligation figures for cycles completed before the upgrade with caution. |
+
+v2.4.5 had the same problem. It is older than this handbook's supported
+releases; see the note under the release compatibility matrix.
+
+**Starting a new installation now.** The supported fresh-install release,
+v2.7.0, has this problem. A new installation with one teacher and practice
+data exposes nothing to anyone else, so it remains a safe starting point:
+upgrade it before a second teacher or real students join.
 
 ### v2.5.0 to v2.7.1: fixed in v2.7.2 (2026-12-11)
 
