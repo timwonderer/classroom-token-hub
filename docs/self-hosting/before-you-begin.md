@@ -61,6 +61,12 @@ upgrade. With only practice data in it, the installation is at its safest point
 for a first upgrade.
 
 > [!WARNING]
+> **v2.5.0 to v2.7.2 let a teacher's Rent page show other classes' rent
+> waivers. v2.7.3 fixes this and is being released.** Read
+> [Security notices](upgrades.md#security-notices). Upgrade a new installation
+> before a second teacher or real students join.
+
+> [!WARNING]
 > **v2.7.0 has security problems that v2.7.1 fixes, and v2.7.1 is published.**
 > Read [Security notices](upgrades.md#security-notices). Until a new
 > installation runs v2.7.1, keep it out of reach of anyone you do not trust;
