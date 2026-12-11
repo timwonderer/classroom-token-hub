@@ -77,11 +77,18 @@ def execution_signal(raw: bytes | None, *, now) -> dict:
                 or payload["schema_version"] != "scheduler-heartbeat-v1"):
             return signal
         executed = parse_time(payload["executed_at"])
-        # A heartbeat from the future raises TemporalResolutionError and stays UNKNOWN.
-        age = canonical_temporal_resolver(
-            SYSTEM_LEVEL_EVALUATION, primitive="time_since", start=executed, reference_time_utc=now,
-        ).elapsed_seconds
-        if age <= SCHEDULER_MAX_AGE_SECONDS:
+        # Exact instant comparisons: time_since truncates to whole seconds and would blur both boundaries.
+        if canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=executed, reference=now,
+        ).is_later:
+            return signal  # A heartbeat from the future stays UNKNOWN.
+        deadline = canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="shift_timestamp", timestamp=executed,
+            elapsed_seconds=SCHEDULER_MAX_AGE_SECONDS,
+        ).shifted_timestamp_utc
+        if not canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=now, reference=deadline,
+        ).is_later:
             signal.update(outcome="PASS", epistemic_state="KNOWN", diagnostic_code="SCHEDULER_EXECUTING",
                           checked_at=executed.isoformat())
         else:

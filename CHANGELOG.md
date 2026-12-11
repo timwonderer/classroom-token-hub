@@ -33,7 +33,7 @@ and this project follows semantic versioning principles.
   **The FEAT bypass dependency report no longer links a missing plan.** `docs/TRACKING/V2_FEAT_BYPASS_DEPENDENCY_REPORT.md` linked to `V2_FEAT_BYPASS_DEFAULT_FLIP_PLAN.md`, which is not in the repository, and `tests/test_docs_archive_citations.py` failed on it. The name now appears as plain text with a note that the Phase 1 output is not yet in the repository.
 - <!-- notes: fixed -->
 
-  **The scheduler heartbeat age uses the canonical time resolver.** The public status check computed heartbeat age with raw `.total_seconds()` arithmetic, which SPEC-TIME-001 forbids; the test that enforces the rule failed on it. `execution_signal` in `app/scheduler_health.py` now calls `time_since` through `canonical_temporal_resolver`. A heartbeat from the future still reports UNKNOWN, as before. The resolver truncates to whole seconds, so a heartbeat under one second in the future can now count as fresh.
+  **The scheduler heartbeat age uses the canonical time resolver.** The public status check computed heartbeat age with raw `.total_seconds()` arithmetic, which SPEC-TIME-001 forbids; the test that enforces the rule failed on it. `execution_signal` in `app/scheduler_health.py` now compares instants through `canonical_temporal_resolver` (`later_than` against the observation time and against the execution time shifted by `SCHEDULER_MAX_AGE_SECONDS`). Comparisons are exact to the fraction of a second: a heartbeat from the future still reports UNKNOWN and one even slightly older than 120 seconds reports FAIL, as before. Tests: `tests/test_scheduler_health.py`.
 
 ### Security
 - <!-- notes: internal -->
