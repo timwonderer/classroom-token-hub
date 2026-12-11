@@ -28,6 +28,17 @@ def test_execution_freshness_preserves_source_timestamp(evidence, age, outcome):
         assert signal['checked_at'] == executed.isoformat()
     assert evidence.read_bytes() == before
 
+# SPEC-OPS-006: fractional seconds must not round a boundary in the heartbeat's favour.
+@pytest.mark.parametrize('executed_at,outcome', [
+    ('2026-12-09T12:00:00.500000+00:00', 'UNKNOWN'),  # 0.5 s in the future
+    ('2026-12-09T11:58:00+00:00', 'PASS'),            # exactly 120 s old
+    ('2026-12-09T11:57:59.500000+00:00', 'FAIL'),     # 120.5 s old
+])
+def test_execution_freshness_boundaries_are_exact(evidence, executed_at, outcome):
+    evidence.write_text(json.dumps({'schema_version': 'scheduler-heartbeat-v1', 'executed_at': executed_at}))
+    signal = scheduler_health.execution_signal(scheduler_health.read_execution_evidence(), now=NOW)
+    assert signal['outcome'] == outcome
+
 @pytest.mark.parametrize('body', ['not json', '{}', 'x' * 257, '{"schema_version":"scheduler-heartbeat-v1","executed_at":null}'])
 def test_malformed_evidence_is_unknown_without_payload_disclosure(evidence, body):
     evidence.write_text(body)
