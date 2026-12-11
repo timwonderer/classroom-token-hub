@@ -8,6 +8,8 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+## [2.7.3] - 2026-12-11 — Class-scoped obligation reads
+
 ### Security
 - <!-- notes: security, highlight -->
 
