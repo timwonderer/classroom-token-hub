@@ -13,9 +13,11 @@ families:
     known_limits: Static checks and selected runtime tests do not prove all cross-domain paths.
   - family_id: CI-SCOPE
     governing_authority: [INV-ARC-001, INV-ARC-002, INV-ARC-004, INV-ARC-008, INV-ARC-010, INV-ARC-011, INV-ARC-013, INV-ARC-014, INV-ARC-019]
-    path_rules: [app/routes/**, app/services/context*, app/models.py, tests/dom/class/**, tests/dom/identity/**, docs/DOMAIN/DOM-CLASS-001*]
-    evidence_kind: [runtime]
+    path_rules: [app/routes/**, app/services/**, app/feats/**, app/models.py, tests/dom/class/**, tests/dom/identity/**, tests/guards/class_scope_reads*, tests/test_class_scope_reads_guard.py, tests/test_obligation_reads_class_scoped.py, docs/DOMAIN/DOM-CLASS-001*]
+    evidence_kind: [static, runtime]
     evidence_commands:
+      - tests/test_class_scope_reads_guard.py
+      - tests/test_obligation_reads_class_scoped.py
       - tests/dom/class/test_feature_scope_single_active_class.py
       - tests/dom/class/test_pending_student_class_isolation.py
       - tests/dom/class/test_hard_delete_class_scope_isolation.py
@@ -23,7 +25,15 @@ families:
       - tests/dom/identity/test_admin_tenancy.py
     mandatory: true
     pass_contract: Selected class and seat scope evidence executes successfully.
-    known_limits: Static analysis supplements but cannot replace behavioral isolation evidence.
+    known_limits: >-
+      Static analysis supplements but cannot replace behavioral isolation evidence. The
+      class_id guard reads query text in app/services and app/feats only. It counts class_id
+      in filter/filter_by/where/inner-join/having arguments, so a predicate held in a variable
+      (a scope tuple, a subquery) is reported and baselined, and any class_id text in a
+      predicate counts as scope whether or not it restricts this class. Query shapes it does not
+      parse are missed. Routes and jobs are not scanned, and the 76 baselined queries are
+      frozen, not reviewed (#1940). Runtime isolation
+      evidence covers obligations and the modules listed; other domains rely on the guard.
   - family_id: CI-TEMPORAL
     governing_authority: [INV-ARC-015]
     path_rules: [app/utils/canonical_temporal_resolver.py, app/utils/temporal_*, tests/dom/temporal/**, docs/INVARIANT/ARCHITECTURE/INV-ARC-015*]

@@ -198,6 +198,8 @@
         {% endfor %}
         {# Context second. #}
         <p class="itr-explanation">{{ obs.summary }}</p>
+      {% elif obs.applicability == 'withheld' %}
+        <p class="itr-not-applicable">{{ obs.withheld_notice }}</p>
       {% else %}
         <p class="itr-not-applicable">
           Not applicable this cycle.{% if obs.not_applicable_reason %} {{ obs.not_applicable_reason }}{% endif %}

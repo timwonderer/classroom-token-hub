@@ -30,6 +30,8 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
+
 # --------------------------------------------------------------------------- #
 # Guiding-question contract (ITR presentation doctrine)                        #
 # --------------------------------------------------------------------------- #
@@ -107,6 +109,7 @@ class ObservationPresentation:
     supporting_context: tuple[str, ...] = ()
     not_applicable_reason: str | None = None
     guiding_questions: tuple[str, ...] = ()
+    withheld_notice: str | None = None
 
 
 @dataclass(frozen=True)
@@ -467,7 +470,9 @@ def _format_signal_set(value: dict[str, Any], meta: _CandidateMeta | None) -> Ob
         name = _SIGNAL_META.get(signal["signal_id"], {}).get(
             "name", _friendly(signal["signal_id"])
         )
-        if signal.get("applicability") == "not_applicable":
+        if signal.get("applicability") == "withheld":
+            lines.append(f"{name}: not shown for this cycle (see the obligations notice).")
+        elif signal.get("applicability") == "not_applicable":
             if signal["signal_id"] == "persistence":
                 lines.append(f"{name}: not available yet (needs a prior completed cycle).")
             else:
@@ -530,6 +535,49 @@ def _qualifier_lines(qualifiers: dict[str, Any] | None) -> tuple[str, ...]:
 
 
 # --------------------------------------------------------------------------- #
+# Obligation output computed while obligation reads were unscoped (#1939)       #
+# --------------------------------------------------------------------------- #
+
+# From the v2.4.5 release run until the v2.7.3 restart, obligation reads lacked their class_id
+# condition (#1752, fixed by #1936), so obligation output computed then may count other classes.
+# Those records stay as stored (DOM-ITR-001 §IX); only their obligation output is not presented.
+# shortcut: production's window; a self-hosted install that ran v2.4.5-v2.7.2 outside it is not covered.
+_UNSCOPED_OBLIGATION_READS = (
+    datetime.fromisoformat("2026-11-14T07:13:58+00:00"),
+    datetime.fromisoformat("2026-12-11T12:58:34+00:00"),
+)
+_OBLIGATION_CANDIDATES = frozenset({"Q3-C1", "Q3-C2", "Q3-C3"})
+_OBLIGATION_SIGNALS = frozenset({"obligation_outcomes", "teacher_support"})
+WITHHELD_NOTICE = (
+    "Not shown for this cycle. When it was recorded, a since-fixed error could count "
+    "obligations from other classes here. Your other observations are unaffected."
+)
+
+
+def _obligations_unscoped_when(computed_at: datetime) -> bool:
+    start, end = _UNSCOPED_OBLIGATION_READS
+    return canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="between_boundaries",
+        candidate=computed_at, start_boundary=start, end_boundary=end,
+    ).is_between
+
+
+def _withhold_obligation_output(entry: dict[str, Any]) -> dict[str, Any]:
+    """The entry with its obligation output marked withheld; the stored payload is not modified."""
+    if entry.get("candidate_id") in _OBLIGATION_CANDIDATES:
+        return {**entry, "applicability": "withheld"}
+    value = entry.get("value")
+    if entry.get("candidate_id") == "Q9-C1" and isinstance(value, dict) and "signals" in value:
+        signals = [
+            {"signal_id": s["signal_id"], "applicability": "withheld"}
+            if s.get("signal_id") in _OBLIGATION_SIGNALS else s
+            for s in value["signals"]
+        ]
+        return {**entry, "value": {**value, "signals": signals}}
+    return entry
+
+
+# --------------------------------------------------------------------------- #
 # Builders                                                                     #
 # --------------------------------------------------------------------------- #
 
@@ -540,6 +588,15 @@ def _build_observation(entry: dict[str, Any]) -> ObservationPresentation | None:
     if meta is None:
         return None  # unknown candidate — not presented
     applicability = entry.get("applicability", "computed")
+    if applicability == "withheld":
+        return ObservationPresentation(
+            candidate_id=candidate_id,
+            title=meta.title,
+            summary=meta.summary,
+            applicability="withheld",
+            value=None,
+            withheld_notice=WITHHELD_NOTICE,
+        )
     if applicability == "not_applicable":
         return ObservationPresentation(
             candidate_id=candidate_id,
@@ -568,9 +625,10 @@ def build_cycle_view(summary: InterpretationCycleSummary, observations_json: dic
     Observations are grouped into the fixed themed sections; a section with no
     present observations is omitted.
     """
+    withhold = _obligations_unscoped_when(summary.computed_at)
     by_candidate: dict[str, ObservationPresentation] = {}
     for entry in (observations_json or {}).get("observations", []):
-        presentation = _build_observation(entry)
+        presentation = _build_observation(_withhold_obligation_output(entry) if withhold else entry)
         if presentation is not None:
             by_candidate[presentation.candidate_id] = presentation
 
