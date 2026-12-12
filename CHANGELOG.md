@@ -10,6 +10,8 @@ and this project follows semantic versioning principles.
 
 ## [2.7.3] - 2026-12-11 — Class-scoped obligation reads
 
+Released as `7d339c6` on 2026-12-11 at 12:58 UTC by release run [48787385713](https://github.com/timwonderer/classroom-token-hub/actions/runs/48787385713). No migration. Record: [DEPLOY_2026-12-11_7d339c6.md](docs/ops/audits/DEPLOY_2026-12-11_7d339c6.md).
+
 ### Security
 - <!-- notes: security, highlight -->
 
