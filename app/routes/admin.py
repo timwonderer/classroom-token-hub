@@ -4083,7 +4083,7 @@ def _execute_seat_deletion(*, context, seat_ids, data, require_gate,
             return error
     from app.utils.student_deletion import remove_student_from_teacher_scope
     for seat_id in plan['student_ids']:
-        remove_student_from_teacher_scope(seat_id, context.user_id)
+        remove_student_from_teacher_scope(seat_id, context.user_id, context.class_id)
     return _deletion_result(plan)
 
 

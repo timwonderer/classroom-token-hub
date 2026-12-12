@@ -130,7 +130,7 @@ def test_deleting_a_refunded_student_removes_both_ends_of_the_pair(app, client):
 
     # The live removal path the roster deletion FEAT composes.
     with FEATContext("FEAT-IDEN-007", idempotency_key="rev-del:delete"):
-        removed = remove_student_from_teacher_scope(seat_id, classroom.teacher_user_id)
+        removed = remove_student_from_teacher_scope(seat_id, classroom.teacher_user_id, classroom.class_id)
     db.session.commit()
     db.session.expire_all()
 

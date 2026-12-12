@@ -288,13 +288,18 @@ def delete_user_if_orphaned(user_id):
     return bool(delete_orphaned_users([user_id]))
 
 
-def remove_student_from_teacher_scope(seat_id, user_id):
+def remove_student_from_teacher_scope(seat_id, user_id, class_id):
     """
-    Remove a student's seat from a specific teacher's roster and hard-delete if orphaned.
+    Remove a student's seat from the teacher's active class and hard-delete the principal if orphaned.
+
+    Ownership is not class scope (INV-ARC-004 §V.1): the seat must belong to ``class_id``, the class
+    being acted in, not merely to some class the teacher owns.
     """
     seat = db.session.get(Seat, seat_id)
     if not seat or seat.role != "student":
         return False
+    if not class_id or seat.class_id != class_id:
+        raise ValueError("Student seat is outside the active class")
     owner = db.session.get(ClassEconomy, seat.class_id)
     if not owner or owner.teacher_user_id != user_id:
         raise ValueError("Student seat is outside teacher ownership")

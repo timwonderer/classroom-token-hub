@@ -89,7 +89,7 @@ def test_B3__detaching_a_students_only_seat_deletes_the_principal(client):
     user_id = seat.user_id
 
     with FEATContext("FEAT-IDEN-007", idempotency_key="b3:detach"):
-        assert remove_student_from_teacher_scope(seat_id, classroom.teacher_user.id) is True
+        assert remove_student_from_teacher_scope(seat_id, classroom.teacher_user.id, classroom.class_id) is True
         db.session.flush()
     db.session.expire_all()
 

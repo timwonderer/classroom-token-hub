@@ -84,7 +84,7 @@ def test_account_destruction_removes_seat_then_orphan_user_and_traces(client):
     kept_id = _trace(classroom.teacher_seat, "remaining-teacher")
     with FEATContext("FEAT-TEST-SETUP", idempotency_key="trace:destroy-user"):
         from app.utils.student_deletion import remove_student_from_teacher_scope
-        remove_student_from_teacher_scope(seat.id, classroom.teacher_user.id)
+        remove_student_from_teacher_scope(seat.id, classroom.teacher_user.id, classroom.class_id)
     db.session.expire_all()
     assert ActorRequestTrace.query.filter_by(id=deleted_id).count() == 0
     assert db.session.get(ActorRequestTrace, kept_id) is not None

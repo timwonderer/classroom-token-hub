@@ -212,11 +212,11 @@ def test_a_failure_part_way_through_leaves_the_whole_roster_intact(client, app, 
     original = student_deletion_module.remove_student_from_teacher_scope
     calls = {"n": 0}
 
-    def fail_on_the_second(seat_id, user_id):
+    def fail_on_the_second(seat_id, user_id, class_id):
         calls["n"] += 1
         if calls["n"] == 2:
             raise RuntimeError("injected failure after the first seat was removed")
-        return original(seat_id, user_id)
+        return original(seat_id, user_id, class_id)
 
     monkeypatch.setattr(
         student_deletion_module, "remove_student_from_teacher_scope", fail_on_the_second
