@@ -27,9 +27,12 @@ families:
     pass_contract: Selected class and seat scope evidence executes successfully.
     known_limits: >-
       Static analysis supplements but cannot replace behavioral isolation evidence. The
-      class_id guard reads query text in app/services and app/feats only: a query scoped
-      through a variable or join is reported and baselined, routes and jobs are not scanned,
-      and the 62 baselined queries are frozen, not reviewed (#1940). Runtime isolation
+      class_id guard reads query text in app/services and app/feats only. It counts class_id
+      in filter/filter_by/where/inner-join/having arguments, so a predicate held in a variable
+      (a scope tuple, a subquery) is reported and baselined, and any class_id text in a
+      predicate counts as scope whether or not it restricts this class. Query shapes it does not
+      parse are missed. Routes and jobs are not scanned, and the 76 baselined queries are
+      frozen, not reviewed (#1940). Runtime isolation
       evidence covers obligations and the modules listed; other domains rely on the guard.
   - family_id: CI-TEMPORAL
     governing_authority: [INV-ARC-015]
