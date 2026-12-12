@@ -9,6 +9,10 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Fixed
+- <!-- notes: security-reliability -->
+
+  **Interpretation withholds obligation figures it may have counted from other classes** (#1939). Cycles computed from the v2.4.5 release run (2026-11-14 07:13:58 UTC) until the v2.7.3 restart (2026-12-11 12:58:34 UTC) read obligations without their class condition (#1752, fixed by #1936). For those cycles the page shows a notice in place of "How obligations were resolved", "How much was covered" and "Obligation events recorded", and in place of the obligation-outcomes and teacher-support lines under Additional observations; every other observation is shown as before. The guard compares the record's own `computed_at` with that fixed window and reads no other class (INV-ARC-004). Stored `interpretation_cycle_record` rows are not changed, recomputed or replaced (DOM-ITR-001 §IX). The window is production's; a self-hosted installation that ran v2.4.5 to v2.7.2 at other times is not covered. `tests/test_interpretation_obligation_withholding.py` covers both edges of the window, the page and the unchanged payload.
+
 - <!-- notes: internal -->
 
   **The v2.7.3 notes tag names a real section.** Its security entry was tagged `security`, which `scripts/release_notes.py` refuses, so the GitHub release could not be generated at SOP-DEP-002 step 13. It is now `security-reliability`, and `tests/test_release_notes.py` checks every notes tag in `CHANGELOG.md` against the known sections so a bad tag fails at review instead of after deployment.
