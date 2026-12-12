@@ -104,6 +104,8 @@ def test_mutation_proof_reports_each_query_spelling():
         ("def f(s):\n    return s.execute(select(Transaction.amount).where(Transaction.seat_id == 1))\n",
          "Transaction"),
         ("def f():\n    return db.session.query(BillCycle).all()\n", "BillCycle"),
+        ("def f(s):\n    return db.session.query(db.func.sum(Transaction.amount_cents)).filter(\n"
+         "        Transaction.seat_id == s).scalar()\n", "Transaction"),
         ("def f(i):\n    db.session.execute(delete(Seat).where(Seat.id == i))\n", "Seat"),
         ("class S:\n    def f(self):\n        return Seat.query.count()\n", "Seat"),
     ]:

@@ -34,6 +34,7 @@ app/services/entitlement_read_service.py::latest_entitlement_grant::EntitlementE
 app/services/insurance_claim_service.py::add_productivity_claim_dates::InsuranceClaimProductivityDate 1
 app/services/insurance_claim_service.py::create_claim::InsuranceClaim 1
 app/services/issue_service.py::create_support_ticket::ClassEconomy 1
+app/services/ledger_balance_query_service.py::_available_balance_expression::Transaction 2
 app/services/ledger_command_service.py::create_reserved_effects::Transaction 2
 app/services/ledger_command_service.py::replay_reserved_charge::Transaction 1
 app/services/ledger_command_service.py::replay_reserved_reversal::Transaction 1
@@ -55,6 +56,7 @@ app/services/obligations_service.py::get_obligations_arising_from::ObligationAss
 app/services/obligations_service.py::get_payment_event_by_ledger::ObligationAssessment 1
 app/services/obligations_service.py::get_rent_settings_for_policy_uuid::RentSettings 1
 app/services/obligations_service.py::get_satisfaction_events::ObligationAssessment 1
+app/services/obligations_service.py::get_waived_seats_for_bill_cycle::ObligationAssessment 1
 app/services/obligations_service.py::get_withdrawal_event::ObligationAssessment 1
 app/services/redemption_query_service.py::_student_names::Seat 1
 app/services/store_policy_resolver.py::StorePolicyResolver.resolve_store_item::StoreProduct 1

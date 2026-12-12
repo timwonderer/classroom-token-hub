@@ -9,7 +9,7 @@ with the copy on its base revision, so a count cannot be raised to make a new qu
 
 Factored out of the test so it can be fed a synthetic violation (SOP-TEST-003 §IX.A). It
 recognises ``Model.query``, and ``query``/``select``/``delete``/``update`` calls whose first
-argument is the model or one of its columns. It reads text only: a query scoped through a
+argument is the model or one of its columns, bare or inside an aggregate. It reads text only: a query scoped through a
 variable built elsewhere, or through a join, is reported and belongs in the baseline.
 """
 
@@ -47,6 +47,10 @@ def _queried_model(node: ast.AST, models: frozenset[str]) -> str | None:
     if isinstance(node, ast.Call) and node.args:
         name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", None)
         if name in _BUILDERS:
+            # Any column of the model, bare or inside an aggregate such as ``func.sum(Model.col)``.
+            for arg in ast.walk(node.args[0]):
+                if isinstance(arg, ast.Attribute) and (model := _root_model(arg, models)):
+                    return model
             return _root_model(node.args[0], models)
     return None
 
