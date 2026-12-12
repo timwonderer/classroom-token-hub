@@ -8,6 +8,11 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Changed
+- <!-- notes: internal -->
+
+  **A required PR check fails when a class-owned query in services or FEATs loses its `class_id` condition** (#1940). #1752 removed that condition from eleven obligation queries and every PR check passed, because the CI-SCOPE family watched neither `app/services/**` nor `app/feats/**`. `tests/guards/class_scope_reads.py` lists each query on a model with a `class_id` column whose `filter`/`filter_by`/`where`/`join`/`having` arguments never name `class_id` (a `class_id` elsewhere in the statement, or one that is only selected, grouped or ordered by, does not count; an outer join's condition does not count either; a column inside an aggregate such as `func.sum`, or of an `aliased(...)` model, counts as the model, but a nested query such as an `exists()` subquery is its own query); the 76 that already do not are frozen per function in `class_scope_reads_baseline.txt`, which may only shrink: the check compares a branch's copy with the copy on the PR's base revision and fails on any added or raised line. It reports all eleven of #1752's removals against the pre-#1936 file, and removing a restored condition from `obligations_service.py` fails `tests/test_class_scope_reads_guard.py`. CI-SCOPE now runs on changes under `app/services/**` and `app/feats/**`, with that guard and `tests/test_obligation_reads_class_scoped.py` (two classes under one teacher and one under another) as evidence. The baselined queries are frozen, not reviewed.
+
 ### Fixed
 - <!-- notes: security-reliability -->
 
