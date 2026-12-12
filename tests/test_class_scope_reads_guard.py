@@ -137,3 +137,19 @@ def test_a_scoped_exists_query_is_not_reported_again_through_its_wrapper():
     scoped = "def f(c):\n    return db.session.query(Seat.query.filter_by(class_id=c).exists()).scalar()\n"
     assert _unscoped(scoped) == Counter()
     assert _unscoped(scoped.replace("class_id=c", "role=c")) == Counter({"app/services/x.py::f::Seat": 1})
+
+
+def test_mutation_proof_an_outer_join_condition_does_not_scope_a_query():
+    for join in ("outerjoin(p, Seat.class_id == p.c.class_id)", "join(p, Seat.class_id == p.c.class_id, isouter=True)"):
+        source = f"def f():\n    return db.session.query(Seat.id).{join}.all()\n"
+        assert _unscoped(source) == Counter({"app/services/x.py::f::Seat": 1}), source
+    inner = "def f():\n    return db.session.query(Seat.id).join(p, Seat.class_id == p.c.class_id).all()\n"
+    assert _unscoped(inner) == Counter()
+
+
+def test_mutation_proof_a_query_through_an_alias_is_reported_as_its_model():
+    scoped = ("def f(c):\n    t = aliased(EntitlementEvent)\n"
+              "    return db.session.query(t.event_id).filter(t.class_id == c).all()\n")
+    assert _unscoped(scoped) == Counter()
+    assert _unscoped(scoped.replace("t.class_id == c", "t.seat_id == c")) == Counter(
+        {"app/services/x.py::f::EntitlementEvent": 1})

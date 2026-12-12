@@ -24,7 +24,8 @@ SCANNED = ("app/services", "app/feats")
 _BUILDERS = frozenset({"query", "select", "delete", "update"})
 # Chain calls whose arguments restrict rows. A class_id that is only selected, grouped or ordered
 # by does not scope the query.
-_PREDICATES = frozenset({"filter", "filter_by", "where", "join", "outerjoin", "having"})
+# An outer join's ON clause keeps unmatched rows, so ``outerjoin`` and ``join(isouter=True)`` do not.
+_PREDICATES = frozenset({"filter", "filter_by", "where", "join", "having"})
 
 
 def class_owned_models(models_source: str) -> frozenset[str]:
@@ -85,11 +86,23 @@ def find_unscoped(source: str, path: str, models: frozenset[str]) -> Counter:
         for child in ast.iter_child_nodes(parent):
             parents[child] = parent
 
+    # ``alias = aliased(Model)`` anywhere in the file queries Model under another name.
+    aliases = {
+        target.id: stmt.value.args[0].id
+        for stmt in ast.walk(tree)
+        if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Call) and stmt.value.args
+        and getattr(stmt.value.func, "id", getattr(stmt.value.func, "attr", None)) == "aliased"
+        and isinstance(stmt.value.args[0], ast.Name) and stmt.value.args[0].id in models
+        for target in stmt.targets if isinstance(target, ast.Name)
+    }
+    models = models | frozenset(aliases)
+
     found: Counter = Counter()
     for node in ast.walk(tree):
         model = _queried_model(node, models)
         if model is None:
             continue
+        model = aliases.get(model, model)
         # The predicates of the query's own chain (``.filter(...).all()``): a sibling query, the
         # enclosing expression, or a projected class_id column must not count as this query's scope.
         expr, predicates = node, []
@@ -98,7 +111,8 @@ def find_unscoped(source: str, path: str, models: frozenset[str]) -> Counter:
             if not (isinstance(up, ast.Attribute) and up.value is expr
                     or isinstance(up, ast.Call) and up.func is expr):
                 break
-            if isinstance(up, ast.Call) and isinstance(up.func, ast.Attribute) and up.func.attr in _PREDICATES:
+            if (isinstance(up, ast.Call) and isinstance(up.func, ast.Attribute) and up.func.attr in _PREDICATES
+                    and not any(k.arg in ("isouter", "full") for k in up.keywords)):
                 predicates += [*up.args, *up.keywords]
             expr = up
         if any("class_id" in ast.unparse(arg) for arg in predicates):
