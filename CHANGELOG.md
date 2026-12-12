@@ -8,6 +8,11 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: security-reliability -->
+
+  **Interpretation withholds obligation figures it may have counted from other classes** (#1939). Cycles computed from the v2.4.5 release run (2026-11-14 07:13:58 UTC) until the v2.7.3 restart (2026-12-11 12:58:34 UTC) read obligations without their class condition (#1752, fixed by #1936). For those cycles the page shows a notice in place of "How obligations were resolved", "How much was covered" and "Obligation events recorded", and in place of the obligation-outcomes and teacher-support lines under Additional observations; every other observation is shown as before. The guard compares the record's own `computed_at` with that fixed window and reads no other class (INV-ARC-004). Stored `interpretation_cycle_record` rows are not changed, recomputed or replaced (DOM-ITR-001 §IX). The window is production's; a self-hosted installation that ran v2.4.5 to v2.7.2 at other times is not covered. `tests/test_interpretation_obligation_withholding.py` covers both edges of the window, the page and the unchanged payload.
+
 ## [2.7.3] - 2026-12-11 — Class-scoped obligation reads
 
 Released as `7d339c6` on 2026-12-11 at 12:58 UTC by release run [48787385713](https://github.com/timwonderer/classroom-token-hub/actions/runs/48787385713). No migration. Record: [DEPLOY_2026-12-11_7d339c6.md](docs/ops/audits/DEPLOY_2026-12-11_7d339c6.md).
