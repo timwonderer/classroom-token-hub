@@ -1,0 +1,97 @@
+"""Detection of class-owned queries that never name ``class_id`` (#1940).
+
+#1752 removed the ``class_id`` condition from eleven obligation queries and every PR check
+passed. This detector lists, for ``app/services`` and ``app/feats``, each query on a model
+that carries a ``class_id`` column whose expression never mentions ``class_id``. Queries that
+already lack it are frozen in a baseline as counts per function, so a query that loses its
+``class_id`` raises a count and fails, and the baseline only shrinks.
+
+Factored out of the test so it can be fed a synthetic violation (SOP-TEST-003 §IX.A). It
+recognises ``Model.query``, and ``query``/``select``/``delete``/``update`` calls whose first
+argument is the model or one of its columns. It reads text only: a query scoped through a
+variable built elsewhere, or through a join, is reported and belongs in the baseline.
+"""
+
+from __future__ import annotations
+
+import ast
+from collections import Counter
+from pathlib import Path
+
+SCANNED = ("app/services", "app/feats")
+_BUILDERS = frozenset({"query", "select", "delete", "update"})
+
+
+def class_owned_models(models_source: str) -> frozenset[str]:
+    """Model classes in ``app/models.py`` that declare a ``class_id`` column."""
+    owned = set()
+    for node in ast.parse(models_source).body:
+        if isinstance(node, ast.ClassDef):
+            for stmt in node.body:
+                targets = stmt.targets if isinstance(stmt, ast.Assign) else []
+                if any(isinstance(t, ast.Name) and t.id == "class_id" for t in targets):
+                    owned.add(node.name)
+    return frozenset(owned)
+
+
+def _root_model(node: ast.AST, models: frozenset[str]) -> str | None:
+    while isinstance(node, ast.Attribute):
+        node = node.value
+    return node.id if isinstance(node, ast.Name) and node.id in models else None
+
+
+def _queried_model(node: ast.AST, models: frozenset[str]) -> str | None:
+    if isinstance(node, ast.Attribute) and node.attr == "query":
+        return _root_model(node.value, models)
+    if isinstance(node, ast.Call) and node.args:
+        name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", None)
+        if name in _BUILDERS:
+            return _root_model(node.args[0], models)
+    return None
+
+
+def find_unscoped(source: str, path: str, models: frozenset[str]) -> Counter:
+    """``path::function::Model`` -> number of queries there that never mention ``class_id``."""
+    tree = ast.parse(source)
+    parents: dict[ast.AST, ast.AST] = {}
+    for parent in ast.walk(tree):
+        for child in ast.iter_child_nodes(parent):
+            parents[child] = parent
+
+    found: Counter = Counter()
+    for node in ast.walk(tree):
+        model = _queried_model(node, models)
+        if model is None:
+            continue
+        # The whole expression the query belongs to: climb until the parent is a statement.
+        expr = node
+        while not isinstance(parents.get(expr), (ast.stmt, type(None))):
+            expr = parents[expr]
+        if "class_id" in ast.unparse(expr):
+            continue
+        scope, up = [], parents.get(node)
+        while up is not None:
+            if isinstance(up, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                scope.append(up.name)
+            up = parents.get(up)
+        found[f"{path}::{'.'.join(reversed(scope)) or '<module>'}::{model}"] += 1
+    return found
+
+
+def scan_repository(root: Path) -> Counter:
+    models = class_owned_models((root / "app" / "models.py").read_text(encoding="utf-8"))
+    found: Counter = Counter()
+    for base in SCANNED:
+        for file in sorted((root / base).rglob("*.py")):
+            rel = file.relative_to(root).as_posix()
+            found.update(find_unscoped(file.read_text(encoding="utf-8"), rel, models))
+    return found
+
+
+def read_baseline(path: Path) -> Counter:
+    baseline: Counter = Counter()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.startswith("#"):
+            key, count = line.rsplit(" ", 1)
+            baseline[key] = int(count)
+    return baseline
