@@ -7,7 +7,6 @@ app/feats/class_configuration/feat_class_004_feature_enablement.py::_withdraw_un
 app/feats/direct_entitlement_grant_feat.py::_execute_direct_grant_impl::Seat 1
 app/feats/entitlement_lifecycle_feat.py::_lock_pending_action::PendingAction 1
 app/feats/identity_feat.py::activate_student_credentials::Seat 1
-app/feats/identity_feat.py::import_student_seats::Seat 1
 app/feats/identity_feat.py::unclaim_student_seat::IdentityProfile 1
 app/feats/insurance_claim_feat.py::_enforce_transaction_submission::EntitlementEvent 1
 app/feats/insurance_coverage_renewal_feat.py::list_renewable_insurance_entitlements::EntitlementEvent 2
@@ -21,7 +20,6 @@ app/feats/teacher_recovery_feat.py::_coverage::ClassEconomy 1
 app/feats/teacher_recovery_feat.py::attempt_status::ClassEconomy 1
 app/feats/teacher_recovery_feat.py::begin_attempt::ClassEconomy 2
 app/feats/terminate_bill_cycle_feat.py::_cycle_assessments::ObligationAssessment 1
-app/services/attendance_service.py::class_has_claimed_student_work::AttendanceSession 1
 app/services/class_configuration_query_service.py::get_all_classes_by_teacher::ClassEconomy 1
 app/services/class_configuration_query_service.py::get_class_by_public_id::ClassEconomy 1
 app/services/class_configuration_query_service.py::get_class_economy_by_join_code::ClassEconomy 1

@@ -51,12 +51,30 @@ def _queried_model(node: ast.AST, models: frozenset[str]) -> str | None:
     if isinstance(node, ast.Call) and node.args:
         name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", None)
         if name in _BUILDERS:
-            # Any column of the model, bare or inside an aggregate such as ``func.sum(Model.col)``.
-            for arg in ast.walk(node.args[0]):
-                if isinstance(arg, ast.Attribute) and (model := _root_model(arg, models)):
+            # Any column of the model, bare or inside an aggregate such as ``func.sum(Model.col)``,
+            # but not inside a nested query: ``query(Model.query.filter(...).exists())`` is one query.
+            pending = [node.args[0]]
+            while pending:
+                arg = pending.pop()
+                if arg is not node.args[0] and _is_query_chain(arg, models):
+                    continue
+                if isinstance(arg, (ast.Attribute, ast.Name)) and (model := _root_model(arg, models)):
                     return model
-            return _root_model(node.args[0], models)
+                pending.extend(ast.iter_child_nodes(arg))
+            return None
     return None
+
+
+def _is_query_chain(node: ast.AST, models: frozenset[str]) -> bool:
+    """Whether ``node`` is a query or a call/attribute chained onto one (``Model.query.filter(...)``)."""
+    while not _queried_model(node, models):
+        if isinstance(node, ast.Call):
+            node = node.func
+        elif isinstance(node, ast.Attribute):
+            node = node.value
+        else:
+            return False
+    return True
 
 
 def find_unscoped(source: str, path: str, models: frozenset[str]) -> Counter:

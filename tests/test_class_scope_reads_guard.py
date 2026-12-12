@@ -131,3 +131,9 @@ def test_mutation_proof_class_id_outside_the_query_predicates_does_not_scope_it(
         ".group_by(Seat.class_id).order_by(Seat.class_id).all()\n",
     ]:
         assert _unscoped(source) == Counter({"app/services/x.py::f::Seat": 1}), source
+
+
+def test_a_scoped_exists_query_is_not_reported_again_through_its_wrapper():
+    scoped = "def f(c):\n    return db.session.query(Seat.query.filter_by(class_id=c).exists()).scalar()\n"
+    assert _unscoped(scoped) == Counter()
+    assert _unscoped(scoped.replace("class_id=c", "role=c")) == Counter({"app/services/x.py::f::Seat": 1})
