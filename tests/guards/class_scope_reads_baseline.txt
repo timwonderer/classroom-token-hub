@@ -7,9 +7,10 @@ app/feats/class_configuration/feat_class_004_feature_enablement.py::_withdraw_un
 app/feats/direct_entitlement_grant_feat.py::_execute_direct_grant_impl::Seat 1
 app/feats/entitlement_lifecycle_feat.py::_lock_pending_action::PendingAction 1
 app/feats/identity_feat.py::activate_student_credentials::Seat 1
+app/feats/identity_feat.py::import_student_seats::Seat 1
 app/feats/identity_feat.py::unclaim_student_seat::IdentityProfile 1
 app/feats/insurance_claim_feat.py::_enforce_transaction_submission::EntitlementEvent 1
-app/feats/insurance_coverage_renewal_feat.py::list_renewable_insurance_entitlements::EntitlementEvent 1
+app/feats/insurance_coverage_renewal_feat.py::list_renewable_insurance_entitlements::EntitlementEvent 2
 app/feats/penalty_feat.py::execute_teacher_penalty::Transaction 1
 app/feats/prod.py::_record_payroll_event_impl::Transaction 1
 app/feats/reconcile_rent_feat.py::_grant_period_start_perks::RentSettings 1
@@ -20,6 +21,7 @@ app/feats/teacher_recovery_feat.py::_coverage::ClassEconomy 1
 app/feats/teacher_recovery_feat.py::attempt_status::ClassEconomy 1
 app/feats/teacher_recovery_feat.py::begin_attempt::ClassEconomy 2
 app/feats/terminate_bill_cycle_feat.py::_cycle_assessments::ObligationAssessment 1
+app/services/attendance_service.py::class_has_claimed_student_work::AttendanceSession 1
 app/services/class_configuration_query_service.py::get_all_classes_by_teacher::ClassEconomy 1
 app/services/class_configuration_query_service.py::get_class_by_public_id::ClassEconomy 1
 app/services/class_configuration_query_service.py::get_class_economy_by_join_code::ClassEconomy 1
@@ -31,6 +33,7 @@ app/services/classroom_setup.py::update_or_create_roster_seat::IdentityProfile 1
 app/services/entitlement_read_service.py::_unresolved_pending_actions::PendingAction 1
 app/services/entitlement_read_service.py::entitlement_terminal_event::EntitlementEvent 1
 app/services/entitlement_read_service.py::latest_entitlement_grant::EntitlementEvent 1
+app/services/hall_pass_request_queue.py::list_class_ids_with_pending_hall_pass_requests::PendingAction 1
 app/services/insurance_claim_service.py::add_productivity_claim_dates::InsuranceClaimProductivityDate 1
 app/services/insurance_claim_service.py::create_claim::InsuranceClaim 1
 app/services/issue_service.py::create_support_ticket::ClassEconomy 1
@@ -58,9 +61,15 @@ app/services/obligations_service.py::get_rent_settings_for_policy_uuid::RentSett
 app/services/obligations_service.py::get_satisfaction_events::ObligationAssessment 1
 app/services/obligations_service.py::get_waived_seats_for_bill_cycle::ObligationAssessment 1
 app/services/obligations_service.py::get_withdrawal_event::ObligationAssessment 1
+app/services/payroll/settings.py::classes_with_payroll_settings::PayrollSettings 1
 app/services/redemption_query_service.py::_student_names::Seat 1
 app/services/store_policy_resolver.py::StorePolicyResolver.resolve_store_item::StoreProduct 1
+app/services/teacher_destruction.py::_delete_teacher_insurance_rows::ClassEconomy 1
 app/services/teacher_destruction.py::_delete_teacher_issue_rows::ClassEconomy 1
+app/services/teacher_destruction.py::_delete_teacher_rent_rows::ClassEconomy 1
+app/services/teacher_destruction.py::_delete_teacher_residual_ownership_rows::ClassEconomy 1
+app/services/teacher_destruction.py::_delete_teacher_settings_activity_and_audit_rows::ClassEconomy 1
+app/services/teacher_destruction.py::_destroy_teacher_account_rows::ClassEconomy 1
 app/services/tlcp.py::create_ticket_correlation_pack::ActorRequestTrace 1
 app/services/tlcp.py::persist_request_trace::ActorRequestTrace 3
 app/services/tlcp.py::seat_log_ref::Seat 1

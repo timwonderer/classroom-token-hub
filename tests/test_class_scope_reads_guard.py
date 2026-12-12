@@ -123,9 +123,11 @@ def test_queries_on_models_without_class_id_are_not_reported():
     assert _unscoped("def f(i):\n    return User.query.filter_by(id=i).first()\n") == Counter()
 
 
-def test_mutation_proof_class_id_elsewhere_in_the_statement_does_not_scope_a_query():
+def test_mutation_proof_class_id_outside_the_query_predicates_does_not_scope_it():
     for source in [
         'def f(class_id):\n    return {"class_id": class_id, "seats": Seat.query.filter_by(role="s").all()}\n',
         "def f(c):\n    return Seat.query.filter_by(class_id=c).all() + Seat.query.all()\n",
+        "def f(s):\n    return db.session.query(Seat.class_id, Seat.id).filter(Seat.id == s)"
+        ".group_by(Seat.class_id).order_by(Seat.class_id).all()\n",
     ]:
         assert _unscoped(source) == Counter({"app/services/x.py::f::Seat": 1}), source

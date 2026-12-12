@@ -2,7 +2,8 @@
 
 #1752 removed the ``class_id`` condition from eleven obligation queries and every PR check
 passed. This detector lists, for ``app/services`` and ``app/feats``, each query on a model
-that carries a ``class_id`` column whose expression never mentions ``class_id``. Queries that
+that carries a ``class_id`` column whose ``filter``/``filter_by``/``where``/``join``/``having``
+arguments never mention ``class_id``. Queries that
 already lack it are frozen in a baseline as counts per function, so a query that loses its
 ``class_id`` raises a count and fails. The baseline only shrinks: a branch's copy is compared
 with the copy on its base revision, so a count cannot be raised to make a new query pass.
@@ -21,6 +22,9 @@ from pathlib import Path
 
 SCANNED = ("app/services", "app/feats")
 _BUILDERS = frozenset({"query", "select", "delete", "update"})
+# Chain calls whose arguments restrict rows. A class_id that is only selected, grouped or ordered
+# by does not scope the query.
+_PREDICATES = frozenset({"filter", "filter_by", "where", "join", "outerjoin", "having"})
 
 
 def class_owned_models(models_source: str) -> frozenset[str]:
@@ -68,16 +72,18 @@ def find_unscoped(source: str, path: str, models: frozenset[str]) -> Counter:
         model = _queried_model(node, models)
         if model is None:
             continue
-        # The query's own chain (``.filter(...).all()``), not the enclosing expression: a sibling
-        # mentioning class_id must not count as this query's scope.
-        expr = node
+        # The predicates of the query's own chain (``.filter(...).all()``): a sibling query, the
+        # enclosing expression, or a projected class_id column must not count as this query's scope.
+        expr, predicates = node, []
         while True:
             up = parents.get(expr)
             if not (isinstance(up, ast.Attribute) and up.value is expr
                     or isinstance(up, ast.Call) and up.func is expr):
                 break
+            if isinstance(up, ast.Call) and isinstance(up.func, ast.Attribute) and up.func.attr in _PREDICATES:
+                predicates += [*up.args, *up.keywords]
             expr = up
-        if "class_id" in ast.unparse(expr):
+        if any("class_id" in ast.unparse(arg) for arg in predicates):
             continue
         scope, up = [], parents.get(node)
         while up is not None:
