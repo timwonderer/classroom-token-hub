@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-DES-001 | 2.6 | 2026-10-26 | `FEAT-DES-001` v1.1 (archived) | Normative |
+| SPEC-DES-001 | 2.7 | 2026-12-09 | 2.6 | Normative |
 
 > Supersedes `docs/archive/v1-docs/FEATURES/DESIGN/FEAT-DES-001_Design_System.md` (archived, non-normative). That document described the v1 token set and carries values that no longer match the implementation; it governs nothing and is retained as history only.
 
@@ -316,6 +316,12 @@ Inside `.auth-body` the surface is `var(--surface)`, so **no text may use `--sec
 
 ---
 
+### HTTP error pages
+
+HTTP error page anatomy, components and layout are governed by `SPEC-DES-002`. The tokens and alert levels in this specification apply to error pages unchanged. No token or alert level is added for error pages.
+
+---
+
 ## X. Anti-Patterns
 
 **Hardcoded color**
@@ -455,3 +461,5 @@ Revisions MUST:
 2. Preserve the role-theme contract (§V.2) and the token-layer single-source rule.
 3. Preserve or strengthen `INV-ARC-020` obligations; a revision MUST NOT weaken them.
 4. Update §VI.4 when a canonical brand value changes, and state what the prior value was.
+
+**Revision history.** v2.7 (2026-12-09): §IX names `SPEC-DES-002` as the governing presentation contract for HTTP error pages. No token, role or alert level changed.

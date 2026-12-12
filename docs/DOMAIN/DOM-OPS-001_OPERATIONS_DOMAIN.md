@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-OPS-001      | 2.18    | 2026-12-09     | 2.17       | Constitutional  |
+| DOM-OPS-001      | 2.19    | 2026-12-09     | 2.18       | Constitutional  |
 
 ## 0. Authority Level and Dependencies
 
@@ -13,6 +13,8 @@ Constitutional. Subordinate to `INV-CORE-000` and `INV-ARC-009`.
 - `docs/INVARIANT/CORE/INV-CORE-000_CORE_INVARIANTS.md`
 - `docs/INVARIANT/ARCHITECTURE/INV-ARC-009_DOMAIN_AUTHORITY_FOR_STATE.md`
 - `docs/INVARIANT/ARCHITECTURE/INV-ARC-004_CROSS_TENANT_ISOLATION.md`
+- `docs/SPEC/SPEC-OPS-003_APPLICATION_OBSERVABILITY_CONTRACT.md`
+- `docs/SPEC/SPEC-OPS-007_HTTP_ERROR_COMMUNICATION.md`
 
 ---
 
@@ -28,6 +30,7 @@ The Operations domain is the single authority over the **Operational Truth** of 
 *   **Audit Trail Standards**: The high-integrity record of security-sensitive and financial side effects.
 *   **Background Job Execution Traces**: The history of scheduled or asynchronous work.
 *   **Correlation / Trace Identity**: The generation and propagation of workflow identifiers.
+*   **HTTP Error Communication**: What the application tells a recipient when a request cannot proceed, governed by `SPEC-OPS-007`.
 *   **Alert State**: The lifecycle of notifications triggered by operational events.
 *   **Status Page Publication State**: The public-facing representation of system health and incidents.
 *   **Retention Policy State**: The rules governing the lifespan of operational data.
@@ -424,6 +427,8 @@ Operational jobs that consume policy (payroll, rent reconciliation, interest) re
 ## 9. Amendment
 
 ### Revision History
+
+> **v2.19 (2026-12-09), incorporation.** Names HTTP Error Communication in §1 and adds `SPEC-OPS-007` and `SPEC-OPS-003` to §0 Dependencies, so the error-response contract has an incorporating clause. No existing rule changed.
 
 > **v2.18 (2026-12-09), owner-requested observability correction.** Public availability additionally requires fresh executor evidence. The bounded scheduler probe reads no class-scoped data and certifies no business result.
 

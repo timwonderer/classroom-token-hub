@@ -8,7 +8,16 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Added
+- <!-- notes: internal -->
+
+  **HTTP error pages have one canonical presentation and one communication contract.** `SPEC-DES-002` (presentation) and `SPEC-OPS-007` (communication) govern every full-page error response the application generates. They fix the layout, tokens, Material Symbols icons, alert levels, approved wording, guidance, recovery actions, the 418 page, the wait-time rule, the safe destination for visitors without a recognized role (the public home page), the generic 4xx and 5xx wording, and the reference and status-link rules. Infrastructure-generated responses are out of scope.
+
 ### Changed
+- <!-- notes: internal -->
+
+  **Error-page specifications are incorporated.** `INV-ARC-020` v1.4 incorporates `SPEC-DES-002`. `DOM-OPS-001` v2.19 names HTTP Error Communication and depends on `SPEC-OPS-007` and `SPEC-OPS-003`. `SPEC-DES-001` v2.7 and `SPEC-OPS-004` v1.9 cross-reference the error-page contract. `SPEC-OPS-004` sets the probe set's target as every dedicated error status; the probes for 405, 418, 429, 502 and 504 are pending implementation. `SOP-DOC-001` v3.82 registers both specifications. The earlier decision package is archived under `docs/archive/v2-tracking-2026/`.
+
 - <!-- notes: internal -->
 
   **A required PR check fails when a class-owned query in services or FEATs loses its `class_id` condition** (#1940). #1752 removed that condition from eleven obligation queries and every PR check passed, because the CI-SCOPE family watched neither `app/services/**` nor `app/feats/**`. `tests/guards/class_scope_reads.py` lists each query on a model with a `class_id` column whose `filter`/`filter_by`/`where`/`join`/`having` arguments never name `class_id` (a `class_id` elsewhere in the statement, or one that is only selected, grouped or ordered by, does not count; an outer join's condition does not count either; a column inside an aggregate such as `func.sum`, or of an `aliased(...)` model, counts as the model, but a nested query such as an `exists()` subquery is its own query); the 76 that already do not are frozen per function in `class_scope_reads_baseline.txt`, which may only shrink: the check compares a branch's copy with the copy on the PR's base revision and fails on any added or raised line. It reports all eleven of #1752's removals against the pre-#1936 file, and removing a restored condition from `obligations_service.py` fails `tests/test_class_scope_reads_guard.py`. CI-SCOPE now runs on changes under `app/services/**` and `app/feats/**`, with that guard and `tests/test_obligation_reads_class_scoped.py` (two classes under one teacher and one under another) as evidence. The baselined queries are frozen, not reviewed.
