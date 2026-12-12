@@ -13,12 +13,17 @@ and this project follows semantic versioning principles.
 
   **A required PR check fails when a class-owned query in services or FEATs loses its `class_id` condition** (#1940). #1752 removed that condition from eleven obligation queries and every PR check passed, because the CI-SCOPE family watched neither `app/services/**` nor `app/feats/**`. `tests/guards/class_scope_reads.py` lists each query on a model with a `class_id` column whose expression never names `class_id`; the 62 that already do not are frozen per function in `class_scope_reads_baseline.txt`, which may only shrink. It reports all eleven of #1752's removals against the pre-#1936 file, and removing a restored condition from `obligations_service.py` fails `tests/test_class_scope_reads_guard.py`. CI-SCOPE now runs on changes under `app/services/**` and `app/feats/**`, with that guard and `tests/test_obligation_reads_class_scoped.py` (two classes under one teacher and one under another) as evidence. The baselined queries are frozen, not reviewed.
 
+### Fixed
+- <!-- notes: internal -->
+
+  **The v2.7.3 notes tag names a real section.** Its security entry was tagged `security`, which `scripts/release_notes.py` refuses, so the GitHub release could not be generated at SOP-DEP-002 step 13. It is now `security-reliability`, and `tests/test_release_notes.py` checks every notes tag in `CHANGELOG.md` against the known sections so a bad tag fails at review instead of after deployment.
+
 ## [2.7.3] - 2026-12-11 — Class-scoped obligation reads
 
 Released as `7d339c6` on 2026-12-11 at 12:58 UTC by release run [48787385713](https://github.com/timwonderer/classroom-token-hub/actions/runs/48787385713). No migration. Record: [DEPLOY_2026-12-11_7d339c6.md](docs/ops/audits/DEPLOY_2026-12-11_7d339c6.md).
 
 ### Security
-- <!-- notes: security, highlight -->
+- <!-- notes: security-reliability, highlight -->
 
   **Obligation reads are scoped to one class again.** v2.4.5 to v2.7.2 dropped the `class_id` condition from eleven obligation queries in `app/services/obligations_service.py` (#1752). On the teacher Rent page, **Waiver History** listed the most recent rent waivers from every class on the installation, including other teachers' classes: a row from another class showed its internal seat number, the bill's due date, when it was waived, and the waiving teacher's note. Interpretation's obligation observations ("How obligations were resolved", "How much was covered", "Obligation events recorded", and the obligation and teacher-support signals under resilience) counted other classes' obligations in the same cycle window, and payroll completion stored those values. No obligation was paid, waived or changed across classes: the waiver and payment commands check the assessment's class and seat before writing. Every query now filters by the active class; `tests/test_obligation_reads_class_scoped.py` covers reads, Interpretation output, commands and rendered pages across two classes of one teacher and a class of another. Interpretation records stored from v2.4.5 to v2.7.2 are not rewritten by this release (DOM-ITR-001 §IX).
 
