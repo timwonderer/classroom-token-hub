@@ -4,7 +4,8 @@
 passed. This detector lists, for ``app/services`` and ``app/feats``, each query on a model
 that carries a ``class_id`` column whose expression never mentions ``class_id``. Queries that
 already lack it are frozen in a baseline as counts per function, so a query that loses its
-``class_id`` raises a count and fails, and the baseline only shrinks.
+``class_id`` raises a count and fails. The baseline only shrinks: a branch's copy is compared
+with the copy on its base revision, so a count cannot be raised to make a new query pass.
 
 Factored out of the test so it can be fed a synthetic violation (SOP-TEST-003 §IX.A). It
 recognises ``Model.query``, and ``query``/``select``/``delete``/``update`` calls whose first
@@ -63,10 +64,15 @@ def find_unscoped(source: str, path: str, models: frozenset[str]) -> Counter:
         model = _queried_model(node, models)
         if model is None:
             continue
-        # The whole expression the query belongs to: climb until the parent is a statement.
+        # The query's own chain (``.filter(...).all()``), not the enclosing expression: a sibling
+        # mentioning class_id must not count as this query's scope.
         expr = node
-        while not isinstance(parents.get(expr), (ast.stmt, type(None))):
-            expr = parents[expr]
+        while True:
+            up = parents.get(expr)
+            if not (isinstance(up, ast.Attribute) and up.value is expr
+                    or isinstance(up, ast.Call) and up.func is expr):
+                break
+            expr = up
         if "class_id" in ast.unparse(expr):
             continue
         scope, up = [], parents.get(node)
@@ -88,10 +94,15 @@ def scan_repository(root: Path) -> Counter:
     return found
 
 
-def read_baseline(path: Path) -> Counter:
+def read_baseline(text: str) -> Counter:
     baseline: Counter = Counter()
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in text.splitlines():
         if line.strip() and not line.startswith("#"):
             key, count = line.rsplit(" ", 1)
             baseline[key] = int(count)
     return baseline
+
+
+def baseline_growth(proposed: Counter, approved: Counter) -> dict[str, tuple[int, int]]:
+    """Baseline lines a branch added or raised over the approved (base-revision) baseline."""
+    return {key: (approved[key], count) for key, count in proposed.items() if count > approved[key]}

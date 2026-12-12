@@ -95,6 +95,7 @@ jobs:
           # run of main has no pull request: it checks the commit under test
           # against its own committed baseline.
           JINJA_GUARD_BASE_SHA: ${{ github.sha }}
+          CLASS_SCOPE_GUARD_BASE_SHA: ${{ github.sha }}
         run: pytest -q
 
       - name: Upload pytest artifacts

@@ -16,7 +16,9 @@ app/feats/reconcile_rent_feat.py::_grant_period_start_perks::RentSettings 1
 app/feats/rent_payment_feat.py::pay_rent::RentSettings 1
 app/feats/satisfy_obligation_feat.py::satisfy_obligation::ObligationAssessment 1
 app/feats/schedule_next_bill_cycle_feat.py::schedule_next_bill_cycle::BillCycle 1
-app/feats/teacher_recovery_feat.py::begin_attempt::ClassEconomy 1
+app/feats/teacher_recovery_feat.py::_coverage::ClassEconomy 1
+app/feats/teacher_recovery_feat.py::attempt_status::ClassEconomy 1
+app/feats/teacher_recovery_feat.py::begin_attempt::ClassEconomy 2
 app/feats/terminate_bill_cycle_feat.py::_cycle_assessments::ObligationAssessment 1
 app/services/class_configuration_query_service.py::get_all_classes_by_teacher::ClassEconomy 1
 app/services/class_configuration_query_service.py::get_class_by_public_id::ClassEconomy 1
