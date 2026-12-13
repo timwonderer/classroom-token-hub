@@ -59,7 +59,6 @@ app/services/obligations_service.py::get_satisfaction_events::ObligationAssessme
 app/services/obligations_service.py::get_waived_seats_for_bill_cycle::ObligationAssessment 1
 app/services/obligations_service.py::get_withdrawal_event::ObligationAssessment 1
 app/services/payroll/settings.py::classes_with_payroll_settings::PayrollSettings 1
-app/services/redemption_query_service.py::_student_names::Seat 1
 app/services/store_policy_resolver.py::StorePolicyResolver.resolve_store_item::StoreProduct 1
 app/services/teacher_destruction.py::_delete_teacher_insurance_rows::ClassEconomy 1
 app/services/teacher_destruction.py::_delete_teacher_issue_rows::ClassEconomy 1
