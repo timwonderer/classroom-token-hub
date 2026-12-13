@@ -151,6 +151,8 @@ Every destination enforces its own authentication, and every destination is a GE
    405 or 418.
 5. Not offered when the failed GET carried a query string. A link that re-issues it would have to carry the query, which
    §X.2 and §X.5 forbid in every representation.
+6. Not offered when the requested path carries a token or other credential. The route definition marks such routes, and
+   §X.1 forbids tokens in every representation.
 
 ### VII.3 Sign-in choices
 
@@ -206,7 +208,9 @@ In every representation, and in every log record the response causes (`SPEC-OPS-
 1. Raw exception messages or descriptions (`str(e)`, `abort()` descriptions), stack traces, exception class names,
    SQL or database internals, filesystem paths, credentials, tokens, configuration values (except the validated status URL under §VII.4 and §XIII.6), secrets, or personal
    data (`INV-ARC-005`).
-2. **Request URLs or paths.** No error response displays the requested URL or path, whatever its query string.
+2. **Request URLs or paths.** No error response displays the requested URL or path, whatever its query string. The one exception is the Try again
+link under §VII.2, which carries the requested path. It never carries a query string or a path that carries a token or
+credential.
 3. **Protected resource existence.**
    1. A protected resource's existence is disclosed only where the governing authority establishes that it is
       visible to the actor (`SPEC-SEC-001` §V).
@@ -215,7 +219,8 @@ In every representation, and in every log record the response causes (`SPEC-OPS-
    3. A 403 is used only where the refusal itself may lawfully be disclosed. A refusal that depends on a
       protected resource uses the indistinguishable response in item 2.
 4. Internal identifiers, other than the support reference in §VIII.
-5. Explanations other than the approved wording in §V. In JSON, a producer's vetted `message` under §XII.2 is the one permitted exception. Exception text, `abort()` descriptions, paths, query values and caller-controlled content are never permitted in any representation. Plain-text bodies use the §V wording only.
+5. Explanations other than the approved wording in §V. In JSON, a producer's vetted `message` under §XII.2 is the one permitted exception. Exception text, `abort()` descriptions, paths (except the Try again link path under §X.2), query values and caller-controlled content are never permitted in any
+representation. Plain-text bodies use the §V wording only.
 6. Any claim about an account, balance, transaction, record or class that no execution contract establishes
    (§IX.3). The single exception is the 418 statement in §IX.4.
 
