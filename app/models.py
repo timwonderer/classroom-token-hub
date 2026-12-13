@@ -822,13 +822,16 @@ def _enforce_transaction_integrity(_mapper, _connection, target):
             "scope must be supplied by the caller."
         )
 
-    if target.actor_seat_id and target.class_id:
-        actor_class_id = _connection.execute(
-            sa.text("SELECT class_id FROM seats WHERE id = :seat_id LIMIT 1"),
-            {"seat_id": target.actor_seat_id},
-            ).scalar()
-        if actor_class_id and str(actor_class_id) != str(target.class_id):
-            raise ValueError("FATAL: Actor seat is outside the transaction class scope.")
+    # Prove the actor seat is in this class; a seat not found (or invisible) is not proof.
+    # Ledger rows have no actorless form (actor_seat_id is NOT NULL).
+    if not target.actor_seat_id:
+        raise ValueError("FATAL: Actor seat is required for a ledger transaction.")
+    actor_in_class = _connection.execute(
+        sa.text("SELECT 1 FROM seats WHERE id = :seat_id AND class_id = :class_id"),
+        {"seat_id": target.actor_seat_id, "class_id": target.class_id},
+    ).scalar()
+    if not actor_in_class:
+        raise ValueError("FATAL: Actor seat is not a seat of the transaction's class.")
 
     # 5. Global Format Validation
     state = sa.inspect(target)
