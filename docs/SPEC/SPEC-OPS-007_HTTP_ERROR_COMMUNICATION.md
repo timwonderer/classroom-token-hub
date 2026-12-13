@@ -206,12 +206,15 @@ In every representation, and in every log record the response causes (`SPEC-OPS-
 1. Raw exception messages or descriptions (`str(e)`, `abort()` descriptions), stack traces, exception class names,
    SQL or database internals, filesystem paths, credentials, tokens, configuration values (except the validated status URL under §VII.4 and §XIII.6), secrets, or personal
    data (`INV-ARC-005`).
-2. **Request URLs or paths.** No error response displays the requested URL or path, whatever its query string.
+2. **Request URLs or paths.** No error response displays the requested URL or path, whatever its query string,
+   except as the Try again link's own navigation target under §VII.2 — never its query string, which §VII.2.5
+   excludes from Try again entirely.
 3. **Protected resource existence.**
    1. A protected resource's existence is disclosed only where the governing authority establishes that it is
       visible to the actor (`SPEC-SEC-001` §V).
    2. A failed lookup of a protected resource and an unauthorized request for an existing one produce the same
-      response: status, body, headers, and every other characteristic the application controls.
+      response: the dedicated 404 response in §V.1 (or a status this specification elsewhere designates for that
+      purpose), with the same body, headers, and every other characteristic the application controls.
    3. A 403 is used only where the refusal itself may lawfully be disclosed. A refusal that depends on a
       protected resource uses the indistinguishable response in item 2.
 4. Internal identifiers, other than the support reference in §VIII.
