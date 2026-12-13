@@ -420,16 +420,17 @@ def _get_canonical_student_from_context() -> Seat | None:
     return db.session.get(Seat, context.seat_id)
 
 
-def _get_total_earnings_for_seat(seat_id: int | None, *, class_id: str | None = None) -> Decimal:
+def _get_total_earnings_for_seat(seat_id: int | None, *, class_id: str) -> Decimal:
+    if not class_id:
+        raise ValueError("class_id is required to total a seat's earnings.")
     if not seat_id:
         return Decimal('0.00')
     query = Transaction.query.filter(
         Transaction.seat_id == seat_id,
+        Transaction.class_id == class_id,
         Transaction.amount > 0,
         ~Transaction.description.startswith("Transfer"),
     )
-    if class_id:
-        query = query.filter(Transaction.class_id == class_id)
     total = query.with_entities(func.sum(Transaction.amount)).scalar()
     return _quantize_currency(total) if total else Decimal('0.00')
 
