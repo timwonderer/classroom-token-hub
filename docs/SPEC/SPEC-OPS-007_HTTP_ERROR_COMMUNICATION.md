@@ -87,7 +87,7 @@ The generic page uses the canonical reason phrase as its title and the status co
 ### V.3 Conditional component: wait time
 
 Shown on 429 and 503 only when a `Retry-After` value is established for this response (§XIII.2). The sentence
-reads "Please wait at least {n} seconds before making another request.", with {n} taken from that value.
+reads "Please wait at least {n} seconds before making another request.", with {n} taken from that value's delay-seconds form. An HTTP-date value establishes no wait time, so the component is omitted.
 Otherwise the component is omitted and the generic guidance "Wait before trying again." applies. The application
 never shows a wait time that is not taken from `Retry-After`.
 
@@ -100,7 +100,7 @@ Only the following governed items may vary what a page shows. Each is a fact, no
 | Outcome notice (§VI) | §IX | a non-safe request failed |
 | Support reference (§VIII) | `INV-OPS-004`; §VIII | the status row says so and a request identifier exists |
 | Wait time (§V.3) | §XIII.2 | 429 and 503, when `Retry-After` is established |
-| Role for the safe-destination link (§VII.1) | the decoded session cookie, read only | every page; the link target only |
+| Role for the safe-destination link (§VII.1) | the decoded session cookie, read only | every page; the link target and its label only |
 | Status link (§VII.4) | instance configuration | 5xx rows, when valid |
 | 418 reassurance "Visiting this page changes nothing." (§IX.4) | §IX.4 | a 418 response to a safe-method request only |
 
@@ -148,6 +148,8 @@ Every destination enforces its own authentication, and every destination is a GE
 3. Never auto-refreshes. The page does not reload itself.
 4. Offered on 429 and on the 5xx statuses in §V.1 when the failed request was a GET. Not offered on 400, 401, 403, 404,
    405 or 418.
+5. Not offered when the failed GET carried a query string. A link that re-issues it would have to carry the query, which
+   §X.2 and §X.5 forbid in every representation.
 
 ### VII.3 Sign-in choices
 
@@ -201,7 +203,7 @@ The 418 page additionally shows the fixed external link "Read RFC 2324", after t
 In every representation, and in every log record the response causes (`SPEC-OPS-003` §VIII.A):
 
 1. Raw exception messages or descriptions (`str(e)`, `abort()` descriptions), stack traces, exception class names,
-   SQL or database internals, filesystem paths, credentials, tokens, configuration values, secrets, or personal
+   SQL or database internals, filesystem paths, credentials, tokens, configuration values (except the validated status URL under §VII.4 and §XIII.6), secrets, or personal
    data (`INV-ARC-005`).
 2. **Request URLs or paths.** No error response displays the requested URL or path, whatever its query string.
 3. **Protected resource existence.**
