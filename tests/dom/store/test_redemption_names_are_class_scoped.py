@@ -17,7 +17,7 @@ from tests.helpers.classroom_initializer import initialize
 
 
 @pytest.mark.parametrize("foreign_key", ["ap_csp_p3", "biology_block_a"])  # same teacher, other teacher
-def test_resolved_redemptions_never_name_a_student_of_another_class(app, foreign_key):
+def test_INV_ARC_004__resolved_redemptions_never_name_a_student_of_another_class(app, foreign_key):
     own = initialize("chemistry_p1", app)
     foreign = initialize(foreign_key, app)
     with app.app_context():

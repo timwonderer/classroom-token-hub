@@ -29,7 +29,7 @@ def rooms(app):
 
 
 @pytest.mark.parametrize("target", [1, 2])
-def test_bulk_delete_refuses_a_seat_outside_the_active_class(client, app, rooms, target):
+def test_INV_ARC_004__bulk_delete_refuses_a_seat_outside_the_active_class(client, app, rooms, target):
     own, foreign = rooms[0], rooms[target]
     login_teacher(client, own)
     with app.app_context():
@@ -41,7 +41,7 @@ def test_bulk_delete_refuses_a_seat_outside_the_active_class(client, app, rooms,
         assert db.session.get(Seat, seat_id) is not None
 
 
-def test_removal_refuses_a_seat_of_another_class_of_the_same_teacher(app, rooms):
+def test_INV_ARC_004__removal_refuses_a_seat_of_another_class_of_the_same_teacher(app, rooms):
     own, same_teacher, _ = rooms
     with app.app_context():
         seat_id = _student_seat(same_teacher.class_id)
@@ -50,7 +50,7 @@ def test_removal_refuses_a_seat_of_another_class_of_the_same_teacher(app, rooms)
         assert db.session.get(Seat, seat_id) is not None
 
 
-def test_removal_still_deletes_a_seat_of_the_active_class(app, rooms):
+def test_INV_ARC_004__removal_still_deletes_a_seat_of_the_active_class(app, rooms):
     own = rooms[0]
     with app.app_context():
         seat_id = _student_seat(own.class_id)

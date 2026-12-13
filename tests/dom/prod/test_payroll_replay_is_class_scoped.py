@@ -37,7 +37,7 @@ def _credit(classroom, key=KEY):
     return result
 
 
-def test_replay_returns_the_transaction_of_its_own_class(app):
+def test_INV_ARC_004__replay_returns_the_transaction_of_its_own_class(app):
     # chemistry_p1 and ap_csp_p3 share a teacher; biology_block_a has another.
     foreign = initialize("biology_block_a", app)
     own = initialize("chemistry_p1", app)

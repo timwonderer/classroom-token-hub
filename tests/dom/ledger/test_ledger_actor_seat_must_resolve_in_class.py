@@ -40,7 +40,7 @@ def _classless_seat():
 
 
 @pytest.mark.parametrize("case", ["missing", "classless", "same_teacher", "other_teacher"])
-def test_an_actor_seat_not_resolved_in_the_class_is_refused(app, case):
+def test_INV_ARC_004__an_actor_seat_not_resolved_in_the_class_is_refused(app, case):
     own = initialize("chemistry_p1", app)
     with app.app_context():
         if case == "missing":
@@ -60,7 +60,7 @@ def test_an_actor_seat_not_resolved_in_the_class_is_refused(app, case):
         db.session.rollback()
 
 
-def test_an_actor_seat_of_the_class_is_accepted(app):
+def test_INV_ARC_004__an_actor_seat_of_the_class_is_accepted(app):
     own = initialize("chemistry_p1", app)
     with app.app_context():
         _post(own, own.teacher_seat.id, "actor:own")
