@@ -1287,27 +1287,6 @@ def _class_deletion_destroys_principal(user_id, class_id):
     return retained_seat is None
 
 
-def _get_seat_or_404(seat_id, include_unassigned=True):
-    """Fetch a seat the current admin can access or 404."""
-    class_id = (getattr(getattr(g, "canonical_context", None), "class_id", None) or "").strip() or None
-    query = (
-        Seat.query
-        .join(ClassEconomy, ClassEconomy.class_id == Seat.class_id)
-        .filter(
-            Seat.id == seat_id,
-            ClassEconomy.teacher_user_id == g.canonical_context.user_id,
-        )
-    )
-    if class_id:
-        query = query.filter(Seat.class_id == class_id)
-    if not include_unassigned:
-        query = query.filter(Seat.claimed_at.isnot(None))
-    seat = query.first()
-    if not seat:
-        abort(404)
-    return seat
-
-
 _STUDENT_DETAIL_NAV_TTL_SECONDS = 300
 
 
