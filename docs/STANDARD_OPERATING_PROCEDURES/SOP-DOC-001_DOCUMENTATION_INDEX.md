@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.81 | 2026-12-09 | 3.80 | Normative |
+| SOP-DOC-001 | 3.82 | 2026-12-09 | 3.81 | Normative |
 
 ---
 
@@ -145,6 +145,7 @@ Archived material is deliberately absent; see §VI.
 
 ### Specifications (SPEC)
 - [SPEC-DES-001 — Design System and Visual Identity](../SPEC/SPEC-DES-001_DESIGN_SYSTEM_AND_VISUAL_IDENTITY.md) — v2.6: the Hugo developer-docs site is a brand surface subordinate to the token layers it loads.
+- [SPEC-DES-002 — HTTP Error Page Presentation](../SPEC/SPEC-DES-002_HTTP_ERROR_PAGE_PRESENTATION.md) — v1.0: presentation of application-generated HTTP error pages (layout, tokens, icons, alert levels, default theme).
 - [SPEC-DISPLAY-001 — Display Metadata Resolver](../SPEC/SPEC-DISPLAY-001_DISPLAY_IDENTITY_METADATA_RESOLVER.md)
 - [SPEC-IDEN-001 — Username Retention Verification](../SPEC/SPEC-IDEN-001_USERNAME_RETENTION_VERIFICATION.md) — incorporated by FEAT-IDEN-002; memory-only setup staging, retrieval verification and page-bound proof.
 - [SPEC-IDEN-002 — Credential Lifecycle Protocol](../SPEC/SPEC-IDEN-002_CREDENTIAL_LIFECYCLE_PROTOCOL.md) — incorporated by DOM-IDEN-003 and INV-ARC-019; lifecycle state, reconciliation, destruction budgets and validation.
@@ -161,6 +162,7 @@ Archived material is deliberately absent; see §VI.
 - [SPEC-OPS-004 — System Administration Console](../SPEC/SPEC-OPS-004_SYSTEM_ADMINISTRATION_CONSOLE.md)
 - [SPEC-OPS-005 — Feature Health Evidence (internal integrity)](../SPEC/SPEC-OPS-005_FEATURE_HEALTH_EVIDENCE.md)
 - [SPEC-OPS-006 — Public Request Monitoring](../SPEC/SPEC-OPS-006_PUBLIC_REQUEST_MONITORING.md) — v1.9 (2026-12-09): public availability requires privacy-bounded scheduler execution evidence. v1.8 (owner ruling 2026-11-24): the sampler excludes the `/teapot` 418 easter egg. v1.7 (2026-11-23): 30-day 4xx/5xx error distribution, non-overlapping counts, last observation windows and explicit coverage replace historical reliability scores. v1.5 (owner ruling 2026-10-21): the endpoint check fails only on an HTTP 5xx; a 429, 404 or other refusal is UNKNOWN `HTTP_REFUSED`, never `Mostly unavailable`. v1.4 (ratified 2026-10-02): a Hall passes line; 404s on the hall-pass approve, reject and cancel routes count as failed requests at 3 or more and above 2%, on the card and the hero. v1.3: plain-language hero states and area labels, Under maintenance from the access-gate check.
+- [SPEC-OPS-007 — HTTP Error Communication](../SPEC/SPEC-OPS-007_HTTP_ERROR_COMMUNICATION.md) — v1.0: approved content, actions, outcome notice and support references for application-generated HTTP error responses.
 - [SPEC-PROD-001 — Attendance Interval Eligibility and Payroll Correction](../SPEC/SPEC-PROD-001_ATTENDANCE_INTERVAL_ELIGIBILITY_AND_PAYROLL_CORRECTION.md) — incorporated by DOM-PROD-001/DOM-LED-001 and FEAT-PROD-003/005/006 for canonical interval eligibility, exact historical reconstruction/graph attribution and atomic correction.
 - [SPEC-PROD-002 — Historical Attendance Proof Assessment](../SPEC/SPEC-PROD-002_HISTORICAL_ATTENDANCE_PROOF_ASSESSMENT.md) — incorporated by owning PROD/Ledger/Operations/Policies contracts and FEAT-PROD-006/005/003: pure assessment, distinct immutable-source historical reconstruction and existing atomic correction; original canonical lineage remains separately reported.
 - [SPEC-SEC-001 — Credentials and Identity Lookup Code Contract](../SPEC/SPEC-SEC-001_CREDENTIALS_AND_IDENTITY_LOOKUP_CODE_CONTRACT.md)
@@ -289,6 +291,10 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.82 (2026-12-09):**
+- Register SPEC-DES-002 v1.0 and SPEC-OPS-007 v1.0: the HTTP error-page presentation and communication contracts, from the owner's error-page decisions D1–D7, the D3 review, and the 2026-12-09 rulings on the 418 page, the wait time, the safe destination for unrecognized visitors, the generic wording, and scope. Incorporated into INV-ARC-020 v1.4, DOM-OPS-001 v2.19, SPEC-DES-001 v2.7 and SPEC-OPS-004 v1.9.
+- Archive the HTTP error-page decision package (`docs/archive/v2-tracking-2026/`). Its ratification plan is complete, and the specifications above replace it.
 
 **Version 3.81 (2026-12-09):**
 
