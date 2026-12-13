@@ -56,7 +56,6 @@ app/services/obligations_service.py::get_obligations_arising_from::ObligationAss
 app/services/obligations_service.py::get_payment_event_by_ledger::ObligationAssessment 1
 app/services/obligations_service.py::get_rent_settings_for_policy_uuid::RentSettings 1
 app/services/obligations_service.py::get_satisfaction_events::ObligationAssessment 1
-app/services/obligations_service.py::get_waived_seats_for_bill_cycle::ObligationAssessment 1
 app/services/obligations_service.py::get_withdrawal_event::ObligationAssessment 1
 app/services/payroll/settings.py::classes_with_payroll_settings::PayrollSettings 1
 app/services/store_policy_resolver.py::StorePolicyResolver.resolve_store_item::StoreProduct 1
