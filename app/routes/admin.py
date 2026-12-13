@@ -3437,12 +3437,11 @@ def student_detail_public(actor_public_id):
         EntitlementEvent.query
         .filter(
             EntitlementEvent.target_seat_id == seat_id,
+            EntitlementEvent.class_id == class_id,
             EntitlementEvent.event_type == "GRANTED",
             EntitlementEvent.product_id.isnot(None),
         )
     )
-    if class_id:
-        _entitlement_query = _entitlement_query.filter(EntitlementEvent.class_id == class_id)
     _entitlements_raw = _entitlement_query.order_by(EntitlementEvent.timestamp.desc()).all()
     store_purchases = [
         SimpleNamespace(
