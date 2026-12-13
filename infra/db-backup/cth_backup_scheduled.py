@@ -44,7 +44,7 @@ LOCK_WAIT = {"backup": 1800, "drill": 600}  # a check finding the lock taken jus
 EX_TEMPFAIL = 75
 NIGHTLY_HOUR = 3  # the backup's hour in macos/ and linux/; owner ruling 2026-11-25: that hour takes a backup, no check
 
-DEFAULT_DRIVE = {"darwin": "/Volumes/CTH-Backup"}.get(sys.platform, f"/media/{os.environ.get('USER', '')}/CTH-Backup")
+DEFAULT_DRIVE = {"darwin": "/Volumes/CTH-DR"}.get(sys.platform, f"/media/{os.environ.get('USER', '')}/CTH-DR")
 
 
 def settings(env=os.environ):

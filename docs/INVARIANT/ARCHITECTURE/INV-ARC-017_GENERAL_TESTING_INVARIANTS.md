@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| INV-ARC-017      | 1.3     | 2026-09-06     | INV-ARC-017 v1.2 | Constitutional |
+| INV-ARC-017      | 1.4     | 2026-11-29     | INV-ARC-017 v1.3 | Constitutional |
 
 ## I. Purpose
 
@@ -40,6 +40,7 @@ Constitutional within `INV-ARC`. Derived from `INV-CORE-000` Section III.7, `No 
 - `docs/SPEC/SPEC-TIME-001_CANONICAL_TEMPORAL_RESOLVER.md`
 - `docs/STANDARD_OPERATING_PROCEDURES/TESTING/SOP-TEST-001_Validation_Execution_And_Reporting.md`
 - `docs/STANDARD_OPERATING_PROCEDURES/TESTING/SOP-TEST-002_Accessibility_Validation_And_PR_Gate.md`
+- `docs/STANDARD_OPERATING_PROCEDURES/TESTING/SOP-TEST-004_Release_Evidence_And_Compatibility_Validation.md`
 - `docs/FEATURE-EXECUTION/FEAT-CORE-000_FEATURE_EXECUTION_CONSTITUTIONAL_DIRECTIVE.md`
 
 ## V. Testing Invariants
@@ -55,6 +56,18 @@ Constitutional within `INV-ARC`. Derived from `INV-CORE-000` Section III.7, `No 
 9. When a change affects scoping, authority, tenancy, migration safety, temporal boundaries, or template accessibility, the validation set must explicitly include that boundary.
 10. A partial run must not be represented as whole-scope validation.
 11. Canonical test setup must use the SPEC-defined initializer, identity scenarios, and temporal resolver when those contracts are in scope.
+
+### V.A Evidence Inheritance
+
+These principles govern any claim that rests on validation evidence produced for an earlier release, path, environment or state. Procedures, record formats, rehearsal counts, fingerprint formats and commands belong to `SOP-TEST-004`, not here.
+
+1. An **executed result** is the outcome of a check that ran against specific state in a specific environment. A **validation method** is the definition of a check: a query, a comparison rule, a verifier, a test. Reusing a method never substitutes for executing it against the state a claim is about.
+2. A result that describes particular state, such as a migrated database's structure, its data, its protected audit lineage or the behavior of the application against it, is never inherited. It is executed against the actual state the claim concerns.
+3. Any other executed result may be inherited only when an explicit check, recorded with the claim, shows that the result's preconditions, inputs, prerequisites and upstream dependencies are unchanged for the new claim, or demonstrably equivalent. A change to an earlier step's output invalidates every later result that consumed it, even if the later step itself is unchanged.
+4. A successful sequence of validated steps does not establish a path that skips any of them. A skipped path accounts for the cumulative requirements of every step it crosses and is validated as its own path.
+5. Inherited evidence remains traceable to the release, path, environment, method and scope that produced it, and to the check that justified its inheritance.
+6. Distinct kinds of evidence are reported as distinct, even when each is sufficient for the claim. Automated runtime evidence with a declared scope is not represented as a manual operational rehearsal, and structural equivalence or audit continuity is not represented as proof of behavior or of data integrity.
+7. Validation inputs run through the genuine implementation. No authentication, authorization or cryptographic verification is bypassed, exempted or weakened to produce evidence. Test-only key material is isolated from, and refused by, supported installations.
 
 ## VI. Required Coverage Categories
 
@@ -92,5 +105,9 @@ Every validation claim must preserve:
 Do not claim broader coverage than the executed evidence supports.
 
 ## VIII. Amendment
+
+### Revision History
+
+**Version 1.4 (2026-11-29):** Adds §V.A, evidence inheritance, as a general validation principle; release procedures are in `SOP-TEST-004`. Owner approval 2026-11-29.
 
 Revisions to this document must increment the version number, update the effective date, preserve compatibility with `INV-CORE-000` and `INV-CORE-001`, and update any dependent SOP or tracker references that rely on this invariant.

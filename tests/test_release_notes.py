@@ -1,5 +1,6 @@
 """scripts/release_notes.py refuses a CHANGELOG section that is not in the standard shape (SOP-DEP-002 §VII.A)."""
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -149,3 +150,11 @@ def test_title_mode_works_for_a_release_from_before_the_notes_tags():
                             cwd=root, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith("v2.2.4 — ")
+
+
+def test_every_notes_tag_in_the_changelog_names_a_known_section():
+    # v2.7.3 shipped `notes: security`, which only `render` at SOP-DEP-002 step 13 refused, after the release.
+    text = (Path(__file__).resolve().parents[1] / "CHANGELOG.md").read_text(encoding="utf-8")
+    tags = re.findall(r"^- <!-- notes: ([^,>]+?)(?:, highlight)? -->$", text, flags=re.M)
+    assert tags
+    assert sorted({t for t in tags if t not in release_notes.NOTES_SECTIONS}) == []

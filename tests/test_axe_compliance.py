@@ -20,6 +20,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from tests.helpers.browser import launch_chromium
 
 try:
     from playwright.sync_api import sync_playwright
@@ -85,7 +86,7 @@ def test_published_pages_have_no_axe_violations():
     """Audit every published marketing page against WCAG 2 A and AA."""
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover - browser installation varies
             if os.environ.get("AXE_REQUIRE_BROWSER") == "1":
                 pytest.fail(f"AXE_REQUIRE_BROWSER=1 but Chromium is unavailable: {exc}")

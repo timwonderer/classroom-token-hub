@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 from jinja2 import Environment, FileSystemLoader
+from tests.helpers.browser import launch_chromium
 
 try:
     from playwright.sync_api import sync_playwright
@@ -63,7 +64,7 @@ PAGE = f"""<!doctype html><html lang="en"><head><title>Delete</title></head><bod
 def page():
     with sync_playwright() as playwright:
         try:
-            chromium = playwright.chromium.launch(headless=True)
+            chromium = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover - browser installation varies
             pytest.skip(f"Chromium is unavailable: {exc}")
         with chromium:

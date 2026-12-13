@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-TEST-001     | 1.1     | 2026-09-06     | SOP-TEST-001 v1.0 | Standard Operating Procedure |
+| SOP-TEST-001     | 1.2     | 2026-11-29     | SOP-TEST-001 v1.1 | Standard Operating Procedure |
 
 ## I. Purpose
 
@@ -15,6 +15,7 @@ This SOP defines how repository validation is executed and reported after the te
 - `docs/SPEC/SPEC-TEST-002_CANONICAL_TEST_IDENTITIES.md`
 - `docs/SPEC/SPEC-TIME-001_CANONICAL_TEMPORAL_RESOLVER.md`
 - `docs/STANDARD_OPERATING_PROCEDURES/TESTING/SOP-TEST-003_Test_Creation.md`
+- `docs/STANDARD_OPERATING_PROCEDURES/TESTING/SOP-TEST-004_Release_Evidence_And_Compatibility_Validation.md`
 
 ## III. Canonical Test Scope Sets
 
@@ -94,6 +95,7 @@ The repository standardizes the following execution sets:
 
 - the wave-specific gate set from the tracker
 - any migration or invariant gate referenced by the wave
+- for a release's compatibility claims: the release validation set in `SOP-TEST-004`
 
 ## V. Execution Procedure
 
@@ -128,3 +130,11 @@ Permitted outcome labels:
 - scoped expression: `pytest -q tests/test_domain.py -k "keyword"`
 - migration gate: `flask db upgrade`, `flask db downgrade`, `flask db upgrade`
 - syntax smoke: `python3 -m py_compile <files>`
+
+## VIII. Amendment
+
+Revisions require incrementing the version, updating the Effective Date and populating the Supersedes field.
+
+### Revision History
+
+**Version 1.2 (2026-11-29):** §IV.10 refers release compatibility claims to `SOP-TEST-004`. Owner approval 2026-11-29.

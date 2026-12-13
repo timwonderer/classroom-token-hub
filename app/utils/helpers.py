@@ -22,7 +22,7 @@ from flask import request, current_app, g, session, render_template, url_for, ha
 # - soft_str and soft_unicode removed (deprecated since 2.0)
 # - Markup.striptags() behavior may differ
 # - Review Jinja2 compatibility before upgrading from 2.1.5 to 3.0.3
-from markupsafe import Markup
+from markupsafe import Markup, escape
 import markdown
 import bleach
 
@@ -236,9 +236,26 @@ def safe_redirect_target(target, fallback):
     return urlunparse(('', '', parsed.path, parsed.params, parsed.query, parsed.fragment))
 
 
+# Python-Markdown 3.10.x is superlinear on some inputs (CVE-2019-25781: unmatched
+# "["; runs of backticks are worse) and the 3.11.4 fix needs Python >= 3.11.
+# Text beyond these limits is shown as plain text instead of being parsed.
+# shortcut: heuristic caps, not a parser fix; drop them once on Markdown >= 3.11.4.
+MARKDOWN_MAX_CHARS = 2000
+MARKDOWN_MAX_OPEN_BRACKETS = 100
+MARKDOWN_MAX_BACKTICKS = 50
+
+
+def _render_plain_text(text):
+    return Markup('<p>') + escape(text).replace('\n', Markup('<br>\n')) + Markup('</p>')
+
+
 def render_markdown(text):
     """
     Convert Markdown text to sanitized HTML.
+
+    Text over the MARKDOWN_MAX_* limits, or nested deeper than the parser can
+    recurse, is rendered as escaped plain text so one stored field cannot tie
+    up a worker.
 
     Supports GitHub Flavored Markdown features including:
     - Headers, bold, italic, strikethrough
@@ -256,6 +273,12 @@ def render_markdown(text):
     """
     if not text:
         return Markup('')
+    if (
+        len(text) > MARKDOWN_MAX_CHARS
+        or text.count('[') > MARKDOWN_MAX_OPEN_BRACKETS
+        or text.count('`') > MARKDOWN_MAX_BACKTICKS
+    ):
+        return _render_plain_text(text)
 
     # Configure markdown with GitHub Flavored Markdown extensions
     md = markdown.Markdown(extensions=[
@@ -267,7 +290,10 @@ def render_markdown(text):
     ])
 
     # Convert markdown to HTML
-    html = md.convert(text)
+    try:
+        html = md.convert(text)
+    except RecursionError:
+        return _render_plain_text(text)
 
     # Define allowed HTML tags and attributes for sanitization
     allowed_tags = [

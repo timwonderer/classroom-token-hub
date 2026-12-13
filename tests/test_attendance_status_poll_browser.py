@@ -19,6 +19,7 @@ import json
 from pathlib import Path
 
 import pytest
+from tests.helpers.browser import launch_chromium
 
 try:
     from playwright.sync_api import sync_playwright
@@ -122,7 +123,7 @@ def too_many(retry_after=None, html=True):
 def browser():
     with sync_playwright() as playwright:
         try:
-            chromium = playwright.chromium.launch(headless=True)
+            chromium = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover - browser installation varies
             pytest.skip(f"Chromium is unavailable: {exc}")
         with chromium:

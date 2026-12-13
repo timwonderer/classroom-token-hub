@@ -65,6 +65,8 @@ Each observation shows a headline value, sometimes with supporting detail undern
 
 An observation may instead read **Not applicable this cycle**, with a short reason. That is a normal outcome. It usually means the underlying activity did not happen — for example, no obligations came due — rather than that something went wrong.
 
+On cycles completed between 14 November and 11 December 2026, the three obligation observations and the **Obligation outcomes** and **Teacher support** lines under Additional observations read **Not shown for this cycle**. While those cycles were being recorded, an error could count obligations from other classes in these figures. The error is fixed, and every other observation for those cycles is unaffected.
+
 ### Questions to consider
 
 Most observations, and each section, end with a collapsed **Questions to consider** disclosure. These are open prompts for your own reflection. They are collapsed on purpose so they never read as conclusions about the numbers above them.

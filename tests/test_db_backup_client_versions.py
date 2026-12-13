@@ -60,25 +60,48 @@ def test_db_backup_matching_majors_pass(backup_tool):
     ) == []
 
 
-def _fake_clients(majors):
+def _fake_clients(versions):
     def run(cmd, **kwargs):
-        return subprocess.CompletedProcess(cmd, 0, stdout=f"{cmd[0]} (PostgreSQL) {majors[cmd[0]]}.1\n", stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout=f"{cmd[0]} (PostgreSQL) {versions[cmd[0]]}\n", stderr="")
 
     return run
 
 
 def test_db_backup_require_matching_clients_refuses_pg_dump_17_against_14(backup_tool, monkeypatch):
-    monkeypatch.setattr(backup_tool.subprocess, "run", _fake_clients({"pg_dump": 17, "pg_restore": 17}))
+    monkeypatch.setattr(backup_tool.subprocess, "run", _fake_clients({"pg_dump": "17.12", "pg_restore": "17.12"}))
     monkeypatch.setattr(backup_tool, "server_major", lambda url: 14)
     with pytest.raises(RuntimeError, match="pg_dump is PostgreSQL 17, source database is 14"):
         backup_tool.require_matching_clients({"source database": "src", "verify database": "verify"})
 
 
 def test_db_backup_require_matching_clients_accepts_matching_14(backup_tool, monkeypatch):
-    monkeypatch.setattr(backup_tool.subprocess, "run", _fake_clients({"pg_dump": 14, "pg_restore": 14}))
+    monkeypatch.setattr(backup_tool.subprocess, "run", _fake_clients({"pg_dump": "14.25", "pg_restore": "14.25"}))
     monkeypatch.setattr(backup_tool, "server_major", lambda url: 14)
     backup_tool.require_matching_clients({"source database": "src", "verify database": "verify"})
 
+
+
+def test_db_backup_require_matching_clients_refuses_pg_restore_14_24(backup_tool, monkeypatch):
+    """CVE-2026-116314: a 14.24 pg_restore can run code from a crafted archive."""
+    monkeypatch.setattr(backup_tool.subprocess, "run", _fake_clients({"pg_dump": "14.25", "pg_restore": "14.24"}))
+    monkeypatch.setattr(backup_tool, "server_major", lambda url: 14)
+    with pytest.raises(RuntimeError, match="CVE-2026-116314"):
+        backup_tool.require_matching_clients({"target database": "target"})
+
+
+@pytest.mark.parametrize(
+    "output, unpatched",
+    [
+        ("pg_restore (PostgreSQL) 14.24 (Ubuntu 14.24-0ubuntu0.22.04.1)\n", True),
+        ("pg_restore (PostgreSQL) 14.25 (Ubuntu 14.25-0ubuntu0.22.04.2)\n", False),
+        ("pg_restore (PostgreSQL) 18.6\n", True),
+        ("pg_restore (PostgreSQL) 18.7\n", False),
+        ("pg_restore (PostgreSQL) 13.22\n", True),
+        ("pg_restore (PostgreSQL) 19.0\n", False),
+    ],
+)
+def test_db_backup_pg_restore_unpatched_uses_the_fixed_minor_per_major(backup_tool, output, unpatched):
+    assert backup_tool.pg_restore_unpatched(output) is unpatched
 
 def test_db_backup_table_counts_quotes_catalog_identifiers(backup_tool, monkeypatch):
     from psycopg2 import extensions, sql

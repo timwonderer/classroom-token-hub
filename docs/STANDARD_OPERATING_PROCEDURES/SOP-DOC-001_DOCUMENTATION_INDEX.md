@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.77 | 2026-11-28 | 3.76 | Normative |
+| SOP-DOC-001 | 3.81 | 2026-12-09 | 3.80 | Normative |
 
 ---
 
@@ -160,7 +160,7 @@ Archived material is deliberately absent; see §VI.
 - [SPEC-OPS-003 — Application Observability Contract](../SPEC/SPEC-OPS-003_APPLICATION_OBSERVABILITY_CONTRACT.md)
 - [SPEC-OPS-004 — System Administration Console](../SPEC/SPEC-OPS-004_SYSTEM_ADMINISTRATION_CONSOLE.md)
 - [SPEC-OPS-005 — Feature Health Evidence (internal integrity)](../SPEC/SPEC-OPS-005_FEATURE_HEALTH_EVIDENCE.md)
-- [SPEC-OPS-006 — Public Request Monitoring](../SPEC/SPEC-OPS-006_PUBLIC_REQUEST_MONITORING.md) — v1.8 (owner ruling 2026-11-24): the sampler excludes the `/teapot` 418 easter egg. v1.7 (2026-11-23): 30-day 4xx/5xx error distribution, non-overlapping counts, last observation windows and explicit coverage replace historical reliability scores. v1.5 (owner ruling 2026-10-21): the endpoint check fails only on an HTTP 5xx; a 429, 404 or other refusal is UNKNOWN `HTTP_REFUSED`, never `Mostly unavailable`. v1.4 (ratified 2026-10-02): a Hall passes line; 404s on the hall-pass approve, reject and cancel routes count as failed requests at 3 or more and above 2%, on the card and the hero. v1.3: plain-language hero states and area labels, Under maintenance from the access-gate check.
+- [SPEC-OPS-006 — Public Request Monitoring](../SPEC/SPEC-OPS-006_PUBLIC_REQUEST_MONITORING.md) — v1.9 (2026-12-09): public availability requires privacy-bounded scheduler execution evidence. v1.8 (owner ruling 2026-11-24): the sampler excludes the `/teapot` 418 easter egg. v1.7 (2026-11-23): 30-day 4xx/5xx error distribution, non-overlapping counts, last observation windows and explicit coverage replace historical reliability scores. v1.5 (owner ruling 2026-10-21): the endpoint check fails only on an HTTP 5xx; a 429, 404 or other refusal is UNKNOWN `HTTP_REFUSED`, never `Mostly unavailable`. v1.4 (ratified 2026-10-02): a Hall passes line; 404s on the hall-pass approve, reject and cancel routes count as failed requests at 3 or more and above 2%, on the card and the hero. v1.3: plain-language hero states and area labels, Under maintenance from the access-gate check.
 - [SPEC-PROD-001 — Attendance Interval Eligibility and Payroll Correction](../SPEC/SPEC-PROD-001_ATTENDANCE_INTERVAL_ELIGIBILITY_AND_PAYROLL_CORRECTION.md) — incorporated by DOM-PROD-001/DOM-LED-001 and FEAT-PROD-003/005/006 for canonical interval eligibility, exact historical reconstruction/graph attribution and atomic correction.
 - [SPEC-PROD-002 — Historical Attendance Proof Assessment](../SPEC/SPEC-PROD-002_HISTORICAL_ATTENDANCE_PROOF_ASSESSMENT.md) — incorporated by owning PROD/Ledger/Operations/Policies contracts and FEAT-PROD-006/005/003: pure assessment, distinct immutable-source historical reconstruction and existing atomic correction; original canonical lineage remains separately reported.
 - [SPEC-SEC-001 — Credentials and Identity Lookup Code Contract](../SPEC/SPEC-SEC-001_CREDENTIALS_AND_IDENTITY_LOOKUP_CODE_CONTRACT.md)
@@ -180,10 +180,10 @@ Archived material is deliberately absent; see §VI.
 - [SOP-DB-002 — Deprecated Symbols Registry](DATABASE/SOP-DB-002_Deprecated_Symbols_Registry.md)
 - [SOP-DB-003 — Schema Change Gate](DATABASE/SOP-DB-003_Schema_Change_Proposals.md)
 - [SOP-DB-004 — Live-v2 Migration and Semantic-Versioning Contract](DATABASE/SOP-DB-004_Live_V2_Migration_And_Versioning_Contract.md)
-- [SOP-DB-005 — Database Backup and Restore](DATABASE/SOP-DB-005_Database_Backup_And_Restore.md) — v1.0 (2026-11-25): scheduled, encrypted, verified recovery points on an encrypted external drive from the operator's computer; one copy of the newest verified point; no restore of destroyed identities. Not yet installed.
+- [SOP-DB-005 — Database Backup and Restore](DATABASE/SOP-DB-005_Database_Backup_And_Restore.md) — v1.1 (2026-12-01; D6: one YubiKey). v1.0 (2026-11-25): scheduled, encrypted, verified recovery points on an encrypted external drive from the operator's computer; one copy of the newest verified point; no restore of destroyed identities. Installed 2026-12-01.
 
 ### Procedures — Deployment (SOP-DEP)
-- [SOP-DEP-001 — v2 Live-Test Runbook](DEPLOYMENT/SOP-DEP-001_Live_Test_Runbook.md) — v2.13: initial-host and rehearsal scope; §VI lists `CONFIGURATION_EXPORT_KEY`; §XI points to the two browser-validation templates; §XI.A no cross-scope attempts on a host serving live classes.
+- [SOP-DEP-001 — v2 Live-Test Runbook](DEPLOYMENT/SOP-DEP-001_Live_Test_Runbook.md) — v2.16: verify real scheduler execution and domain completion with explicit log-level prerequisites. v2.13: initial-host and rehearsal scope; §VI lists `CONFIGURATION_EXPORT_KEY`; §XI points to the two browser-validation templates; §XI.A no cross-scope attempts on a host serving live classes.
 - [SOP-DEP-001A — Initial Deployment Browser Validation](DEPLOYMENT/SOP-DEP-001A_Initial_Deployment_Browser_Validation.md) — v1.3: first deployment, rehearsal host or owner-designated full validation; every item evidenced before the gate opens; validation is development and operations alone (§V.5).
 - [SOP-DEP-001B — Release Functional Browser Validation](DEPLOYMENT/SOP-DEP-001B_Release_Functional_Browser_Validation.md) — v1.3: every other release; scope from the release diff (directly changed, connected, known problem); out-of-scope features need no row; validation is development and operations alone, and no check expects a teacher or student to act (the operator may use a test account of their own in a live class); the required check follows what the release changed (browser for what a browser observes, server-side evidence of the changed behaviour for server-only changes); each row separates evidence type from result.
 - [SOP-DEP-002 — Production Release Runbook](DEPLOYMENT/SOP-DEP-002_Production_Transition_Runbook.md)
@@ -205,6 +205,7 @@ Archived material is deliberately absent; see §VI.
 - [SOP-TEST-001 — Validation Execution and Reporting](TESTING/SOP-TEST-001_Validation_Execution_And_Reporting.md)
 - [SOP-TEST-002 — Accessibility Validation and PR Gate](TESTING/SOP-TEST-002_Accessibility_Validation_And_PR_Gate.md)
 - [SOP-TEST-003 — Test Creation](TESTING/SOP-TEST-003_Test_Creation.md)
+- [SOP-TEST-004 — Release Evidence and Compatibility Validation](TESTING/SOP-TEST-004_Release_Evidence_And_Compatibility_Validation.md)
 
 ### Maps (MAP)
 - [MAP-ADV-001 — Adversarial Evidence Documentation Protocol](../MAP/MAP-ADV-001_ADVERSARIAL_EVIDENCE_DOCUMENTATION_PROTOCOL.md)
@@ -288,6 +289,21 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.81 (2026-12-09):**
+
+- Register DOM-OPS-001 v2.18, SPEC-OPS-003 v1.3, SPEC-OPS-006 v1.9 and SOP-DEP-001 v2.16: scheduler recovery and privacy-bounded executor liveness required for public availability; completion evidence and log-level prerequisites.
+
+**Version 3.80 (2026-12-06):**
+
+- Register owner direction 2026-12-06 (release and self-hosting assurances separated): SOP-DEP-002 v1.31 (§VII.B: software release, upstream production deployment and supported self-hosting established independently; per-release self-hosting validation designation, with Validation withdrawn rather than support withdrawal; recommended release for running installations, moved only once tagged; security notices with a vendor-neutral pre-upgrade exposure rule) and SOP-TEST-004 v1.1 (§VI.1, validation separate from release; per-path evidence; prioritized upgrade rehearsal for a recommended but unvalidated release). First used for v2.7.1.
+
+**Version 3.79 (2026-12-03):**
+
+- Register owner approval 2026-11-29 (release evidence inheritance): INV-ARC-017 v1.4 (§V.A, evidence inheritance as a general validation principle), new SOP-TEST-004 v1.0 (release evidence and compatibility validation: five validation dimensions, two routine rehearsals per release, automated skipped-release validation on historical fixtures, synthetic keysets, structural fingerprint, invalidation and matrix evidence classes), and reference-only amendments SOP-TEST-001 v1.2, SOP-DB-004 v1.5 and SOP-DEP-002 v1.30. No tooling is introduced; v2.7.0 is unaffected.
+
+**Version 3.78 (2026-12-01):**
+- SOP-DB-005 v1.1: D6 uses one YubiKey (owner ruling 2026-12-01); installed the same day.
 
 **Version 3.77 (2026-11-28):**
 

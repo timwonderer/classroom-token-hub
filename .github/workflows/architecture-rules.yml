@@ -29,3 +29,7 @@ jobs:
           echo "$out" | grep -q "All tests passed"
       - name: Scan the application
         run: semgrep scan --metrics=off --error --config semgrep/ app wsgi.py
+      # Unfiltered, unlike the accessibility gate: a new test file that launches its own browser
+      # fails here. Standard library only; tests/test_browser_launch_guard.py proves the detector.
+      - name: Browsers launch only through the sandboxed launcher
+        run: python3 tests/guards/browser_launch.py

@@ -1422,9 +1422,13 @@ def dashboard():
         Announcement.class_id == scope.class_id,
     ).order_by(Announcement.created_at.desc()).all()
 
+    greeting_hour = local_now.hour
+    greeting_period = 'morning' if 5 <= greeting_hour < 12 else 'midday' if 12 <= greeting_hour < 17 else 'evening'
+
     return render_template(
         'student_dashboard.html',
         student=student,
+        greeting_period=greeting_period,
         session_remaining_seconds=session_remaining_seconds,
         attendance_state=attendance_state,
         attendance_state_json=attendance_state_json,

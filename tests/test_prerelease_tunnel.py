@@ -344,7 +344,7 @@ def test_a_failed_restore_deletes_no_older_point(env):
 
 
 def test_restore_accepts_an_identity_that_is_one_of_several_recipients(env):
-    """recipients.txt holds the owner's key and two YubiKey recipients (SOP-DB-005 D6)."""
+    """recipients.txt holds several recipients: the owner's key and a YubiKey (SOP-DB-005 D6)."""
     backups = env["home"] / "cth-backup"
     (backups / "recipients.txt").write_text("age1yubikey1one\nage1fake\nage1yubikey1two\n")
     current = backups / "prerelease-2026-11-26"

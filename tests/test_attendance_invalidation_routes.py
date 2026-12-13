@@ -3,6 +3,7 @@ from urllib.parse import urlsplit,parse_qs
 from app.models import AttendanceIntervalInvalidation
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.test_student_detail_attendance_intervals import _attendance,_detail_url
+from tests.helpers.browser import launch_chromium
 
 
 def _url(client,classroom):
@@ -53,7 +54,7 @@ def test_mobile_dialog_keyboard_focus_and_uncertain_retry(app,client,wcag_live_s
     url=_detail_url(client,classroom.students[0].seat.public_id)+'&tab=attendance'
     with client.session_transaction() as session:session_data=dict(session)
     with sync_playwright() as playwright:
-        browser=playwright.chromium.launch(headless=True)
+        browser=launch_chromium(playwright)
         with browser:
             page=authenticated_page(browser,wcag_live_server,session_data);page.set_viewport_size({'width':390,'height':844})
             page.goto(wcag_live_server+url,wait_until='networkidle')
@@ -150,7 +151,7 @@ def test_paid_mobile_confirmation_recovers_once_after_response_loss(app,client,w
     assert server_preview.status_code==200,server_preview.json
     with client.session_transaction() as session:session_data=dict(session)
     with sync_playwright() as playwright:
-        browser=playwright.chromium.launch(headless=True)
+        browser=launch_chromium(playwright)
         with browser:
             page=authenticated_page(browser,wcag_live_server,session_data);page.set_viewport_size({'width':390,'height':844})
             page.goto(wcag_live_server+url,wait_until='networkidle');page.locator('#attendance summary').first.click()

@@ -12,12 +12,148 @@ and this project follows semantic versioning principles.
 
 - **Retired Pulsetic and old firewall-builder scripts.** Removed `scripts/pulsetic_firewall.py`, `setup-pulsetic-firewall.sh`, `firewall_complete.py`, `setup-firewall-complete.sh` and `firewall-ips.json`, plus the Pulsetic monitoring-key comment in `templates/hall_pass_verify.html`. Pulsetic is no longer used. The scripts needed `pydo`, which is not a dependency, and they built a `cloudflare-pulsetic-firewall` rather than the production `Cloudflare` firewall. That firewall is managed in DigitalOcean, so its rules do not change.
 
-## [2.7.0] - 2026-11-30 — Passkeys, authenticator-app replacement and the credential compliance gate
+### Changed
+- <!-- notes: internal -->
+
+  **A required PR check fails when a class-owned query in services or FEATs loses its `class_id` condition** (#1940). #1752 removed that condition from eleven obligation queries and every PR check passed, because the CI-SCOPE family watched neither `app/services/**` nor `app/feats/**`. `tests/guards/class_scope_reads.py` lists each query on a model with a `class_id` column whose `filter`/`filter_by`/`where`/`join`/`having` arguments never name `class_id` (a `class_id` elsewhere in the statement, or one that is only selected, grouped or ordered by, does not count; an outer join's condition does not count either; a column inside an aggregate such as `func.sum`, or of an `aliased(...)` model, counts as the model, but a nested query such as an `exists()` subquery is its own query); the 76 that already do not are frozen per function in `class_scope_reads_baseline.txt`, which may only shrink: the check compares a branch's copy with the copy on the PR's base revision and fails on any added or raised line. It reports all eleven of #1752's removals against the pre-#1936 file, and removing a restored condition from `obligations_service.py` fails `tests/test_class_scope_reads_guard.py`. CI-SCOPE now runs on changes under `app/services/**` and `app/feats/**`, with that guard and `tests/test_obligation_reads_class_scoped.py` (two classes under one teacher and one under another) as evidence. The baselined queries are frozen, not reviewed.
+
+### Fixed
+- <!-- notes: security-reliability -->
+
+  **Interpretation withholds obligation figures it may have counted from other classes** (#1939). Cycles computed from the v2.4.5 release run (2026-11-14 07:13:58 UTC) until the v2.7.3 restart (2026-12-11 12:58:34 UTC) read obligations without their class condition (#1752, fixed by #1936). For those cycles the page shows a notice in place of "How obligations were resolved", "How much was covered" and "Obligation events recorded", and in place of the obligation-outcomes and teacher-support lines under Additional observations; every other observation is shown as before. The guard compares the record's own `computed_at` with that fixed window and reads no other class (INV-ARC-004). Stored `interpretation_cycle_record` rows are not changed, recomputed or replaced (DOM-ITR-001 §IX). The window is production's; a self-hosted installation that ran v2.4.5 to v2.7.2 at other times is not covered. `tests/test_interpretation_obligation_withholding.py` covers both edges of the window, the page and the unchanged payload.
+
+- <!-- notes: internal -->
+
+  **The v2.7.3 notes tag names a real section.** Its security entry was tagged `security`, which `scripts/release_notes.py` refuses, so the GitHub release could not be generated at SOP-DEP-002 step 13. It is now `security-reliability`, and `tests/test_release_notes.py` checks every notes tag in `CHANGELOG.md` against the known sections so a bad tag fails at review instead of after deployment.
+
+## [2.7.3] - 2026-12-11 — Class-scoped obligation reads
+
+Released as `7d339c6` on 2026-12-11 at 12:58 UTC by release run [48787385713](https://github.com/timwonderer/classroom-token-hub/actions/runs/48787385713). No migration. Record: [DEPLOY_2026-12-11_7d339c6.md](docs/ops/audits/DEPLOY_2026-12-11_7d339c6.md).
+
+### Security
+- <!-- notes: security-reliability, highlight -->
+
+  **Obligation reads are scoped to one class again.** v2.4.5 to v2.7.2 dropped the `class_id` condition from eleven obligation queries in `app/services/obligations_service.py` (#1752). On the teacher Rent page, **Waiver History** listed the most recent rent waivers from every class on the installation, including other teachers' classes: a row from another class showed its internal seat number, the bill's due date, when it was waived, and the waiving teacher's note. Interpretation's obligation observations ("How obligations were resolved", "How much was covered", "Obligation events recorded", and the obligation and teacher-support signals under resilience) counted other classes' obligations in the same cycle window, and payroll completion stored those values. No obligation was paid, waived or changed across classes: the waiver and payment commands check the assessment's class and seat before writing. Every query now filters by the active class; `tests/test_obligation_reads_class_scoped.py` covers reads, Interpretation output, commands and rendered pages across two classes of one teacher and a class of another. Interpretation records stored from v2.4.5 to v2.7.2 are not rewritten by this release (DOM-ITR-001 §IX).
+
+## [2.7.2] - 2026-12-11 — Scheduler recovery and class-time greetings
+
+Released as `977331b` on 2026-12-11 at 04:10 UTC by release run [48711256779](https://github.com/timwonderer/classroom-token-hub/actions/runs/48711256779). No migration. Record: [DEPLOY_2026-12-11_977331b.md](docs/ops/audits/DEPLOY_2026-12-11_977331b.md).
+
+### Changed
+- <!-- notes: internal -->
+
+  **The public district brief is revised** (`github-pages/district.html`, #1925). §9 explains why SSO and roster sync are not offered and points districts that need them to self-hosting, noting that SSO would carry identity data `INV-CORE-000` §III.2 prohibits, so a deployment adding it must override that invariant and is unsupported. §10 becomes *School Adoption and Compliance Certification*: it states that no formal accessibility or data-protection certification is held links `INV-ARC-020` and `SOP-TEST-002` while stating that the automated scans cover WCAG 2 A/AA rules rather than a full WCAG 2.1 AA audit, and keeps the pre-adoption checklist and the note that there is no parent-consent workflow. Contact Information adds adoption, technical and personal contact addresses and a response-time note, and moves the no-superuser statement into a callout with an `h3` heading. Copy and markup only.
+
+### Fixed
+- <!-- notes: internal -->
+
+  **The self-hosting web unit template has one `Environment=` line again** (`infra/self-hosting/templates/cth-web.service`). The scheduler-recovery change added `SCHEDULER_HEALTH_PATH` on a second `Environment=` line; systemd accepts that, but the installer's template test parses units with `configparser`, which rejects the duplicate key, so `test_runtime.RuntimeTests.test_units_and_tls_template` failed. The variable now sits on the existing line; the value the service receives is unchanged.
+
+- <!-- notes: fixed -->
+
+  **The self-hosting installer accepts Ubuntu's PostgreSQL 14.25 security update** (USN-9533-1). The installer required exactly 14.24 (`infra/self-hosting/host.py`), so after Jammy moved to `14.25-0ubuntu0.22.04.2` on 2026-12-07, `apply host` refused every fresh server and `check host` and `check postgres` failed on patched ones. The pin is now 14.25, which upstream expects to be the last 14.x release; any later Ubuntu revision of it is still accepted, and 14.24 is refused. `pg_dump` 14.25 reproduces all three committed fresh-database bundles byte for byte, so the bundles are unchanged. `verify_database_stages.py`, the installer tests and the current self-hosting guides move with it. Production updated itself to 14.25 on 2026-12-09; no index it holds is one the release notes ask to rebuild. The move off PostgreSQL 14 stays in [#1773](https://github.com/timwonderer/classroom-token-hub/issues/1773).
+- <!-- notes: fixed -->
+
+  **Scheduled jobs recover after a database connection loss.** Scheduler shutdown now removes its closed executor after waiting for running jobs, so reacquiring ownership creates a fresh thread pool. Previously, a database restart could leave the website available while every scheduled job failed to submit. Regression coverage executes jobs after repeated lock losses and preserves exclusive ownership and in-flight shutdown ordering. The public status page now requires fresh scheduler execution evidence before reporting no known issues and reports missing execution as a processing problem. The probe reads no class-scoped data and certifies no business outcome. Deployment and backlog recovery still require separate production verification.
+
+- <!-- notes: fixed -->
+
+  **The student dashboard greeting follows class time** ([#1902](https://github.com/timwonderer/classroom-token-hub/issues/1902)). "Good morning" or "Good evening" was chosen from the device's clock, so a student whose device was set to another time zone saw "Good morning" in the afternoon. The server now chooses morning, midday or evening from the class time zone (SPEC-TIME-001); the browser only varies the midday wording.
+- <!-- notes: internal -->
+
+  **The FEAT bypass audit report no longer links a missing plan.** The report generator in `tests/_feat_bypass_audit.py` linked `V2_FEAT_BYPASS_DEFAULT_FLIP_PLAN.md`, which is not in the repository, so any local `FEAT_BYPASS_AUDIT=1` run left a `docs/TRACKING/V2_FEAT_BYPASS_DEPENDENCY_REPORT.md` that failed `tests/test_docs_archive_citations.py`. The generator now writes the plan's name as plain text, and for a run in which no test flushed it states that the run supports no finding instead of printing dead-route, GET-purity and fixture conclusions. The report itself stays out of the repository.
+- <!-- notes: fixed -->
+
+  **The scheduler heartbeat age uses the canonical time resolver.** The public status check computed heartbeat age with raw `.total_seconds()` arithmetic, which SPEC-TIME-001 forbids; the test that enforces the rule failed on it. `execution_signal` in `app/scheduler_health.py` now compares instants through `canonical_temporal_resolver` (`later_than` against the observation time and against the execution time shifted by `SCHEDULER_MAX_AGE_SECONDS`). Comparisons are exact to the fraction of a second: a heartbeat from the future still reports UNKNOWN and one even slightly older than 120 seconds reports FAIL, as before. Tests: `tests/test_scheduler_health.py`.
+
+### Security
+- <!-- notes: internal -->
+
+  **The backup tool refuses a `pg_restore` without the CVE-2026-116314 fix.** Before 14.25, 15.20, 16.16, 17.12 and 18.7, `pg_restore` can run code from a crafted archive. Recovery points are encrypted with `age` to a public key and are not signed, so anyone able to write to the backup remote could supply one. `require_matching_clients` in `infra/db-backup/cth_db_backup.py` now refuses an unpatched `pg_restore` before any backup or restore runs. Tests: `tests/test_db_backup_client_versions.py`.
+- <!-- notes: security-reliability -->
+
+  **Self-hosting security notice for the PostgreSQL 14.24 pin** (`docs/self-hosting/upgrades.md` Security notices, `docs/self-hosting/before-you-begin.md`, `SOP-DEP-002` §VII.B.3). v2.5.0 to v2.7.1 require exactly PostgreSQL 14.24, which Ubuntu replaced with the 14.25 security update (USN-9533-1) on 2026-12-07. On those releases a new installation stops at `apply host`, and a running installation's `check host` and `check postgres` fail once the update installs. The notice tells operators to keep the update and not hold back or downgrade PostgreSQL to pass the checks, and to confirm `pg_restore` reports 14.25 or later before any restore (CVE-2026-116314). The handbook's restore steps are unchanged in this release. The v2.7.2 matrix row links the notice.
+
+## [2.7.1] - 2026-12-06 — Security fixes and a faster rent page
+
+Released as `c69bf82` on 2026-12-06 at 23:04 UTC by release run [47713941787](https://github.com/timwonderer/classroom-token-hub/actions/runs/47713941787). No migration. Record: [DEPLOY_2026-12-06_c69bf82.md](docs/ops/audits/DEPLOY_2026-12-06_c69bf82.md).
 
 ### Added
 - <!-- notes: internal -->
 
-  **Release compatibility matrix for self-hosted installations** (`docs/self-hosting/upgrades.md#release-compatibility-matrix`, linked from the README). For each release from the supported fresh-install release (v2.5.0) on, it gives the direct upgrade sources, permitted code-only rollback targets, the Alembic head and the recovery method when no code-only rollback exists, each marked Supported, Unverified, Unsupported, Prohibited or None. Releases before v2.5.0 are outside the support boundary, and those affected by GHSA-5v6c-mw3v-fmf2 and GHSA-7fxj-gpw3-23g3 are Prohibited as rollback targets. v2.7.0 is Pending until release validation. `scripts/check_release_compatibility_matrix.py`, run in `check-migrations.yml`, checks only mechanical facts: row order, the fresh-install floor, one row per tag, each tag's sole migration head, the pending head against the checkout, status vocabulary, evidence links on Supported entries, and that no code-only rollback crosses a registered forward-only revision.
+  **Release evidence model for compatibility claims** (`SOP-TEST-004`, `INV-ARC-017` §V.A). Evidence is split into five independent dimensions (structural, data integrity, audit continuity, operational, runtime). Each release routinely needs two manual staging rehearsals (fresh install and the adjacent upgrade); skipped-release paths are to be validated by automated runs on historical fixtures reconstructed from tagged releases under synthetic keysets the installer rejects. Only operational results may be inherited, after a path-specific applicability check; every other check executes on the migrated state. Normative documents only; tooling follows in separate PRs, and v2.7.0 is unaffected.
+
+- <!-- notes: internal -->
+
+  **Software release, production deployment and self-hosting support are established separately** (`SOP-DEP-002` v1.31 §VII.B, `SOP-TEST-004` v1.1 §VI.1). A tag, a GitHub release or a project-hosted deployment no longer implies anything about self-hosting. The compatibility matrix gains a Self-hosting column (**Supported**, **Not yet validated**, **Validation withdrawn**); a release can become Supported later without a new tag, and each upgrade path is established by its own rehearsal. `release/support.json` now also declares the recommended release for running installations, which the README and handbook name, and `docs/self-hosting/upgrades.md` gains Security notices that apply whether or not the fixing release is validated. `scripts/check_release_compatibility_matrix.py` checks the designations and that the recommendation agrees everywhere, is not withdrawn and is not older than the fresh-install release. The recommendation must name a tagged release, so it moves in the release record PR. Validation records past evidence and is never withdrawn because a newer release fixes something. The handbook's rule that a new installation stays out of reach of untrusted people until it runs the fixed release accepts any method, not only Cloudflare Access. For v2.7.1: v2.7.0 stays the fresh-install release; v2.7.1 is Not yet validated and becomes the recommended release for running installations once tagged; its upgrade from v2.7.0 is the next rehearsal.
+
+### Changed
+- <!-- notes: internal -->
+
+  **Supported fresh-install release advanced to v2.7.0** (`migrations/fresh/supported_release.json`, README, `docs/self-hosting/before-you-begin.md`, `docs/self-hosting/fresh-database.md`), under SOP-DEP-002 §VII.B.2: v2.7.0 (`f4b1e39`) ships the `e6f0a4b8c2d5` bundle, and its release-candidate fresh install passed on staging (`docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md`). The README and handbook note that v2.5.0 also ships a bundle and can be installed from empty, then upgraded.
+- <!-- notes: internal -->
+
+  **Support lifecycle separated from the fresh-install recommendation** (SOP-DEP-002 v1.29 §VII.B.4, `release/support.json`, `scripts/check_release_compatibility_matrix.py`). The oldest supported release (v2.5.0) is declared explicitly and is where the compatibility matrix starts. Recommending a newer release does not retire an older one, shipping a bundle does not confer lasting support, and a release leaves support only by an owner decision that moves the declaration. CI refuses a fresh-install release older than the declared floor.
+
+- <!-- notes: internal -->
+
+  **Backup drive volume renamed to `CTH-DR`** (SOP-DB-005). The scheduled backup runner now defaults to `/Volumes/CTH-DR` on macOS and `/media/$USER/CTH-DR` on Linux, the name the installed drive's backup partition carries; `CTH_BACKUP_DRIVE` still overrides it.
+- <!-- notes: internal -->
+
+  **Scheduled database backups installed** on the operator's computer and `CTH-DR` (`docs/ops/audits/BACKUP_INSTALL_2026-12-01.md`): first point verified, restore drills passed with both keys, nightly backup at 03:15 with a 03:10 wake (first unattended run 2026-12-02 passed) and an hourly check at :15. The README's drive step now creates an operator-owned folder on a volume whose top folder belongs to `root`.
+- <!-- notes: internal -->
+
+  **Backups are encrypted to the owner's key and one YubiKey** (SOP-DB-005 1.1, D6; owner ruling 2026-12-01), not two YubiKeys.
+
+### Fixed
+- <!-- notes: fixed, highlight -->
+
+  **Teacher rent page no longer slows down as rent history accumulates** (`obligations_service.class_obligation_snapshot`). `GET /admin/rent-settings` derived every rent assessment the class had ever issued with its own queries, about 14 per assessment, so the page took longer each cycle (5–6 s in production by 2026-12-03, blocking the single worker). The class-wide rent summary and the waivable-rent list now read the class's obligation events, payments, bill cycles and rent policies in one batch, and the query count stays flat as cycles accrue (`tests/test_rent_settings_query_budget.py`).
+- <!-- notes: internal -->
+
+  **`test_recovery_concurrent_completion_has_one_winner` no longer fails when it is the first test to use the student-setup Redis.** The session fixture starts `redis-server` on the first connection; this test makes that connection from two threads at once, both started a server on the same socket, and one thread's `SetupUnavailable` left the other waiting at the barrier until `BrokenBarrierError`. The start is now serialized. Introduced with the fixture in #1442 (2026-09-29); hidden whenever an earlier test in the run had already started Redis.
+
+### Security
+
+- <!-- notes: security-reliability -->
+
+  **Teacher-written Markdown can no longer stall the server (CVE-2019-25781).** Markdown 3.10.3 is slow on some inputs, and the fixed 3.11.4 needs Python ≥3.11. `render_markdown` now shows text over 2,000 characters, 100 `[` or 50 backticks, or nested deeper than the parser can recurse, as escaped plain text without parsing it. No stored text exceeds these limits. Remove the guard once the app runs Markdown ≥3.11.4. Tests: `tests/test_markdown_render_guard.py`.
+- <!-- notes: security-reliability -->
+
+  **cryptography 51.0.1.** Moves the OpenSSL bundled in the `cryptography` wheel from 4.0.3 to 4.1.1. Skips 51.0.0, whose Fernet rejects keys with surrounding whitespace or non-canonical base64; the production key was checked and is canonical.
+- <!-- notes: internal -->
+
+  **The status service's pull request test job can no longer mint a Google Cloud identity token.** `deploy-status.yml` granted `id-token: write` to the whole workflow, so its `test` job, which runs pull request code, held it on every PR run (136 since 2026-09-07). It is now granted to the `deploy` job alone, which runs only on push to `main` or a manual run. A new guard (`tests/test_workflow_oidc_scope_guard.py`) fails any workflow that lets a pull-request job hold the permission.
+- <!-- notes: internal -->
+
+  **Dependency and host exposure triage** (`docs/ops/audits/SECURITY_TRIAGE_2026-12-01_DEPENDENCY_AND_HOST_EXPOSURE.md`). It covers pip and certificate trust, Hugo, Playwright and Chromium, GitHub Actions, and the production host, separating "the version is affected" from "CTH has a reachable path". Findings that need action:
+  - unsandboxed browser tests on Chromium 159.0.8154.6;
+  - unversioned `easymde` without SRI on teacher and student pages;
+  - production pip 26.2.1, which trusts its vendored certifi's compromised emSign roots alongside the system store;
+  - the rate limiter's Redis 6.0.16 from universe without Ubuntu Pro;
+  - a kernel reboot pending since 2026-11-20;
+  - SSH deploy keys held as repository secrets.
+- <!-- notes: internal -->
+
+  **Browser tests run Chromium sandboxed and without the developer's credentials.** Playwright adds `--no-sandbox` unless asked not to, and passes the whole process environment to the browser, so every browser test ran unsandboxed with the SSH agent socket, `gh` login and `.env` values in reach. The pages under test pull scripts from third-party CDNs.
+  - **One launcher:** all 26 test launches now go through `tests/helpers/browser.py`, which sets `chromium_sandbox=True` and passes only locale, time zone, temp and display variables. `docs-generator-proof/browser_check.py` does the same.
+  - **Guard:** `tests/test_browser_launch_guard.py` rejects any other launch, and, where Chromium is installed, checks that the real processes carry no `--no-sandbox` and cannot see a planted variable.
+  - **CI:** the accessibility gate and the full suite lift Ubuntu 24.04's AppArmor restriction on unprivileged user namespaces, which Chromium's sandbox needs.
+- <!-- notes: security-reliability -->
+
+  **EasyMDE is pinned to 2.21.0 and loaded with SRI.**
+  - **Before:** the Markdown editor on `admin_edit_item`, `admin_process_claim`, `admin_store` and `student_submit_issue` was loaded from `cdn.jsdelivr.net/npm/easymde/dist/...`, with no version and no integrity hash. Whatever npm next tagged `latest` would have run in teacher and student pages, and the CSP admits all of `cdn.jsdelivr.net`.
+  - **After:** 2.21.0, the version that URL served, with `integrity` and `crossorigin="anonymous"`. The hashes were checked against the npm tarball's published integrity, and Chromium refuses a tampered hash.
+  - **Guard:** `tests/dom/platform/test_cdn_asset_pins.py` requires every jsDelivr asset in templates to name a version and every EasyMDE tag to carry SRI.
+
+## [2.7.0] - 2026-11-30 — Passkeys, authenticator-app replacement and the credential compliance gate
+
+Released as `f4b1e39` on 2026-11-30 at 04:38 UTC by release run [46354471557](https://github.com/timwonderer/classroom-token-hub/actions/runs/46354471557). Migration `e6f0a4b8c2d5`. Record: [DEPLOY_2026-11-30_f4b1e39.md](docs/ops/audits/DEPLOY_2026-11-30_f4b1e39.md).
+
+### Added
+- <!-- notes: internal -->
+
+  **Release compatibility matrix for self-hosted installations** (`docs/self-hosting/upgrades.md#release-compatibility-matrix`, linked from the README). For each release from the supported fresh-install release (v2.5.0) on, it gives the direct upgrade sources, permitted code-only rollback targets, the Alembic head and the recovery method when no code-only rollback exists, each marked Supported, Unverified, Unsupported, Prohibited or None. Releases before v2.5.0 are outside the support boundary, and those affected by GHSA-5v6c-mw3v-fmf2 and GHSA-7fxj-gpw3-23g3 are Prohibited as rollback targets. The v2.7.0 row moved to Released with this release's record. `scripts/check_release_compatibility_matrix.py`, run in `check-migrations.yml`, checks only mechanical facts: row order, the fresh-install floor, one row per tag, each tag's sole migration head, the pending head against the checkout, status vocabulary, evidence links on Supported entries, and that no code-only rollback crosses a registered forward-only revision.
 
   The section also states the project's authority boundary: the handbook informs an independent operator's decisions, and the CTH-hosted service's identity, backup-retention, data-governance and recovery policies are not requirements on an independent installation. `recovery.md`, `part-7-keep-it-running.md` §7.5 and `operations.md` now describe what the supplied tooling does instead of prescribing operator policy: with `--live-url`, `cth_db_backup.py restore` refuses a cutover that would bring back a deleted class, seat or account, and the project provides no other way to skip that check; `--live-database-lost`, intended only for a database that is really gone and not verified by the tool, skips the check and reports the point as unverified instead of refusing; an operator who changes code, migrations, supplied tools or safety checks (as opposed to documented settings) maintains a modified version that the handbook and matrix no longer cover, while published security advisories still apply to the release they started from (handbook introduction). No change to the tool or to INV-CORE-000 §III.5.
 
@@ -31,7 +167,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **Fresh-install database bundle for migration head `e6f0a4b8c2d5`** (`migrations/fresh/e6f0a4b8c2d5/`), the pending v2.7.0 head. It was derived with `scripts/generate_fresh_database.py` from `2461310` on PostgreSQL 14.24 and passes `scripts/verify_fresh_bundles.py` alongside the `a0faf8b2a35d` and `b1b2b4599b87` bundles. The supported fresh-install release (`migrations/fresh/supported_release.json`) stays v2.5.0 until the release that ships this bundle is tagged.
+  **Fresh-install database bundle for migration head `e6f0a4b8c2d5`** (`migrations/fresh/e6f0a4b8c2d5/`), the v2.7.0 head. It was derived with `scripts/generate_fresh_database.py` from `2461310` on PostgreSQL 14.24 and passes `scripts/verify_fresh_bundles.py` alongside the `a0faf8b2a35d` and `b1b2b4599b87` bundles. The supported fresh-install release (`migrations/fresh/supported_release.json`) stays v2.5.0 in this release; advancing it to v2.7.0 is a separate owner decision under SOP-DEP-002 §VII.B.2 (#1906).
 
 - <!-- notes: new, highlight -->
 

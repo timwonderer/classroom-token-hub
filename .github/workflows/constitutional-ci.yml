@@ -112,6 +112,9 @@ jobs:
           DATABASE_URL: postgresql://user:password@localhost:5432/classroom_test_db
           FLASK_APP: app
           FLASK_ENV: testing
+          # The class-scope guard reads its approved baseline from the PR's base. Empty on a manual
+          # run, where the guard falls back to the merge base with main, as the Jinja guard does.
+          CLASS_SCOPE_GUARD_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           # No SECRET_KEY, ENCRYPTION_KEY, PEPPER_KEY or AUDIT_HMAC_KEY, on
           # purpose. Every evidence command is a pytest module under tests/, so
           # conftest.py supplies deterministic test values for all four, and

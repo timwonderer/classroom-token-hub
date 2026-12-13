@@ -1189,6 +1189,13 @@ def init_scheduled_tasks(app):
             **spec.trigger_kwargs,
         )
 
+    # Runs through the same executor as business jobs, but reads no domain data.
+    from app.scheduler_health import PROBE_JOB_ID, record_execution
+    scheduler.add_job(
+        in_app_context(record_execution), "interval", seconds=30,
+        id=PROBE_JOB_ID, replace_existing=True, max_instances=1,
+        coalesce=True, misfire_grace_time=30,
+    )
     scheduler.start()
     logger.info(
         "Scheduled tasks initialized: %s",

@@ -30,6 +30,7 @@ from tests.helpers.axe_wcag import (
 )
 from tests.helpers.canonical_classroom import _provision_roster_seat
 from tests.helpers.canonical_identities import CLASSROOMS
+from tests.helpers.browser import launch_chromium
 
 
 def _provision_recovery_classroom_and_select(app):
@@ -112,7 +113,7 @@ def test_no_axe_violations_on_student_verify_recovery(app, wcag_live_server):
 
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover - browser installation varies
             pytest.skip(f"Chromium is unavailable: {exc}")
 

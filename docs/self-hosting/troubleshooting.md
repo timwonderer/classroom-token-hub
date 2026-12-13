@@ -124,7 +124,7 @@ Leave the `python` field out of your manifest.
 
 ### PostgreSQL package version
 
-**Symptom.** `host: trusted APT candidate must be PostgreSQL 14.24: postgresql-14`
+**Symptom.** `host: trusted APT candidate must be PostgreSQL 14.25: postgresql-14`
 during `apply host`.
 
 **Cause.** Each release expects one exact PostgreSQL 14 package version.
@@ -138,8 +138,8 @@ quoting the message. Don't install PostgreSQL yourself to get past it.
 ### Host or postgres check fails after Ubuntu updates
 
 **Symptom.** Weeks after installing, `check host` reports
-`requires PostgreSQL 14.24 packages`, or `check postgres` reports
-`requires PostgreSQL server 14.24`.
+`requires PostgreSQL 14.25 packages`, or `check postgres` reports
+`requires PostgreSQL server 14.25`.
 
 **Cause.** Ubuntu's automatic security updates installed a newer PostgreSQL
 14. These two checks compare against the exact version the release was

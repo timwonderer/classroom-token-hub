@@ -50,12 +50,33 @@ continuing in a new session.
 ## Release compatibility matrix
 
 This table is the project's reference for which upgrades and code-only
-rollbacks are known to work between releases. It starts at the supported
-fresh-install release, which is this handbook's support boundary. It is not a
+rollbacks are known to work between releases. It starts at the oldest
+supported release, which is this handbook's support boundary. That can be
+older than the supported fresh-install release: recommending a newer release
+for new installations does not retire older ones. It is not a
 complete release history. Read it before choosing a target in step 1 and again
 before choosing a way back in [If the upgrade fails](#if-the-upgrade-fails-choose-the-way-back).
 
-Each entry uses one of these statuses:
+The **Self-hosting** column is the release's support designation. It is
+separate from whether the release is published (the State column) and from
+which release the project recommends running (see
+[which release this guide matches](before-you-begin.md#which-release-this-guide-matches)):
+
+| Designation | Meaning |
+| --- | --- |
+| **Supported** | The handbook's documented fresh install and its upgrade from the previous supported release were rehearsed on a test server, and the entry links the record. |
+| **Not yet validated** | The release is published and within support, but those rehearsals have not run. It can still be the recommended release. A release can become Supported later without a new version number. |
+
+A designation records past checks. It does not change when a newer release
+fixes a security problem: that is a recommendation about which release to run,
+made separately.
+| **Validation withdrawn** | The project no longer stands behind this handbook's install or upgrade steps for this release, because they were found to fail or to be unsafe; [Security notices](#security-notices) or the release's note says why. The release is still within support, and upgrading away from it stays documented. |
+
+The designation describes the project's confidence in these instructions. It
+does not limit which release you may run. If you can recover a failed upgrade
+yourself, you may install any published release.
+
+Each upgrade and rollback entry uses one of these statuses:
 
 | Status | Meaning |
 | --- | --- |
@@ -72,11 +93,14 @@ error does not show that, so these entries rely on recorded evidence, not on
 the migration chain.
 
 <!-- release-compatibility-matrix:start -->
-| Release | State | Direct upgrade from | Code-only rollback to | Alembic head | Recovery when code-only rollback is unavailable |
-| --- | --- | --- | --- | --- | --- |
-| v2.5.0 | Released | **Unsupported** releases before v2.5.0 (outside the support boundary; see below) | **Unsupported** releases before v2.5.0<br>**Prohibited** v2.2.1 and earlier (published security advisories; see below) | `a0faf8b2a35d` | Supported fresh-install release. Restore a verified backup onto a replacement target ([recovery](recovery.md)). |
-| v2.6.0 | Released | **Supported** v2.5.0 (project-hosted production upgrade, [release record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/DEPLOY_2026-11-25_6f0089f.md); this walkthrough, [rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md)) | **None**: v2.5.0 code still maps `issues.eligible_for_reward`, which `4fad9d362d0d` removes ([release record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/DEPLOY_2026-11-25_6f0089f.md)) | `4fad9d362d0d` | Restore a verified pre-upgrade backup onto a replacement target, or apply a reviewed fix-forward. Downgrading `4fad9d362d0d` to `a0faf8b2a35d` and then returning to v2.5.0 code is defined but **Unverified** on this layout. |
-| v2.7.0 | Pending | **Unverified** v2.6.0 (release validation pending)<br>**Unverified** v2.5.0, skipping v2.6.0 (release validation pending) | **None**: `e6f0a4b8c2d5` is forward-only | `e6f0a4b8c2d5` (expected; confirmed at release) | Restore a verified pre-upgrade backup onto a replacement target, or upgrade to a reviewed fixed release. See [Upgrading to v2.7.0](#upgrading-to-v270). |
+| Release | State | Self-hosting | Direct upgrade from | Code-only rollback to | Alembic head | Recovery when code-only rollback is unavailable |
+| --- | --- | --- | --- | --- | --- | --- |
+| v2.5.0 | Released | **Supported**: fresh install rehearsed ([rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md), leg A) | **Unsupported** releases before v2.5.0 (outside the support boundary; see below) | **Unsupported** releases before v2.5.0<br>**Prohibited** v2.2.1 and earlier (published security advisories; see below) | `a0faf8b2a35d` | Oldest supported release (ships a fresh-install bundle; new installations start from the supported fresh-install release instead). Restore a verified backup onto a replacement target ([recovery](recovery.md)). |
+| v2.6.0 | Released | **Supported**: install v2.5.0 then upgrade, rehearsed ([rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md), leg A; the `exact` audit check and reboot test were not run on this hop) | **Supported** v2.5.0 (project-hosted production upgrade, [release record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/DEPLOY_2026-11-25_6f0089f.md); this walkthrough, [rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md)) | **None**: v2.5.0 code still maps `issues.eligible_for_reward`, which `4fad9d362d0d` removes ([release record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/DEPLOY_2026-11-25_6f0089f.md)) | `4fad9d362d0d` | Restore a verified pre-upgrade backup onto a replacement target, or apply a reviewed fix-forward. Downgrading `4fad9d362d0d` to `a0faf8b2a35d` and then returning to v2.5.0 code is defined but **Unverified** on this layout. |
+| v2.7.0 | Released | **Supported**: rehearsed on release candidate `021d625`, not on the tag: fresh install and v2.6.0 → candidate upgrade ([rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md), legs A and B), under the procedure before `SOP-TEST-004`. The tag `f4b1e39` adds documentation, including handbook corrections made after that rehearsal, and one test; those corrections were not rehearsed again | **Supported** v2.6.0 (project-hosted production upgrade, [release record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/DEPLOY_2026-11-30_f4b1e39.md))<br>**Unverified** v2.5.0, skipping v2.6.0 (no skipped-release run of the tagged release) | **None**: `e6f0a4b8c2d5` is forward-only | `e6f0a4b8c2d5` | Restore a verified pre-upgrade backup onto a replacement target, or upgrade to a reviewed fixed release. See [Upgrading to v2.7.0](#upgrading-to-v270). |
+| v2.7.1 | Released | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run. It fixes security problems in v2.7.0; see [Security notices](#security-notices) | **Unverified** v2.7.0 (security and bug-fix release published without the handbook's release rehearsals; no migration, so the database is unchanged) | **Unverified** v2.7.0 (same Alembic head; not rehearsed) | `e6f0a4b8c2d5` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
+| v2.7.2 | Released | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run. It fixes a problem in v2.5.0 to v2.7.1; see [Security notices](#security-notices) | **Unverified** v2.7.1 (bug-fix release published without the handbook's release rehearsals; no migration, so the database is unchanged) | **Unverified** v2.7.1 (same Alembic head; not rehearsed) | `e6f0a4b8c2d5` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
+| v2.7.3 | Released | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run. It fixes a security problem in v2.5.0 to v2.7.2; see [Security notices](#security-notices) | **Unverified** v2.7.2 (security release published without the handbook's release rehearsals; no migration, so the database is unchanged) | **Unverified** v2.7.2 (same Alembic head; not rehearsed) | `e6f0a4b8c2d5` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
 <!-- release-compatibility-matrix:end -->
 
 **Releases before v2.5.0** fall outside this handbook's documented upgrade
@@ -124,6 +148,99 @@ A CI check (`scripts/check_release_compatibility_matrix.py`) keeps the
 mechanical facts in this table aligned with the release tags, their Alembic
 heads and the forward-only register. It cannot verify a compatibility claim;
 those rest on the linked evidence.
+
+## Security notices
+
+A notice here applies whether or not the release that fixes the problem has
+been validated for self-hosting. Each notice says who can reach the problem on
+a self-hosted installation, what you can do before upgrading, and how much of
+the upgrade has been rehearsed.
+
+### v2.5.0 to v2.7.2: fixed in v2.7.3 (2026-12-11)
+
+v2.7.3 fixes the problem in the table below. **It was published on 2026-12-11:
+[v2.7.3](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.3). Upgrade to it; until you do, the advice in the last
+column is what you can do.** It has no database migration.
+**Its upgrade from v2.7.2 has not been rehearsed with this handbook yet**, and
+neither has a fresh installation followed by that upgrade. Take the backup in
+step 5 and keep it until v2.7.3 has run correctly for a while. If the upgrade
+fails, restoring that backup is the way back.
+
+| Problem in v2.5.0 to v2.7.2 | Who can reach it on your installation | What could happen | Until you upgrade |
+| --- | --- | --- | --- |
+| Several rent and Interpretation reads stopped limiting themselves to the class being viewed. | Any teacher account on the installation, by opening the Rent page; nothing unusual is needed. It matters only when the installation holds more than one class, including several classes of one teacher. | **Waiver History** on the Rent page lists the most recent rent waivers from every class on the installation, including other teachers' classes. A row from another class shows its internal seat number, the bill's due date, when it was waived, and the note the waiving teacher typed. Interpretation's obligation observations count other classes' obligations in the same payroll cycle, and payroll completion stores those values; upgrading does not rewrite cycles stored before it. No money, payment or waiver moves between classes. | Don't put names or other identifying details in rent waiver notes. If teachers you do not trust share the installation, keep it reachable only by trusted users until you upgrade. Read Interpretation's obligation figures for cycles completed before the upgrade with caution. |
+
+v2.4.5 had the same problem. It is older than this handbook's supported
+releases; see the note under the release compatibility matrix.
+
+**Starting a new installation now.** The supported fresh-install release,
+v2.7.0, has this problem. A new installation with one teacher and practice
+data exposes nothing to anyone else, so it remains a safe starting point:
+upgrade it before a second teacher or real students join.
+
+### v2.5.0 to v2.7.1: fixed in v2.7.2 (2026-12-11)
+
+v2.7.2 fixes the problem in the table below. **It was published on 2026-12-11:
+[v2.7.2](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.2). Upgrade to it; until you do, the advice in the last
+column is what you can do.** It has no database migration.
+**Its upgrade from v2.7.1 has not been rehearsed with this handbook yet**, and
+neither has a fresh installation followed by that upgrade. Take the backup in
+step 5 and keep it until v2.7.2 has run correctly for a while. If the upgrade
+fails, restoring that backup is the way back.
+
+| Problem in v2.5.0 to v2.7.1 | Who can cause it on your installation | What could happen | Until you upgrade |
+| --- | --- | --- | --- |
+| The installer requires exactly PostgreSQL 14.24. On 2026-12-07 Ubuntu replaced it with the 14.25 security update (USN-9533-1). | Nobody has to do anything: Ubuntu's own security update sets it off. | On a new server, `apply host` stops with `trusted APT candidate must be PostgreSQL 14.24`. On a running installation, once Ubuntu installs the update, `check host` and `check postgres` fail. Holding PostgreSQL at 14.24, or going back to it, to make those messages go away leaves the server without the 14.25 security fixes, including the `pg_restore` problem below. | Keep Ubuntu security updates on. Expect those two checks to fail until you upgrade, and don't hold back or downgrade PostgreSQL to pass them. Don't install PostgreSQL yourself to get past `apply host` ([Troubleshooting](troubleshooting.md#postgresql-package-version)). |
+
+**Check `pg_restore` before any restore.** No release changes this
+handbook's restore steps, so this applies whichever release you run. Before
+PostgreSQL 14.25, `pg_restore` can run code from a crafted archive
+(CVE-2026-116314). Recovery points are encrypted to your public key but not
+signed, so anyone who can write to where you keep them can make one that
+decrypts like a real one. [Recovery](recovery.md) runs `pg_restore` on the
+server as `cthowner`, and Part 7's restore drill runs it on your own computer
+as you. Before either, run `pg_restore --version` on the machine doing the
+restore and continue only if it reports 14.25 or later, and keep your backup
+storage writable only by you. v2.7.2 adds this version check to the project's
+own backup tool, not to this handbook's procedures.
+
+**Starting a new installation now.** The supported fresh-install release,
+v2.7.0, has the 14.24 requirement, so on a server with Ubuntu's current
+packages, a new installation that follows this handbook stops at `apply host`.
+Don't downgrade PostgreSQL to get past it. v2.7.2 ships the same fresh-install
+bundle and is to become the supported fresh-install release once its fresh
+installation has been rehearsed with this handbook.
+
+### v2.7.0: fixed in v2.7.1 (2026-12-06)
+
+v2.7.1 fixes the problems below. **It was published on 2026-12-06:
+[v2.7.1](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.1). Upgrade to it; until you do, the protections in the last
+column are what you can do.** It has no database migration. **Its upgrade from v2.7.0 has
+not been rehearsed with this handbook yet**, and neither has a fresh
+installation followed by that upgrade. Take the backup in step 5 and
+keep it until v2.7.1 has run correctly for a while. If the upgrade fails,
+returning to v2.7.0 code is possible because the database does not change, but
+that return is also unrehearsed; restoring the backup is the rehearsed way
+back.
+
+| Problem in v2.7.0 | Who can cause it on your installation | What could happen | Until you upgrade |
+| --- | --- | --- | --- |
+| Formatted text in store items, insurance policies and claim notes uses a version of the Markdown library that is very slow on some inputs (CVE-2019-25781). | Anyone who can sign in as a teacher. If people you don't know can reach `/admin/signup`, that includes anyone who signs up. | One crafted description can keep the server busy for minutes each time a page shows it, so the site slows down or stops answering. No data is read or changed. | Make sure only people you trust can reach `/admin/signup`, or keep the whole site out of reach of untrusted people (see below). |
+| The text editor on some teacher and student pages is loaded from a public package server without a fixed version or an integrity check. | Whoever controls the newest release of the `easymde` package. No problem with that package is known. | If that package were ever replaced with harmful code, it would run in your users' browsers while they are signed in. | Nothing short of editing the templates. Upgrade instead. |
+| The `cryptography` library ships an older copy of OpenSSL. | No way to reach the fixed OpenSSL problems is known: CTH uses this library only to encrypt stored names and authenticator secrets, and the problems concern network connections, very large inputs and features CTH does not use. | Nothing known. The update is precautionary. | Nothing needed. |
+
+The other v2.7.1 changes affect the project's own servers and development
+tools, not your installation, except one: the teacher's rent page in v2.7.0
+gets slower as rent history grows. The [CHANGELOG](https://github.com/timwonderer/classroom-token-hub/blob/main/CHANGELOG.md)
+lists everything.
+
+**Starting a new installation now.** Install v2.7.0 as this handbook
+describes, and keep the installation out of reach of anyone you do not trust
+until it runs v2.7.1. While only trusted people can reach it, nobody else can
+cause the problems above. Any method that does this is fine: this handbook
+documents the [Cloudflare Access gate](part-7-keep-it-running.md#710-optional-maintenance-mode-with-cloudflare-access),
+and a firewall that admits only your own address, a VPN, a private network or
+a server reachable only from your own computer work equally well.
 
 ## Releases with extra upgrade requirements
 

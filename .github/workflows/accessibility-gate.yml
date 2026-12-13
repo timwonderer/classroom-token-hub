@@ -7,6 +7,8 @@ on:
       - 'static/css/**'
       - 'static/js/**'
       - 'tests/test_username_retention_check_browser.py'
+      - 'tests/helpers/browser.py'
+      - 'tests/test_browser_launch_guard.py'
       - 'tests/test_axe_*.py'
       - 'tests/axe_coverage_exemptions.json'
       - 'tests/a11y_fixtures/**'
@@ -68,6 +70,11 @@ jobs:
           pip install pytest pytest-playwright
           playwright install chromium --with-deps
 
+      # Tests run Chromium sandboxed (tests/helpers/browser.py). Its sandbox needs unprivileged user
+      # namespaces, which Ubuntu 24.04's AppArmor restricts; this runner is discarded after the job.
+      - name: Allow the Chromium sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Initialize Database
         env:
           FLASK_APP: app
@@ -128,10 +135,10 @@ jobs:
           echo "♿ Running template-scoped accessibility audit..."
           pytest tests/test_accessibility.py -v
 
-      - name: Check username retention interaction in Chromium
+      - name: Check username retention interaction in Chromium, sandboxed
         env:
           DATABASE_URL: postgresql://user:password@localhost:5432/classroom_test_db
-        run: pytest -q tests/test_username_retention_check_browser.py
+        run: pytest -q tests/test_username_retention_check_browser.py tests/test_browser_launch_guard.py
 
       # Hard stop: axe-core runs in Chromium on every PR that touches templates or
       # styles, over two canonical render paths: the real-route sweep and the

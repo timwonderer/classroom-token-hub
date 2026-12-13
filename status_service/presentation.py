@@ -110,15 +110,18 @@ def overall_observation(checks, measurements, notices, *, now: datetime | None =
     now = now or datetime.now(timezone.utc)
     rows = {row["key"]: row for row in checks}
     core = [rows[key] for key in ("endpoint", "database") if key in rows]
-    checked = [parse_time(row["checked_at"]) for row in core
+    checked = [parse_time(row["checked_at"]) for row in checks if row["key"] != "gate"
                if row["state"] in {"PASS", "FAIL"} and row["checked_at"]]
     checked_at = min(checked) if checked else None
     gate = rows.get("gate")
+    scheduler = rows.get("background_jobs")
     if gate and gate["state"] == "FAIL":
         # Gate messaging (DOM-OPS-001): an access restriction, never a health claim.
         state, detail = "maintenance", "Access is temporarily restricted while we work on Classroom Token Hub."
     elif any(row["state"] == "FAIL" for row in core):
         state, detail = "unavailable", "An application or database availability check failed."
+    elif scheduler and scheduler["state"] == "FAIL":
+        state, detail = "degraded", "Automatic processing is not executing as expected; scheduled work may be delayed."
     elif notices or any(item["collection_state"] == "OK" and (item["http_5xx_count"] or not_found_failures_signal(item))
                         for item in measurements):
         # Owner ruling 2026-10-02: hall-pass requests not found, at the card's
@@ -127,8 +130,8 @@ def overall_observation(checks, measurements, notices, *, now: datetime | None =
         state = "degraded"
         detail = ("An operator notice or recent server errors need attention." if notices else
                   "Recent requests show signs of a possible problem: server errors, or hall-pass requests not found.")
-    elif len(core) == 2 and all(row["state"] == "PASS" for row in core):
-        state, detail = "available", "The app is responding and its database connection check passed."
+    elif len(core) == 2 and all(row["state"] == "PASS" for row in core) and scheduler and scheduler["state"] == "PASS":
+        state, detail = "available", "The app is responding, its database connection check passed, and automatic processing was recently observed."
     else:
         state, detail = "unknown", "The latest availability checks could not verify the app."
     return {"state": state, **HERO[state], "detail": detail, "checked_at": checked_at,

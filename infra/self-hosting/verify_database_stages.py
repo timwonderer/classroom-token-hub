@@ -1,6 +1,6 @@
-"""Exercise the real stage SQL and B1 installer on two roles in a scratch PG14.24 cluster.
+"""Exercise the real stage SQL and B1 installer on two roles in a scratch PG14.25 cluster.
 
-Run with the release virtualenv and PostgreSQL 14.24 binaries first on PATH.
+Run with the release virtualenv and PostgreSQL 14.25 binaries first on PATH.
 Only Ubuntu cluster discovery and OS runuser are replaced by private test bindings.
 """
 import os
@@ -16,8 +16,8 @@ import host
 
 
 def main():
-    if not host.command('pg_dump','--version').startswith('pg_dump (PostgreSQL) 14.24'):
-        raise SystemExit('select PostgreSQL 14.24 on PATH')
+    if not host.command('pg_dump','--version').startswith('pg_dump (PostgreSQL) 14.25'):
+        raise SystemExit('select PostgreSQL 14.25 on PATH')
     with tempfile.TemporaryDirectory(prefix='cth-b2-pg-',dir='/tmp') as directory:
         tmp = Path(directory)
         data = tmp/'data'
@@ -29,7 +29,7 @@ def main():
                 verify(tmp)
             finally:
                 host.command('pg_ctl','-D',data,'-w','stop')
-    print('Verified stage SQL, fresh schema and grants, target refusals, and read-only rechecks on PostgreSQL 14.24.')
+    print('Verified stage SQL, fresh schema and grants, target refusals, and read-only rechecks on PostgreSQL 14.25.')
 
 
 def verify(tmp):

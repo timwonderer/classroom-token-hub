@@ -43,6 +43,7 @@ from tests.helpers.canonical_classroom import login_student, login_teacher
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
 from tests.test_live_test_round2_regressions import _seed_hall_pass_policy
+from tests.helpers.browser import launch_chromium
 
 MARKER = "__S1_S4_XSS_FIRED__"
 PAYLOAD = f'<img src=x onerror="window.{MARKER}=true">'
@@ -166,7 +167,7 @@ def test_hall_pass_destination_cannot_execute_in_teacher_history_view(app, clien
     )
     with sync_playwright() as p:
         try:
-            browser = p.chromium.launch(headless=True)
+            browser = launch_chromium(p)
         except Exception as exc:  # pragma: no cover - browser installation varies
             skip_or_fail_without_browser(exc)
 

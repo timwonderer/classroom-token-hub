@@ -123,6 +123,11 @@ def _release_ownership() -> None:
             # connection stays open, until the jobs it was guarding are
             # truly done, not just asked to stop.
             scheduler.shutdown(wait=True)
+            # APScheduler retains registered executors after shutdown, but the
+            # underlying thread pool cannot be restarted. Remove it only after
+            # in-flight jobs finish; start() will create a fresh default pool
+            # when this process next acquires ownership (e.g. after a DB restart).
+            scheduler.remove_executor("default", shutdown=False)
         if _owner_connection is not None:
             try:
                 _owner_connection.close()

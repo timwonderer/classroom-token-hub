@@ -97,8 +97,8 @@ def host_stage(action,cfg):
         versions = []
         for name in PG_PACKAGES:
             policy = command('apt-cache','policy',name)
-            match = re.search(r'^\s*Candidate:\s+(14\.24[-+][^\s]+)$',policy,re.M)
-            require(match, 'trusted APT candidate must be PostgreSQL 14.24: '+name)
+            match = re.search(r'^\s*Candidate:\s+(14\.25[-+][^\s]+)$',policy,re.M)
+            require(match, 'trusted APT candidate must be PostgreSQL 14.25: '+name)
             versions.append(name+'='+match[1])
         # Suppress distro default listeners before the packages' post-install scripts.
         command('systemctl','mask','nginx.service','redis-server.service')
@@ -139,7 +139,7 @@ def host_stage(action,cfg):
             finally:
                 os.umask(previous)
                 archive.unlink()
-    require(all(re.match(r'^14\.24[-+]', package_version(p)) for p in PG_PACKAGES),'requires PostgreSQL 14.24 packages')
+    require(all(re.match(r'^14\.25[-+]', package_version(p)) for p in PG_PACKAGES),'requires PostgreSQL 14.25 packages')
     require(command('/usr/bin/python3.10','--version').startswith('Python 3.10.'),'requires Python 3.10')
     version, python = interpreter(cfg)
     if version in STANDALONE:
@@ -174,7 +174,7 @@ def postgres_stage(action,cfg):
     clusters = command('pg_lsclusters','--no-header').splitlines()
     require(len(clusters) == 1 and clusters[0].split()[:4] == ['14','main',PGPORT,'online'],
             'expected one online PostgreSQL 14 main cluster')
-    require(sql('postgres','postgres','SHOW server_version_num') == '140024','requires PostgreSQL server 14.24')
+    require(sql('postgres','postgres','SHOW server_version_num') == '140025','requires PostgreSQL server 14.25')
     require(sql('postgres','postgres','SHOW listen_addresses') in ('','localhost','127.0.0.1','::1'),
             'PostgreSQL must use a local listener')
     if action == 'apply':

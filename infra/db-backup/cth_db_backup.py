@@ -227,6 +227,22 @@ def client_version_mismatches(client_majors, server_majors):
             if cmaj != smaj]
 
 
+# CVE-2026-116314: pg_restore before these minors can run code from a crafted archive.
+# Restored artifacts are age-encrypted to a public recipient and unsigned, so whoever
+# can write to the backup remote can supply one.
+PG_RESTORE_FIXED_MINOR = {14: 25, 15: 20, 16: 16, 17: 12, 18: 7}
+
+
+def pg_restore_unpatched(version_text):
+    """True for a ``pg_restore --version`` older than the CVE-2026-116314 fix.
+    Majors before 14 never got one; majors after 18 shipped with it."""
+    m = re.search(r"\(PostgreSQL\)\s+(\d+)\.(\d+)", version_text)
+    if not m:
+        raise ValueError(f"unrecognised PostgreSQL version output: {version_text.strip()[:200]!r}")
+    major, minor = int(m.group(1)), int(m.group(2))
+    return major <= 18 and minor < PG_RESTORE_FIXED_MINOR.get(major, float("inf"))
+
+
 def server_major(url):
     conn = psycopg2.connect(url)
     try:
@@ -239,13 +255,17 @@ def server_major(url):
 
 def require_matching_clients(servers):
     """Refuse before any dump or restore unless pg_dump and pg_restore have the
-    same major version as every database named in ``servers`` ({label: url})."""
-    clients = {tool: parse_pg_major(subprocess.run([tool, "--version"], capture_output=True, text=True,
-                                                   check=True).stdout)
-               for tool in PG_CLIENT_TOOLS}
+    same major version as every database named in ``servers`` ({label: url}), and
+    pg_restore carries the CVE-2026-116314 fix."""
+    versions = {tool: subprocess.run([tool, "--version"], capture_output=True, text=True, check=True).stdout
+                for tool in PG_CLIENT_TOOLS}
+    clients = {tool: parse_pg_major(text) for tool, text in versions.items()}
     problems = client_version_mismatches(clients, {label: server_major(url) for label, url in servers.items()})
     if problems:
         raise RuntimeError("refusing: PostgreSQL client and server majors differ: " + "; ".join(problems))
+    if pg_restore_unpatched(versions["pg_restore"]):
+        raise RuntimeError("refusing: pg_restore predates the CVE-2026-116314 fix (needs 14.25, 15.20, 16.16, "
+                           "17.12 or 18.7 or later): " + versions["pg_restore"].strip())
 
 
 def wipe_public_schema(url):

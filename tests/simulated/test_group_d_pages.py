@@ -65,6 +65,7 @@ from tests.helpers.axe_wcag import (
 )
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 from tests.helpers.support_domain import create_class_announcement
+from tests.helpers.browser import launch_chromium
 
 # Resolved at test run time by _find_or_create_anchor_classroom(), not
 # hard-coded: this persistent world's rows are not a reproducible fixture
@@ -501,7 +502,7 @@ def test_no_axe_violations_across_group_d_pages(app, client, wcag_live_server):
 
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover - browser installation varies
             pytest.skip(f"Chromium is unavailable: {exc}")
 

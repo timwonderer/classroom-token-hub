@@ -2,6 +2,7 @@
 from functools import partial
 from http.server import ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import threading
 
@@ -16,7 +17,9 @@ def run():
     screenshots = ROOT / 'output/playwright/docs-generator-proof'
     screenshots.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        # Sandboxed, and without the operator's credentials in its environment (tests/helpers/browser.py).
+        env = {name: os.environ[name] for name in ('PATH', 'HOME', 'TMPDIR', 'LANG', 'DISPLAY') if name in os.environ}
+        browser = playwright.chromium.launch(chromium_sandbox=True, env=env)
         for name, site in [('hugo', CACHE / 'hugo/public')]:
             server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(site)))
             thread = threading.Thread(target=server.serve_forever, daemon=True)

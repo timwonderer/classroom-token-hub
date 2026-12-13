@@ -49,6 +49,7 @@ from tests.helpers.axe_wcag import (
 from tests.helpers.canonical_classroom import login_student, login_teacher
 from tests.helpers.class_domain import put_payroll_setting_in_force
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.browser import launch_chromium
 
 NOTICE_ID = "unpaid-work-notice"
 HEADING = "Students are working, but payroll hasn't been set up yet."
@@ -512,7 +513,7 @@ def test_INV_ARC_020__axe_finds_no_violations_with_the_notice_shown(app, client,
     failures = {}
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
         except Exception as exc:  # pragma: no cover - browser installation varies
             pytest.skip(f"Chromium is unavailable: {exc}")
         try:

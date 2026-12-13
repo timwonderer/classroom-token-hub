@@ -34,25 +34,56 @@ background reading if you want it.
 
 ## Which release this guide matches
 
-**Supported fresh-install release:** [v2.5.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.5.0)
+**Supported fresh-install release:** [v2.7.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.0)
 
-Two release names matter, and they can differ:
+> [!NOTE]
+> [v2.5.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.5.0) also ships a fresh-install bundle and remains a supported release, and the [release compatibility matrix](upgrades.md#release-compatibility-matrix) lists the supported upgrade paths from it. This handbook's install steps are written and validated for v2.7.0 only, so follow them with v2.7.0.
 
-| Name | What it is | Where to find it |
+**Recommended release for running installations:** [v2.7.3](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.3)
+
+Several release facts matter, and they can differ:
+
+| Name | What it tells you | Where to find it |
 | --- | --- | --- |
-| **Supported fresh-install release** | The tagged release this handbook and its fresh-install database bundle were validated against. Every new installation starts from it. | The line above, the project README, and `migrations/fresh/supported_release.json` in the repository, which is the authoritative declaration; CI checks that all three agree. |
-| **Latest stable release** | The newest published stable version of CTH. | The [Releases page](https://github.com/timwonderer/classroom-token-hub/releases) and the project README |
+| **Latest stable release** | The newest published version of CTH. Publishing a release does not mean this handbook has been checked against it. | The [Releases page](https://github.com/timwonderer/classroom-token-hub/releases) and the project README |
+| **Support lifecycle** | Which releases this handbook still covers: every release in the [release compatibility matrix](upgrades.md#release-compatibility-matrix). | The matrix, which starts at the oldest supported release |
+| **Self-hosting validation** | Whether the project has checked this handbook's install and upgrade steps on a release: **Supported**, **Not yet validated** or **Validation withdrawn**. This is a record of past checks, not advice about which release to run. | The Self-hosting column of the [release compatibility matrix](upgrades.md#release-compatibility-matrix) |
+| **Supported fresh-install release** | The release every new installation starts from. Its fresh install was rehearsed with this handbook. Starting from it does not make it the release to keep running. | The line above, the project README, and `migrations/fresh/supported_release.json`, the authoritative declaration; CI checks that all three agree. |
+| **Upgrade paths** | Whether an upgrade from one particular release to another has been rehearsed (**Supported**) or not (**Unverified**). | The Direct upgrade from column of the [release compatibility matrix](upgrades.md#release-compatibility-matrix) |
+| **Recommended release for running installations** | The release the project currently advises every installation to run, usually because of security fixes. It is always a published release, and it can be newer than any release whose upgrade has been rehearsed. | The line above, the project README, and `release/support.json`; CI checks that all three agree. |
 
 **Install the supported fresh-install release, then upgrade.** Parts 3 to 6
 install the supported fresh-install release exactly and check it with practice
 data. Once Part 7's backup and restore drill passes, and **before real students
-join**, follow the [upgrade walkthrough](upgrades.md) to the latest stable
-release. If the two are the same, there is nothing to upgrade. With only
-practice data in it, the installation is at its safest point for a first
-upgrade.
+join**, follow the [upgrade walkthrough](upgrades.md) to the recommended release
+for running installations. If the two are the same, there is nothing to
+upgrade. With only practice data in it, the installation is at its safest point
+for a first upgrade.
 
-Install no other release from scratch. A release that isn't the supported
-fresh-install release has no validated fresh-install bundle in this guide, and
+> [!WARNING]
+> **v2.5.0 to v2.7.2 let a teacher's Rent page show other classes' rent
+> waivers. v2.7.3 fixes this and is published.** Read
+> [Security notices](upgrades.md#security-notices). Upgrade a new installation
+> before a second teacher or real students join.
+
+> [!WARNING]
+> **v2.7.0 has security problems that v2.7.1 fixes, and v2.7.1 is published.**
+> Read [Security notices](upgrades.md#security-notices). Until a new
+> installation runs v2.7.1, keep it out of reach of anyone you do not trust;
+> that section says how.
+
+> [!WARNING]
+> **v2.5.0 to v2.7.1 require PostgreSQL 14.24, which Ubuntu replaced with a
+> security update on 2026-12-07. v2.7.2 fixes this and is published.**
+> Read [Security notices](upgrades.md#security-notices). Don't hold back or
+> downgrade PostgreSQL to pass the installer's checks. For now, a new
+> installation that follows this guide stops at `apply host`; v2.7.2 is to
+> become the supported fresh-install release once its fresh installation has
+> been rehearsed.
+
+With this guide, install no other release from scratch. A release that isn't
+the supported fresh-install release has no validated fresh-install bundle in
+this guide, and
 the database stage refuses a checkout whose release has no bundle. Do not use a
 branch such as `main`, a pre-release, or an untagged commit. Testing an exact
 unreleased commit is a separate maintainer rehearsal.
@@ -76,9 +107,9 @@ procedures still need a complete rehearsal on this installation layout. Use
 them with fictional data first; reading a procedure isn't a completed test.
 Certificate renewal in this tutorial is manual.
 
-**Database support.** This installer pins PostgreSQL 14.24 from Ubuntu
-22.04. As checked on November 22, 2026, Ubuntu publishes
-`14.24-0ubuntu0.22.04.1` in Jammy's `main` security channel. Ubuntu 22.04
+**Database support.** This installer pins PostgreSQL 14.25 from Ubuntu
+22.04. As checked on December 9, 2026, Ubuntu publishes
+`14.25-0ubuntu0.22.04.2` in Jammy's `main` security channel (USN-9533-1). Ubuntu 22.04
 standard security maintenance runs through May 2027. That is separate from
 PostgreSQL 14's upstream end of life on November 12, 2026. Keep Ubuntu security
 updates enabled; an exact-version installer check is not a reason to downgrade.

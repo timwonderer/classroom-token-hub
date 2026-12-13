@@ -100,7 +100,7 @@ python3 infra/self-hosting/install.py apply host --config "$manifest"
 | `machine identity mismatch` | The manifest's `machine_id` isn't this server's. Did you rebuild the server? See [Starting over](#starting-over). |
 | `expected Ubuntu 22.04` or `expected Ubuntu x86-64` | Wrong image. Create a new Ubuntu 22.04 x86-64 server. |
 | `installation path already exists`, `service identity already exists`, `unexpected existing service unit`, `existing listening socket on a reference host port` | This server isn't empty: something was installed before. Use a fresh server. |
-| `trusted APT candidate must be PostgreSQL 14.24` | Ubuntu has moved on to a newer PostgreSQL 14 package than this release expects. Your server is fine; the release needs updating. Report it, and see [Troubleshooting](troubleshooting.md#postgresql-package-version). |
+| `trusted APT candidate must be PostgreSQL 14.25` | Ubuntu has moved on to a newer PostgreSQL 14 package than this release expects. Your server is fine; the release needs updating. Report it, and see [Troubleshooting](troubleshooting.md#postgresql-package-version). |
 | `first operation must apply host on a fresh target` | You ran `check` (or another stage) before applying `host`. |
 
 ## 5.2 postgres: the database

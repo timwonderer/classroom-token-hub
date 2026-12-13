@@ -11,10 +11,12 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 import pytest
+from sqlalchemy import text
 
 from app.extensions import db, scheduler
 from app.scheduled_tasks import init_scheduled_tasks
@@ -30,7 +32,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(autouse=True)
-def _no_scheduler_left_running():
+def _no_scheduler_left_running(monkeypatch, tmp_path):
+    monkeypatch.setenv("SCHEDULER_HEALTH_PATH", str(tmp_path / "heartbeat.json"))
     yield
     stop_scheduler_ownership()
     assert not scheduler.running
@@ -182,7 +185,8 @@ def test_a_waiting_process_takes_over_only_after_the_owner_lets_go(app):
     assert _wait_for(lambda: scheduler.running), "never took over after the lock was released"
 
 
-def test_losing_the_lock_connection_stops_the_jobs_before_reacquiring(app, monkeypatch):
+@pytest.mark.parametrize("connection_loss", ["invalidate", "terminate_backend"])
+def test_losing_the_lock_connection_stops_the_jobs_before_reacquiring(app, monkeypatch, connection_loss):
     """If the owner's connection dies, Postgres has released the lock and
     another process may take it; the jobs must stop rather than run unguarded."""
     start_scheduler_when_owner(app, retry_seconds=0.1)
@@ -192,12 +196,41 @@ def test_losing_the_lock_connection_stops_the_jobs_before_reacquiring(app, monke
     stops = []
     real_shutdown = scheduler.shutdown
     monkeypatch.setattr(scheduler, "shutdown", lambda *a, **k: (stops.append(1), real_shutdown(*a, **k)))
-    lost.invalidate()
+
+    def disconnect(connection):
+        if connection_loss == "invalidate":
+            connection.invalidate()
+        else:
+            # A server-side disconnect exercises the heartbeat exception path,
+            # as a PostgreSQL restart does, without restarting the test server.
+            pid = connection.connection.dbapi_connection.get_backend_pid()
+            with app.app_context(), db.engine.connect() as control:
+                assert control.execute(
+                    text("SELECT pg_terminate_backend(:pid)"), {"pid": pid}
+                ).scalar()
+
+    disconnect(lost)
 
     assert _wait_for(lambda: stops), "the scheduler kept running after its lock connection died"
     assert _wait_for(
         lambda: scheduler.running and scheduler_ownership._owner_connection not in (None, lost)
     ), "never re-acquired the lock on a new connection"
+
+    # Running state and lock ownership do not prove that the executor survived
+    # recovery. Exercise the real pool after two successive connection losses.
+    for recovery in range(2):
+        if recovery:
+            lost = scheduler_ownership._owner_connection
+            disconnect(lost)
+            assert _wait_for(
+                lambda: scheduler.running
+                and scheduler_ownership._owner_connection not in (None, lost)
+            ), "never recovered from the second connection loss"
+        completed = threading.Event()
+        scheduler.add_job(completed.set, "date", id=f"recovery-probe-{recovery}")
+        assert completed.wait(timeout=5), "recovered scheduler could not execute a job"
+        with app.app_context():
+            assert try_acquire_scheduler_lock(db.engine) is None
 
 
 def test_a_job_still_executing_is_waited_out_before_ownership_is_released(app, monkeypatch):
@@ -233,14 +266,6 @@ def test_a_job_still_executing_is_waited_out_before_ownership_is_released(app, m
         return real_shutdown(*a, **kw)
 
     monkeypatch.setattr(scheduler, "shutdown", _signaling_shutdown)
-
-    # The module-level `scheduler` singleton is reused across every test in
-    # this file; a prior test's shutdown() leaves its default executor's
-    # stdlib ThreadPoolExecutor permanently shut down, and start() only
-    # creates a fresh one when none is registered. Drop it so this test's
-    # job actually runs on a live pool, matching the one long-lived gunicorn
-    # worker this module is designed for.
-    scheduler._executors.pop("default", None)
 
     owner_thread = start_scheduler_when_owner(app, retry_seconds=0.1)
     assert _wait_for(lambda: scheduler.running)
@@ -285,3 +310,21 @@ def test_the_gunicorn_worker_hook_is_the_path_that_starts_the_scheduler(monkeypa
     config = runpy.run_path(str(REPO_ROOT / "gunicorn.conf.py"))
     config["post_worker_init"](worker=None)
     assert len(calls) == 1
+
+
+def test_registered_probe_executes_on_default_pool_and_recovers(app, monkeypatch, tmp_path):
+    from tests.helpers import temporal
+    from app.scheduler_health import PROBE_JOB_ID
+    path = tmp_path / 'shared-execution.json'
+    monkeypatch.setenv('SCHEDULER_HEALTH_PATH', str(path))
+    start_scheduler_when_owner(app, retry_seconds=0.05)
+    assert _wait_for(lambda: scheduler.running and scheduler.get_job(PROBE_JOB_ID) is not None)
+    assert scheduler.get_job(PROBE_JOB_ID).executor == 'default'
+    scheduler.modify_job(PROBE_JOB_ID, next_run_time=temporal.now())
+    assert _wait_for(path.exists)
+    previous = path.read_bytes()
+    stop_scheduler_ownership()
+    start_scheduler_when_owner(app, retry_seconds=0.05)
+    assert _wait_for(lambda: scheduler.running and scheduler.get_job(PROBE_JOB_ID) is not None)
+    scheduler.modify_job(PROBE_JOB_ID, next_run_time=temporal.now())
+    assert _wait_for(lambda: path.read_bytes() != previous)

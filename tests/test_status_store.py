@@ -96,10 +96,12 @@ def test_history_returns_gaps_without_writes(database):
 
 
 def platform_record(at=NOW, failed=False):
-    return {"schema_version": "platform-check-v1", "received_at": at.isoformat(), "checks": [
+    return {"schema_version": "platform-check-v3", "received_at": at.isoformat(), "checks": [
         {"key": "endpoint", "outcome": "PASS", "checked_at": at.isoformat(), "diagnostic": "HTTP_OK"},
         {"key": "database", "outcome": "FAIL" if failed else "PASS", "checked_at": at.isoformat(),
          "diagnostic": "DATABASE_UNAVAILABLE" if failed else "DATABASE_REACHABLE"},
+        {"key": "gate", "outcome": "PASS", "checked_at": at.isoformat(), "diagnostic": "GATE_OPEN"},
+        {"key": "background_jobs", "outcome": "PASS", "checked_at": at.isoformat(), "diagnostic": "SCHEDULER_EXECUTING"},
     ]}
 
 

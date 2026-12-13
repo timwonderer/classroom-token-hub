@@ -11,6 +11,7 @@ from app.models import AttendanceReasonCode, AttendanceSession, PayrollEvent, Tr
 from app.services.context_resolver import CanonicalContext
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.axe_wcag import wcag_live_server  # noqa: F401 -- pytest fixture injection
+from tests.helpers.browser import launch_chromium
 
 
 def _detail_url(client, public_id):
@@ -127,7 +128,7 @@ def test_rendered_interval_disclosures_work_by_keyboard_on_mobile(app, client, w
         session_data = dict(session)
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
         except Exception as exc:
             pytest.skip(f'Chromium is unavailable: {exc}')
         with browser:

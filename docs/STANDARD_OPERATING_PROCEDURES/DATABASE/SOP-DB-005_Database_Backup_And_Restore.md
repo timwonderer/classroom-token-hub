@@ -2,11 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DB-005       | 1.0     | 2026-11-25     | —          | Normative (SOP Tier 2) |
-
-> [!IMPORTANT]
-> **Not yet installed.** Until the install record of §XII exists, the only recovery points are the pre-release
-> points of `SOP-DEP-002` §VII.A.
+| SOP-DB-005       | 1.1     | 2026-12-01     | 1.0        | Normative (SOP Tier 2) |
 
 ## I. Purpose
 
@@ -125,7 +121,7 @@ Plan §7 and §8 give the background.
 | D3 | Drive unlocks from the keychain unattended | **Settled 2026-11-25:** yes (the keychain on macOS, a `/etc/crypttab` key file on Linux), so a purge never waits for a manual unlock | new |
 | D4 | Longest a pre-destruction point may survive (computer asleep, drive detached, baseline failing) | **Settled 2026-11-25:** nothing beyond the job itself. It deletes outdated points, a failed run notifies, and the owner deletes by hand any it could not. A solo-maintained project, not a service: no deadline | F2, F3 |
 | D5 | Pre-release points | **Settled 2026-11-25:** §VIII.3. The 14 older ones in `~/cth-backup/` were deleted the same day | new |
-| D6 | Second `age` recipient kept offline | **Settled 2026-11-25:** three recipients, the owner's key (password manager) and two YubiKeys (`age-plugin-yubikey`), one kept away from the computer | F7 |
+| D6 | Second `age` recipient kept offline | **Settled 2026-11-25, revised 2026-12-01:** two recipients, the owner's key (password manager) and one YubiKey (`age-plugin-yubikey`) | F7 |
 | D7 | Application secrets stored off the droplet, apart from the drive | **Settled 2026-11-25:** in the owner's password manager | F8 |
 | D8 | Deletions other than seat, class or user (expired recovery codes, cleared claim hashes) | **Settled 2026-11-25:** accepted when captured. Time-bound codes carry their expiry, so a restored expired code must still be refused | F4 |
 | D9 | Restoring after total loss without the no-resurrection check | **Settled 2026-11-25:** by cause (§X.3) | F6 |
@@ -142,6 +138,9 @@ Plan §7 and §8 give the background.
 ---
 
 ## Change Notes
+
+**Version 1.1 (2026-12-01):** Owner ruling: D6 uses one YubiKey, not two, so points are encrypted to two
+recipients. Installed the same day (`docs/ops/audits/BACKUP_INSTALL_2026-12-01.md`); the not-installed notice is removed.
 
 **Version 1.0 (2026-11-25):** First issue, effective on issue (owner ruling). Places the existing `cth_db_backup.py`
 on the operator's computer (macOS or Linux, `cth_backup_scheduled.py` under launchd or systemd) with an encrypted
