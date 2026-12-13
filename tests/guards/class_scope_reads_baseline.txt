@@ -11,7 +11,6 @@ app/feats/identity_feat.py::unclaim_student_seat::IdentityProfile 1
 app/feats/insurance_claim_feat.py::_enforce_transaction_submission::EntitlementEvent 1
 app/feats/insurance_coverage_renewal_feat.py::list_renewable_insurance_entitlements::EntitlementEvent 2
 app/feats/penalty_feat.py::execute_teacher_penalty::Transaction 1
-app/feats/prod.py::_record_payroll_event_impl::Transaction 1
 app/feats/reconcile_rent_feat.py::_grant_period_start_perks::RentSettings 1
 app/feats/rent_payment_feat.py::pay_rent::RentSettings 1
 app/feats/satisfy_obligation_feat.py::satisfy_obligation::ObligationAssessment 1
