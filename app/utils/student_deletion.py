@@ -169,6 +169,8 @@ def _delete_student_scoped_rows(
     scoped_class_id,
 ):
     """Delete records that are scoped directly to the student being removed."""
+    if not scoped_class_id:
+        raise ValueError("Deleting a student's rows requires the seat's class_id")
     if entitlement_ids:
         PendingAction.query.filter(
             PendingAction.entitlement_id.in_(entitlement_ids)
@@ -184,8 +186,6 @@ def _delete_student_scoped_rows(
             IssueStatusHistory.issue_id.in_(issue_ids)
         ).delete(synchronize_session=False)
 
-    if not scoped_class_id:
-        raise ValueError("Deleting a student's rows requires the seat's class_id")
     if seat_ids_for_student:
         # Only the removed seats' queued actions; classmates' actions survive.
         PendingAction.query.filter(
