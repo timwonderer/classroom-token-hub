@@ -105,7 +105,8 @@ Only the following governed items may vary what a page shows. Each is a fact, no
 | 418 reassurance "Visiting this page changes nothing." (§IX.4) | §IX.4 | a 418 response to a safe-method request only |
 
 No other input changes what a page shows. A request header, query, cookie value or form field never selects a
-row, a title, a body, a level, an icon or wording. The `Accept` header selects only the representation (§XII.1).
+row, a title, a body, a level, an icon or wording, except that the decoded cookie's role selects the
+safe-destination link target and label (§VII.1). The `Accept` header selects only the representation (§XII.1).
 
 ### V.5 Required content
 
