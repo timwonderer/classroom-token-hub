@@ -1,8 +1,6 @@
 import hashlib
 import json
 
-from app.models import Transaction
-
 
 IDEMPOTENT_TRANSACTION_TYPES = frozenset(
     {
@@ -100,26 +98,6 @@ def void_refund_key(transaction_id):
     return build_transaction_idempotency_key(
         "void", "transaction", transaction_id, "refund"
     )
-
-
-def get_idempotent_transaction(
-    idempotency_key, class_id=None, seat_id=None, type=None, feat_code=None
-):
-    if not idempotency_key:
-        return None
-
-    query = Transaction.query.filter(Transaction.idempotency_key == idempotency_key)
-    if class_id:
-        query = query.filter(Transaction.class_id == class_id)
-
-    if seat_id:
-        query = query.filter(Transaction.seat_id == seat_id)
-    if type:
-        query = query.filter(Transaction.type == type)
-    if feat_code:
-        query = query.filter(Transaction.feat_code == feat_code)
-
-    return query.first()
 
 
 def _command_fingerprint(
