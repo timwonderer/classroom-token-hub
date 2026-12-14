@@ -65,7 +65,7 @@ Interpretation obligation figures on cycles computed while obligation reads were
 following v2.7.3, which restored class scope on those reads. It also adds a required PR check that fails
 when a class-owned query loses `class_id` ([#1944](https://github.com/timwonderer/classroom-token-hub/pull/1944)). There is no migration, and head `e6f0a4b8c2d5`
 is forward-only. The supported fresh-install release is v2.7.0; the recommended release for running
-installations is v2.7.3. Every release-scoped check passed ([#1949](https://github.com/timwonderer/classroom-token-hub/issues/1949)). The one follow-up is [#1947](https://github.com/timwonderer/classroom-token-hub/issues/1947):
+installations is v2.7.4. Every release-scoped check passed ([#1949](https://github.com/timwonderer/classroom-token-hub/issues/1949)). The one follow-up is [#1947](https://github.com/timwonderer/classroom-token-hub/issues/1947):
 manual payments silently merge identical submissions.
 
 Recent releases also delivered Copy Configuration between classes, canonical temporal resolution,
