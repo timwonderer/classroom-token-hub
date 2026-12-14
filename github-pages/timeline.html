@@ -1136,7 +1136,7 @@
 <li><strong>Simple interest is truly simple.</strong> Interest already paid into savings no longer earns more interest for classes on simple interest.</li>
 <li><strong>Students see their projected pay</strong> for work not yet paid, including a running estimate for the session in progress.</li>
 <li><strong>Two rare slowdowns are fixed.</strong> Background tasks that settle balances and charge rent could block each other; they no longer do.</li>
-<li><strong>Logs no longer record student names.</strong> The app no longer records web addresses, typed names or form values in its logs.</li>
+<li><strong>Fewer student details reach the logs.</strong> Logs no longer record web addresses, and a failed database statement no longer writes the values it was saving.</li>
 <li><strong>A cleaner foundation for upgrades.</strong> The database history now starts at the public launch, which keeps future installs and upgrades simpler.</li>
 </ul>
                             </div>
@@ -1235,9 +1235,9 @@
                             <div class="tl-body">
                                 <p>Hardening that follows on from the v2.7.3 fix.</p>
 <ul>
-<li><strong>Interpretation withholds obligation readings for cycles computed between November 14 and December 11</strong> and shows a notice instead. Every other reading is unchanged.</li>
+<li><strong>Interpretation withholds obligation readings for cycles the hosted service computed between November 14 and December 11</strong> and shows a notice instead. Every other reading is unchanged.</li>
 <li><strong>Removing students, payroll corrections, store redemptions, and support tickets now require the class itself.</strong> None of these could reach another class before; now each one checks.</li>
-<li><strong>A new automatic check blocks any future change</strong> that drops the class condition from these queries.</li>
+<li><strong>A new automatic check catches changes</strong> that drop the class condition from class-owned queries in the app’s services and features.</li>
 </ul>
                             </div>
                         </details>
