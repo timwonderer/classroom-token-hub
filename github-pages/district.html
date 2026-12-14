@@ -33,7 +33,7 @@
                 </div>
                 <div class="landing-welcome">
                     <h1>For District Partners</h1>
-                    <small>Last updated: December 6, 2026</small>
+                    <small>Last updated: December 14, 2026</small>
                     <a href="index.html" target="_self" class="floating-back-widget">
                         <span class="material-symbols-outlined" aria-hidden="true">arrow_circle_left</span>
                         <span>Return to Home</span>
@@ -61,6 +61,7 @@
                             <li><a href="#compliance">School adoption &amp; accessibility</a></li>
                             <li><a href="#financial-data">Financial data</a></li>
                             <li><a href="#what-not-do">Use of information</a></li>
+                            <li><a href="#about-this-page">About this page</a></li>
                             <li><a href="#contact-info">Contact information</a></li>
                         </ul>
                     </nav>
@@ -89,7 +90,7 @@
 
                     <section class="public-section" id="class-isolation">
                         <h2>2. Class Boundaries and Shared Accounts</h2>
-                        <p>Classroom economy records belong to a particular class and student participation record. Teachers work in the selected class they own, and students access the classes they have joined.</p>
+                        <p>Classroom economy records belong to a particular class and student participation record. Teachers work in the selected class they own, and students access the classes they have joined. The application is designed to keep each class’s records separate. From November 14 to December 11, 2026, a defect broke this boundary for one page: a teacher’s Rent page could receive rent-waiver records from other classes, including each waiving teacher’s note as typed. Student names from class rosters were not shown. It was fixed in v2.7.3; the <a href="timeline.html">timeline</a> describes it.</p>
                         <p>A single sign-in account can participate in multiple classes. A signed-in student can add another class after matching that class’s roster. This shares account credentials across those memberships; it does not combine their balances, attendance, purchases, or classroom economy history. Matching names alone do not merge accounts.</p>
                         <p>System administrators handle support reports and operational information. Teachers can also share a hall-pass verification link with school staff, as described below.</p>
                     </section>
@@ -113,12 +114,12 @@
                         <p><strong>Unclaim a student:</strong> disconnects the sign-in account while preserving the class participation record, balance, activity, and items for the next claimant. The teacher re-enters the names to use for claiming. Use this when the wrong account claimed a roster entry or a student needs to consolidate accounts. A detached student account is deleted if it has no other class memberships.</p>
                         <p><strong>Delete a class or teacher account:</strong> deleting a class removes its related application records; deleting a teacher account deletes all of its classes. These actions have no archive or undelete option.</p>
                         <p><strong>Inactive teacher accounts:</strong> accounts are automatically deleted after 180 days without a successful sign-in, or after 30 days from creation if they have never signed in. Their classes are deleted through the same account-deletion process. Class activity does not reset this sign-in clock.</p>
-                        <p>Downloaded exports remain under the school’s control and are not removed by application deletion. Contact support about retention of infrastructure backups or logs.</p>
+                        <p>Downloaded exports remain under the school’s control and are not removed by application deletion. The database is backed up on a schedule to encrypted storage kept off the hosting server; only the newest verified backup is kept, and after a student, class, or teacher account is deleted, the next scheduled run takes a fresh backup; once it is verified it replaces the older one, so the deleted records leave the backups. If that backup fails, the older one is kept until a new one succeeds. Contact support about log retention.</p>
                     </section>
 
                     <section class="public-section" id="authentication">
                         <h2>6. Authentication and Security Controls</h2>
-                        <ul><li><strong>Teachers:</strong> username plus a time-based one-time password (TOTP) from an authenticator, or an enrolled passkey. The application does not use teacher email/password login.</li><li><strong>Students:</strong> username and passphrase for sign-in. The PIN is used for attendance, transfers between checking and savings, and hall passes. Purchases, rent, insurance payments and cancellation, and other entitlement use require the passphrase.</li><li><strong>Stored credentials:</strong> PINs and passphrases use salted scrypt hashes. Authenticator secrets are encrypted. Passkeys are provided by Bitwarden Passwordless.dev, which holds the public key and the teacher’s username; CTH stores the credential identifier and device name.</li><li><strong>Recovery:</strong> a teacher can issue a student an eight-character code that expires after ten minutes. The recovery form asks for that code, then directs the student to create new credentials. Teacher recovery requires at least three students with claimed accounts in every class the teacher owns, and one valid student confirmation per class. CTH randomly selects two students in each class and keeps their identities hidden from the teacher; recipients stay fixed for the five-day attempt, and each code lasts 30 minutes. See the <a href="./privacy.html#recovery">account recovery details</a>.</li><li><strong>Sessions:</strong> signed, HTTP-only, SameSite=Lax cookies; the Secure flag is enabled in production configuration. Student sessions have a ten-minute limit from login; teacher sessions expire after ten minutes of inactivity.</li><li><strong>Request protection:</strong> the application includes CSRF protection and rate limits. Sign-in, sign-up, claiming, recovery, and hall-pass verification forms use Cloudflare Turnstile.</li></ul>
+                        <ul><li><strong>Teachers:</strong> username plus a time-based one-time password (TOTP) from an authenticator, or a passkey. Every teacher account must hold both. The application does not use teacher email/password login.</li><li><strong>Students:</strong> username and passphrase for sign-in. The PIN is used for attendance, transfers between checking and savings, and hall passes. Purchases, rent, insurance payments and cancellation, and other entitlement use require the passphrase.</li><li><strong>Stored credentials:</strong> PINs and passphrases use salted scrypt hashes. Authenticator secrets are encrypted. Passkeys are provided by Bitwarden Passwordless.dev, which holds the public key and the teacher’s username; CTH stores the credential identifier and device name.</li><li><strong>Recovery:</strong> a teacher can issue a student an eight-character code that expires after ten minutes. The recovery form asks for that code, then directs the student to create new credentials. Teacher recovery requires at least three students with claimed accounts in every class the teacher owns, and one valid student confirmation per class. CTH randomly selects two students in each class and keeps their identities hidden from the teacher; recipients stay fixed for the five-day attempt, and each code lasts 30 minutes. See the <a href="./privacy.html#recovery">account recovery details</a>.</li><li><strong>Sessions:</strong> signed, HTTP-only, SameSite=Lax cookies; the Secure flag is enabled in production configuration. Student sessions have a ten-minute limit from login; teacher sessions last a fixed 60 minutes from sign-in, and activity does not extend them.</li><li><strong>Request protection:</strong> the application includes CSRF protection and rate limits. Sign-in, sign-up, claiming, recovery, and hall-pass verification forms use Cloudflare Turnstile.</li></ul>
                     </section>
 
                     <section class="public-section" id="admin-access">
@@ -132,14 +133,14 @@
                     <section class="public-section" id="app-vs-infra">
                         <h2>8. Hosting, Service Providers, and Encryption Limits</h2>
                         <p>The application needs access to its encryption key to display protected fields. A person or process with both the database and that key can decrypt those fields. Field encryption does not make data inaccessible to every infrastructure administrator.</p>
-                        <p>The public site is published through GitHub Pages and loads fonts from Google Fonts and styling from jsDelivr. The application uses Cloudflare Turnstile on sign-in, claiming, recovery, and hall-pass verification forms, and Bitwarden Passwordless.dev for teacher passkeys, and supports operational monitoring. These services receive technical request information; Turnstile verification can include the visitor’s IP address, and passkey registration shares the teacher’s username with Passwordless.dev.</p>
+                        <p>The application server and its database are hosted by DigitalOcean, behind Cloudflare as network proxy and access control. The public site is published through GitHub Pages and loads fonts from Google Fonts and styling from jsDelivr. The application uses Cloudflare Turnstile on sign-in, claiming, recovery, and hall-pass verification forms, and Bitwarden Passwordless.dev for teacher passkeys, and supports operational monitoring. These services receive technical request information; Turnstile verification can include the visitor’s IP address, and passkey registration shares the teacher’s username with Passwordless.dev.</p>
                         <p>See <a href="./privacy.html#logging">technical data and service providers</a> for information about these requests. Contact support with questions about hosting and data handling.</p>
                     </section>
 
                     <section class="public-section" id="sso">
                         <h2>9. Single Sign-On and District Integration</h2>
                         <p>The current application cannot integrate with district SSO through SAML or OpenID Connect, district roster synchronization, or external student-ID matching. We understand this may conflict with district policies and expectations. Classroom Token Hub is designed to operate with as little personal data as possible to reduce the impact of a data breach.</p>
-                        <p>Districts and schools that wish to implement SSO should explore the self-hosting option of Classroom Token Hub. A detailed self-hosting guide can be found <a href="https://classroomtokenhub.com/docs/self-hosting/">in our self-hosting guide</a>.</p>
+                        <p>Classroom Token Hub does not provide district SSO. Self-hosting installation instructions are suspended until an unaffected release has satisfied the applicable validation requirements; see the <a href="https://classroomtokenhub.com/docs/self-hosting/">self-hosting guide</a> for its current status.</p>
                         <p>Please note that SSO conflicts with Classroom Token Hub's core invariants. District sign-in providers pass identity data the application does not need to operate, such as email addresses, and <a href="https://classroomtokenhub.com/docs/INVARIANT/CORE/INV-CORE-000_CORE_INVARIANTS/">INV-CORE-000: Core Invariants</a> (§III.2) prohibits storing, processing or requesting any contact method. A self-hosted deployment would have to override that invariant to add SSO. This is not recommended, as it gives up the data minimization that limits the impact of a breach. Such a deployment becomes its own independent project, and Classroom Token Hub cannot provide architectural guarantees or support for it.</p>
                         
                     </section>
@@ -167,6 +168,11 @@
                     </section>
 
 
+
+                    <section class="public-section" id="about-this-page">
+                        <h2>About This Page</h2>
+                        <p>This page describes, in plain language and in good faith, how Classroom Token Hub works today. It is not legal advice. The project is run by a classroom teacher without legal counsel, and it cannot guarantee that the service meets any particular law, regulation, or school policy. Schools and districts should review it against their own obligations, and with their own counsel where needed. Descriptions of how the service works may be corrected as the service changes or mistakes are found.</p>
+                    </section>
 
                     <section class="public-section" id="contact-info">
                         <h2>Contact Information</h2>
