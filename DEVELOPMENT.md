@@ -61,8 +61,9 @@ on a custom database URL.
 
 The latest application deployment record is [v2.7.4](docs/ops/audits/DEPLOY_2026-12-14_fc63621.md).
 It requires class scope where seat data is read, deleted or posted ([#1945](https://github.com/timwonderer/classroom-token-hub/pull/1945)). It withholds
-Interpretation obligation figures on cycles computed while obligation reads were unscoped ([#1943](https://github.com/timwonderer/classroom-token-hub/pull/1943)),
-following v2.7.3, which restored class scope on those reads. It also adds a required PR check that fails
+Interpretation obligation figures on cycles computed inside production's affected window,
+2026-11-14 07:13:58 to 2026-12-11 12:58:34 UTC ([#1943](https://github.com/timwonderer/classroom-token-hub/pull/1943)). That window is fixed, so a self-hosted
+installation's affected cycles outside it are not withheld. v2.7.3 had already restored class scope on those reads. It also adds a required PR check that fails
 when a class-owned query loses `class_id` ([#1944](https://github.com/timwonderer/classroom-token-hub/pull/1944)). There is no migration, and head `e6f0a4b8c2d5`
 is forward-only. The supported fresh-install release is v2.7.0; the recommended release for running
 installations is v2.7.4. Every release-scoped check passed ([#1949](https://github.com/timwonderer/classroom-token-hub/issues/1949)). Its follow-ups are [#1947](https://github.com/timwonderer/classroom-token-hub/issues/1947)
