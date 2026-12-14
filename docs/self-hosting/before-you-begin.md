@@ -60,11 +60,12 @@ for running installations. If the two are the same, there is nothing to
 upgrade. With only practice data in it, the installation is at its safest point
 for a first upgrade.
 
-> [!WARNING]
-> **v2.5.0 to v2.7.2 let a teacher's Rent page show other classes' rent
-> waivers. v2.7.3 fixes this and is published.** Read
-> [Security notices](upgrades.md#security-notices). Upgrade a new installation
-> before a second teacher or real students join.
+> [!CAUTION]
+> **Installation instructions are suspended.** The class-isolation guarantee
+> is compromised in v2.5.0 to v2.7.2, including the supported fresh-install
+> release, v2.7.0. Do not start a new installation until an unaffected release
+> has satisfied the applicable validation requirements. If you run an affected
+> release, read the advisory in [Security notices](upgrades.md#security-notices).
 
 > [!WARNING]
 > **v2.7.0 has security problems that v2.7.1 fixes, and v2.7.1 is published.**
