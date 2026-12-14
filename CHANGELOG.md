@@ -8,6 +8,8 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+## [2.7.4] - 2026-12-14 — Class scope at the point of use
+
 ### Added
 - <!-- notes: internal -->
 
@@ -30,6 +32,11 @@ and this project follows semantic versioning principles.
 - <!-- notes: internal -->
 
   **The v2.7.3 notes tag names a real section.** Its security entry was tagged `security`, which `scripts/release_notes.py` refuses, so the GitHub release could not be generated at SOP-DEP-002 step 13. It is now `security-reliability`, and `tests/test_release_notes.py` checks every notes tag in `CHANGELOG.md` against the known sections so a bad tag fails at review instead of after deployment.
+
+### Security
+- <!-- notes: security-reliability -->
+
+  **Class scope is required where seat data is read, deleted or posted, not only by the caller** (#1945). Several reads, deletions and ledger checks applied their `class_id` condition only when a value happened to be present, or not at all, and relied on their callers to stay within one class (INV-ARC-004 §V.1: teacher ownership is not class scope). Each one now requires the class: removing a student from a roster refuses a seat outside the active class; a removed student's rows are not deleted without the seat's class, and the refusal comes before any delete; payroll replay finds its ledger transaction by the event's class and seat; redemption student names resolve only within the listed class; a student's earnings total requires a class; the student-detail purchase list is always class-scoped; the teacher issue view, resolve and close routes require a class the teacher owns; and a ledger transaction's actor seat must be proven to belong to the transaction's class. Three uncalled helpers that read without a class filter or with an optional one are removed. Every path was traced against the code before the change, and none was reachable as a cross-class read or write: a caller, decorator or the posting service already held the boundary. Self-hosted installations are not exposed by any of them. No migration. Regression tests are under `tests/dom/{identity,ledger,prod,store,support}/`.
 
 ## [2.7.3] - 2026-12-11 — Class-scoped obligation reads
 
