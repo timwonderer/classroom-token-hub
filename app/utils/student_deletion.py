@@ -160,15 +160,17 @@ def _clear_support_transaction_refs(tx_ids):
 
 
 def _delete_student_scoped_rows(
-    student_id,
     entitlement_ids,
     issue_ids,
     tx_ids,
     seat_ids,
-    seat_ids_for_student=None,
-    scoped_class_id=None,
+    *,
+    seat_ids_for_student,
+    scoped_class_id,
 ):
     """Delete records that are scoped directly to the student being removed."""
+    if not scoped_class_id:
+        raise ValueError("Deleting a student's rows requires the seat's class_id")
     if entitlement_ids:
         PendingAction.query.filter(
             PendingAction.entitlement_id.in_(entitlement_ids)
@@ -184,21 +186,12 @@ def _delete_student_scoped_rows(
             IssueStatusHistory.issue_id.in_(issue_ids)
         ).delete(synchronize_session=False)
 
-    if seat_ids_for_student is None:
-        seat_ids_for_student = [
-            row[0]
-            for row in (
-                db.session.query(Seat.id)
-                .filter(Seat.user_id == student_id)
-                .all()
-            )
-        ]
     if seat_ids_for_student:
         # Only the removed seats' queued actions; classmates' actions survive.
-        pending_query = PendingAction.query.filter(PendingAction.seat_id.in_(seat_ids_for_student))
-        if scoped_class_id:
-            pending_query = pending_query.filter(PendingAction.class_id == scoped_class_id)
-        pending_query.delete(synchronize_session=False)
+        PendingAction.query.filter(
+            PendingAction.seat_id.in_(seat_ids_for_student),
+            PendingAction.class_id == scoped_class_id,
+        ).delete(synchronize_session=False)
         seat_pub_ids = [
             pub_id for (pub_id,) in
             db.session.query(Seat.public_id).filter(Seat.id.in_(seat_ids_for_student)).all()
@@ -221,12 +214,10 @@ def _delete_student_scoped_rows(
         # cascade when the seat row itself is deleted, in
         # remove_student_from_teacher_scope — the guards admit them only once
         # the seat is gone (INV-ARC-013, INV-CORE-000 §III.6).
-        hall_pass_query = HallPassLog.query.filter(
-            HallPassLog.requested_by_seat_id.in_(seat_ids_for_student)
-        )
-        if scoped_class_id:
-            hall_pass_query = hall_pass_query.filter(HallPassLog.class_id == scoped_class_id)
-        hall_pass_query.delete(synchronize_session=False)
+        HallPassLog.query.filter(
+            HallPassLog.requested_by_seat_id.in_(seat_ids_for_student),
+            HallPassLog.class_id == scoped_class_id,
+        ).delete(synchronize_session=False)
     if seat_ids:
         LedgerBalanceSnapshot.query.filter(LedgerBalanceSnapshot.seat_id.in_(seat_ids)).delete(synchronize_session=False)
 
@@ -288,13 +279,18 @@ def delete_user_if_orphaned(user_id):
     return bool(delete_orphaned_users([user_id]))
 
 
-def remove_student_from_teacher_scope(seat_id, user_id):
+def remove_student_from_teacher_scope(seat_id, user_id, class_id):
     """
-    Remove a student's seat from a specific teacher's roster and hard-delete if orphaned.
+    Remove a student's seat from the teacher's active class and hard-delete the principal if orphaned.
+
+    Ownership is not class scope (INV-ARC-004 §V.1): the seat must belong to ``class_id``, the class
+    being acted in, not merely to some class the teacher owns.
     """
     seat = db.session.get(Seat, seat_id)
     if not seat or seat.role != "student":
         return False
+    if not class_id or seat.class_id != class_id:
+        raise ValueError("Student seat is outside the active class")
     owner = db.session.get(ClassEconomy, seat.class_id)
     if not owner or owner.teacher_user_id != user_id:
         raise ValueError("Student seat is outside teacher ownership")
@@ -302,8 +298,8 @@ def remove_student_from_teacher_scope(seat_id, user_id):
     lock_seats_for_deletion([seat_id])
     entitlement_ids, issue_ids, tx_ids, seat_ids = _collect_related_ids_for_seats([seat_id])
     _clear_support_transaction_refs(tx_ids)
-    _delete_student_scoped_rows(student_user_id, entitlement_ids, issue_ids, tx_ids,
-                               seat_ids, seat_ids_for_student=[seat_id], scoped_class_id=seat.class_id)
+    _delete_student_scoped_rows(entitlement_ids, issue_ids, tx_ids, seat_ids,
+                               seat_ids_for_student=[seat_id], scoped_class_id=seat.class_id)
     from app.services.student_setup import forget_owner
     forget_owner(f'seat:{seat.id}')
     db.session.delete(seat)

@@ -1287,27 +1287,6 @@ def _class_deletion_destroys_principal(user_id, class_id):
     return retained_seat is None
 
 
-def _get_seat_or_404(seat_id, include_unassigned=True):
-    """Fetch a seat the current admin can access or 404."""
-    class_id = (getattr(getattr(g, "canonical_context", None), "class_id", None) or "").strip() or None
-    query = (
-        Seat.query
-        .join(ClassEconomy, ClassEconomy.class_id == Seat.class_id)
-        .filter(
-            Seat.id == seat_id,
-            ClassEconomy.teacher_user_id == g.canonical_context.user_id,
-        )
-    )
-    if class_id:
-        query = query.filter(Seat.class_id == class_id)
-    if not include_unassigned:
-        query = query.filter(Seat.claimed_at.isnot(None))
-    seat = query.first()
-    if not seat:
-        abort(404)
-    return seat
-
-
 _STUDENT_DETAIL_NAV_TTL_SECONDS = 300
 
 
@@ -3437,12 +3416,11 @@ def student_detail_public(actor_public_id):
         EntitlementEvent.query
         .filter(
             EntitlementEvent.target_seat_id == seat_id,
+            EntitlementEvent.class_id == class_id,
             EntitlementEvent.event_type == "GRANTED",
             EntitlementEvent.product_id.isnot(None),
         )
     )
-    if class_id:
-        _entitlement_query = _entitlement_query.filter(EntitlementEvent.class_id == class_id)
     _entitlements_raw = _entitlement_query.order_by(EntitlementEvent.timestamp.desc()).all()
     store_purchases = [
         SimpleNamespace(
@@ -4083,7 +4061,7 @@ def _execute_seat_deletion(*, context, seat_ids, data, require_gate,
             return error
     from app.utils.student_deletion import remove_student_from_teacher_scope
     for seat_id in plan['student_ids']:
-        remove_student_from_teacher_scope(seat_id, context.user_id)
+        remove_student_from_teacher_scope(seat_id, context.user_id, context.class_id)
     return _deletion_result(plan)
 
 
@@ -10622,12 +10600,13 @@ def view_issue(issue_ref):
     if issue_id is None:
         abort(404)
 
-    issue_query = Issue.query.filter_by(id=issue_id).filter(student_authored_clause())
-    if class_id:
-        class_row = get_class_economy(class_id)
-        if class_row:
-            issue_query = issue_query.filter_by(class_public_id=class_row.class_public_id)
-    issue = issue_query.first_or_404()
+    # Class scope is required, never optional: without it this matched any ticket.
+    class_row = verify_teacher_owns_class(class_id, user_id) if class_id else None
+    if not class_row:
+        abort(404)
+    issue = Issue.query.filter_by(
+        id=issue_id, class_public_id=class_row.class_public_id,
+    ).filter(student_authored_clause()).first_or_404()
 
     name, label = _resolve_issue_identity(issue.actor_public_id, issue.class_public_id)
     issue_view = build_teacher_issue_view(canonical_context, issue, name, label)
@@ -10690,12 +10669,13 @@ def resolve_issue(issue_ref):
     if issue_id is None:
         abort(404)
 
-    issue_query = Issue.query.filter_by(id=issue_id).filter(student_authored_clause())
-    if class_id:
-        class_row = get_class_economy(class_id)
-        if class_row:
-            issue_query = issue_query.filter_by(class_public_id=class_row.class_public_id)
-    issue = issue_query.populate_existing().with_for_update().first_or_404()
+    # Class scope is required, never optional: without it this matched any ticket.
+    class_row = verify_teacher_owns_class(class_id, user_id) if class_id else None
+    if not class_row:
+        abort(403)
+    issue = Issue.query.filter_by(
+        id=issue_id, class_public_id=class_row.class_public_id,
+    ).filter(student_authored_clause()).populate_existing().with_for_update().first_or_404()
 
     action_type = request.form.get('action_type')
     resolution_notes = request.form.get('teacher_notes', '').strip()
@@ -10950,12 +10930,13 @@ def close_issue(issue_ref):
     issue_id = _resolve_issue_id_from_ref(issue_ref)
     if issue_id is None:
         abort(404)
-    issue_query = Issue.query.filter_by(id=issue_id).filter(student_authored_clause())
-    if class_id:
-        class_row = get_class_economy(class_id)
-        if class_row:
-            issue_query = issue_query.filter_by(class_public_id=class_row.class_public_id)
-    issue = issue_query.populate_existing().with_for_update().first_or_404()
+    # Class scope is required, never optional: without it this matched any ticket.
+    class_row = verify_teacher_owns_class(class_id, user_id) if class_id else None
+    if not class_row:
+        abort(403)
+    issue = Issue.query.filter_by(
+        id=issue_id, class_public_id=class_row.class_public_id,
+    ).filter(student_authored_clause()).populate_existing().with_for_update().first_or_404()
 
     allowed_statuses = {
         Issue.STATUS_TEACHER_FINAL_REVIEW,

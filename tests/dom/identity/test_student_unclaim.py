@@ -128,7 +128,7 @@ def test_unclaim_last_student_keeps_class_and_teacher(client, app):
     with FEATContext('FEAT-TEST-SETUP', idempotency_key='unclaim:last-seat'):
         from app.utils.student_deletion import remove_student_from_teacher_scope
         for other in classroom.students[1:]:
-            remove_student_from_teacher_scope(other.seat.id, classroom.teacher_user.id)
+            remove_student_from_teacher_scope(other.seat.id, classroom.teacher_user.id, classroom.class_id)
     assert _unclaim(client, seat).status_code == 200
     assert db.session.get(ClassEconomy, classroom.class_id) is not None
     assert db.session.get(User, classroom.teacher_user.id) is not None

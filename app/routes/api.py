@@ -90,7 +90,6 @@ from app.utils.canonical_temporal_resolver import (
 from app.utils.join_code import get_display_join_code
 from app.utils.transaction_idempotency import (
     MAX_IDEMPOTENCY_KEY_LENGTH,
-    get_idempotent_transaction,
     purchase_transaction_key,
 )
 
