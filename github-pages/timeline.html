@@ -1009,7 +1009,7 @@
                             <summary>
                                 <span class="tl-badge tl-badge--release">v2.4.0</span>
                                 <h3 class="tl-title">Copy Your Setup to Another Class</h3>
-                                <span class="tl-date">October 28, 2026</span>
+                                <span class="tl-date">October 27, 2026</span>
                                 <span class="tl-tags"><span class="tl-tag tl-tag--features">Features</span><span class="tl-tag tl-tag--fixes">Fixes</span></span>
                                 <span class="material-symbols-outlined tl-chevron" aria-hidden="true">expand_more</span>
                             </summary>
@@ -1113,7 +1113,7 @@
                             <div class="tl-body">
                                 <p>CTH can now be installed on your own server, and signing out means signed out.</p>
 <ul>
-<li><strong>Self-hosting.</strong> A step-by-step handbook and staged installer let a school or teacher run their own copy of CTH, with guided upgrade and recovery instructions.</li>
+<li><strong>Self-hosting.</strong> A step-by-step handbook and staged installer let a school or teacher run their own copy of CTH, with guided upgrade and recovery instructions. (Since December 2026, new installations are suspended; see the <a href="https://classroomtokenhub.com/docs/self-hosting/">self-hosting guide</a>.)</li>
 <li><strong>Signing out ends the sign-in on the server,</strong> not just in your browser, and only a deliberate click signs anyone out.</li>
 <li><strong>Teacher sign-in lasts a fixed hour.</strong> It no longer depends on how recently you clicked.</li>
 <li><strong>Student account setup works</strong> on more server setups.</li>
@@ -1136,8 +1136,108 @@
 <li><strong>Simple interest is truly simple.</strong> Interest already paid into savings no longer earns more interest for classes on simple interest.</li>
 <li><strong>Students see their projected pay</strong> for work not yet paid, including a running estimate for the session in progress.</li>
 <li><strong>Two rare slowdowns are fixed.</strong> Background tasks that settle balances and charge rent could block each other; they no longer do.</li>
-<li><strong>Logs never hold student names.</strong> The app no longer records web addresses, typed names or form values in its logs.</li>
+<li><strong>Fewer student details reach the logs.</strong> Logs no longer record web addresses, and a failed database statement no longer writes out the list of values it was sending.</li>
 <li><strong>A cleaner foundation for upgrades.</strong> The database history now starts at the public launch, which keeps future installs and upgrades simpler.</li>
+</ul>
+                            </div>
+                        </details>
+                    </li>
+                    <li class="tl-entry" data-tags="features security fixes">
+                        <details class="tl-card tl-card--release">
+                            <summary>
+                                <span class="tl-badge tl-badge--release">v2.7.0</span>
+                                <h3 class="tl-title">Passkeys Required, and a New Security Page</h3>
+                                <span class="tl-date">November 30, 2026</span>
+                                <span class="tl-tags"><span class="tl-tag tl-tag--features">Features</span><span class="tl-tag tl-tag--security">Security</span><span class="tl-tag tl-tag--fixes">Fixes</span></span>
+                                <span class="material-symbols-outlined tl-chevron" aria-hidden="true">expand_more</span>
+                            </summary>
+                            <div class="tl-body">
+                                <p>Teacher accounts are now protected by a passkey and an authenticator app together.</p>
+<ul>
+<li><strong>Every teacher account needs both.</strong> Until it has them, CTH opens the new <strong>Security</strong> page, which replaces Passkey Settings.</li>
+<li><strong>Replace your authenticator app yourself.</strong> Approve with a passkey and scan the new code; the old app keeps working until the new one is confirmed.</li>
+<li><strong>Change a passkey</strong> by adding the new one, then removing the old. Both steps ask for your authenticator code.</li>
+<li><strong>Removing a student who used hall passes no longer fails.</strong></li>
+<li><strong>Easier with screen readers:</strong> heading order is fixed on 48 pages, along with the payroll and attendance form labels.</li>
+</ul>
+                            </div>
+                        </details>
+                    </li>
+                    <li class="tl-entry" data-tags="fixes security">
+                        <details class="tl-card tl-card--release">
+                            <summary>
+                                <span class="tl-badge tl-badge--release">v2.7.1</span>
+                                <h3 class="tl-title">A Faster Rent Page and Security Fixes</h3>
+                                <span class="tl-date">December 6, 2026</span>
+                                <span class="tl-tags"><span class="tl-tag tl-tag--fixes">Fixes</span><span class="tl-tag tl-tag--security">Security</span></span>
+                                <span class="material-symbols-outlined tl-chevron" aria-hidden="true">expand_more</span>
+                            </summary>
+                            <div class="tl-body">
+                                <p>The Rent page speeds up, and a few security gaps close.</p>
+<ul>
+<li><strong>The Rent page stays fast</strong> as rent history grows. It had slowed to 5–6 seconds.</li>
+<li><strong>Very long or unusual teacher-written text</strong> shows as plain text, so it can’t stall the server.</li>
+<li><strong>The text editor is locked to a checked version.</strong></li>
+<li><strong>Nightly encrypted database backups</strong> run on a schedule.</li>
+</ul>
+                            </div>
+                        </details>
+                    </li>
+                    <li class="tl-entry" data-tags="fixes">
+                        <details class="tl-card tl-card--release">
+                            <summary>
+                                <span class="tl-badge tl-badge--release">v2.7.2</span>
+                                <h3 class="tl-title">Background Jobs Recover, and Greetings Follow Class Time</h3>
+                                <span class="tl-date">December 11, 2026</span>
+                                <span class="tl-tags"><span class="tl-tag tl-tag--fixes">Fixes</span></span>
+                                <span class="material-symbols-outlined tl-chevron" aria-hidden="true">expand_more</span>
+                            </summary>
+                            <div class="tl-body">
+                                <p>Reliability fixes for things that run on their own.</p>
+<ul>
+<li><strong>Automatic jobs restart after a database interruption.</strong> Before, scheduled work could quietly stop while the site stayed up.</li>
+<li><strong>The status page reports all clear only when scheduled jobs have actually run.</strong></li>
+<li><strong>“Good morning” follows your class’s time zone,</strong> not the student’s device.</li>
+</ul>
+                            </div>
+                        </details>
+                    </li>
+                    <li class="tl-entry" data-tags="security">
+                        <details class="tl-card tl-card--release">
+                            <summary>
+                                <span class="tl-badge tl-badge--release">v2.7.3</span>
+                                <h3 class="tl-title">Security Fix for Rent Waiver History</h3>
+                                <span class="tl-date">December 11, 2026</span>
+                                <span class="tl-tags"><span class="tl-tag tl-tag--security">Security</span></span>
+                                <span class="material-symbols-outlined tl-chevron" aria-hidden="true">expand_more</span>
+                            </summary>
+                            <div class="tl-body">
+                                <p>A class-boundary mistake on the teacher Rent page is fixed.</p>
+<ul>
+<li><strong>What happened.</strong> From v2.4.5 (November 14) until this fix, <strong>Waiver History</strong> on the teacher Rent page returned up to 100 of the most recent rent waivers on the service, without restricting them to your active class.</li>
+<li><strong>What was shown.</strong> Student names from class rosters were not displayed. Each row showed an internal seat number, the bill’s due date, when it was waived, and the teacher’s waiver note exactly as typed.</li>
+<li><strong>No money moved between classes.</strong> No rent was paid, waived, or changed in another class.</li>
+<li><strong>Interpretation’s obligation readings for that period may include other classes’ figures.</strong> v2.7.4 withholds them.</li>
+<li><strong>Fixed:</strong> every rent read now stays inside the class you are viewing.</li>
+</ul>
+                            </div>
+                        </details>
+                    </li>
+                    <li class="tl-entry" data-tags="security fixes architecture">
+                        <details class="tl-card tl-card--release">
+                            <summary>
+                                <span class="tl-badge tl-badge--release">v2.7.4</span>
+                                <h3 class="tl-title">Class Boundaries Checked at Every Step</h3>
+                                <span class="tl-date">December 14, 2026</span>
+                                <span class="tl-tags"><span class="tl-tag tl-tag--security">Security</span><span class="tl-tag tl-tag--fixes">Fixes</span><span class="tl-tag tl-tag--architecture">Architecture</span></span>
+                                <span class="material-symbols-outlined tl-chevron" aria-hidden="true">expand_more</span>
+                            </summary>
+                            <div class="tl-body">
+                                <p>Hardening that follows on from the v2.7.3 fix.</p>
+<ul>
+<li><strong>Interpretation withholds obligation readings for cycles the hosted service computed between November 14 and December 11</strong> and shows a notice instead. Every other reading is unchanged.</li>
+<li><strong>Removing students, payroll corrections, store redemptions, and support tickets now require the class itself.</strong> None of these could reach another class before; now each one checks.</li>
+<li><strong>A new automatic check catches changes</strong> that drop the class condition from class-owned queries in the app’s services and features.</li>
 </ul>
                             </div>
                         </details>
