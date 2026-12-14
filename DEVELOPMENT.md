@@ -60,15 +60,13 @@ on a custom database URL.
 ### Released baseline
 
 The latest application deployment record is [v2.7.4](docs/ops/audits/DEPLOY_2026-12-14_fc63621.md).
-It adds the passkey lifecycle, authenticator-app replacement behind a dedicated `totp-replace`
-passkey step-up, and the teacher and operator credential compliance gate with the Security page.
-It also fixes the ledger lineage guard and stops using the hall-pass approver column (the expand and
-code-only steps; the column drop follows in v2.8.0). Migration head `e6f0a4b8c2d5` is forward-only. The supported fresh-install release
-stays v2.5.0. The record separates the passed deployment, backup, balance and browser checks from the
-remaining items: [#1901](https://github.com/timwonderer/classroom-token-hub/issues/1901) (hall-pass
-production checks), [#1902](https://github.com/timwonderer/classroom-token-hub/issues/1902)
-(student greeting clock) and [#1903](https://github.com/timwonderer/classroom-token-hub/issues/1903)
-(first user-guide publication procedure).
+It requires class scope where seat data is read, deleted or posted ([#1945](https://github.com/timwonderer/classroom-token-hub/pull/1945)). It withholds
+Interpretation obligation figures on cycles computed while obligation reads were unscoped ([#1943](https://github.com/timwonderer/classroom-token-hub/pull/1943)),
+following v2.7.3, which restored class scope on those reads. It also adds a required PR check that fails
+when a class-owned query loses `class_id` ([#1944](https://github.com/timwonderer/classroom-token-hub/pull/1944)). There is no migration, and head `e6f0a4b8c2d5`
+is forward-only. The supported fresh-install release is v2.7.0; the recommended release for running
+installations is v2.7.3. Every release-scoped check passed ([#1949](https://github.com/timwonderer/classroom-token-hub/issues/1949)). The one follow-up is [#1947](https://github.com/timwonderer/classroom-token-hub/issues/1947):
+manual payments silently merge identical submissions.
 
 Recent releases also delivered Copy Configuration between classes, canonical temporal resolution,
 Hugo + Hextra developer documentation, and the host-side production release gate. The application,
