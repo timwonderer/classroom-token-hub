@@ -22,6 +22,8 @@ Use GitHub's private vulnerability reporting feature for this repository:
 
 Security → Advisories → Report a vulnerability
 
+If you cannot use GitHub, email [security@classroomtokenhub.com](mailto:security@classroomtokenhub.com). The same address takes security questions and incident reports.
+
 When possible, include:
 
 - a clear description of the issue
