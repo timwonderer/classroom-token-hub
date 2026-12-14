@@ -187,7 +187,7 @@ fails, restoring that backup is the way back.
 
 | Problem in v2.5.0 to v2.7.2 | Who can reach it on your installation | What could happen | If you keep running an affected release |
 | --- | --- | --- | --- |
-| Several rent and Interpretation reads stopped limiting themselves to the class being viewed. | Any teacher account whose class has rent turned on, by loading the Rent page; nothing unusual is needed. The affected rows arrive with the page: opening the Waivers tab is not needed. It matters only when the installation holds more than one class, including several classes of one teacher. | **Waiver History** on the Rent page carries the 100 most recent rent waivers from every class on the installation, of any age, including other teachers' classes. A row from another class shows its internal seat number, the bill's due date, when it was waived, and the note the waiving teacher typed. Student names from another class's roster are not shown, but a note appears as typed, including any name or identifying detail written into it. Interpretation's obligation observations count other classes' obligations in the same payroll cycle, and payroll completion stores those values; upgrading does not rewrite cycles stored before it. No money, payment or waiver moves between classes. | Don't put names or other identifying details in rent waiver notes. If teachers you do not trust share the installation, keep it reachable only by trusted users until you upgrade. Read Interpretation's obligation figures for cycles completed before the upgrade with caution. |
+| Several rent and Interpretation reads stopped limiting themselves to the class being viewed. | Any teacher account whose class has rent turned on, by loading the Rent page; nothing unusual is needed. The affected rows arrive with the page: opening the Waivers tab is not needed. Interpretation is reached separately: any teacher whose class completes a payroll cycle, whether or not its rent is turned on, sees obligation observations that counted other classes. It matters only when the installation holds more than one class, including several classes of one teacher. | **Waiver History** on the Rent page carries the 100 most recent rent waivers from every class on the installation, of any age, including other teachers' classes. A row from another class shows its internal seat number, the bill's due date, when it was waived, and the note the waiving teacher typed. Student names from another class's roster are not shown, but a note appears as typed, including any name or identifying detail written into it. Interpretation's obligation observations count other classes' obligations in the same payroll cycle, as aggregate counts and outcome figures with no student names or waiver notes, and payroll completion stores those values; upgrading does not rewrite cycles stored before it. v2.7.4 withholds them only for cycles computed during the project's own hosted service's affected window, so on your installation read every cycle stored while an affected release ran with caution. No money, payment or waiver moves between classes. | Don't put names or other identifying details in rent waiver notes. If teachers you do not trust share the installation, keep it reachable only by trusted users until you upgrade. Read Interpretation's obligation figures for cycles completed before the upgrade with caution. |
 
 v2.4.5 had the same problem. It is older than this handbook's supported
 releases; see the note under the release compatibility matrix.
@@ -200,8 +200,7 @@ supported fresh-install release.
 ### v2.5.0 to v2.7.1: fixed in v2.7.2 (2026-12-11)
 
 v2.7.2 fixes the problem in the table below. **It was published on 2026-12-11:
-[v2.7.2](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.2). Upgrade to it; until you do, the advice in the last
-column is what you can do.** It has no database migration.
+[v2.7.2](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.2).** v2.7.2 is itself an affected release under the [class-isolation advisory](#v250-to-v272-fixed-in-v273-2026-12-11) above: do not deploy it; upgrade to v2.7.3 or later instead. It has no database migration.
 **Its upgrade from v2.7.1 has not been rehearsed with this handbook yet**, and
 neither has a fresh installation followed by that upgrade. Take the backup in
 step 5 and keep it until v2.7.2 has run correctly for a while. If the upgrade
@@ -223,24 +222,16 @@ restore and continue only if it reports 14.25 or later, and keep your backup
 storage writable only by you. v2.7.2 adds this version check to the project's
 own backup tool, not to this handbook's procedures.
 
-**Starting a new installation now.** The supported fresh-install release,
-v2.7.0, has the 14.24 requirement, so on a server with Ubuntu's current
-packages, a new installation that follows this handbook stops at `apply host`.
-Don't downgrade PostgreSQL to get past it. v2.7.2 ships the same fresh-install
-bundle and is to become the supported fresh-install release once its fresh
-installation has been rehearsed with this handbook.
+**Starting a new installation now.** Installation is suspended; see the [class-isolation advisory](#v250-to-v272-fixed-in-v273-2026-12-11) above. Don't downgrade PostgreSQL to get past the 14.24 requirement in any case.
 
 ### v2.7.0: fixed in v2.7.1 (2026-12-06)
 
 v2.7.1 fixes the problems below. **It was published on 2026-12-06:
-[v2.7.1](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.1). Upgrade to it; until you do, the protections in the last
-column are what you can do.** It has no database migration. **Its upgrade from v2.7.0 has
+[v2.7.1](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.1).** v2.7.1 is itself an affected release under the [class-isolation advisory](#v250-to-v272-fixed-in-v273-2026-12-11) above: do not deploy it; upgrade to v2.7.3 or later instead. It has no database migration. **Its upgrade from v2.7.0 has
 not been rehearsed with this handbook yet**, and neither has a fresh
 installation followed by that upgrade. Take the backup in step 5 and
 keep it until v2.7.1 has run correctly for a while. If the upgrade fails,
-returning to v2.7.0 code is possible because the database does not change, but
-that return is also unrehearsed; restoring the backup is the rehearsed way
-back.
+returning to v2.7.0 code is **Prohibited** under the [class-isolation advisory](#v250-to-v272-fixed-in-v273-2026-12-11) above; restoring the backup is the way back.
 
 | Problem in v2.7.0 | Who can cause it on your installation | What could happen | Until you upgrade |
 | --- | --- | --- | --- |
@@ -253,13 +244,7 @@ tools, not your installation, except one: the teacher's rent page in v2.7.0
 gets slower as rent history grows. The [CHANGELOG](https://github.com/timwonderer/classroom-token-hub/blob/main/CHANGELOG.md)
 lists everything.
 
-**Starting a new installation now.** Install v2.7.0 as this handbook
-describes, and keep the installation out of reach of anyone you do not trust
-until it runs v2.7.1. While only trusted people can reach it, nobody else can
-cause the problems above. Any method that does this is fine: this handbook
-documents the [Cloudflare Access gate](part-7-keep-it-running.md#710-optional-maintenance-mode-with-cloudflare-access),
-and a firewall that admits only your own address, a VPN, a private network or
-a server reachable only from your own computer work equally well.
+**Starting a new installation now.** Installation is suspended; see the [class-isolation advisory](#v250-to-v272-fixed-in-v273-2026-12-11) above.
 
 ## Releases with extra upgrade requirements
 
