@@ -135,18 +135,39 @@ do_health_check() {
 trusted_external() {
   local p="$1" owner="${TRUSTED_OWNER:-root}" stop="${TRUST_ROOT:-/}" d
   [ -f "$p" ] && [ "$(stat -c %U "$p")" = "$owner" ] && [ $(( 8#$(stat -c %a "$p") & 8#22 )) -eq 0 ] || return 1
+  ! has_extended_acl "$p" || return 1
   d=$(dirname "$p")
   while :; do
     [ "$(stat -c %U "$d")" = "$owner" ] && [ $(( 8#$(stat -c %a "$d") & 8#22 )) -eq 0 ] || return 1
+    ! has_extended_acl "$d" || return 1
     { [ "$d" = "$stop" ] || [ "$d" = / ]; } && return 0
     d=$(dirname "$d")
   done
 }
 
+# An extended ACL can grant cthapp write access that mode bits and owner do not show. `getfacl -s`
+# prints only entries that have one, as "# file: <path>" headers; anything printed, or any getfacl
+# failure, counts as an ACL (fail closed). verify_trusted_tree checks the tool exists first.
+acl_paths() { sed -n 's/^# file: //p'; }
+has_extended_acl() {
+  local out
+  out=$(getfacl -s -p -- "$@" 2>/dev/null) || return 0
+  [ -n "$(printf '%s\n' "$out" | acl_paths)" ]
+}
+
+# Names of repo-config keys that make git run code or read a path of cthapp's choosing (stdin is
+# `git config --name-only --list`; names print one per line, nothing printed = clean).
+git_config_violations() {
+  grep -Eix 'core\.(hookspath|fsmonitor|sshcommand|pager|editor)|filter\..*|diff\..*\.textconv|uploadpack\..*|include\..*|includeif\..*' || true
+}
+
+hardened_git() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c protocol.file.allow=never "$@"; }
+
 # Root must never consume (source, import, exec, follow) anything cthapp can write, so this runs
 # BEFORE each privileged step, not only after; fails closed naming the first offending path.
 verify_trusted_tree() {
   local owner="${TRUSTED_OWNER:-root}" bad link target venv="$APP_DIR/venv"
+  command -v getfacl >/dev/null || fail "untrusted: acl tool missing (install the acl package)"
   [ ! -L "$APP_DIR" ] || fail "untrusted: $APP_DIR is a symlink"
   [ ! -L "$venv" ] && [ -d "$venv" ] || fail "untrusted: $venv is a symlink or not a directory"
   target=$(realpath "$venv/bin/python") || fail "untrusted: cannot resolve $venv/bin/python"
@@ -156,6 +177,9 @@ verify_trusted_tree() {
   esac
   bad=$(find "$APP_DIR" -xdev ! -type l \( ! -user "$owner" -o -perm /022 \) -print -quit)
   [ -z "$bad" ] || fail "untrusted: $bad is not owned by $owner or is group/world-writable"
+  bad=$(getfacl -R -P -s -p "$APP_DIR" 2>&1) || fail "untrusted: getfacl failed on $APP_DIR"
+  bad=$(printf '%s\n' "$bad" | acl_paths | head -n1)
+  [ -z "$bad" ] || fail "untrusted: $bad has an extended ACL"
   bad=$(find "$APP_DIR" -xdev -path "$venv" -prune -o -type l -print -quit)
   [ -z "$bad" ] || fail "untrusted: unexpected symlink $bad"
   venv=$(realpath "$venv")
@@ -175,19 +199,36 @@ do_deploy() {
   # Shared with guarded-docs.sh (SOP-DEP-003): a release and a docs publish never interleave.
   exec 9>"$RELEASE_GATE_DIR/deploy.lock"
   flock -w 600 9 || fail "a docs publish holds $RELEASE_GATE_DIR/deploy.lock"
+  # Privileged steps run in a minimal, fixed environment, not whatever the SSH session carried.
+  umask 022
+  export PATH=/usr/sbin:/usr/bin:/sbin:/bin PIP_CONFIG_FILE=/dev/null PIP_NO_INPUT=1
+  unset PYTHONPATH PYTHONHOME PYTHONSTARTUP PIP_INDEX_URL PIP_EXTRA_INDEX_URL GIT_DIR GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM LD_PRELOAD LD_LIBRARY_PATH
   verify_trusted_tree
+  local bad
+  bad=$(git config --file "$APP_DIR/.git/config" --name-only --list) || fail "untrusted: cannot read $APP_DIR/.git/config"
+  bad=$(printf '%s\n' "$bad" | git_config_violations)
+  [ -z "$bad" ] || fail "untrusted: $APP_DIR/.git/config sets $(printf '%s' "$bad" | tr '\n' ' ')"
   cd "$APP_DIR"
-  git fetch --no-tags origin "$revision"
-  git reset --hard "$revision"
-  git clean -fd docs/
-  source venv/bin/activate
-  pip install --requirement requirements.txt
+  hardened_git fetch --no-tags origin "$revision"
+  hardened_git reset --hard "$revision"
+  hardened_git clean -fd docs/
+  # -I: ignore PYTHON* and user site. Residual risk: a .pth/sitecustomize file shipped by a dependency
+  # still runs here (supply chain, not tree tampering).
+  "$APP_DIR/venv/bin/python" -I -m pip install --requirement requirements.txt
   verify_trusted_tree   # pip just wrote the venv
-  flask db upgrade
   # The app runs as cthapp: readable, never writable, by it.
   chown -hR root:cthapp "$APP_DIR"
   chmod -R g+rX,g-w,o-rwx "$APP_DIR"   # explicit grant: a 0600 file from umask 077 must stay readable to cthapp
   chmod 0640 "$APP_DIR/.env"
+  verify_trusted_tree
+  # Migration context: cthapp (never root), no capabilities, read-only filesystem, private /tmp, /dev and
+  # IPC, no supplementary groups; distinct from the service unit. LOG_FILE=/dev/null: the rotating
+  # handler never rolls a non-regular file over, and the filesystem is read-only anyway.
+  systemd-run --wait --pipe --collect --quiet --unit=cth-migrate -p User=cthapp -p Group=cthapp \
+    -p WorkingDirectory="$APP_DIR" -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+    -p PrivateTmp=yes -p PrivateDevices=yes -p PrivateIPC=yes -p CapabilityBoundingSet= -p UMask=0077 \
+    -p Environment=PYTHONDONTWRITEBYTECODE=1 -p Environment=LOG_FILE=/dev/null \
+    "$APP_DIR/venv/bin/python" -I "$APP_DIR/venv/bin/flask" db upgrade
   systemctl restart classroom-economy
   systemctl is-active --quiet classroom-economy
   echo "Released exact revision $revision"

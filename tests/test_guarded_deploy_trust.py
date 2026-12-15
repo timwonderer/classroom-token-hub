@@ -23,14 +23,31 @@ def _gnu_tools():
 pytestmark = pytest.mark.skipif(not _gnu_tools(), reason="needs GNU find and stat -c (runs on Ubuntu CI)")
 
 
-def _run(tree):
+def _funcs(*names):
     text = SCRIPT.read_text()
     fail = re.search(r"^fail\(\) .*$", text, re.M).group(0)
-    funcs = "\n".join(re.search(rf"^{n}\(\) \{{.*?^\}}$", text, re.M | re.S).group(0)
-                      for n in ("trusted_external", "verify_trusted_tree"))
+    one = lambda n: re.search(rf"^{n}\(\)[^\n]*(?:\{{\n.*?^\}}$|\}}$)", text, re.M | re.S).group(0)
+    return fail + "\n" + "\n".join(one(n) for n in names)
+
+
+FAKE_GETFACL = "#!/bin/sh\n{body}\n"
+
+
+def _run(tree, getfacl="exit 0", with_getfacl=True):
+    funcs = _funcs("acl_paths", "has_extended_acl", "trusted_external", "verify_trusted_tree")
+    # A PATH holding only the tools the functions use, so "getfacl missing" holds on hosts that have it.
+    bindir = tree.parent / "bin"
+    bindir.mkdir(exist_ok=True)
+    for tool in ("find", "stat", "sed", "head", "dirname", "realpath", "tr"):
+        if not (bindir / tool).exists():
+            (bindir / tool).symlink_to(shutil.which(tool))
+    if with_getfacl:
+        (bindir / "getfacl").write_text(FAKE_GETFACL.format(body=getfacl))
+        (bindir / "getfacl").chmod(0o755)
+    path = str(bindir)
     # TRUST_ROOT bounds the ancestor walk: pytest's temp dirs sit under /private/var or /tmp, which the test user does not own.
-    env = {**os.environ, "APP_DIR": str(tree), "TRUSTED_OWNER": getpass.getuser(), "TRUST_ROOT": str(tree.parent)}
-    return subprocess.run(["bash", "-c", f"{fail}\n{funcs}\nverify_trusted_tree"], env=env, capture_output=True, text=True)
+    env = {**os.environ, "APP_DIR": str(tree), "TRUSTED_OWNER": getpass.getuser(), "TRUST_ROOT": str(tree.parent), "PATH": path}
+    return subprocess.run([shutil.which("bash"), "-c", f"{funcs}\nverify_trusted_tree"], env=env, capture_output=True, text=True)
 
 
 @pytest.fixture
@@ -136,3 +153,77 @@ def test_interpreter_resolving_to_writable_external_file_fails(tree, tmp_path):
 
 def test_deploy_grants_group_read_after_chmod():
     assert "chmod -R g+rX,g-w,o-rwx" in SCRIPT.read_text()
+
+
+def test_deploy_runs_migrations_as_cthapp_after_ownership_and_pip_isolated():
+    body = SCRIPT.read_text().split("do_deploy() {", 1)[1].split("\n}\n", 1)[0]
+    mig = body.index("systemd-run")
+    assert "-p User=cthapp" in body[mig:] and "db upgrade" in body[mig:]
+    assert "-p CapabilityBoundingSet=" in body and "-p SupplementaryGroups" not in body
+    assert not re.search(r"^\s*flask db upgrade", body, re.M)
+    assert body.index("chown -hR root:cthapp") < body.index("chmod 0640") < mig
+    assert body.rindex("verify_trusted_tree", 0, mig) > body.index("chmod 0640")
+    assert 'venv/bin/python" -I -m pip install' in body and "activate" not in body
+    assert "umask 022" in body and "unset PYTHONPATH" in body and "PIP_CONFIG_FILE=/dev/null" in body
+    for cmd in ("fetch", "reset", "clean"):
+        assert f"hardened_git {cmd}" in body
+    assert "-c core.hooksPath=/dev/null" in SCRIPT.read_text() and "protocol.file.allow=never" in SCRIPT.read_text()
+
+
+# ---- extended ACLs (getfacl is faked: runs without the acl package) -----------------------------
+
+ACL_OUT = "# file: app.py\nuser::rw-\nuser:cthapp:rwx\ngroup::r--\nmask::rwx\nother::---\n"
+
+
+def test_acl_on_app_file_fails(tree):
+    r = _run(tree, getfacl=f"printf '%s' '{ACL_OUT}'")
+    assert r.returncode != 0 and "app.py has an extended ACL" in r.stderr
+
+
+def test_getfacl_error_fails_closed(tree):
+    r = _run(tree, getfacl="echo boom >&2; exit 2")
+    assert r.returncode != 0 and "getfacl failed" in r.stderr
+
+
+def test_missing_getfacl_fails(tree):
+    r = _run(tree, with_getfacl=False)
+    assert r.returncode != 0 and "acl tool missing" in r.stderr
+
+
+def test_acl_on_external_symlink_target_fails(tree, tmp_path):
+    ok = tmp_path / "system-python"
+    ok.write_text("")
+    ok.chmod(0o755)
+    (tree / "venv/bin/sys").symlink_to(ok)
+    # clean for the recursive tree scan, an ACL only on the external target
+    r = _run(tree, getfacl=f'case "$*" in *-R*) exit 0;; *system-python*) printf "# file: %s\\nuser:cthapp:rwx\\n" "$4";; esac')
+    assert r.returncode != 0 and "sys" in r.stderr
+
+
+def test_acl_parser_reports_only_file_headers():
+    script = _funcs("acl_paths") + "\nacl_paths"
+    run = lambda text: subprocess.run(["bash", "-c", script], input=text, capture_output=True, text=True).stdout
+    assert run(ACL_OUT) == "app.py\n"
+    assert run("") == ""
+    assert run("user:cthapp:rwx\n") == ""   # an entry line alone is not a path header
+
+
+# ---- repo git config ---------------------------------------------------------------------------
+
+def _git_violations(names):
+    script = _funcs("git_config_violations") + "\ngit_config_violations"
+    return subprocess.run(["bash", "-c", script], input=names, capture_output=True, text=True).stdout.split()
+
+
+@pytest.mark.parametrize("name", [
+    "core.hookspath", "core.fsmonitor", "core.sshcommand", "core.pager", "core.editor",
+    "filter.lfs.smudge", "diff.word.textconv", "uploadpack.packobjectshook",
+    "include.path", "includeif.gitdir:/x/.path",
+])
+def test_git_config_dangerous_key_reported(name):
+    assert _git_violations(f"core.repositoryformatversion\nremote.origin.url\n{name}\n") == [name]
+
+
+def test_git_config_clean_and_near_misses_pass():
+    clean = "core.repositoryformatversion\ncore.bare\nremote.origin.url\nremote.origin.fetch\nbranch.main.remote\ndiff.renames\ncore.hookspathx\n"
+    assert _git_violations(clean) == []

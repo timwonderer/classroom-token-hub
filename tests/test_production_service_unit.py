@@ -15,6 +15,9 @@ EXPECTED = {
     "ProtectSystem": "strict",
     "ProtectHome": "true",
     "PrivateTmp": "true",
+    "PrivateDevices": "true",   # no /dev/shm or /dev/mqueue use: grep of app/, wsgi.py, gunicorn.conf.py, requirements.txt
+    "PrivateIPC": "true",
+    "CapabilityBoundingSet": "",   # empty: no capability in any service process
     "UMask": "0077",
     "LimitCORE": "0",
 }
@@ -58,6 +61,10 @@ def test_unit_violations_catches_near_misses():
         "ExecStart": good.replace("ExecStart=/opt/", "ExecStart=/root/"),
         "dropped ProtectSystem": good.replace("ProtectSystem=strict\n", ""),
         "UMask": good.replace("UMask=0077", "UMask=0022"),
+        "bounding set granted": good.replace("CapabilityBoundingSet=\n", "CapabilityBoundingSet=CAP_NET_BIND_SERVICE\n"),
+        "bounding set dropped": good.replace("CapabilityBoundingSet=\n", ""),
+        "PrivateDevices": good.replace("PrivateDevices=true\n", ""),
+        "PrivateIPC off": good.replace("PrivateIPC=true", "PrivateIPC=false"),
         "groups": good.replace("SupplementaryGroups=cth-student-setup\n", ""),
     }
     for name, text in mutations.items():

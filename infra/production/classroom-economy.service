@@ -28,6 +28,9 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
+PrivateDevices=true
+PrivateIPC=true
+CapabilityBoundingSet=
 
 [Install]
 WantedBy=multi-user.target
