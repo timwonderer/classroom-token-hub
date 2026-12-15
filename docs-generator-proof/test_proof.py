@@ -154,11 +154,14 @@ def test_guided_installation_is_restored_only_on_an_unaffected_release():
         pytest.skip('guided installation is suspended')
     tag = json.loads((ROOT / 'migrations/fresh/supported_release.json').read_text())['tag']
     assert tuple(int(n) for n in tag.lstrip('v').split('.')) >= (2, 7, 3), tag
+    # The handbook's own suspension caution goes when publication is restored, not after.
+    for page in ('README.md', 'before-you-begin.md'):
+        assert 'Installation instructions are suspended' not in (ROOT / 'docs/self-hosting' / page).read_text(), page
 
 
 @requires_built_site
 def test_withheld_install_pages_leave_only_redirects_to_the_notice():
-    """While suspended, old install URLs redirect to the landing notice and are not indexed or linked."""
+    """While suspended, old install URLs redirect to the landing notice and are neither indexed nor linked on this site."""
     if not INSTALL_SUSPENDED:
         pytest.skip('guided installation is not suspended')
     public = SITE / 'public'
@@ -168,6 +171,12 @@ def test_withheld_install_pages_leave_only_redirects_to_the_notice():
         redirect = (public / f'self-hosting/{stem}/index.html').read_text()
         assert 'noindex' in redirect and '#installation-suspended' in redirect, stem
         assert f'/self-hosting/{stem}/' not in search, stem
+    landing = (public / 'self-hosting/index.html').read_text()
     for page in (public / 'self-hosting').rglob('index.html'):
         for stem in INSTALL_SUSPENDED:
             assert f'href="/docs/self-hosting/{stem}/' not in page.read_text(), (page, stem)
+            if page.parent.name != stem:
+                # Operator pages reach withheld steps only through their repository source; the landing page not at all.
+                assert (f'blob/main/docs/self-hosting/{stem}.md' in landing) is False, stem
+    recovery = (public / 'self-hosting/recovery/index.html').read_text()
+    assert 'blob/main/docs/self-hosting/' in recovery

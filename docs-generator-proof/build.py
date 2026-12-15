@@ -180,7 +180,9 @@ def stage_navigation(published, titles):
 def stage_theme():
     shutil.copy2(HERE / 'hugo.yaml', SITE / 'hugo.yaml')
     (SITE / 'data').mkdir()
-    (SITE / 'data/cth.yaml').write_text(yaml.safe_dump({'unpublished': sorted(f'self-hosting/{s}.md' for s in INSTALL_SUSPENDED)}))
+    (SITE / 'data/cth.yaml').write_text(yaml.safe_dump({
+        'unpublished': sorted(f'self-hosting/{s}.md' for s in INSTALL_SUSPENDED),
+        'source': EDIT_URL.replace('/edit/', '/blob/')}))
     for directory in ('layouts', 'assets'):
         shutil.copytree(HERE / directory, SITE / directory)
     (SITE / 'assets/js').mkdir(exist_ok=True)
