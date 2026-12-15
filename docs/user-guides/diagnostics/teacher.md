@@ -24,6 +24,7 @@ Here are some issues that teachers typically encounter.
 - [Interpretation](teacher/analytics.md)
 - [Rent Itemization](teacher/rent-itemization.md)
 
-## Direct Support Tickets
+## Submit a support ticket
 
-Teachers can submit support tickets directly from **Help & Support** (`/admin/help-support`). The ticket is always filed under your active class — there is no separate scope picker, so switch classes first if the problem belongs to a different one — and it is delivered directly to system administration without a teacher triage step. You must have at least one class set up before you can submit a ticket; if you have no classes yet, create a class first (see [Students and Join Codes](teacher/students.md)).
+Teacher can submit a support ticket by selecting **Support** from the navigation menu on the left side of the page. When submiting a ticket, you and the class in which you filed the ticket from will each be identified by a unique ID, randomly generated when assigned. Because our support team relies of your public class ID to locate the issue, please make sure to file the ticket under the class period in which you had trouble with.
+
