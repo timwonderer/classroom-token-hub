@@ -26,9 +26,11 @@ pytestmark = pytest.mark.skipif(not _gnu_tools(), reason="needs GNU find and sta
 def _run(tree):
     text = SCRIPT.read_text()
     fail = re.search(r"^fail\(\) .*$", text, re.M).group(0)
-    func = re.search(r"^verify_trusted_tree\(\) \{.*?^\}$", text, re.M | re.S).group(0)
-    env = {**os.environ, "APP_DIR": str(tree), "TRUSTED_OWNER": getpass.getuser()}
-    return subprocess.run(["bash", "-c", f"{fail}\n{func}\nverify_trusted_tree"], env=env, capture_output=True, text=True)
+    funcs = "\n".join(re.search(rf"^{n}\(\) \{{.*?^\}}$", text, re.M | re.S).group(0)
+                      for n in ("trusted_external", "verify_trusted_tree"))
+    # TRUST_ROOT bounds the ancestor walk: pytest's temp dirs sit under /private/var or /tmp, which the test user does not own.
+    env = {**os.environ, "APP_DIR": str(tree), "TRUSTED_OWNER": getpass.getuser(), "TRUST_ROOT": str(tree.parent)}
+    return subprocess.run(["bash", "-c", f"{fail}\n{funcs}\nverify_trusted_tree"], env=env, capture_output=True, text=True)
 
 
 @pytest.fixture
@@ -99,3 +101,38 @@ def test_venv_symlink_to_trusted_file_outside_venv_passes(tree, tmp_path):
     ok.chmod(0o755)
     (tree / "venv/bin/sys").symlink_to(ok)
     assert _run(tree).returncode == 0
+
+
+def test_external_symlink_target_writable_fails(tree, tmp_path):
+    bad = tmp_path / "writable-lib"
+    bad.write_text("")
+    bad.chmod(0o775)
+    (tree / "venv/bin/lib").symlink_to(bad)
+    r = _run(tree)
+    assert r.returncode != 0 and "lib" in r.stderr
+
+
+def test_external_symlink_target_in_writable_dir_fails(tree, tmp_path):
+    d = tmp_path / "shared"
+    d.mkdir()
+    f = d / "lib"
+    f.write_text("")
+    f.chmod(0o755)
+    d.chmod(0o777)
+    (tree / "venv/bin/lib").symlink_to(f)
+    r = _run(tree)
+    assert r.returncode != 0 and "lib" in r.stderr
+
+
+def test_interpreter_resolving_to_writable_external_file_fails(tree, tmp_path):
+    py = tmp_path / "python-ext"
+    py.write_text("")
+    py.chmod(0o777)
+    (tree / "venv/bin/python").unlink()
+    (tree / "venv/bin/python").symlink_to(py)
+    r = _run(tree)
+    assert r.returncode != 0 and "interpreter" in r.stderr
+
+
+def test_deploy_grants_group_read_after_chmod():
+    assert "chmod -R g+rX,g-w,o-rwx" in SCRIPT.read_text()

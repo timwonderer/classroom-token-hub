@@ -129,6 +129,20 @@ do_health_check() {
   return 1
 }
 
+# A target outside the app tree is only trustworthy if cthapp cannot swap it: a regular file owned
+# by $owner, not group/world-writable, under ancestors that are the same all the way up. TRUST_ROOT
+# bounds that walk; it defaults to / (production) and is only lowered by tests.
+trusted_external() {
+  local p="$1" owner="${TRUSTED_OWNER:-root}" stop="${TRUST_ROOT:-/}" d
+  [ -f "$p" ] && [ "$(stat -c %U "$p")" = "$owner" ] && [ $(( 8#$(stat -c %a "$p") & 8#22 )) -eq 0 ] || return 1
+  d=$(dirname "$p")
+  while :; do
+    [ "$(stat -c %U "$d")" = "$owner" ] && [ $(( 8#$(stat -c %a "$d") & 8#22 )) -eq 0 ] || return 1
+    { [ "$d" = "$stop" ] || [ "$d" = / ]; } && return 0
+    d=$(dirname "$d")
+  done
+}
+
 # Root must never consume (source, import, exec, follow) anything cthapp can write, so this runs
 # BEFORE each privileged step, not only after; fails closed naming the first offending path.
 verify_trusted_tree() {
@@ -136,7 +150,10 @@ verify_trusted_tree() {
   [ ! -L "$APP_DIR" ] || fail "untrusted: $APP_DIR is a symlink"
   [ ! -L "$venv" ] && [ -d "$venv" ] || fail "untrusted: $venv is a symlink or not a directory"
   target=$(realpath "$venv/bin/python") || fail "untrusted: cannot resolve $venv/bin/python"
-  [ "$(stat -c %U "$target")" = "$owner" ] || fail "untrusted: $target is not owned by $owner"
+  case "$target" in
+    ("$(realpath "$venv")"/*) ;;
+    (*) trusted_external "$target" || fail "untrusted: interpreter $target is not a $owner-owned file under $owner-owned, non-writable directories" ;;
+  esac
   bad=$(find "$APP_DIR" -xdev ! -type l \( ! -user "$owner" -o -perm /022 \) -print -quit)
   [ -z "$bad" ] || fail "untrusted: $bad is not owned by $owner or is group/world-writable"
   bad=$(find "$APP_DIR" -xdev -path "$venv" -prune -o -type l -print -quit)
@@ -146,7 +163,7 @@ verify_trusted_tree() {
     target=$(realpath "$link" 2>/dev/null) || { echo "$link"; continue; }
     case "$target" in
       ("$venv"/*) ;;
-      (*) [ -f "$target" ] && [ "$(stat -c %U "$target")" = "$owner" ] || echo "$link" ;;
+      (*) trusted_external "$target" || echo "$link" ;;
     esac
   done)   # no early break: under pipefail a SIGPIPE to find would exit without this message
   [ -z "$bad" ] || fail "untrusted: venv symlink $bad escapes to a path not owned by $owner"
@@ -169,7 +186,7 @@ do_deploy() {
   flask db upgrade
   # The app runs as cthapp: readable, never writable, by it.
   chown -hR root:cthapp "$APP_DIR"
-  chmod -R g-w,o-rwx "$APP_DIR"
+  chmod -R g+rX,g-w,o-rwx "$APP_DIR"   # explicit grant: a 0600 file from umask 077 must stay readable to cthapp
   chmod 0640 "$APP_DIR/.env"
   systemctl restart classroom-economy
   systemctl is-active --quiet classroom-economy
