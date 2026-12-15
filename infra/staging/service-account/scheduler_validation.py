@@ -261,6 +261,16 @@ def _fund(c, seat, account, amount):
             amount=D(amount), account_type=account, type="payroll", description="Staging scheduler fixture")
 
 
+def _browser_csrf(client, page="/student/dashboard"):
+    """Send the session-bound CSRF token a browser reads from the page meta tag (app-core.js) or form field; CSRF stays on."""
+    import re
+    with client.application.app_context():  # own `g`: a GET sets g.read_only, which must not leak into seeding writes
+        html = client.get(page).get_data(as_text=True)
+    m = re.search(r'(?:<meta name="csrf-token" content|name="csrf_token" value)="([^"]+)"', html)
+    assert m, f"no csrf-token meta on {page}"
+    client.environ_base["HTTP_X_CSRFTOKEN"] = m.group(1)
+
+
 def _seed_store(app):
     from app.feats.base import FEATContext
     from tests.dom.entitlement.helpers import purchase_entitlement_item
@@ -278,6 +288,7 @@ def _seed_store(app):
     from app.extensions import db
     db.session.commit()
     with temporal.pinned_clock(temporal.shifted(temporal.now(), hours=1)):  # store feature effective_at is just ahead
+        _browser_csrf(client)
         r = purchase_entitlement_item(client, policy_uuid=p.policy_uuid, passphrase=s.passphrase)
     assert r.get_json()["status"] == "success"
     return dict(class_id=c.class_id, seat_id=s.seat_id)
@@ -333,9 +344,9 @@ def _seed_interest(app):
     from tests.helpers.class_domain import enable_class_feature
     from tests.helpers.classroom_initializer import initialize_as_teacher
     client = app.test_client()
-    app.config["WTF_CSRF_ENABLED"] = False
     c = initialize_as_teacher("tz_tokyo_p1", client, app)
     enable_class_feature(class_id=c.class_id, feature="banking")
+    _browser_csrf(client, "/admin/banking")
     resp = client.post("/admin/banking/settings", data={"interest_apy": "4.00",
         "interest_calculation_type": "compound", "compound_frequency": "daily",
         "interest_payout_frequency": "monthly"})

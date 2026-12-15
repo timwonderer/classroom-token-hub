@@ -314,3 +314,19 @@ def test_scheduler_ingest_fails_closed():
     assert sv.verdict(*sv.scheduler_rows("seed", "", 1)) == "FAIL"                            # empty file
     assert sv.verdict(*sv.scheduler_rows("seed", good.replace("PASS", "MAYBE"), 1)) == "FAIL"  # unknown verdict
     assert sv.verdict(*sv.scheduler_rows("seed", good.replace("PASS", "FAIL"), 1)) == "FAIL"
+
+
+def _mig(*lines, uid=990, gid=989):
+    return sv.check_migrate_identity("\n".join(lines), uid, gid)
+
+
+def test_migrate_identity_pass_and_mutations():
+    ok = "cth-migrate identity uid=990 gid=989 groups=989"
+    assert _mig("noise", ok, "more") == []
+    assert _mig("cth-migrate identity uid=0 gid=989 groups=989")        # root
+    assert _mig("cth-migrate identity uid=990 gid=989 groups=989 977")  # extra supplementary group
+    assert _mig("cth-migrate identity uid=990 gid=989 groups=")         # no groups at all
+    assert _mig("cth-migrate identity uid=990 gid=0 groups=0")          # wrong gid
+    assert _mig("no line here")                                         # missing
+    assert _mig(ok, ok)                                                 # two lines
+    assert _mig("cth-migrate identity uid=abc gid=989 groups=989")      # unparseable

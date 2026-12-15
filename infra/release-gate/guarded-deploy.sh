@@ -229,11 +229,13 @@ do_deploy() {
   verify_trusted_tree
   # Migration context: cthapp (never root), no capabilities, read-only filesystem, private /tmp, /dev and
   # IPC, no supplementary groups; distinct from the service unit. LOG_FILE=/dev/null: the rotating
-  # handler never rolls a non-regular file over, and the filesystem is read-only anyway.
+  # handler never rolls a non-regular file over, and the filesystem is read-only anyway. The process prints
+  # its own identity (--pipe sends it to this session, not the journal) so the staging harness can verify it.
   systemd-run --wait --pipe --collect --quiet --unit=cth-migrate -p User=cthapp -p Group=cthapp \
     -p WorkingDirectory="$APP_DIR" -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
     -p PrivateTmp=yes -p PrivateDevices=yes -p PrivateIPC=yes -p CapabilityBoundingSet= -p UMask=0077 \
     -p Environment=PYTHONDONTWRITEBYTECODE=1 -p Environment=LOG_FILE=/dev/null \
+    /bin/sh -c 'echo "cth-migrate identity uid=$(id -u) gid=$(id -g) groups=$(id -G)"; exec "$0" "$@"' \
     "$APP_DIR/venv/bin/python" -I "$APP_DIR/venv/bin/flask" db upgrade
   systemctl restart classroom-economy
   systemctl is-active --quiet classroom-economy

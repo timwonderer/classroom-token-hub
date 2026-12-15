@@ -159,6 +159,8 @@ def test_deploy_runs_migrations_as_cthapp_after_ownership_and_pip_isolated():
     body = SCRIPT.read_text().split("do_deploy() {", 1)[1].split("\n}\n", 1)[0]
     mig = body.index("systemd-run")
     assert "-p User=cthapp" in body[mig:] and "db upgrade" in body[mig:]
+    assert 'echo "cth-migrate identity uid=$(id -u) gid=$(id -g) groups=$(id -G)"; exec "$0" "$@"' in body[mig:]
+    assert body[mig:].index("cth-migrate identity") < body[mig:].index("db upgrade")
     assert "-p CapabilityBoundingSet=" in body and "-p SupplementaryGroups" not in body
     assert not re.search(r"^\s*flask db upgrade", body, re.M)
     assert body.index("chown -hR root:cthapp") < body.index("chmod 0640") < mig

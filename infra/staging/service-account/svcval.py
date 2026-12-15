@@ -765,14 +765,26 @@ def sub_gate(a):
     return R.finish([c[0] for c in GATE_CASES] + ["G3-STATE"])
 
 
+def check_migrate_identity(text, uid, gid):
+    """Failures for the captured deploy output: exactly one identity line, uid/gid = cthapp's, groups = {gid} only."""
+    lines = [l for l in text.splitlines() if "cth-migrate identity" in l]
+    if len(lines) != 1:
+        return [f"expected exactly one 'cth-migrate identity' line, found {len(lines)}"]
+    m = re.fullmatch(r"\s*cth-migrate identity uid=(\d+) gid=(\d+) groups=([\d ]*)\s*", lines[0])
+    if not m:
+        return [f"unparseable identity line: {lines[0][:80]!r}"]
+    got = (int(m[1]), int(m[2]), sorted(int(g) for g in m[3].split()))
+    return [] if got == (uid, gid, [gid]) else [f"identity uid={got[0]} gid={got[1]} groups={got[2]}, want uid={uid} gid={gid} groups=[{gid}]"]
+
+
 def sub_migrate(a):
-    """The migration ran in the transient cth-migrate unit as cthapp (journal _UID), not as root."""
-    R = Rec("migrate"); uid = str(pwd.getpwnam("cthapp").pw_uid)
+    """The migration process reported (in the captured G4 deploy output) that it ran as cthapp with no supplementary groups.
+    The journal is not consulted: under `systemd-run --pipe` it holds only manager messages attributed to root."""
+    R = Rec("migrate"); pw = pwd.getpwnam("cthapp")
     def ran():
-        rc, out, _ = sh(["journalctl", "-u", "cth-migrate", "--no-pager", "-o", "json", "--since", a.since_iso])
-        if rc != 0: raise RuntimeError(f"journalctl rc={rc}")
-        uids = {json.loads(l).get("_UID") for l in out.splitlines() if l.strip()}
-        return yn(uids == {uid}, f"_UID values in cth-migrate journal since {a.since_iso}: {sorted(map(str, uids))} (cthapp={uid})")
+        with open(a.deploy_output, errors="replace") as f: text = f.read()
+        bad = check_migrate_identity(text, pw.pw_uid, pw.pw_gid)
+        return yn(not bad, "; ".join(bad) or f"one identity line: uid={pw.pw_uid} gid={pw.pw_gid} groups=[{pw.pw_gid}] in {a.deploy_output}")
     R.chk("MIG-UID", "ACTUAL", "migration", ran)
     return R.finish(["MIG-UID"])
 
@@ -915,7 +927,7 @@ def build_parser():
     add("rootpath", sub_rootpath, ("--allow", {"action": "append", "default": []}), ("--tree", {"action": "append", "default": []}))
     add("gate", sub_gate, ("--release-key", {"required": True}), ("--ci-key", {"required": True}), ("--sha", {"required": True}),
         ("--host", {"default": "127.0.0.1"}), ("--port", {"default": 22, "type": int}))
-    add("migrate", sub_migrate, ("--since-iso", {"required": True}))
+    add("migrate", sub_migrate, ("--deploy-output", {"required": True}))
     add("logs", sub_logs, ("--since", {}), ("--mark", {"action": "store_true"}))
     add("rollback-state", sub_rollback_state, ("--old-env", {"default": "/root/cth-python-envs"}), ("--alembic-before", {"default": ""}),
         ("--db", {"required": True}), ("--as-user", {}), ("--sop", {"default": SOP_DEFAULT}), ("--baseline-fp", {"required": True}), ("--scheduler-cmd", {"required": True}))

@@ -259,3 +259,23 @@ def test_signup_fixture_goes_through_the_feat_and_is_keyed_by_nonce_hash(app, tm
     from app.models import TeacherSignupAttempt
     ids = sv._seed_signup(app)
     assert TeacherSignupAttempt.query.filter_by(nonce_hash=ids["nonce_hash"]).count() == 1
+
+
+@pytest.fixture
+def csrf_on(app):
+    """The staging app keeps CSRF on; undo the conftest default for these tests."""
+    app.config["WTF_CSRF_ENABLED"] = True
+    yield
+    app.config["WTF_CSRF_ENABLED"] = False
+
+
+@pytest.mark.parametrize("seeder", [sv._seed_store, sv._seed_interest])
+def test_seeders_work_with_csrf_enabled(app, csrf_on, seeder):
+    assert seeder(app)["class_id"]
+
+
+def test_store_seed_fails_without_the_csrf_token(app, csrf_on, monkeypatch):
+    """Mutation: no token sent -> Flask-WTF 400, seeding does not succeed."""
+    monkeypatch.setattr(sv, "_browser_csrf", lambda *a, **k: None)
+    with pytest.raises(Exception):
+        sv._seed_store(app)
