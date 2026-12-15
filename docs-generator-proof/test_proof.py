@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from check import check
-from build import CACHE, EDIT_URL, ROOT, catalog_label, published_documents
+from build import CACHE, EDIT_URL, INSTALL_SUSPENDED, ROOT, SELF_HOSTING_ORDER, SITE, catalog_label, published_documents
 
 # The built site is opt-in: the repository's full suite runs `pytest` on Ubuntu without
 # bootstrapping Hugo (macOS-only), so these skip there and run after build.py locally.
@@ -130,3 +130,22 @@ def test_catalog_labels_come_from_document_titles():
     assert catalog_label(Path('FEATURE-EXECUTION/FEAT-IDEN-006_PROVISION.md'), 'FEAT-IDEN-006 — Provision Student Seat') == 'FEAT-IDEN-006 · Provision Student Seat'
     assert catalog_label(Path('SOP/SOP-DB-001_Migration_Specifications.md'), 'Database Migration Specifications') == 'SOP-DB-001 · Database Migration Specifications'
     assert catalog_label(Path('self-hosting/README.md'), 'Self-hosting Classroom Token Hub') == 'Self-hosting Classroom Token Hub'
+
+
+def test_self_hosting_order_lists_every_handbook_page_once():
+    """The handbook's sidebar and pager follow SELF_HOSTING_ORDER; a page missing from it would sort by date."""
+    pages = sorted(p.stem for p in (ROOT / 'docs/self-hosting').glob('*.md'))
+    assert sorted(SELF_HOSTING_ORDER) == pages
+    assert INSTALL_SUSPENDED <= set(SELF_HOSTING_ORDER)
+
+
+@requires_built_site
+def test_suspended_install_pages_carry_the_gate_or_banner():
+    """While installation is suspended, the landing page gates the handbook and each install page says it is a record."""
+    if not INSTALL_SUSPENDED:
+        pytest.skip('installation is not suspended')
+    landing = (SITE / 'public/self-hosting/index.html').read_text()
+    assert 'class="cth-gate-dialog"' in landing and 'id="handbook"' in landing
+    for stem in INSTALL_SUSPENDED:
+        assert 'Installation is suspended.' in (SITE / f'public/self-hosting/{stem}/index.html').read_text(), stem
+    assert 'cth-suspended' not in (SITE / 'public/self-hosting/upgrades/index.html').read_text()

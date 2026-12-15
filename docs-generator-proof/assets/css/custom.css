@@ -92,3 +92,17 @@ code, pre, kbd { font-family: var(--font-data); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
 }
+/* Installation suspension (cth-install-suspended.html). */
+.cth-suspended { margin: var(--space-6) 0; padding: var(--space-4) var(--space-6); background: var(--danger-subtle); border-left: var(--space-1) solid var(--danger); }
+.cth-suspended h2 { margin-top: 0; }
+.cth-suspended p + p, .cth-suspended ul { margin-top: var(--space-3); }
+.cth-gate-continue { font-size: var(--text-sm); }
+.cth-handbook { scroll-margin-top: var(--hextra-navbar-height); }
+.cth-handbook:not(:target):not(:has(:target)) { display: none; }
+.cth-gate-dialog { margin: auto; max-width: min(36rem, calc(100vw - 2rem)); padding: var(--space-6); border: var(--space-hairline) solid var(--border-subtle); border-radius: var(--radius-sm); box-shadow: var(--shadow-lg); }
+.cth-gate-dialog::backdrop { background: color-mix(in srgb, var(--neutral-900) 50%, transparent); }
+.cth-gate-dialog h2 { font-size: var(--text-xl); margin: 0 0 var(--space-3); }
+.cth-gate-dialog form { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); }
+.cth-gate-dialog button { padding: var(--space-2) var(--space-4); border-radius: var(--radius-sm); border: var(--space-hairline) solid var(--primary); font-weight: var(--weight-semibold); }
+.cth-gate-dialog button[value="back"] { background: var(--primary); color: var(--text-inverse); }
+.cth-gate-dialog button[value="continue"] { background: var(--surface); color: var(--primary); }

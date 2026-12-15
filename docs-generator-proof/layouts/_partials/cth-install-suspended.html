@@ -1,0 +1,30 @@
+{{- /* Installation suspended (build.py INSTALL_SUSPENDED): a gate on the handbook landing page, a record banner elsewhere. */ -}}
+{{- $release := .Params.freshInstallRelease -}}
+{{- $notices := "self-hosting/upgrades/#security-notices" | relURL -}}
+{{- if eq .Params.installSuspended "gate" -}}
+<section class="cth-suspended" aria-labelledby="cth-gate-title">
+  <h2 id="cth-gate-title">Installation is suspended</h2>
+  <p>New installations aren't supported right now. {{ $release }}, the release these instructions install, has a security defect that breaks class isolation. The instructions will be restored once an unaffected release passes its fresh-install rehearsal.</p>
+  <h3>Already running CTH?</h3>
+  <ul>
+    <li><a href="{{ $notices }}">Read the security notices</a> and <a href="{{ "self-hosting/upgrades/" | relURL }}">upgrade</a></li>
+    <li><a href="{{ "self-hosting/part-7-keep-it-running/" | relURL }}">Part 7: Keep it running</a></li>
+    <li><a href="{{ "self-hosting/recovery/" | relURL }}">Recover onto a replacement server</a></li>
+    <li><a href="{{ "self-hosting/troubleshooting/" | relURL }}">Troubleshooting</a></li>
+    <li><a href="{{ "self-hosting/part-8-shut-down/" | relURL }}">Part 8: Shut it down</a></li>
+  </ul>
+  <p class="cth-gate-continue"><a href="#handbook" data-cth-gate>Show the installation handbook, kept for the record</a></p>
+</section>
+<dialog class="cth-gate-dialog" aria-labelledby="cth-gate-dialog-title">
+  <h2 id="cth-gate-dialog-title">These instructions are kept for the record</h2>
+  <p>{{ $release }}, the release they install, has a security defect that breaks class isolation. Don't use them to start a new installation.</p>
+  <form method="dialog">
+    <button value="back" autofocus>Go back</button>
+    <button value="continue">Show the handbook</button>
+  </form>
+</dialog>
+{{- else -}}
+<div class="cth-suspended" role="note">
+  <p><strong>Installation is suspended.</strong> This page installs {{ $release }}, which has a security defect that breaks class isolation. It is kept for the record; don't use it to start a new installation. Already running CTH? <a href="{{ $notices }}">Read the security notices</a>.</p>
+</div>
+{{- end -}}

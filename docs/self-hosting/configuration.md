@@ -28,7 +28,7 @@ belongs to the server administrator and only that account can read or write
 it. The leading zero is conventional notation for file permissions; you aren't
 being asked to invent a password.
 
-Configuration parsing, required-field rejection, credential separation and template checks were tested locally. Host rehearsal results are release-specific; the [rehearsal record](rehearsal-findings.md) identifies what ran and what remains unverified. Do not read a successful parser check as proof that a provider key or browser flow works. See the [handbook](handbook-overview.md), [credential contract](../SPEC/SPEC-SEC-001_CREDENTIALS_AND_IDENTITY_LOOKUP_CODE_CONTRACT.md) and [credential operations procedure](../STANDARD_OPERATING_PROCEDURES/SECURITY/SOP-SEC-001_CREDENTIALS_AND_IDENTITY_LOOKUP_OPERATIONS.md).
+Configuration parsing, required-field rejection, credential separation and template checks were tested locally. Host rehearsal results are release-specific; the [rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_FINDINGS_2026-11.md) identifies what ran and what remains unverified. Do not read a successful parser check as proof that a provider key or browser flow works. See the [handbook](handbook-overview.md), [credential contract](../SPEC/SPEC-SEC-001_CREDENTIALS_AND_IDENTITY_LOOKUP_CODE_CONTRACT.md) and [credential operations procedure](../STANDARD_OPERATING_PROCEDURES/SECURITY/SOP-SEC-001_CREDENTIALS_AND_IDENTITY_LOOKUP_OPERATIONS.md).
 
 ## Installation manifest
 
@@ -128,7 +128,7 @@ tool is possible, but its deployment/reload steps need separate verification.
 `staging.classroomtokenhub.com`, a previously issued certificate and owner-only
 Access admission. Those were resources for that trial, not values for another
 operator to copy. Historical staging instructions remain in
-[staging bootstrap](staging-bootstrap.md) and the [rehearsal record](rehearsal-findings.md).
+[staging bootstrap](https://github.com/timwonderer/classroom-token-hub/blob/main/infra/staging/bootstrap.md) and the [rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_FINDINGS_2026-11.md).
 
 Monitoring services such as Pulsetic use public HTTPS and need no special client certificate. During an Access-restricted window, an unadmitted monitor encounters the gate; that is an admission observation, not application health. A specialized status service is not an installation prerequisite.
 

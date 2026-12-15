@@ -8,6 +8,11 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Changed
+- The self-hosting handbook on the developer docs site now enforces the install suspension. Its landing page leads with the suspension and links for running installations; the install steps open only after a confirmation that they are kept for the record, and each install page carries a record-only banner. One build setting lifts all of it.
+- The handbook's sidebar and page-to-page navigation follow the tutorial order instead of last-updated dates.
+- The four maintainer staging pages left the published handbook: the Phase C plan and the staging workflow and bootstrap moved to `infra/staging/`, and the rehearsal findings to `docs/ops/audits/`.
+
 ## [2.7.4] - 2026-12-14 — Class scope at the point of use
 
 Released as `fc63621` on 2026-12-14 at 03:31 UTC by release run [49205857714](https://github.com/timwonderer/classroom-token-hub/actions/runs/49205857714). No migration. Record: [DEPLOY_2026-12-14_fc63621.md](docs/ops/audits/DEPLOY_2026-12-14_fc63621.md).

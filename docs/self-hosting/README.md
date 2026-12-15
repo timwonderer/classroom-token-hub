@@ -8,6 +8,13 @@ keywords: [self-hosting, tutorial, getting started, install, server]
 
 # Run your own Classroom Token Hub
 
+> [!CAUTION]
+> **Installation instructions are suspended.** The release this handbook
+> installs has a security defect that breaks class isolation. These pages are
+> kept for the record. Do not start a new installation until an unaffected
+> release has satisfied the applicable validation requirements. If you already
+> run CTH, read the [Security notices](upgrades.md#security-notices).
+
 You can learn to run CTH without having taught computer science or managed a
 server before. This guide assumes you're comfortable learning a new tool,
 following a sequence and checking your results. It explains the unfamiliar
@@ -58,7 +65,7 @@ before renting anything. A clearer guide can't supply a missing compatible relea
 | | Rough figure |
 | --- | --- |
 | Your time | Allow several sessions for setup, DNS changes, first-use checks and a backup restore. These are planning estimates, not measured first-time completion times. Pause at the checkpoints. |
-| Server | The recorded rehearsal used 2 vCPUs, 4 GB memory and 120 GB disk, quoted at **$0.048/hour**. The original 80 GB reference plan was a different configuration. Compare the current price and billing terms before creating a server; see the [rehearsal record](rehearsal-findings.md). |
+| Server | The recorded rehearsal used 2 vCPUs, 4 GB memory and 120 GB disk, quoted at **$0.048/hour**. The original 80 GB reference plan was a different configuration. Compare the current price and billing terms before creating a server; see the [rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_FINDINGS_2026-11.md). |
 | Domain name | Usually $10–$20 a year. |
 | Other services | Check the current plan limits for Cloudflare and Passwordless.dev against your expected users and usage. Budget separately for backup storage and any paid monitoring. |
 
@@ -136,16 +143,6 @@ read them first.
 - [Working with an AI agent](working-with-an-agent.md): copyable prompts and how to evaluate its work
 - [Upgrade your CTH](upgrades.md): prepare, rehearse, switch versions and recover from a failed upgrade
 - [Recover onto a replacement server](recovery.md): restore matching data and keys, verify them and change the web address
-
-**Maintainers only, not the teacher path**
-
-These pages describe how the project's maintainers rehearse releases. You
-don't need them to run your own CTH.
-
-- [Phase C staging plan](phase-c.md)
-- [Rehearsal findings](rehearsal-findings.md)
-- [Attended staging workflow](staging-controller.md)
-- [Staging guest bootstrap](staging-bootstrap.md)
 
 ## License
 

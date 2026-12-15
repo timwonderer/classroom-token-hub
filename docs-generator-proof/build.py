@@ -42,6 +42,20 @@ PUBLISHABLE_TRACKING = frozenset({
 })
 PUBLIC_ROOTS = frozenset(prefix for prefix, _, _ in GROUPS if prefix != 'TRACKING')
 PUBLISHABLE_ASSETS = ('assets/DOM-IDEN-001_Identity_Graph.svg',)
+# The handbook reads as a sequence, so its sidebar and pager follow this order, not last-updated dates.
+SELF_HOSTING_ORDER = (
+    'README', 'before-you-begin', 'terms', 'good-to-learn',
+    'part-1-accounts-and-domain', 'part-2-create-the-server', 'part-3-get-cth', 'part-4-describe-your-installation',
+    'part-5-install-stages', 'part-6-first-use', 'part-7-keep-it-running', 'part-8-shut-down',
+    'upgrades', 'recovery', 'troubleshooting', 'working-with-an-agent',
+    'handbook-overview', 'configuration', 'reference-installation', 'fresh-database', 'operations',
+)
+# While installation is suspended (docs/self-hosting/upgrades.md#security-notices) the handbook
+# landing page gates the install steps and these pages carry a record-only banner. Empty it to lift.
+INSTALL_SUSPENDED = frozenset({
+    'part-1-accounts-and-domain', 'part-2-create-the-server', 'part-3-get-cth', 'part-4-describe-your-installation',
+    'part-5-install-stages', 'part-6-first-use', 'configuration', 'reference-installation', 'fresh-database',
+})
 ID_PATTERN = re.compile(r'^((?:INV|DOM|FEAT|SPEC|SOP|MAP|REF|PRN)-[A-Z]+-\d+[A-Z]?)[_ ]')
 
 
@@ -106,6 +120,11 @@ def stage_documents(published):
         metadata.update(title=title, type='docs', canonicalSource=relative.as_posix(), source_h1=bool(h1(body)),
                         url=route(relative), sourceEditURL=EDIT_URL + relative.as_posix(),
                         last_updated='Uncommitted changes' if repo_path in changed or not updated else updated)
+        if relative.parts[0] == 'self-hosting':
+            metadata['weight'] = SELF_HOSTING_ORDER.index(relative.stem) + 1  # an unlisted page fails the build
+            if INSTALL_SUSPENDED:
+                metadata['installSuspended'] = 'gate' if relative.stem == 'README' else relative.stem in INSTALL_SUSPENDED
+                metadata['freshInstallRelease'] = json.loads((ROOT / 'migrations/fresh/supported_release.json').read_text())['tag']
         if metadata['last_updated'] != 'Uncommitted changes':
             metadata['lastmod'] = metadata['last_updated']
         # Raw HTML bypasses Hugo render hooks; resolve explicitly published illustrations.
