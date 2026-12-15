@@ -131,7 +131,7 @@ def test_interpreter_resolving_to_writable_external_file_fails(tree, tmp_path):
     (tree / "venv/bin/python").unlink()
     (tree / "venv/bin/python").symlink_to(py)
     r = _run(tree)
-    assert r.returncode != 0 and "interpreter" in r.stderr
+    assert r.returncode != 0 and "untrusted: interpreter" in r.stderr
 
 
 def test_deploy_grants_group_read_after_chmod():
