@@ -9,7 +9,7 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Changed
-- The self-hosting handbook on the developer docs site now enforces the install suspension. Its landing page leads with the suspension and links for running installations; the install steps open only after a confirmation that they are kept for the record, and each install page carries a record-only banner. One build setting lifts all of it.
+- The developer docs site no longer publishes the guided installation pages while guided installation is suspended: Before you begin, Parts 1–6 and the installer and database references. Their source stays in the repository, their old URLs redirect to a notice on the handbook's landing page, and links to them from other pages keep only their text. The notice names v2.7.4 as the recommended release, explains that the guided procedure was last validated on v2.7.0 and not yet on an unaffected release, says the suspension doesn't cover releases or independent deployment, links the official service, and lists the pages existing operators need. One build setting, `INSTALL_SUSPENDED`, controls all of it; a test refuses to lift it while the fresh-install release is affected.
 - The handbook's sidebar and page-to-page navigation follow the tutorial order instead of last-updated dates.
 - The four maintainer staging pages left the published handbook: the Phase C plan and the staging workflow and bootstrap moved to `infra/staging/`, and the rehearsal findings to `docs/ops/audits/`.
 

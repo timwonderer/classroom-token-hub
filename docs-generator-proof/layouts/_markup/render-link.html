@@ -1,8 +1,10 @@
 {{- $url := urls.Parse .Destination -}}
 {{- $dest := .Destination -}}
+{{- $unpublished := false -}}
 {{- if and (not $url.IsAbs) $url.Path -}}
   {{- $path := $url.Path -}}
   {{- if not (hasPrefix $path "/") -}}{{- $path = path.Join (path.Dir (.PageInner.Params.canonicalSource | default .PageInner.File.Path)) $path -}}{{- end -}}
+  {{- if in site.Data.cth.unpublished $path -}}{{- $unpublished = true -}}{{- end -}}
   {{- if strings.HasSuffix $path "README.md" -}}{{- $path = path.Dir $path -}}{{- end -}}
   {{- with site.GetPage $path -}}
     {{- $dest = .RelPermalink -}}
@@ -12,4 +14,7 @@
     {{- if hasPrefix $path "assets/" -}}{{- $dest = relURL $path -}}{{- end -}}
   {{- end -}}
 {{- end -}}
+{{- /* A link into a page withheld from publication (build.py INSTALL_SUSPENDED) keeps its words, not its path. */ -}}
+{{- if $unpublished -}}{{ .Text | safeHTML }}{{- else -}}
 <a href="{{ $dest | safeURL }}"{{ with .Title }} title="{{ . }}"{{ end }}>{{ .Text | safeHTML }}</a>
+{{- end -}}

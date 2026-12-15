@@ -50,20 +50,25 @@ SELF_HOSTING_ORDER = (
     'upgrades', 'recovery', 'troubleshooting', 'working-with-an-agent',
     'handbook-overview', 'configuration', 'reference-installation', 'fresh-database', 'operations',
 )
-# While installation is suspended (docs/self-hosting/upgrades.md#security-notices) the handbook
-# landing page gates the install steps and these pages carry a record-only banner. Empty it to lift.
+# Guided installation is suspended (docs/self-hosting/upgrades.md#security-notices): these handbook
+# pages stay in the repository but are not published, their old URLs redirect to the handbook's
+# landing page, and that page says why. Restoring them is a publication decision, taken only once the
+# guided procedure has been validated on an unaffected release; then empty this set.
 INSTALL_SUSPENDED = frozenset({
-    'part-1-accounts-and-domain', 'part-2-create-the-server', 'part-3-get-cth', 'part-4-describe-your-installation',
-    'part-5-install-stages', 'part-6-first-use', 'configuration', 'reference-installation', 'fresh-database',
+    'before-you-begin', 'part-1-accounts-and-domain', 'part-2-create-the-server', 'part-3-get-cth',
+    'part-4-describe-your-installation', 'part-5-install-stages', 'part-6-first-use',
+    'reference-installation', 'fresh-database',
 })
 ID_PATTERN = re.compile(r'^((?:INV|DOM|FEAT|SPEC|SOP|MAP|REF|PRN)-[A-Z]+-\d+[A-Z]?)[_ ]')
 
 
-def published_documents(docs: Path) -> list[Path]:
+def published_documents(docs: Path, suspended=INSTALL_SUSPENDED) -> list[Path]:
     """Allowlisted trees only; new working records and source assets stay private to the repo."""
     selected = []
     for path in sorted(docs.rglob('*.md')):
         relative = path.relative_to(docs)
+        if relative.parts[0] == 'self-hosting' and relative.stem in suspended:
+            continue
         if relative.parts[0] in PUBLIC_ROOTS or relative.as_posix() in PUBLISHABLE_TRACKING:
             if path.is_symlink() or not path.resolve().is_relative_to(docs.resolve()):
                 raise ValueError(f'Documentation source escapes canonical tree: {relative}')
@@ -122,9 +127,12 @@ def stage_documents(published):
                         last_updated='Uncommitted changes' if repo_path in changed or not updated else updated)
         if relative.parts[0] == 'self-hosting':
             metadata['weight'] = SELF_HOSTING_ORDER.index(relative.stem) + 1  # an unlisted page fails the build
-            if INSTALL_SUSPENDED:
-                metadata['installSuspended'] = 'gate' if relative.stem == 'README' else relative.stem in INSTALL_SUSPENDED
-                metadata['freshInstallRelease'] = json.loads((ROOT / 'migrations/fresh/supported_release.json').read_text())['tag']
+            if INSTALL_SUSPENDED and relative.stem == 'README':
+                metadata.update(
+                    installSuspended=True,
+                    aliases=[f'/self-hosting/{stem}/' for stem in sorted(INSTALL_SUSPENDED)],
+                    freshInstallRelease=json.loads((ROOT / 'migrations/fresh/supported_release.json').read_text())['tag'],
+                    recommendedRelease=json.loads((ROOT / 'release/support.json').read_text())['recommended_for_operation'])
         if metadata['last_updated'] != 'Uncommitted changes':
             metadata['lastmod'] = metadata['last_updated']
         # Raw HTML bypasses Hugo render hooks; resolve explicitly published illustrations.
@@ -171,6 +179,8 @@ def stage_navigation(published, titles):
 
 def stage_theme():
     shutil.copy2(HERE / 'hugo.yaml', SITE / 'hugo.yaml')
+    (SITE / 'data').mkdir()
+    (SITE / 'data/cth.yaml').write_text(yaml.safe_dump({'unpublished': sorted(f'self-hosting/{s}.md' for s in INSTALL_SUSPENDED)}))
     for directory in ('layouts', 'assets'):
         shutil.copytree(HERE / directory, SITE / directory)
     (SITE / 'assets/js').mkdir(exist_ok=True)

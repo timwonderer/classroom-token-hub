@@ -8,13 +8,6 @@ keywords: [self-hosting, tutorial, getting started, install, server]
 
 # Run your own Classroom Token Hub
 
-> [!CAUTION]
-> **Installation instructions are suspended.** The release this handbook
-> installs has a security defect that breaks class isolation. These pages are
-> kept for the record. Do not start a new installation until an unaffected
-> release has satisfied the applicable validation requirements. If you already
-> run CTH, read the [Security notices](upgrades.md#security-notices).
-
 You can learn to run CTH without having taught computer science or managed a
 server before. This guide assumes you're comfortable learning a new tool,
 following a sequence and checking your results. It explains the unfamiliar

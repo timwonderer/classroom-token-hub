@@ -1,4 +1,5 @@
 """Mutation proofs for the artifact gate and publication policy; no application/database fixtures."""
+import json
 from pathlib import Path
 
 import pytest
@@ -139,13 +140,34 @@ def test_self_hosting_order_lists_every_handbook_page_once():
     assert INSTALL_SUSPENDED <= set(SELF_HOSTING_ORDER)
 
 
+def test_suspended_install_pages_are_withheld_and_restored_by_one_setting():
+    """INSTALL_SUSPENDED alone decides whether the guided installation pages publish."""
+    docs = ROOT / 'docs'
+    withheld = {Path(f'self-hosting/{stem}.md') for stem in INSTALL_SUSPENDED}
+    assert withheld.isdisjoint(published_documents(docs))
+    assert withheld <= set(published_documents(docs, suspended=frozenset()))
+
+
+def test_guided_installation_is_restored_only_on_an_unaffected_release():
+    """Publishing the install pages again needs a fresh-install release outside the class-isolation range (< v2.7.3)."""
+    if INSTALL_SUSPENDED:
+        pytest.skip('guided installation is suspended')
+    tag = json.loads((ROOT / 'migrations/fresh/supported_release.json').read_text())['tag']
+    assert tuple(int(n) for n in tag.lstrip('v').split('.')) >= (2, 7, 3), tag
+
+
 @requires_built_site
-def test_suspended_install_pages_carry_the_gate_or_banner():
-    """While installation is suspended, the landing page gates the handbook and each install page says it is a record."""
+def test_withheld_install_pages_leave_only_redirects_to_the_notice():
+    """While suspended, old install URLs redirect to the landing notice and are not indexed or linked."""
     if not INSTALL_SUSPENDED:
-        pytest.skip('installation is not suspended')
-    landing = (SITE / 'public/self-hosting/index.html').read_text()
-    assert 'class="cth-gate-dialog"' in landing and 'id="handbook"' in landing
+        pytest.skip('guided installation is not suspended')
+    public = SITE / 'public'
+    assert 'id="installation-suspended"' in (public / 'self-hosting/index.html').read_text()
+    search = next(public.glob('en.search-data.*.json')).read_text()
     for stem in INSTALL_SUSPENDED:
-        assert 'Installation is suspended.' in (SITE / f'public/self-hosting/{stem}/index.html').read_text(), stem
-    assert 'cth-suspended' not in (SITE / 'public/self-hosting/upgrades/index.html').read_text()
+        redirect = (public / f'self-hosting/{stem}/index.html').read_text()
+        assert 'noindex' in redirect and '#installation-suspended' in redirect, stem
+        assert f'/self-hosting/{stem}/' not in search, stem
+    for page in (public / 'self-hosting').rglob('index.html'):
+        for stem in INSTALL_SUSPENDED:
+            assert f'href="/docs/self-hosting/{stem}/' not in page.read_text(), (page, stem)
