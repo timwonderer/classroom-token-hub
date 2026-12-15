@@ -33,14 +33,14 @@ def _funcs(*names):
 FAKE_GETFACL = "#!/bin/sh\n{body}\n"
 
 
-def _run(tree, getfacl="exit 0", with_getfacl=True):
+def _run(tree, getfacl="exit 0", with_getfacl=True, without=()):
     funcs = _funcs("acl_paths", "has_extended_acl", "trusted_external", "verify_trusted_tree")
     # A PATH holding only the tools the functions use, so "getfacl missing" holds on hosts that have it.
     bindir = tree.parent / "bin"
     bindir.mkdir(exist_ok=True)
     for tool in ("find", "stat", "sed", "head", "dirname", "realpath", "tr"):
-        if not (bindir / tool).exists():
-            (bindir / tool).symlink_to(shutil.which(tool))
+        if tool not in without and not (bindir / tool).exists():
+            (bindir / tool).symlink_to(os.path.abspath(shutil.which(tool)))
     if with_getfacl:
         (bindir / "getfacl").write_text(FAKE_GETFACL.format(body=getfacl))
         (bindir / "getfacl").chmod(0o755)
@@ -227,3 +227,36 @@ def test_git_config_dangerous_key_reported(name):
 def test_git_config_clean_and_near_misses_pass():
     clean = "core.repositoryformatversion\ncore.bare\nremote.origin.url\nremote.origin.fetch\nbranch.main.remote\ndiff.renames\ncore.hookspathx\n"
     assert _git_violations(clean) == []
+
+
+@pytest.mark.parametrize("tool", ["find", "stat", "realpath"])
+def test_missing_required_tool_fails_closed(tree, tool):
+    r = _run(tree, without=(tool,))
+    assert r.returncode != 0 and f"required tool {tool} missing" in r.stderr
+
+
+def test_find_failure_fails_closed_with_message(tree):
+    # find exists (passes the tool check) but errors: must not be read as "nothing bad found".
+    r = _run(tree, getfacl="exit 0")
+    assert r.returncode == 0
+    bindir = tree.parent / "bin"
+    real = (bindir / "find").resolve()
+    (bindir / "find").unlink()
+    (bindir / "find").write_text(f"#!/bin/sh\n[ \"$1\" = --version ] && exec {real} \"$@\"\necho boom >&2\nexit 2\n")
+    (bindir / "find").chmod(0o755)
+    r = _run(tree)
+    assert r.returncode != 0 and "find failed" in r.stderr
+
+
+def test_stat_failure_in_trusted_external_is_untrusted(tree, tmp_path):
+    ext = tmp_path / "ext"
+    ext.write_text("")
+    ext.chmod(0o644)
+    bindir = tree.parent / "bin"
+    bindir.mkdir(exist_ok=True)
+    (bindir / "stat").write_text("#!/bin/sh\nexit 1\n")
+    (bindir / "stat").chmod(0o755)
+    funcs = _funcs("acl_paths", "has_extended_acl", "trusted_external")
+    env = {**os.environ, "TRUSTED_OWNER": getpass.getuser(), "TRUST_ROOT": str(tmp_path), "PATH": str(bindir) + ":/usr/bin:/bin"}
+    r = subprocess.run([shutil.which("bash"), "-c", f'{funcs}\ntrusted_external "{ext}"'], env=env)
+    assert r.returncode != 0

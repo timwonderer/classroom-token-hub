@@ -133,12 +133,16 @@ do_health_check() {
 # by $owner, not group/world-writable, under ancestors that are the same all the way up. TRUST_ROOT
 # bounds that walk; it defaults to / (production) and is only lowered by tests.
 trusted_external() {
-  local p="$1" owner="${TRUSTED_OWNER:-root}" stop="${TRUST_ROOT:-/}" d
-  [ -f "$p" ] && [ "$(stat -c %U "$p")" = "$owner" ] && [ $(( 8#$(stat -c %a "$p") & 8#22 )) -eq 0 ] || return 1
+  local p="$1" owner="${TRUSTED_OWNER:-root}" stop="${TRUST_ROOT:-/}" d o m
+  # A failed stat is untrusted: never let an empty substitution compare as "fine".
+  [ -f "$p" ] || return 1
+  o=$(stat -c %U "$p") && m=$(stat -c %a "$p") || return 1
+  [ "$o" = "$owner" ] && [ $(( 8#$m & 8#22 )) -eq 0 ] || return 1
   ! has_extended_acl "$p" || return 1
   d=$(dirname "$p")
   while :; do
-    [ "$(stat -c %U "$d")" = "$owner" ] && [ $(( 8#$(stat -c %a "$d") & 8#22 )) -eq 0 ] || return 1
+    o=$(stat -c %U "$d") && m=$(stat -c %a "$d") || return 1
+    [ "$o" = "$owner" ] && [ $(( 8#$m & 8#22 )) -eq 0 ] || return 1
     ! has_extended_acl "$d" || return 1
     { [ "$d" = "$stop" ] || [ "$d" = / ]; } && return 0
     d=$(dirname "$d")
@@ -168,6 +172,7 @@ hardened_git() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c prot
 verify_trusted_tree() {
   local owner="${TRUSTED_OWNER:-root}" bad link target venv="$APP_DIR/venv"
   command -v getfacl >/dev/null || fail "untrusted: acl tool missing (install the acl package)"
+  for t in find stat realpath; do command -v "$t" >/dev/null || fail "untrusted: required tool $t missing"; done
   [ ! -L "$APP_DIR" ] || fail "untrusted: $APP_DIR is a symlink"
   [ ! -L "$venv" ] && [ -d "$venv" ] || fail "untrusted: $venv is a symlink or not a directory"
   target=$(realpath "$venv/bin/python") || fail "untrusted: cannot resolve $venv/bin/python"
@@ -175,12 +180,12 @@ verify_trusted_tree() {
     ("$(realpath "$venv")"/*) ;;
     (*) trusted_external "$target" || fail "untrusted: interpreter $target is not a $owner-owned file under $owner-owned, non-writable directories" ;;
   esac
-  bad=$(find "$APP_DIR" -xdev ! -type l \( ! -user "$owner" -o -perm /022 \) -print -quit)
+  bad=$(find "$APP_DIR" -xdev ! -type l \( ! -user "$owner" -o -perm /022 \) -print -quit) || fail "untrusted: find failed on $APP_DIR"
   [ -z "$bad" ] || fail "untrusted: $bad is not owned by $owner or is group/world-writable"
   bad=$(getfacl -R -P -s -p "$APP_DIR" 2>&1) || fail "untrusted: getfacl failed on $APP_DIR"
   bad=$(printf '%s\n' "$bad" | acl_paths | head -n1)
   [ -z "$bad" ] || fail "untrusted: $bad has an extended ACL"
-  bad=$(find "$APP_DIR" -xdev -path "$venv" -prune -o -type l -print -quit)
+  bad=$(find "$APP_DIR" -xdev -path "$venv" -prune -o -type l -print -quit) || fail "untrusted: find failed on $APP_DIR"
   [ -z "$bad" ] || fail "untrusted: unexpected symlink $bad"
   venv=$(realpath "$venv")
   bad=$(find "$APP_DIR/venv" -xdev -type l -print0 | while IFS= read -r -d '' link; do
@@ -189,7 +194,8 @@ verify_trusted_tree() {
       ("$venv"/*) ;;
       (*) trusted_external "$target" || echo "$link" ;;
     esac
-  done)   # no early break: under pipefail a SIGPIPE to find would exit without this message
+  done; [ "${PIPESTATUS[0]}" -eq 0 ] || echo "@find-failed@")   # no early break: under pipefail a SIGPIPE to find would exit without this message
+  [ "$bad" != "@find-failed@" ] || fail "untrusted: find failed on $APP_DIR/venv"
   [ -z "$bad" ] || fail "untrusted: venv symlink $bad escapes to a path not owned by $owner"
 }
 
