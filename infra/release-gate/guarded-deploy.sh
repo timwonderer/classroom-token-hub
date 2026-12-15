@@ -143,12 +143,12 @@ verify_trusted_tree() {
   [ -z "$bad" ] || fail "untrusted: unexpected symlink $bad"
   venv=$(realpath "$venv")
   bad=$(find "$APP_DIR/venv" -xdev -type l -print0 | while IFS= read -r -d '' link; do
-    target=$(realpath "$link" 2>/dev/null) || { echo "$link"; break; }
+    target=$(realpath "$link" 2>/dev/null) || { echo "$link"; continue; }
     case "$target" in
       ("$venv"/*) ;;
-      (*) [ -f "$target" ] && [ "$(stat -c %U "$target")" = "$owner" ] || { echo "$link"; break; } ;;
+      (*) [ -f "$target" ] && [ "$(stat -c %U "$target")" = "$owner" ] || echo "$link" ;;
     esac
-  done)
+  done)   # no early break: under pipefail a SIGPIPE to find would exit without this message
   [ -z "$bad" ] || fail "untrusted: venv symlink $bad escapes to a path not owned by $owner"
 }
 
