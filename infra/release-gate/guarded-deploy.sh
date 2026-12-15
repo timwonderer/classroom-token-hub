@@ -2,7 +2,7 @@
 # Forced command for `RELEASE_DEPLOY_KEY`, a key dedicated to release-v2.yml, installed BY HAND on the
 # droplet at /root/release-gate/guarded-deploy.sh (see README.md in this directory for the install
 # steps — this repository copy is the reviewable source, not the live file). Deliberately outside
-# ~/classroom-economy: that directory is reset to the release SHA on every deploy
+# /opt/classroom-economy: that directory is reset to the release SHA on every deploy
 # (`git reset --hard`, `git clean -fd docs/`), and anything inside it is something a pull request can
 # edit. This file is root-owned, 0700, and nothing under version control can create, edit or delete it.
 #
@@ -52,7 +52,7 @@ ALLOWED_SIGNERS="$RELEASE_GATE_DIR/allowed_signers"
 MAX_EVIDENCE_AGE_SECONDS=7200   # one sitting: backup, counts, restore, evidence (SOP-DEP-002 §VII.A 5-7a)
 GATE_URL=https://app.classroomtokenhub.com/static/manifest.json   # same probe as status_service/collector.py
 ACCESS_LOGIN_DOMAIN=cloudflareaccess.com
-APP_DIR=/root/classroom-economy
+APP_DIR=/opt/classroom-economy
 
 fail() { echo "guarded-deploy: $1" >&2; exit 1; }
 
@@ -142,6 +142,10 @@ do_deploy() {
   source venv/bin/activate
   pip install --requirement requirements.txt
   flask db upgrade
+  # The app runs as cthapp: readable, never writable, by it.
+  chown -R root:cthapp "$APP_DIR"
+  chmod -R g-w,o-rwx "$APP_DIR"
+  chmod 0640 "$APP_DIR/.env"
   systemctl restart classroom-economy
   systemctl is-active --quiet classroom-economy
   echo "Released exact revision $revision"

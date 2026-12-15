@@ -1,0 +1,33 @@
+# Repository copy of the production unit, installed BY HAND at /etc/systemd/system/classroom-economy.service.
+# No drop-ins should override it. The app runs as cthapp and cannot read /root.
+[Unit]
+Description=Classroom Token Hub
+After=network.target postgresql.service redis-server.service cth-student-setup.service
+
+[Service]
+User=cthapp
+Group=cthapp
+SupplementaryGroups=cth-student-setup
+WorkingDirectory=/opt/classroom-economy
+Environment=PATH=/opt/classroom-economy/venv/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=STUDENT_SETUP_REDIS_URL=unix:///run/cth-student-setup/redis.sock
+Environment=CTH_USER_GUIDES_DIR=/srv/cth-docs/current/docs
+Environment=SCHEDULER_HEALTH_PATH=/run/classroom-economy/scheduler-heartbeat.json
+Environment=LOG_FILE=/var/log/classroom-economy/app.log
+ExecStart=/opt/classroom-economy/venv/bin/gunicorn --workers 1 --bind 127.0.0.1:8000 --timeout 120 --graceful-timeout 30 wsgi:app
+RuntimeDirectory=classroom-economy
+RuntimeDirectoryMode=0750
+LogsDirectory=classroom-economy
+LogsDirectoryMode=0750
+Restart=on-failure
+TimeoutStopSec=90
+LimitCORE=0
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
