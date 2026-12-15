@@ -6,7 +6,12 @@
       {{ partial "breadcrumb.html" (dict "page" . "enable" true) }}
       <div class="content">
         {{ if not .Params.source_h1 }}<h1>{{ .Title }}</h1>{{ end }}
-        {{ .Content }}
+        {{ if .Params.installSuspended }}
+          {{ $h1 := index (findRE `(?s)<h1[^>]*>.*?</h1>` .Content 1) 0 }}
+          {{ $h1 | safeHTML }}{{ partial "cth-install-suspended.html" . }}{{ replace .Content $h1 "" | safeHTML }}
+        {{ else }}
+          {{ .Content }}
+        {{ end }}
       </div>
       <div class="cth-source">
         {{ with .Params.sourceEditURL }}<a href="{{ . }}">Edit canonical source on GitHub</a>{{ end }}

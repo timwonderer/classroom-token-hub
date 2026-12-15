@@ -21,7 +21,7 @@ manage without the site; those are your recovery objectives.
 
 This is the advanced operator reference. For the teacher walkthrough, start
 with [Part 6](part-6-first-use.md) and [Part 7](part-7-keep-it-running.md).
-The [rehearsal record](rehearsal-findings.md) gives the bounded host results;
+The [rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_FINDINGS_2026-11.md) gives the bounded host results;
 the complete lifecycle procedure below has not been independently rehearsed.
 Use fictional classes for validation and restrict access during operational
 work. Read the [current support limits](before-you-begin.md#which-release-this-guide-matches)

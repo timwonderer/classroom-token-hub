@@ -92,3 +92,7 @@ code, pre, kbd { font-family: var(--font-data); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
 }
+/* Guided installation suspended (cth-install-suspended.html). */
+.cth-suspended { margin: var(--space-6) 0; padding: var(--space-4) var(--space-6); background: var(--danger-subtle); border-left: var(--space-1) solid var(--danger); }
+.cth-suspended h2 { margin-top: 0; }
+.cth-suspended p + p, .cth-suspended ul { margin-top: var(--space-3); }

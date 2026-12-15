@@ -21,7 +21,7 @@ choose the server, manage the web address and operate CTH.
 
 Read the [current release and support limits](before-you-begin.md#which-release-this-guide-matches)
 before allocating a server. The profile below describes the original selection;
-the [recorded host rehearsal](rehearsal-findings.md) used Premium Intel with
+the [recorded host rehearsal](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_FINDINGS_2026-11.md) used Premium Intel with
 120 GB disk instead. Provider, CPU vendor and region are examples; the
 installer's OS, architecture and software checks are actual constraints.
 

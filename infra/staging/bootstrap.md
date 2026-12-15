@@ -9,11 +9,11 @@ roles: [operator]
 
 **Maintainer/rehearsal reference.** This page describes how the project
 prepares or records a temporary test installation. It isn't another task list
-for teachers to complete. For your own server, follow [the tutorial](README.md).
+for teachers to complete. For your own server, follow [the tutorial](../../docs/self-hosting/README.md).
 **Staging** means a separate practice environment; a **rehearsal** is a trial
 run used to discover problems before relying on a procedure.
 
-**Offline tested.** The GitHub-hosted installation job uses your staging-only SSH key and application credentials. It transfers a clean Git bundle for your chosen SHA and calls the [B2 installer](reference-installation.md). Use a separate staging project, application hostname and authentication provider registrations. [Phase C plan](phase-c.md)
+**Offline tested.** The GitHub-hosted installation job uses your staging-only SSH key and application credentials. It transfers a clean Git bundle for your chosen SHA and calls the [B2 installer](../../docs/self-hosting/reference-installation.md). Use a separate staging project, application hostname and authentication provider registrations. [Phase C plan](phase-c.md)
 
 ## Set up the staging install environment
 
@@ -33,8 +33,8 @@ Store private values as protected environment secrets. The runner reads them whe
 1. Open the newly created Droplet in your authenticated DigitalOcean console. Compare the numeric ID, installation UUID, public address, staging VPC and profile with the run record.
 2. In the Recovery Console, read the CTH staging banner at the guest login prompt. It displays the installation UUID and the guest's public Ed25519 host key. With console shell access you can read the same values from `/etc/cth-stage-id` and `/etc/ssh/ssh_host_ed25519_key.pub`. Do not use an unverified SSH scan as the source of the pin.
 3. Point the proxied staging A record at this guest’s verified IPv4 address. Confirm the staging firewall attachment and owner-only Access policy, then set `STAGING_HOST_PIN` for this installation environment to a JSON object with `installation_id` (observed UUID), `droplet_id` (numeric ID), and `host_key` (`ssh-ed25519`, one space, base64 public key, without the key comment). Release the installation job after the values agree. On disagreement, keep the job blocked and inspect the selected VM.
-4. The `python` input selects the application interpreter. Keep `3.10` for the production profile; `3.14` runs the trial interpreter described in [operations](operations.md).
-5. The job verifies the name-bound SSH key at the provider-reported IPv4 address, guest metadata ID, installation UUID and machine ID before transfer. It runs `apply` and `check` in B2 stage order. Only successful stage names and outcomes appear in the installation output. Keep shell tracing disabled. A failure goes to the [run cleanup procedure](staging-controller.md).
+4. The `python` input selects the application interpreter. Keep `3.10` for the production profile; `3.14` runs the trial interpreter described in [operations](../../docs/self-hosting/operations.md).
+5. The job verifies the name-bound SSH key at the provider-reported IPv4 address, guest metadata ID, installation UUID and machine ID before transfer. It runs `apply` and `check` in B2 stage order. Only successful stage names and outcomes appear in the installation output. Keep shell tracing disabled. A failure goes to the [run cleanup procedure](controller.md).
 
 ## Optional acceptance
 

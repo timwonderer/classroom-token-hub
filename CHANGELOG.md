@@ -8,6 +8,11 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Changed
+- The developer docs site no longer publishes the guided installation pages while guided installation is suspended: Before you begin, Parts 1–6 and the installer and database references. Their source stays in the repository, their old URLs redirect to a notice on the handbook's landing page, and links to them from other pages keep only their text. The notice names v2.7.4 as the recommended release, explains that the guided procedure was last validated on v2.7.0 and not yet on an unaffected release, says the suspension doesn't cover releases or independent deployment, links the official service, and lists the pages existing operators need. One build setting, `INSTALL_SUSPENDED`, controls all of it; a test refuses to lift it while the fresh-install release is affected.
+- The handbook's sidebar and page-to-page navigation follow the tutorial order instead of last-updated dates.
+- The four maintainer staging pages left the published handbook: the Phase C plan and the staging workflow and bootstrap moved to `infra/staging/`, and the rehearsal findings to `docs/ops/audits/`.
+
 ## [2.7.4] - 2026-12-14 — Class scope at the point of use
 
 Released as `fc63621` on 2026-12-14 at 03:31 UTC by release run [49205857714](https://github.com/timwonderer/classroom-token-hub/actions/runs/49205857714). No migration. Record: [DEPLOY_2026-12-14_fc63621.md](docs/ops/audits/DEPLOY_2026-12-14_fc63621.md).
