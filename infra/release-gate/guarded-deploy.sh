@@ -129,21 +129,46 @@ do_health_check() {
   return 1
 }
 
+# Root must never consume (source, import, exec, follow) anything cthapp can write, so this runs
+# BEFORE each privileged step, not only after; fails closed naming the first offending path.
+verify_trusted_tree() {
+  local owner="${TRUSTED_OWNER:-root}" bad link target venv="$APP_DIR/venv"
+  [ ! -L "$APP_DIR" ] || fail "untrusted: $APP_DIR is a symlink"
+  [ ! -L "$venv" ] && [ -d "$venv" ] || fail "untrusted: $venv is a symlink or not a directory"
+  target=$(realpath "$venv/bin/python") || fail "untrusted: cannot resolve $venv/bin/python"
+  [ "$(stat -c %U "$target")" = "$owner" ] || fail "untrusted: $target is not owned by $owner"
+  bad=$(find "$APP_DIR" -xdev ! -type l \( ! -user "$owner" -o -perm /022 \) -print -quit)
+  [ -z "$bad" ] || fail "untrusted: $bad is not owned by $owner or is group/world-writable"
+  bad=$(find "$APP_DIR" -xdev -path "$venv" -prune -o -type l -print -quit)
+  [ -z "$bad" ] || fail "untrusted: unexpected symlink $bad"
+  venv=$(realpath "$venv")
+  bad=$(find "$APP_DIR/venv" -xdev -type l -print0 | while IFS= read -r -d '' link; do
+    target=$(realpath "$link" 2>/dev/null) || { echo "$link"; break; }
+    case "$target" in
+      ("$venv"/*) ;;
+      (*) [ -f "$target" ] && [ "$(stat -c %U "$target")" = "$owner" ] || { echo "$link"; break; } ;;
+    esac
+  done)
+  [ -z "$bad" ] || fail "untrusted: venv symlink $bad escapes to a path not owned by $owner"
+}
+
 do_deploy() {
   local revision="$1"   # already validated below: exactly 40 hex characters, nothing else
   set -euo pipefail
   # Shared with guarded-docs.sh (SOP-DEP-003): a release and a docs publish never interleave.
   exec 9>"$RELEASE_GATE_DIR/deploy.lock"
   flock -w 600 9 || fail "a docs publish holds $RELEASE_GATE_DIR/deploy.lock"
+  verify_trusted_tree
   cd "$APP_DIR"
   git fetch --no-tags origin "$revision"
   git reset --hard "$revision"
   git clean -fd docs/
   source venv/bin/activate
   pip install --requirement requirements.txt
+  verify_trusted_tree   # pip just wrote the venv
   flask db upgrade
   # The app runs as cthapp: readable, never writable, by it.
-  chown -R root:cthapp "$APP_DIR"
+  chown -hR root:cthapp "$APP_DIR"
   chmod -R g-w,o-rwx "$APP_DIR"
   chmod 0640 "$APP_DIR/.env"
   systemctl restart classroom-economy
