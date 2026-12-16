@@ -5,27 +5,19 @@ subcategory: teacher-settings
 roles: [teacher]
 description: Submit a support ticket to the Classroom Token Hub team, use your active class seat, and read the My Tickets list.
 keywords: [support, ticket, help, bug, feature request, my tickets, escalate, report a problem, contact support]
-related:
-  - user-guides/features/teacher/classroom/student-issues
-  - user-guides/features/student/support/report-issues
-  - user-guides/diagnostics/teacher
 ---
 
 # Support Tickets
 
-## Overview
-
 **Support** at the bottom of the teacher sidebar opens **Help & Support**. The page is in two halves: a form for raising a ticket with the Classroom Token Hub team, and a **My Tickets** list of what you have already sent.
 
-This form is for problems *you* hit as a teacher. It is not the route for a student's problem — see the note below.
+Use this form for a problem you encountered. For a student’s report, open [Student Issues](../classroom/student-issues.md).
 
-## Step-by-step instructions
-
-### Before you start
+## Before you start
 
 You need at least one class. Without one the page tells you so and refuses to submit; create a class first.
 
-### Filling in the form
+## Filling in the form
 
 1. In the teacher sidebar, select **Support**.
 2. The form shows your active class. Every ticket belongs to your seat in that class, including reports about a problem you encountered as a teacher. Switch class before opening the form if needed.
@@ -40,7 +32,7 @@ You need at least one class. Without one the page tells you so and refuses to su
 
 You get a confirmation that the ticket went to system administration, and the page reloads with it in the list.
 
-### Reading My Tickets
+## Reading My Tickets
 
 **My Tickets** shows your most recent 20, newest first, filtered to your active class seat. Switching classes changes the list.
 
@@ -50,20 +42,14 @@ The statuses a ticket moves through are **Open**, **Teacher review**, **Escalate
 
 ## Important notes
 
-> [!IMPORTANT]
-> **A student's problem has to start with the student.** You cannot open a ticket on a student's behalf from here. The student raises it from their own account, and it then reaches you for review — that queue is covered in [Student Issues](../classroom/student-issues.md). Only after that can it be escalated to the support team.
+**A student's problem has to start with the student.** You cannot open a ticket on a student's behalf from here. The student raises it from their own account, and it then reaches you for review — that queue is covered in [Student Issues](../classroom/student-issues.md). Only after that can it be escalated to the support team.
 
 > [!CAUTION]
 > **An exact resubmission only creates one ticket.** If the form submits twice with every field identical — a double-click, or a browser retry after a slow connection — only one ticket is created. Changing anything, including just the description, makes it a new ticket even if you reuse the same title.
 
-> [!NOTE]
-> **The status badge's colour tracks the status**, and the wording is spaced out and capitalised (an escalated ticket reads *Escalated To Dev*, not a raw database value).
+**The status badge's colour tracks the status**, and the wording is spaced out and capitalised (an escalated ticket reads *Escalated To Dev*, not a raw database value).
 
-> [!NOTE]
-> **There are no replies on this page.** My Tickets shows what you sent and where it has got to, not any response. Support replies arrive by whatever contact route your account is set up with.
-
-> [!TIP]
-> Fill in **Page URL** even when it feels obvious. It is the single most useful field for reproducing a problem, and it costs one copy-paste from your address bar.
+**There are no replies on this page.** My Tickets shows what you sent and where it has got to, not any response. Support replies arrive by whatever contact route your account is set up with.
 
 ## Related guides
 

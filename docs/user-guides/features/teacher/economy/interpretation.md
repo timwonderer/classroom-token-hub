@@ -5,29 +5,22 @@ subcategory: teacher-economy
 roles: [teacher]
 description: Read the per-cycle Interpretation report describing how your class used the economy.
 keywords: [interpretation, analytics, observations, cycle, insights]
-related:
-  - user-guides/features/teacher/economy/economic-engine
-  - user-guides/diagnostics/teacher/analytics
 ---
 
 # Interpretation
 
-## Overview
-
 Interpretation describes what happened in your classroom economy during a **completed payroll cycle**. It is a report, not a live dashboard: each cycle is written once when the cycle closes and never changes afterward, so you can come back to an earlier cycle and see exactly what you saw before.
 
-Interpretation deliberately does not score your class, rank students, or tell you what to do. It describes, and then asks questions.
+The report describes patterns and provides questions for reflection.
 
-## Step-by-step instructions
-
-### Opening Interpretation
+## Opening Interpretation
 
 1. In the teacher sidebar, open **Economy**.
 2. Select **Interpretation**.
 
 The page opens on the most recently completed cycle.
 
-### Choosing a cycle
+## Choosing a cycle
 
 If your class has more than one completed cycle, a **Cycle** selector appears near the top.
 
@@ -36,7 +29,7 @@ If your class has more than one completed cycle, a **Cycle** selector appears ne
 
 The page reloads showing that cycle. The report for a past cycle is frozen — it reflects the class as it was when that cycle closed, not as it is today.
 
-### Moving around the report
+## Moving around the report
 
 Two navigation aids sit above the report body:
 
@@ -81,11 +74,9 @@ Nothing is broken. Interpretation is written from completed cycles only, so ther
 
 ## Important notes
 
-> [!NOTE]
-> **Interpretation is per class.** The report always covers the class currently selected in the top navigation bar. Switch classes there to see another class's report.
+**Interpretation is per class.** The report always covers the class currently selected in the top navigation bar. Switch classes there to see another class's report.
 
-> [!TIP]
-> **Compare cycles, not students.** The most useful reading is one cycle against another for the same class. Interpretation is built to describe patterns over time, not to rank individuals.
+**Compare cycles, not students.** The most useful reading is one cycle against another for the same class. Interpretation is built to describe patterns over time, not to rank individuals.
 
 ## Related guides
 

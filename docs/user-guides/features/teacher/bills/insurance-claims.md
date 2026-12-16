@@ -5,26 +5,19 @@ subcategory: teacher-bills
 roles: [teacher]
 description: How students file insurance claims and what the claim review screen shows you.
 keywords: [insurance, claims, approve claim, reject claim, waiting period, claim caps, payout]
-related:
-  - user-guides/features/teacher/bills/insurance-policies
-  - user-guides/diagnostics/teacher/rent-insurance
 ---
 
 # Insurance Claims
 
-## Overview
-
-A claim is a student asking you to honour the policy they bought. They file it from their side; you decide what it is worth.
+Students file claims against policies they hold. Review each claim against the terms they purchased.
 
 The review screen gathers everything you need to make that call in one place: what happened, what the contract they purchased actually promised, how many claims they have already made, and whether this one satisfies the policy's rules.
 
-## Step-by-step instructions
-
-### How a claim reaches you
+## How a claim reaches you
 
 Students file from their own insurance page against a policy they hold. You do not create claims. Filed claims appear in the **Filed claims** list on **Insurance Management**; select one to open its review screen.
 
-### Reading the review screen
+## Reading the review screen
 
 The top of the screen names the student, the policy, what kind of coverage it is, when the claim was filed, and one status: **Awaiting your decision**, **Approved**, or **Rejected**.
 
@@ -34,7 +27,7 @@ The top of the screen names the student, the policy, what kind of coverage it is
 - **Lost-time protection:** one row per day claimed, with the hours claimed, the hours the student actually worked that day, and their explanation for that day. If worked plus claimed hours run past the class's expected hours for that week, a note tells you to look closer. It is a prompt, not a rule.
 - **Non-monetary coverage:** the student's account of what happened.
 
-Underneath is the payout. For lost time it is a breakdown that updates as you change hours: hours being approved, your class's pay rate, the lost wages, the policy's coverage share, and the final payout. If the payout would exceed the benefits remaining, it is limited to what remains. For a purchase, the page shows the amount lost times the coverage share.
+Underneath is the payout. For lost time it is a breakdown that updates as you change hours: hours being approved, your class's pay rate, the lost wages, the policy's coverage share, and the final payout. If the payout would exceed the benefits remaining, it is limited to what remains. For a purchase, the page shows the amount lost times the coverage share, limited by the remaining benefits.
 
 **Policy terms, as purchased** shows the contract as it was sold to that student:
 
@@ -43,12 +36,12 @@ Underneath is the payout. For lost time it is a breakdown that updates as you ch
 | Coverage started | The day coverage began. With a waiting period, it also shows the purchase date and the length of the wait. Losses before coverage started are not covered. |
 | Pays back | The share of the loss the policy pays |
 | Filing window | Purchase protection only: how many days after the purchase the student had to file |
-| Claims used | How many claims, or claimable days, the student has used out of those available in the coverage period this claim was filed in, with the period's dates. The policy sets a weekly rate; the total is counted across the whole period, so a student can use several in one week |
+| Claims used | How many claims or dates the student has filed against the allowance for the Monday–Sunday filing week. Rejected filings still count |
 | Benefits remaining | How much payout the student can still receive before the next coverage period starts, when it resets to the full amount |
 
 The last card counts the student's claims on this policy: awaiting a decision, approved, and rejected.
 
-### Deciding
+## Deciding
 
 In **Decision**:
 
@@ -75,14 +68,11 @@ You never type an amount. A purchase claim pays the policy's share of the lost a
 > [!IMPORTANT]
 > **The contract is frozen at purchase.** Waiting periods, caps, and limits shown here are the ones in force when that student bought the policy. Editing the policy afterwards does not change their terms. If a student's numbers look different from your current settings, that is why.
 
-> [!NOTE]
-> **A claim is judged as of when it was filed.** Students cannot file while their coverage is paused for an unpaid premium, so any claim that reaches you was filed while they were covered. It stays reviewable even if their coverage pauses or ends afterwards. Allowances and payout caps count per coverage period — the one the claim was filed in.
+**A claim is judged as of when it was filed.** Students cannot file while their coverage is paused for an unpaid premium, so any claim that reaches you was filed while they were covered. It stays reviewable even if their coverage pauses or ends afterwards. Filing allowances count by class-local week. Payout caps apply to the coverage period in which the claim was filed.
 
-> [!NOTE]
-> **Check the waiting period first.** A student complaining they cannot claim has usually not reached their coverage start date. The screen tells you outright.
+**Check the waiting period first.** A student complaining they cannot claim has usually not reached their coverage start date. The screen tells you outright.
 
-> [!TIP]
-> Write the rejection reason for the student, not for your records. It is the only explanation they get, and a specific one ("filed 12 days after the incident; policy allows 7") teaches something. Use Teacher Notes for anything you would not want them to read.
+Write the rejection reason for the student, not for your records. It is the only explanation they get, and a specific one ("filed 12 days after the incident; policy allows 7") teaches something. Use Teacher Notes for anything you would not want them to read.
 
 ## Related guides
 

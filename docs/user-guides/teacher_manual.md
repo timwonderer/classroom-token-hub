@@ -5,15 +5,17 @@ category: user-guides
 roles: [teacher]
 ---
 
-# Teacher Manual (Quick Index)
+# Teacher Manual
 
-This page is a shortcut list. Use diagnostics for fast troubleshooting and feature guides for step-by-step tasks.
+Use the troubleshooting guides for a problem you are seeing. Open a feature guide when you need the steps for a task.
 
 ## Start here
+
 - [Teacher Help and Support Guides](diagnostics/teacher.md)
 - [Is Classroom Token Hub Right for You?](features/teacher/design-choices.md)
 
 ## Common questions
+
 - [I cannot log in or reset my account](diagnostics/teacher/login.md)
 - [A feature is missing for students](diagnostics/teacher/onboarding.md)
 - [Students cannot claim or join a class](diagnostics/teacher/students.md)
@@ -23,10 +25,11 @@ This page is a shortcut list. Use diagnostics for fast troubleshooting and featu
 - [Rent or insurance settings are not behaving](diagnostics/teacher/rent-insurance.md)
 - [Hall passes are stuck or not approving](diagnostics/teacher/hall-pass.md)
 - [Announcements or issue reports are missing](diagnostics/teacher/announcements-issues.md)
-- [Analytics dashboard not loading or showing wrong data](diagnostics/teacher/analytics.md) **(v1.7+)**
-- [Rent itemization or privilege badges not working](diagnostics/teacher/rent-itemization.md) **(v1.7+)**
+- [Analytics dashboard not loading or showing wrong data](diagnostics/teacher/analytics.md)
+- [Rent itemization or privilege badges not working](diagnostics/teacher/rent-itemization.md)
 
-## Feature Guides (Structured by Section)
+## Feature guides
+
 - [Teacher Feature Guides Index](features/teacher/index.md)
 - [Classroom Setup and Students](features/teacher/classroom/class-setup.md)
 - [Attendance and Payroll](features/teacher/economy/payroll-run.md)

@@ -5,23 +5,15 @@ subcategory: student-account
 roles: [student]
 description: Read every card on your dashboard — announcements, Weekly Stats, the Attendance clock, your two balances, and Recent Activity.
 keywords: [dashboard, home, greeting, announcements, weekly stats, attendance, start work, break, hall pass, checking, savings, recent activity]
-related:
-  - user-guides/features/student/banking/accounts-transfers
-  - user-guides/features/student/work/start-end-work
-  - user-guides/features/student/support/report-issues
 ---
 
 # Student Dashboard Overview
 
-## Overview
-
 Your dashboard is the first page you see after logging in, and the **Dashboard** link in the sidebar always brings you back. It opens with a greeting that changes with the time of day, then stacks five things top to bottom: anything your teacher needs you to see, your week in numbers, your attendance clock, your two balances, and your latest transactions.
 
-## Step-by-step instructions
+## Alerts at the top
 
-### Alerts at the top
-
-Three kinds of message can appear above the cards. All of them are dismissible, and none of them are permanent parts of the page.
+Messages can appear above the cards when there is something to report.
 
 | Alert | What it means |
 | --- | --- |
@@ -31,7 +23,7 @@ Three kinds of message can appear above the cards. All of them are dismissible, 
 
 See [Verify a Teacher Recovery Request](verify-teacher-recovery.md) for what the verification actually asks of you.
 
-### Weekly Stats
+## Weekly Stats
 
 Four numbers, all for the current week:
 
@@ -42,9 +34,9 @@ Four numbers, all for the current week:
 | **Earned This Week** | Money in |
 | **Spent This Week** | Money out |
 
-Earned and Spent side by side is the useful read. If Spent is consistently the bigger number, that is the thing to fix before anything else on this page matters.
+Compare **Earned This Week** and **Spent This Week** to see how much went in and out.
 
-### The Attendance card
+## The Attendance card
 
 The badge in the corner reads *N Passes Left* — your hall pass balance.
 
@@ -57,7 +49,7 @@ Inside, **Current Class** shows a status badge (**Inactive** when you are not cl
 
 Full detail is in [Starting and Ending Work](../work/start-end-work.md).
 
-### Your two balances
+## Your two balances
 
 **Checking Account** and **Savings Account** sit side by side.
 
@@ -67,7 +59,7 @@ Full detail is in [Starting and Ending Work](../work/start-end-work.md).
 
 Both transfer buttons land on the same page — see [Accounts and Transfers](../banking/accounts-transfers.md).
 
-### Recent Activity
+## Recent Activity
 
 Your latest transactions, each with a description, a timestamp, and the amount — green with a `+` for money in, red for money out. Every row has a help icon titled *Report an issue with this transaction*; use it if an entry is wrong, and the report arrives with the transaction already attached. See [Report Issues](../support/report-issues.md).
 
@@ -75,14 +67,7 @@ With no history yet it reads *No recent transactions*.
 
 ## Important notes
 
-> [!NOTE]
-> **Dismissing an announcement only dismisses it on that device.** The dismissal is remembered by the browser you are using, so the same announcement can reappear when you log in on a different computer. That is not your teacher re-posting it.
-
-> [!TIP]
-> **Recent Activity is a short list, not your history.** For the full record with statuses and both accounts, open **Accounts** and use the **Transactions** tab.
-
-> [!IMPORTANT]
-> **Check the Attendance card at the start of every class.** If **Current Class** still reads **Inactive**, you are not being paid for the time you are sitting there.
+Check **Current Class** at the start of class. **Inactive** means your work clock is not running. Announcement dismissals are saved in your browser.
 
 ## Related guides
 

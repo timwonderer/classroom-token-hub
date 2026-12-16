@@ -9,8 +9,6 @@ keywords: [public, no login, verification, install, offline, maintenance]
 
 # Public Pages
 
-Parts of Classroom Token Hub work without an account.
-
-- [Office Hall Pass Verification](hall-pass-verification.md) — let front-office staff confirm a pass without giving them your class
-- [Installing the App (Internet Required)](install-the-app.md) — put it on a home screen as an app; it does not work offline
-- [Temporary Access Restrictions](access-gate.md) — what the Cloudflare Access screen means
+- [Install the app](install-the-app.md) on a phone, tablet, or computer. You’ll still need internet access.
+- [Check a hall pass](hall-pass-verification.md) using a verification link from the teacher.
+- [Get help with temporary access restrictions](access-gate.md) if you see a Cloudflare email prompt before sign-in.

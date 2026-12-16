@@ -12,12 +12,14 @@ keywords: [bills, rent, insurance]
 This section groups rent and insurance tools in one place.
 
 ## Rent
+
 - [Rent Settings](rent-settings.md)
 - [Customizing Rent Behaviors](rent-behaviors.md)
 - [Rent Itemization](rent-itemization.md)
 - [Rent Waivers](rent-waivers.md)
 
 ## Insurance
+
 - [Insurance Policies](insurance-policies.md)
 - [Insurance Coverage and Enrollment](insurance-enrollment.md)
 - [Insurance Claims](insurance-claims.md)
