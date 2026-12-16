@@ -7,8 +7,8 @@ old secret survives everything short of a verified activation.
 
 CTH has minted 160-bit seeds since it first pinned pyotp 2.9.0, so no enrolled seed
 is expected to be short. The 16-character seed ``SHORT_SEED`` below is a synthetic
-fixture for the noncompliant branch only: ``pyotp`` 2.12 refuses to construct a
-``TOTP`` from it, so the tests classify it by length and never sign with it. Every
+fixture for the noncompliant branch only. The tests classify it by length and
+exercise CTH's own compliance contract independently of PyOTP's behavior. Every
 test that needs a working authenticator holds a 160-bit seed.
 """
 
@@ -67,8 +67,7 @@ from tests.helpers.classroom_initializer import initialize, initialize_as_teache
 from tests.helpers.passkey import fake_passwordless, make_passkey_missing  # noqa: F401  (fixture)
 
 # Sixteen base32 characters: 80 bits. Synthetic and below the SPEC-SEC-001 §V.1
-# item 7 floor; pyotp >= 2.12 cannot build a TOTP from it, so it is only ever stored
-# and measured.
+# item 7 floor; it is used only for noncompliant credential state.
 SHORT_SEED = "JBSWY3DPEHPK3PXP"
 SEED_20 = "JBSWY3DPEHPK3PXPJBSQ"
 SEED_32 = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
@@ -190,7 +189,7 @@ def _outcome_events():
 
 
 # ---------------------------------------------------------------------------
-# the pinned pyotp enforces the floor; compliance is derived from live state
+# compliance is derived from live state, independently of PyOTP
 # ---------------------------------------------------------------------------
 
 def test_a_160_bit_seed_signs_in(client, app):
@@ -209,45 +208,21 @@ def test_a_160_bit_seed_signs_in(client, app):
         assert sess["user_id"] == user_id
 
 
-def test_the_pinned_pyotp_refuses_a_seed_below_the_floor():
-    """The dependency pin is what enforces SPEC-SEC-001 §V.1 item 7 at sign-in."""
-    assert len(SHORT_SEED) == 16
-    with pytest.raises(ValueError):
-        pyotp.TOTP(SHORT_SEED)
-    pyotp.TOTP(HELD_SEED)
-
-
-def test_a_sub_floor_seed_does_not_sign_in(client, app, monkeypatch):
-    """The login route reaches ``pyotp.TOTP(seed)``, the constructor raises, and the
-    handler answers with the ordinary invalid-code response (no 500, no session)."""
-    from app.routes import admin as admin_routes
-
+@pytest.mark.parametrize("byte_count, expected", [
+    (13, CredentialCompliance.TOTP_NONCOMPLIANT),
+    (14, CredentialCompliance.COMPLIANT),
+    (20, CredentialCompliance.COMPLIANT),
+])
+def test_SPEC_SEC_001__stored_seed_compliance_uses_the_112_bit_floor(app, byte_count, expected):
+    """Test CTH's classification on either side of the normative floor, not PyOTP's constructor."""
     classroom = initialize("chemistry_p1", app)
     user_id = classroom.teacher_user.id
-    _set_seed(user_id, SHORT_SEED)
-    username = TEACHERS[_teacher_key_for(classroom)]["username"]
-
-    real_totp = pyotp.TOTP
-    calls = []
-
-    def recording_totp(secret, *args, **kwargs):
-        try:
-            return real_totp(secret, *args, **kwargs)
-        except ValueError as error:
-            calls.append((secret, error))
-            raise
-
-    monkeypatch.setattr(admin_routes.pyotp, "TOTP", recording_totp)
-
-    response = client.post("/admin/login", data={"username": username, "totp_code": "123456"})
-
-    assert [secret for secret, _ in calls] == [SHORT_SEED]
-    assert isinstance(calls[0][1], ValueError)
-    assert response.status_code == 302
-    assert response.headers["Location"].startswith("/admin/login")
-    with client.session_transaction() as sess:
-        assert sess.get("user_id") != user_id
-        assert ("error", "Invalid credentials or TOTP code.") in sess.get("_flashes", [])
+    make_passkey_missing(user_id)
+    _add_passkey(user_id, "cred-seed-floor")
+    seed = base64.b32encode(bytes(range(byte_count))).decode("ascii").rstrip("=")
+    assert len(base64.b32decode(seed + "=" * (-len(seed) % 8))) == byte_count
+    _set_seed(user_id, seed)
+    assert credential_compliance(_user(user_id)) is expected
 
 
 def test_short_seed_is_reported_noncompliant(client, app):

@@ -69,9 +69,9 @@ from app.utils.user_ids import parse_passkey_external_id, passkey_external_id
 # Seed length (SPEC-SEC-001 §V.1 item 7)
 # ---------------------------------------------------------------------------
 
-#: A stored TOTP seed below this many bits is noncompliant. pyotp >= 2.12 refuses
-#: to verify against anything shorter, so a noncompliant seed is also a latent
-#: lockout the moment that dependency is raised.
+#: A stored TOTP seed below this many bits is noncompliant under SPEC-SEC-001.
+#: CTH's live credential compliance gate, not PyOTP's minimum-seed policy,
+#: restricts a noncompliant authenticated principal.
 TOTP_MIN_SEED_BITS = 112
 #: Every newly generated seed carries this many bits (32 base32 characters).
 TOTP_GENERATED_SEED_BITS = 160
@@ -84,8 +84,8 @@ TOTP_ISSUER_NAME = "Classroom Economy Admin"
 def mint_totp_secret() -> str:
     """The single TOTP seed generator: 160 bits, 32 base32 characters.
 
-    No other code path generates a seed (SPEC-SEC-001 §V.1 item 7). Calling
-    ``pyotp.random_base32()`` without a length yields only 80 bits.
+    No other code path generates a seed (SPEC-SEC-001 §V.1 item 7).
+    The desired length is explicit rather than relying on a library default.
     """
     return pyotp.random_base32(TOTP_GENERATED_SEED_CHARS)
 
