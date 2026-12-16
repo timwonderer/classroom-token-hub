@@ -139,6 +139,19 @@ families:
       - tests/test_migration_validator.py
       - tests/test_pii_storage_validator.py
       - tests/test_cross_domain_validator.py
+      # VALIDATION BRANCH ONLY: targeted runtime evidence for PyOTP 2.12.5.
+      - tests/dom/identity/test_totp_seed_length.py
+      - tests/dom/identity/test_credential_compliance_gate.py
+      - tests/test_login_hardening_s5.py
+      - tests/dom/identity/test_teacher_signup_staging.py
+      - tests/dom/identity/test_teacher_recovery_completion.py
+      - tests/dom/identity/test_totp_replacement_routes.py
+      - tests/dom/identity/test_totp_step_up_evidence.py
+      - tests/dom/identity/test_totp_step_up_concurrency.py
+      - tests/dom/identity/test_passkey_lifecycle.py
+      - tests/dom/operation/test_sysadmin_login_session_preservation.py
+      - tests/dom/identity/test_sign_out_and_teacher_session_window.py
+      - tests/test_turnstile_ingress_coverage.py
     mandatory: true
     pass_contract: >-
       Classifier selection, manifest self-check, and the migration idempotency,
