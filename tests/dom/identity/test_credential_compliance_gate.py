@@ -11,6 +11,8 @@ SPEC-TEST-002); each scenario then makes one noncompliant explicitly.
 
 from __future__ import annotations
 
+import base64
+import hmac
 import pathlib
 import re
 import uuid
@@ -539,6 +541,45 @@ def _principal_with_username(role, client, app):
         classroom, user_id = _teacher(client, app)
         return user_id, TEACHERS[_teacher_key_for(classroom)]["username"]
     return _sysadmin(client)
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_DOM_IDEN_003__a_short_seed_cannot_establish_operational_authority(client, app, fake_passwordless, monkeypatch, role):
+    """Even if an authenticator library accepts a short seed, CTH grants no operational access."""
+    user_id, username = _principal_with_username(role, client, app)
+    make_passkey_missing(user_id)
+    record_passkey(user_id, "cred-a", fake_passwordless)
+    give_totp_seed(user_id, SHORT_SEED)
+    prefix = PREFIX[role]
+    assert credential_compliance(db.session.get(User, user_id)) is CredentialCompliance.TOTP_NONCOMPLIANT
+
+    # Construct a valid synthetic RFC 6238 code independently of the library's
+    # minimum-seed policy. The real application verifies it; neither verification
+    # nor credential compliance is mocked. Use the next accepted time window.
+    counter = int(temporal.now().timestamp()) // 30 + 1
+    digest = hmac.digest(base64.b32decode(SHORT_SEED), counter.to_bytes(8, "big"), "sha1")
+    offset = digest[-1] & 15
+    code = f"{(int.from_bytes(digest[offset:offset + 4], 'big') & 0x7fffffff) % 1000000:06d}"
+
+    monkeypatch.setattr("app.routes.admin.verify_turnstile_token", lambda *a, **k: True)
+    monkeypatch.setattr("app.routes.system_admin.verify_turnstile_token", lambda *a, **k: True)
+    client.post(f"{prefix}/logout")
+    assert client.get(_home(role)).location.split("?")[0].endswith(f"{prefix}/login")
+
+    signed_in = client.post(f"{prefix}/login", data={"username": username, "totp_code": code})
+    assert signed_in.status_code == 302
+    home = client.get(_home(role))
+    assert home.status_code == 302
+    if home.location.split("?")[0].endswith(f"{prefix}/login"):
+        # A verifier that rejects the short seed establishes no session.
+        assert signed_in.location.split("?")[0].endswith(f"{prefix}/login")
+    else:
+        # Successful authentication is not authority to use protected features.
+        assert home.location.endswith(_security_location(role, "totp_noncompliant"))
+        assert client.get(home.location).status_code == 200
+        denied = client.get(_home(role), headers={"X-Requested-With": "XMLHttpRequest"})
+        assert denied.status_code == 403
+        assert denied.get_json()["error"] == "credential_noncompliant"
 
 
 @pytest.mark.parametrize("role", ROLES)
