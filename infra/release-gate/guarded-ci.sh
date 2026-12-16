@@ -2,7 +2,7 @@
 # Forced command for DO_DEPLOY_KEY, installed BY HAND on the droplet at
 # /root/release-gate/guarded-ci.sh (see README.md in this directory for the install steps — this
 # repository copy is the reviewable source, not the live file). Root-owned, 0700, outside
-# ~/classroom-economy, same as guarded-deploy.sh.
+# /opt/classroom-economy, same as guarded-deploy.sh.
 #
 # Why this exists: DO_DEPLOY_KEY authenticates login-notice.yml and tailscale-ssh-smoke-test.yml, and
 # until this script existed, DO_DEPLOY_KEY's authorized_keys line carried no forced command at all —
@@ -24,7 +24,7 @@
 # gate and evidence aside, because this script has no deploy operation at all.
 set -euo pipefail
 
-APP_DIR=/root/classroom-economy
+APP_DIR=/opt/classroom-economy
 MAX_NOTICE_B64_LEN=8000   # generous relative to login-notice.yml's 1000-character message cap
 
 fail() { echo "guarded-ci: $1" >&2; exit 1; }

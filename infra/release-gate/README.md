@@ -66,7 +66,7 @@ attempt sent over this key is refused there regardless of which workflow sent it
    Only the public key ever crosses the network; the private key in step 1 never leaves the Mac mini.
 
 3. **Both gate scripts**, copied by hand — not deployed, not symlinked. Do **not** `git pull` or
-   `git reset` the droplet's `~/classroom-economy` checkout to get these files: that checkout is
+   `git reset` the droplet's `/opt/classroom-economy` checkout to get these files: that checkout is
    production app code, pinned to the last deployed revision by the release SOP, and advancing it
    outside a real release is exactly the kind of unreviewed change this gate exists to prevent. These
    files were added after the droplet's current deployed revision, so they may not even be present

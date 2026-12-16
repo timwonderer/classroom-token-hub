@@ -171,6 +171,6 @@ def test_revision_off_main_is_refused(droplet):
 def test_wrong_served_root_fails_verification(droplet, monkeypatch):
     work, _app, _home, _release = droplet
     docs = _commit(work, {"docs/user-guides/a.md": "# A v3\n"}, "guide")
-    monkeypatch.setattr(dp, "served_root", lambda: "/root/classroom-economy/docs")
+    monkeypatch.setattr(dp, "served_root", lambda: "/opt/classroom-economy/docs")
     with pytest.raises(dp.Refused, match="serves guides from"):
         dp.deploy(docs, "")
