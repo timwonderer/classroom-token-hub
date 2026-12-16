@@ -24,7 +24,7 @@ markdown==3.10.3
 # descriptions) — verified against the full admin_store render and
 # XSS/template guard test suites with no behavioral change.
 MarkupSafe==3.0.4
-packaging==26.3
+packaging==26.4
 pluggy==1.7.0
 psycopg2-binary==2.9.13
 Pygments==2.21.0
