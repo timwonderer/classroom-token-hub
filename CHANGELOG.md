@@ -8,6 +8,10 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Removed
+
+- **Retired Pulsetic and old firewall-builder scripts.** Removed `scripts/pulsetic_firewall.py`, `setup-pulsetic-firewall.sh`, `firewall_complete.py`, `setup-firewall-complete.sh` and `firewall-ips.json`, plus the Pulsetic monitoring-key comment in `templates/hall_pass_verify.html`. Pulsetic is no longer used. The scripts needed `pydo`, which is not a dependency, and they built a `cloudflare-pulsetic-firewall` rather than the production `Cloudflare` firewall. That firewall is managed in DigitalOcean, so its rules do not change.
+
 ### Changed
 - The developer docs site no longer publishes the guided installation pages while guided installation is suspended: Before you begin, Parts 1–6 and the installer and database references. Their source stays in the repository, their old URLs redirect to a notice on the handbook's landing page, and links to them from other pages keep only their text. The notice names v2.7.4 as the recommended release, explains that the guided procedure was last validated on v2.7.0 and not yet on an unaffected release, says the suspension doesn't cover releases or independent deployment, links the official service, and lists the pages existing operators need. One build setting, `INSTALL_SUSPENDED`, controls all of it; a test refuses to lift it while the fresh-install release is affected.
 - The handbook's sidebar and page-to-page navigation follow the tutorial order instead of last-updated dates.
