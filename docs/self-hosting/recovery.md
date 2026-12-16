@@ -160,8 +160,8 @@ infer missing deletion history from a backup's timestamp.
 ## 3. Prepare a new server without creating a new classroom database
 
 **Work here: your provider dashboard and then the replacement server.**
-Follow Parts 2 and 3 to create and secure a fresh Ubuntu 22.04 x86-64 server
-and verify its SSH fingerprint. In Part 3, select the **same full release SHA
+Follow [Part 2](part-2-create-the-server.md) and [Part 3](part-3-get-cth.md) to create and secure a fresh Ubuntu 22.04 x86-64 server
+and verify its SSH fingerprint. In [Part 3](part-3-get-cth.md), select the **same full release SHA
 that produced the backup**, rather than upgrading during recovery. Verify
 that the source contains the installer fixes required by this handbook.
 If the database came from an older installation layout, have your agent map
@@ -172,13 +172,13 @@ change it after the replacement passes its local checks. Continue using the
 same CTH hostname, so your Turnstile and Passwordless registrations still
 refer to the intended web address.
 
-Create a **new** installation manifest with Part 4.2. It must contain the
+Create a **new** installation manifest with [Part 4.2](part-4-describe-your-installation.md#42-write-the-installation-manifest). It must contain the
 replacement's machine ID and a new installation ID. Set `database` to
 `cth_reference`, and `release_sha` to the exact backed-up application SHA.
 
-**Do not run Part 4.3's key-generation block.** The records being restored
+**Do not run [Part 4.3](part-4-describe-your-installation.md#43-write-the-runtime-file)'s key-generation block.** The records being restored
 belong to the original runtime keys. Step 4 below transfers those keys.
-Prepare a valid certificate with Part 4.4 for the same hostname; its DNS TXT
+Prepare a valid certificate with [Part 4.4](part-4-describe-your-installation.md#44-get-the-https-certificate) for the same hostname; its DNS TXT
 challenge works without moving the web `A` record.
 
 > [!IMPORTANT]
@@ -220,7 +220,7 @@ Check the error and the destination privately before retrying; do not solve
 it by generating replacement application keys.
 
 **Work here: the replacement server terminal.** Check permissions and run
-Part 4.5's configuration validation. It should report `600 root root` and
+[Part 4.5](part-4-describe-your-installation.md#45-check-your-files-before-installing)'s configuration validation. It should report `600 root root` and
 `manifest and runtime file look valid`. Do not print `runtime.env` into the
 conversation. If the old database name differs, update only `DATABASE_URL`
 and the new manifest to the same actual database name before enrolling the
@@ -233,7 +233,7 @@ file has been backed up separately from the database precisely for this job.
 ## 5. Run the preparation stages, then stop
 
 **Work here: the replacement server terminal as root.** Run the first five
-stages from Part 5, checking the success result after each:
+stages from [Part 5](part-5-install-stages.md), checking the success result after each:
 
 ```bash
 cd /root/cth-installer

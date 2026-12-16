@@ -22,6 +22,8 @@ Use GitHub's private vulnerability reporting feature for this repository:
 
 Security → Advisories → Report a vulnerability
 
+If you cannot use GitHub, email [security@classroomtokenhub.com](mailto:security@classroomtokenhub.com). The same address takes security questions and incident reports.
+
 When possible, include:
 
 - a clear description of the issue
@@ -100,7 +102,7 @@ After remediation, coordinated public disclosure is welcome.
 
 | Version | Status | Security fixes |
 | ------- | ------ | -------------- |
-| v2.x | Current. v2.1.1 (`2bdfac65e`) is the latest tagged release and runs in production, deployed 2026-10-04 ([release record](docs/ops/audits/DEPLOY_2026-10-04_2bdfac65e.md)). v2.1.0 was released 2026-10-02, v2.0.1 (security) on 2026-09-28 and v2.0.0 on 2026-09-26 | Yes |
+| v2.x | Current. v2.7.4 (`fc636212c`) is the latest tagged release and runs in production, deployed 2026-12-14 ([release record](docs/ops/audits/DEPLOY_2026-12-14_fc63621.md)). v2.4.5 to v2.7.2 must not be run: they break class isolation (see the [self-hosting security notices](docs/self-hosting/upgrades.md#security-notices)) | Yes, in the latest release |
 | v1.x | Retired. v1.10.0 was the final v1 release | No |
 
 Security fixes are made on the `main` branch and reach production through a

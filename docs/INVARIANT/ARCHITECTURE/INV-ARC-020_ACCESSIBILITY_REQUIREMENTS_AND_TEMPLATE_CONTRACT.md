@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| INV-ARC-020      | 1.3     | 2026-11-25     | 1.2        | Constitutional |
+| INV-ARC-020      | 1.4     | 2026-12-09     | 1.3        | Constitutional |
 
 ## I. Purpose
 
@@ -33,6 +33,7 @@ Constitutional. This document derives directly from `INV-CORE-000` Section III.7
 - `docs/STANDARD_OPERATING_PROCEDURES/TESTING/SOP-TEST-003_Test_Creation.md`
 - `docs/STANDARD_OPERATING_PROCEDURES/SOP-DOC-000_DOCUMENTATION_STANDARD.md`
 - `docs/SPEC/SPEC-DES-001_DESIGN_SYSTEM_AND_VISUAL_IDENTITY.md`
+- `docs/SPEC/SPEC-DES-002_HTTP_ERROR_PAGE_PRESENTATION.md`
 
 ## V. Accessibility Principles
 
@@ -91,6 +92,12 @@ The following rules are mandatory for any PR that touches templates or shared UI
 - Hidden or collapsed content must not trap focus.
 - Disclosure widgets must remain operable without pointer interaction.
 
+### F. Incorporated Presentation Contract
+
+HTTP error pages follow `SPEC-DES-002`, which this invariant incorporates as their presentation contract.
+
+---
+
 ## VIII. High-Risk Change Classes
 
 The following changes automatically trigger accessibility validation requirements:
@@ -124,6 +131,9 @@ When a PR touches a covered template/UI surface:
 
 ### Revision History
 
+> [!IMPORTANT]
+> **v1.4 (2026-12-09), incorporation.** Incorporates `SPEC-DES-002` (HTTP error page presentation) as the presentation contract for error pages (§VII.F). No existing rule changed.
+>
 > [!IMPORTANT]
 > **v1.3 (2026-11-25), documentation modernization.** Relocated the v1.2 review-correction note below from the
 > top of the document into this Revision History subsection, per `SOP-DOC-000` §VIII: a per-version revision

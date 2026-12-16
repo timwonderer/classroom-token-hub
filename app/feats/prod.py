@@ -406,11 +406,12 @@ def _record_payroll_event_impl(
             idempotency_key=idempotency_key,
         ).first()
         if existing_event is not None:
-            existing_tx = (
-                Transaction.query.filter_by(idempotency_key=idempotency_key).first()
-                if idempotency_key
-                else None
-            )
+            # The key is not unique across classes; scope it like the event above.
+            existing_tx = Transaction.query.filter_by(
+                class_id=ctx.class_id,
+                seat_id=target_seat_id,
+                idempotency_key=idempotency_key,
+            ).first()
             return PayrollEventResult(payroll_event=existing_event, ledger_transaction=existing_tx, replayed=True)
 
     # The FEAT owns the canonical command correlation shared with Ledger effects.

@@ -9,7 +9,7 @@ roles: [operator]
 
 **Maintainer/rehearsal reference.** This page describes how the project
 prepares or records a temporary test installation. It isn't another task list
-for teachers to complete. For your own server, follow [the tutorial](README.md).
+for teachers to complete. For your own server, follow [the tutorial](../../self-hosting/README.md).
 **Staging** means a separate practice environment; a **rehearsal** is a trial
 run used to discover problems before relying on a procedure.
 
@@ -75,7 +75,7 @@ challenged or denied. An unauthenticated request to the public hostname returned
 an Access redirect. A direct HTTPS request to the Droplet IP timed out, as
 expected with the Cloudflare-only origin firewall. This proves the tested gate
 and network path, not the application principal or classroom authorization.
-This boundary follows [DOM-OPS-001](../DOMAIN/DOM-OPS-001_OPERATIONS_DOMAIN.md):
+This boundary follows [DOM-OPS-001](../../DOMAIN/DOM-OPS-001_OPERATIONS_DOMAIN.md):
 Access admission does not replace normal Identity authentication or application
 authorization.
 
@@ -225,5 +225,5 @@ test; both passed on the later hop and on the fresh install.
 The full results, findings and their handbook fixes are in the
 [rehearsal record](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_2026-11-29_021d625.md).
 It is evidence for the v2.5.0 → v2.6.0 row of the
-[compatibility matrix](upgrades.md#release-compatibility-matrix). It is not
+[compatibility matrix](../../self-hosting/upgrades.md#release-compatibility-matrix). It is not
 evidence for the v2.7.0 row until that release is tagged.

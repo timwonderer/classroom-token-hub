@@ -30,9 +30,9 @@ This handbook is for the operator who controls a private CTH installation, its h
 | After the readiness check | [Part 6: First use](part-6-first-use.md), then [Part 7: Keep it running](part-7-keep-it-running.md) |
 | Updating a working installation | [Upgrade walkthrough](upgrades.md) |
 | Replacing a lost or broken server | [Recovery walkthrough](recovery.md) |
-| When running an attended rehearsal | [Manual dispatch, operator destruction and final verification](staging-controller.md) |
-| When preparing the staging guest | [Release bundle, guest identity, proxied HTTPS and per-run credentials](staging-bootstrap.md) |
-| When authorizing the first cloud rehearsal | [Phase C execution plan and resource ownership review](phase-c.md) |
+| When running an attended rehearsal | [Manual dispatch, operator destruction and final verification](https://github.com/timwonderer/classroom-token-hub/blob/main/infra/staging/controller.md) |
+| When preparing the staging guest | [Release bundle, guest identity, proxied HTTPS and per-run credentials](https://github.com/timwonderer/classroom-token-hub/blob/main/infra/staging/bootstrap.md) |
+| When authorizing the first cloud rehearsal | [Phase C execution plan and resource ownership review](https://github.com/timwonderer/classroom-token-hub/blob/main/infra/staging/phase-c.md) |
 
 **Evidence status.** The owner-attended infrastructure rehearsal on Ubuntu 22.04.5 x86-64 is **reference-host tested** for release `90a635f4a8cfbd1295a877eca7bf65d30cd574d1`: all ten installation stages reported success, the Cloudflare Access boundary was exercised, and an encrypted staging database dump was restored into an isolated local PostgreSQL target. The scheduler check required a one-invocation in-memory `journalctl --reverse` workaround; this does not validate the unmodified scheduler check in that release. The rehearsal did not complete the full first-deployment classroom scenarios in SOP-DEP-001A. The published self-hosting procedure remains **proposed** until another operator completes it from scratch without undocumented assistance. B1 demonstrated database equivalence, a genuine successor upgrade, protected audit verification and CLI-only sysadmin bootstrap. The owner reports the temporary Droplet destroyed; no separate billable cloud resources were created.
 
@@ -60,7 +60,7 @@ providers. Release selection and repair should become simpler for operators,
 without losing the ability to identify what was installed. These improvements
 are not implemented yet.
 
-See the [rehearsal findings and operator usability backlog](rehearsal-findings.md)
+See the [rehearsal findings and operator usability backlog](https://github.com/timwonderer/classroom-token-hub/blob/main/docs/ops/audits/SELF_HOSTING_REHEARSAL_FINDINGS_2026-11.md)
 for observed failures, corrected assumptions, and proposed work. A successful
 maintainer workaround alone does not establish a supported public procedure.
 

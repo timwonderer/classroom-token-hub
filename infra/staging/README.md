@@ -1,6 +1,6 @@
 # Owner-attended staging in GitHub Actions
 
-**Offline-tested implementation. Live use requires separate Phase C approval.** Begin on the [Phase C checklist](../../docs/self-hosting/phase-c.md). Each manual dispatch approves one exact application SHA and asks the enrolled provider account for one SFO3 Premium AMD Droplet. The owner is responsible for verifying cleanup when available and before authorizing another run. The hosted runner checks out the controller from the protected workflow SHA. The approved application checkout supplies the canonical [B2 installer](../../docs/self-hosting/reference-installation.md).
+**Offline-tested implementation. Live use requires separate Phase C approval.** Begin on the [Phase C checklist](phase-c.md). Each manual dispatch approves one exact application SHA and asks the enrolled provider account for one SFO3 Premium AMD Droplet. The owner is responsible for verifying cleanup when available and before authorizing another run. The hosted runner checks out the controller from the protected workflow SHA. The approved application checkout supplies the canonical [B2 installer](../../docs/self-hosting/reference-installation.md).
 
 ## Prepare the repository and staging account
 
@@ -23,7 +23,7 @@
 
    Select the numeric ID of the public Ubuntu 22.04 x64 image in SFO3. Compute the firewall digest from the provider's exact `inbound_rules` and `outbound_rules` arrays in an object using compact JSON separators and sorted keys; preserve list order. Apply the firewall to the exact staging tag `cth-ephemeral-staging`. Set `allow_public_ssh` to true only when the owner has approved public key-only SSH on TCP port 22 for the standard hosted runner. Review expected staging cost and human cleanup ownership before dispatch. The cloud environment is used for allocation only.
 4. In the **`cth-staging-install` environment**, set up an owner approval hold before releasing credentials. The same owner may dispatch and approve. Leave “Prevent self-review” unchecked for this arrangement. The hold lets the owner set the proxied staging DNS A record, confirm the firewall attachment and enter the fresh, independently observed host pin after allocation. Confirm that the repository plan supports the hold before any live run.
-5. Prepare this install environment's variables and secrets. The [guest enrollment procedure](../../docs/self-hosting/staging-bootstrap.md) defines the formats and trust boundaries. Only the guest installation step receives these values. The install job receives no cloud API token.
+5. Prepare this install environment's variables and secrets. The [guest enrollment procedure](bootstrap.md) defines the formats and trust boundaries. Only the guest installation step receives these values. The install job receives no cloud API token.
 
    | GitHub type | Names |
    | --- | --- |
@@ -43,4 +43,4 @@
 4. Configure `cth-staging-first-use` with the owner as required reviewer, self-review permitted, main-only deployment and no secrets. After successful installation this job waits while the owner follows the [first-use and recovery procedures](../../docs/self-hosting/operations.md). Approve after recording successful checks, or reject if incomplete or failed. Billing continues during the hold. Installation failure skips the hold. The closeout job reports the resource ID for manual destruction. If it never runs, consult the creation receipt and DigitalOcean activity directly.
 5. **After every run**, match the numeric ID and creation activity to the staging project, inspect attached resources and complete any required recovery checks. Personally destroy the verified Droplet in DigitalOcean and confirm absence. Inspect volumes, snapshots, backups and reserved IPs, retire per-run credentials and record the time and disposition. Leave the exercise open if ownership is uncertain. Billing can continue until destruction.
 
-To keep cloud API credentials out of GitHub, use the [manual handbook rehearsal](../../docs/self-hosting/staging-controller.md#rehearsal-with-one-digitalocean-team).
+To keep cloud API credentials out of GitHub, use the [manual handbook rehearsal](controller.md#rehearsal-with-one-digitalocean-team).

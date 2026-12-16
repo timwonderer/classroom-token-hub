@@ -1,0 +1,18 @@
+{{- /* Guided installation suspended (build.py INSTALL_SUSPENDED): shown on the handbook's landing page only. */ -}}
+<section class="cth-suspended" id="installation-suspended" aria-labelledby="cth-suspended-title">
+  <h2 id="cth-suspended-title">Guided installation is suspended</h2>
+  <p><strong>{{ .Params.recommendedRelease }} is the current recommended release</strong>, and it runs the official Classroom Token Hub service.</p>
+  <p>This handbook's guided installation was last validated on {{ .Params.freshInstallRelease }}, which has a known security vulnerability. The procedure has not yet been validated on an unaffected release, so its installation pages are not published until it has been.</p>
+  <p>The suspension covers this guided procedure only. Releases are still published on GitHub, and operators can still deploy independently from the source.</p>
+  <p><strong>Want to start using CTH now?</strong> Teachers can sign up on the <a href="https://classroomtokenhub.com/">official Classroom Token Hub service</a>.</p>
+  <h3>Already running CTH?</h3>
+  <ul>
+    <li><a href="{{ "self-hosting/upgrades/#security-notices" | relURL }}">Read the security notices</a> and <a href="{{ "self-hosting/upgrades/" | relURL }}">upgrade</a></li>
+    <li><a href="{{ "self-hosting/part-7-keep-it-running/" | relURL }}">Part 7: Keep it running</a></li>
+    <li><a href="{{ "self-hosting/recovery/" | relURL }}">Recover onto a replacement server</a></li>
+    <li><a href="{{ "self-hosting/troubleshooting/" | relURL }}">Troubleshooting</a></li>
+    <li><a href="{{ "self-hosting/configuration/" | relURL }}">Configuration dictionary</a> and <a href="{{ "self-hosting/operations/" | relURL }}">operations reference</a></li>
+    <li><a href="{{ "self-hosting/part-8-shut-down/" | relURL }}">Part 8: Shut it down</a></li>
+  </ul>
+  <p>Where these pages rely on installation steps, such as rebuilding a server during recovery, they link to those steps' source in the repository. Use the copy in the release you run.</p>
+</section>

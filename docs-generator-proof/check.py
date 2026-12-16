@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 from urllib.parse import unquote, urljoin, urlsplit
 
-from build import CACHE, EDIT_URL, SITE
+from build import CACHE, EDIT_URL, SITE, frontmatter
 
 ORIGIN = 'https://classroomtokenhub.com'
 
@@ -101,6 +101,9 @@ def main():
     content = SITE / 'content'
     # The artifact may hold exactly the staged pages (allowlisted documents plus generated navigation).
     expected = {output_path(p.relative_to(content).as_posix()) for p in content.rglob('*.md')} | {'404.html'}
+    # A page's aliases are redirects to it, such as the withheld install pages' old URLs.
+    expected |= {alias.strip('/') + '/index.html' for p in content.rglob('*.md')
+                 for alias in frontmatter(p.read_text())[0].get('aliases', [])}
     search = []
     for route, data in json.loads(next(site.glob('en.search-data.*.json')).read_text()).items():
         search.append(route)

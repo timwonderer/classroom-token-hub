@@ -6,15 +6,18 @@ A classroom behavior management and reward platform with built-in simulated fina
 
 Students earn tokens for the time they work, and spend them on rent, insurance and a class store. Teachers run the class economy without handing over student email addresses, phone numbers or school SSO. Built with Flask, SQLAlchemy and PostgreSQL. Each class period is its own isolated economy.
 
-**Latest recorded application deployment (2026-12-11 UTC):** [v2.7.3](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.3) (`7d339c6`, deployed 2026-12-11 UTC, [release record](docs/ops/audits/DEPLOY_2026-12-11_7d339c6.md)).
+**Latest recorded application deployment (2026-12-14 UTC):** [v2.7.4](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.4) (`fc63621`, deployed 2026-12-14 UTC, [release record](docs/ops/audits/DEPLOY_2026-12-14_fc63621.md)).
 
 The deployment record describes checks performed at release time, not a live health check.
 
 **Latest stable release:** ![Version](https://img.shields.io/github/v/release/timwonderer/classroom-token-hub). This is the newest published stable version of CTH.
 
+> [!CAUTION]
+> **Self-hosting installation instructions are suspended.** The class-isolation guarantee is compromised in v2.5.0 to v2.7.2, including the supported fresh-install release below. We strongly advise operators of those releases to take their installations offline; read the [security advisory](docs/self-hosting/upgrades.md#security-notices). Do not start a new installation until an unaffected release has satisfied the applicable validation requirements.
+
 **Supported fresh-install release:** [v2.7.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.0). This is the release the [self-hosting handbook](docs/self-hosting/README.md) and its fresh-install database bundle are validated against. It can be older than the latest stable release, and starting from it does not make it the release to keep running. A new installation starts from it, then, before real students join, follows the [upgrade walkthrough](docs/self-hosting/upgrades.md) to the recommended release below. Older releases remain supported back to the oldest supported release, currently [v2.5.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.5.0); they are listed in the [release compatibility matrix](docs/self-hosting/upgrades.md#release-compatibility-matrix) with their supported upgrade paths; the handbook's install steps cover only the release above. The authoritative declaration is [`migrations/fresh/supported_release.json`](migrations/fresh/supported_release.json); CI checks that this line, the handbook and that file agree.
 
-**Recommended release for running installations:** [v2.7.3](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.3). This is the release the project advises every self-hosted installation to run. It names only published releases. v2.7.3 fixes a class-isolation problem in v2.5.0 to v2.7.2 that let a teacher's Rent page show other classes' rent records, and its upgrade from v2.7.2 has not been rehearsed yet; read the [security notices](docs/self-hosting/upgrades.md#security-notices). Publishing a release, or recommending one, does not establish that the handbook has been validated for it; the Self-hosting column of the [release compatibility matrix](docs/self-hosting/upgrades.md#release-compatibility-matrix) says which releases have been. The declaration is [`release/support.json`](release/support.json); CI checks that this line, the handbook and that file agree.
+**Recommended release for running installations:** [v2.7.4](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.4). This is the release the project advises every self-hosted installation to run. It names only published releases. v2.7.3 fixed a class-isolation problem in v2.5.0 to v2.7.2 that let a teacher's Rent page show other classes' rent records; v2.7.4 keeps that fix and withholds the Interpretation obligation figures it may have miscounted, for cycles computed inside the project's own affected window. Neither upgrade has been rehearsed yet; read the [security notices](docs/self-hosting/upgrades.md#security-notices). Publishing a release, or recommending one, does not establish that the handbook has been validated for it; the Self-hosting column of the [release compatibility matrix](docs/self-hosting/upgrades.md#release-compatibility-matrix) says which releases have been. The declaration is [`release/support.json`](release/support.json); CI checks that this line, the handbook and that file agree.
 
 **Upgrade and rollback compatibility:** before upgrading or rolling back a self-hosted installation, read the [release compatibility matrix](docs/self-hosting/upgrades.md#release-compatibility-matrix). It lists, for each supported release, the versions it can be upgraded from directly, the permitted code-only rollback targets, its Alembic head, and the recovery method when no code-only rollback exists. The matrix is maintained only there.
 
@@ -51,13 +54,13 @@ The deployment record describes checks performed at release time, not a live hea
 
 ### For teachers
 
-- **Sign up without contact details**: three steps. Name the class, pick a username and scan a TOTP code, then confirm the code. No email or phone number is asked for
+- **Sign up without contact details**: three steps. Name the class, pick a username and scan a TOTP code, then confirm the code. No email or phone number is asked for. Before the rest of the site opens, the **Security** page asks the teacher to enroll a passkey: every teacher account must hold both a passkey and an authenticator app
 - **Roster management**: paste a roster or add students one at a time, then export it. Adding students creates class-local seats and encrypted display profiles without creating sign-in accounts. Students claim those seats through the setup flow
-- **Payroll**: set hourly pay rates, pay frequency, daily time caps, and overtime thresholds and multipliers. Payroll runs on a schedule by local calendar day. Each run pays the work sessions that ended since the last run, in full; a session still open is paid by the next run. Manual payments, reversals and history are also available
-- **Classroom store**: sell immediate-use, delayed-use and collective-goal items. Each item declares its economic role. Bundles, bulk discounts, holding limits, start and delist dates, and redemption approval are supported
+- **Payroll**: set hourly pay rates, pay frequency, daily time caps, and overtime thresholds and multipliers. Payroll runs on a schedule by local calendar day. Each run pays the work sessions that ended since the last run, in full; a session still open is paid by the next run. Manual payments, fines, reversals and history are also available, and students see their projected pay for work not yet paid
+- **Classroom store**: sell immediate-use, delayed-use and collective-goal items. Each item declares its economic role. Bundles, bulk discounts, holding limits, start and delist dates, item expiry, and redemption approval are supported
 - **Rent**: recurring bill cycles, payment tracking and teacher waivers, with optional store perks linked to rent
 - **Insurance**: tiered policies, a waiting period, and claims that students file and teachers review and pay out. Students see their own claims, and cancelling a policy stops it from renewing at the next cycle boundary
-- **Banking**: checking and savings accounts, PIN-confirmed transfers, and savings interest using daily balances and the configured payout cadence. NSF fees are prohibited by the current contract; retirement of leftover fee machinery is tracked in [#1647](https://github.com/timwonderer/classroom-token-hub/issues/1647)
+- **Banking**: checking and savings accounts, PIN-confirmed transfers, and savings interest using daily balances and the configured payout cadence. NSF fees are prohibited, and the leftover fee machinery was retired in v2.4.5
 - **Economic engine**: pricing guidance derived from the Classroom Wage Index (CWI) and the class's economic policy mode, with teacher-reviewed rebalancing and domain-specific effective dates
 - **Hall passes**: requests, approval, check-out and check-in, and capability-protected verification. Passes end with their class-local day; approved passes never used read Revoked after that day
 - **Interpretation**: a read-only report on each completed cycle, built from immutable history. It describes what happened; it doesn't raise alerts or recommend actions
@@ -79,7 +82,7 @@ The deployment record describes checks performed at release time, not a live hea
 
 - **Portal**: counts of teachers, students and open issues, plus escalated issues and user reports
 - **Monitoring**: an authenticated Grafana proxy; the old application/error log viewer pages have been removed
-- **Accounts**: sysadmins are created from the CLI (`flask create-sysadmin`) and manage their own passkeys
+- **Accounts**: sysadmins are created from the CLI (`flask create-sysadmin`). Like teachers, a sysadmin must enroll a passkey on the Security page before using the portal
 
 ### Teacher account recovery
 
@@ -96,13 +99,13 @@ A class with fewer students than that counts if every claimed student is entered
 
 - **Multi-tenant**: every read and write of seat or class data is scoped by `class_id`. One user can hold seats in several classes, and each class is its own economy
 - **Ledger**: every money movement is written as `PENDING` and becomes posted history only when the scheduled settlement job admits it. The database rejects any change to a posted row
-- **Scheduled jobs**: APScheduler runs settlement, payroll, savings interest, rent reconciliation, insurance expiry, collective-goal expiry, hall-pass day closure, account lifecycle cleanup, and maintenance checks. They run only in the gunicorn server process, and only in the one process holding a PostgreSQL advisory lock (`app/scheduler_ownership.py`). `flask run`, `flask` commands, migrations and scripts never run them; to exercise jobs locally, start `gunicorn wsgi:app`
+- **Scheduled jobs**: APScheduler runs settlement, payroll, savings interest, rent reconciliation, insurance renewal and expiry, store item and collective-goal expiry, daily limit enforcement, hall-pass day closure, teacher account lifecycle cleanup, credential-operation expiry, audit invariant checks, and database maintenance. They run only in the gunicorn server process, and only in the one process holding a PostgreSQL advisory lock (`app/scheduler_ownership.py`). `flask run`, `flask` commands, migrations and scripts never run them; to exercise jobs locally, start `gunicorn wsgi:app`
 - **Class time**: deadlines and "today" are calculated in each class's own timezone by one temporal resolver. The policy guardrails in CI reject `timedelta` arithmetic in services, FEATs and routes
 - **Progressive web app**: installable on a phone, with an offline fallback
 - **In-app help**: `/docs` serves the user guides in `docs/user-guides/`, with search and a choice of teacher or student view
 - **Accessibility**: WCAG 2.1 AA is the target. CI includes axe-core checks and template coverage guards. Automated checks do not establish full conformance or replace keyboard, screen-reader and user-flow validation
 - **Design system**: one set of design tokens with three role themes, governed by [SPEC-DES-001](docs/SPEC/SPEC-DES-001_DESIGN_SYSTEM_AND_VISUAL_IDENTITY.md) and checked against every template
-- **Security**: PII encrypted at rest, teacher/sysadmin TOTP sign-in, passkeys (WebAuthn via passwordless.dev) for teachers and sysadmins, CSRF protection on every form, scrypt password hashing, Cloudflare Turnstile, and rate limiting with Flask-Limiter. See [SECURITY.md](SECURITY.md) to report a vulnerability
+- **Security**: PII encrypted at rest; teachers and sysadmins sign in with an authenticator code (TOTP) or a passkey (WebAuthn via passwordless.dev), and every such account must hold both, managed on the Security page; CSRF protection on every form, scrypt password hashing, Cloudflare Turnstile, and rate limiting with Flask-Limiter. See [SECURITY.md](SECURITY.md) to report a vulnerability
 - **Health signals**: `/health` for liveness, and `/health/status` for bounded status signals that expose no tenant data or raw exceptions
 - **Access gating**: Cloudflare Access on the application hostname controls who can reach the app during maintenance. The application itself has no maintenance-mode flag or bypass (DOM-OPS-001)
 
@@ -144,7 +147,7 @@ The application doesn't serve the marketing site, and the marketing site doesn't
 ### Prerequisites
 
 - Python 3.10 for application/runtime parity (`runtime.txt`); separate CI jobs also use 3.11 and 3.13
-- PostgreSQL 15 or 16 (the versions CI runs against)
+- PostgreSQL. CI runs against 15 and 16; the self-hosting handbook installs 14.25 and its fresh-install bundles are built on 14.24 ([before you begin](docs/self-hosting/before-you-begin.md))
 - Redis 6.0 or later (`redis-server`) for student account setup. Tests that need it start their own private instance; deployment requires a dedicated, non-persistent service ([infra/student-setup/README.md](infra/student-setup/README.md))
 - A virtual environment
 
@@ -183,6 +186,8 @@ recovery, configure the dedicated memory-only Redis described in
 [infra/student-setup/README.md](infra/student-setup/README.md) and set `STUDENT_SETUP_REDIS_URL`.
 For production, both Turnstile keys are also mandatory.
 
+To use a teacher or sysadmin account beyond the Security page, also set the `PASSWORDLESS_*` variables and `PASSKEY_EXPECTED_ORIGIN` below: every teacher and sysadmin must enroll a passkey first, and without them enrollment is refused.
+
 | Variable | Purpose |
 | -------- | ------- |
 | `CONFIGURATION_EXPORT_KEY` | Dedicated random signing key for class configuration files and confirmations; unset disables transfers. Rotation immediately invalidates all outstanding files and confirmations; no fallback keys |
@@ -190,12 +195,15 @@ For production, both Turnstile keys are also mandatory.
 | `CSRF_SECRET_KEY` | A separate CSRF signing key (defaults to `SECRET_KEY`) |
 | `SECRET_KEY_FALLBACKS` | Previous secret keys, so a rotation doesn't sign everyone out |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile; both are required when `FLASK_ENV=production`. Local development can omit them |
-| `PASSWORDLESS_API_KEY`, `PASSWORDLESS_API_PUBLIC`, `PASSWORDLESS_API_URL` | Passkey sign-in |
+| `PASSWORDLESS_API_KEY`, `PASSWORDLESS_API_PUBLIC`, `PASSWORDLESS_API_URL` | Passkey enrollment and sign-in. Needed to use any teacher or sysadmin account, since each must hold a passkey |
 | `PASSKEY_EXPECTED_ORIGIN` | This installation's public origin (`https://host[:port]`); the passkey RP ID is its hostname. While it is missing or invalid, passkey sign-in and enrollment are refused (the rest of the application is unaffected). Self-hosting installs derive it from the manifest hostname |
 | `REDIS_URL`, `RATELIMIT_STORAGE_URI`, `DEV_ENABLE_RATELIMIT` | Rate-limit storage; rate limits are off in development unless `DEV_ENABLE_RATELIMIT=1` |
 | `STUDENT_SETUP_REDIS_URL` | Dedicated, non-persistent Redis for student account setup ([infra/student-setup/README.md](infra/student-setup/README.md)). Required: student claim and recovery setup refuse to run without it. Never point it at the rate-limit store |
-| `EXTERNAL_DOCS_BASE_URL`, `MARKETING_SITE_URL`, `STATUS_PAGE_URL`, `GRAFANA_URL`, `SUPPORT_EMAIL` | External links |
-| `LOG_LEVEL`, `LOG_FILE` | Logging |
+| `EXTERNAL_DOCS_BASE_URL`, `MARKETING_SITE_URL`, `STATUS_PAGE_URL`, `GRAFANA_URL` | External links |
+| `SUPPORT_IFTTT_EVENT`, `SUPPORT_IFTTT_KEY` | Optional support-ticket notification through IFTTT |
+| `LOGIN_NOTICE_PATH` | Optional path to a sign-in notice file |
+| `CTH_USER_GUIDES_DIR` | Serve the user guides from a separately published documentation artifact (SOP-DEP-003); unset, the checkout serves them |
+| `LOG_LEVEL`, `LOG_FORMAT`, `LOG_FILE` | Logging |
 
 Don't rotate `ENCRYPTION_KEY` or `PEPPER_KEY` casually. `ENCRYPTION_KEY` protects PII and TOTP secrets and needs a re-encryption to change. `PEPPER_KEY` keys the username digests, so rotation requires a deliberate lookup-digest migration and is not a password-hashing change. To run your own instance, start with [docs/self-hosting/](docs/self-hosting/README.md).
 
@@ -205,11 +213,11 @@ Tests run against a real PostgreSQL database named by `TEST_DATABASE_URL`; there
 
 ```bash
 pytest tests/dom/obligations/ -v          # one domain
-pytest tests/test_status_contracts.py -v  # one file
+pytest tests/test_obligation_reads_class_scoped.py -v  # one file
 pytest -k recovery                      # by pattern
 ```
 
-Check existing results in `pytest_result/` first, then run only the tests relevant to your change. The full suite runs nightly in [full-suite.yml](.github/workflows/full-suite.yml); request an owner-run full suite when needed.
+Each local run writes its results to `pytest_result/` (not tracked by git); check recent ones first, then run only the tests relevant to your change. The full suite runs nightly in [full-suite.yml](.github/workflows/full-suite.yml); request an owner-run full suite when needed.
 
 Tests provision a whole classroom through `tests/helpers/classroom_initializer.py` rather than creating rows by hand (SPEC-TEST-001).
 
@@ -258,7 +266,7 @@ curl http://localhost:5000/health/status   # bounded status signals; no tenant d
 gunicorn wsgi:app --bind 127.0.0.1:8000    # enables scheduler ownership locally
 ```
 
-Release history belongs in [CHANGELOG.md](CHANGELOG.md), [GitHub releases](https://github.com/timwonderer/classroom-token-hub/releases) and the dated [deployment records](docs/ops/audits/). Six early untagged deployments still lack records; that documentation gap is tracked in [#1650](https://github.com/timwonderer/classroom-token-hub/issues/1650).
+Release history belongs in [CHANGELOG.md](CHANGELOG.md), [GitHub releases](https://github.com/timwonderer/classroom-token-hub/releases) and the dated [deployment records](docs/ops/audits/).
 
 ### Known limits of the release evidence
 
@@ -295,7 +303,7 @@ INV-CORE → INV-ARC → DOM-* → FEAT-*
 | [docs/REFERENCE/](docs/REFERENCE/) | Interface references, including [REF-API-001](docs/REFERENCE/REF-API-001_HTTP_INTERFACE_REFERENCE.md) for HTTP endpoints, and the user-facing vocabulary [REF-TERM-002](docs/REFERENCE/REF-TERM-002_USER_VOCABULARY.md) (recommended, subject to accessibility) |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Roadmap and current priorities |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
-| [AGENTS.md](AGENTS.md), `.Codex/` and `.claude/` | Working guidance for AI coding agents |
+| [AGENTS.md](AGENTS.md), `.codex/` and `.claude/` | Working guidance for AI coding agents |
 
 Agent guidance and memory help agents navigate the codebase; they are not normative authority and must not justify a design decision. Cite the INV, DOM, FEAT, SPEC or SOP document instead.
 

@@ -1360,26 +1360,6 @@ def get_payment_events_for_assessment(
 
 
 
-def get_waived_seats_for_bill_cycle(
-    bill_cycle_id: int,
-) -> set[int]:
-    """
-    Retrieve seat IDs where obligations were waived for a specific bill cycle.
-
-    Per DOM-OBL-001 v2.5: WAIVED events link to bill_cycles via bill_cycle_id.
-    Returns set of seat IDs that have WAIVED events for this cycle.
-    """
-    query = (
-        db.session.query(ObligationAssessment.seat_id.distinct())
-        .filter(
-            ObligationAssessment.bill_cycle_id == bill_cycle_id,
-            ObligationAssessment.event_type == 'WAIVED',
-        )
-    )
-
-    return set(row[0] for row in query.all())
-
-
 def get_rent_payment_history(
     seat_id: int,
     class_id: str,

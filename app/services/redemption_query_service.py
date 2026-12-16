@@ -134,12 +134,13 @@ def _purchase_context(grants) -> tuple[dict, dict]:
     return transactions, units
 
 
-def _student_names(seat_ids: set[int]) -> dict[int, str]:
+def _student_names(class_id: str, seat_ids: set[int]) -> dict[int, str]:
     if not seat_ids:
         return {}
+    # pending_actions.seat_id is not tied to its row's class; never name another class's seat.
     seats = (
         Seat.query.options(joinedload(Seat.identity_profile))
-        .filter(Seat.id.in_(seat_ids))
+        .filter(Seat.class_id == class_id, Seat.id.in_(seat_ids))
         .all()
     )
     return {
@@ -221,7 +222,7 @@ def list_pending_redemptions(class_id: str, *, limit: int | None = None) -> list
     )
     rows = (query.limit(limit) if limit else query).all()
     grants = _grants_by_entitlement(class_id, {row.entitlement_id for row in rows})
-    names = _student_names({row.seat_id for row in rows})
+    names = _student_names(class_id, {row.seat_id for row in rows})
     context = _purchase_context(grants.values())
 
     views = []
@@ -270,6 +271,7 @@ def list_resolved_redemptions(class_id: str, *, limit: int = 100) -> list[Redemp
         {event.entitlement_id for event in events} | {row.entitlement_id for row in legacy},
     )
     names = _student_names(
+        class_id,
         {event.target_seat_id for event in events} | {row.seat_id for row in legacy}
     )
     context = _purchase_context(grants.values())
@@ -335,7 +337,7 @@ def list_pending_acknowledgements(class_id: str, *, limit: int | None = None) ->
     )
     rows = (query.limit(limit) if limit else query).all()
     grants = _grants_by_entitlement(class_id, {row.entitlement_id for row in rows})
-    names = _student_names({row.seat_id for row in rows})
+    names = _student_names(class_id, {row.seat_id for row in rows})
     context = _purchase_context(grants.values())
     views = []
     for row in rows:

@@ -290,7 +290,7 @@ def test_route_preparation_and_completion(recovery,client):
 def _shrink_class(c, keep):
     from app.utils.student_deletion import remove_student_from_teacher_scope
     with FEATContext('FEAT-TEST-SETUP',idempotency_key=f'recovery:shrink:{keep}'):
-        for s in c.students[keep:]:remove_student_from_teacher_scope(s.seat.id,c.teacher_user.id)
+        for s in c.students[keep:]:remove_student_from_teacher_scope(s.seat.id,c.teacher_user.id,c.class_id)
     return c.students[:keep]
 
 
@@ -321,7 +321,7 @@ def test_DOM_IDEN_003__selection_fails_closed_if_class_drops_below_three(client,
     remaining=_shrink_class(c,3)
     attempt=call(begin_attempt,pairs=[(c.join_code,s.username) for s in remaining])
     with FEATContext('FEAT-TEST-SETUP',idempotency_key='recovery:drop-after-proof'):
-        remove_student_from_teacher_scope(remaining[-1].seat.id,c.teacher_user.id)
+        remove_student_from_teacher_scope(remaining[-1].seat.id,c.teacher_user.id,c.class_id)
     args=dict(request_id=attempt['id'],attempt_nonce=attempt['nonce'])
     assert not call(select_class_recipients,**args,class_id=c.class_id)
     assert list_recovery_codes_for_request(attempt['id'])==[]

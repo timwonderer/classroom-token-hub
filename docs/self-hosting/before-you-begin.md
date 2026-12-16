@@ -8,6 +8,13 @@ keywords: [self-hosting, prerequisites, requirements, Cloudflare, Turnstile, pas
 
 # Before you begin
 
+> [!CAUTION]
+> **Installation instructions are suspended.** The class-isolation guarantee
+> is compromised in v2.5.0 to v2.7.2, including the supported fresh-install
+> release, v2.7.0. Do not start a new installation until an unaffected release
+> has satisfied the applicable validation requirements. If you run an affected
+> release, read the advisory in [Security notices](upgrades.md#security-notices).
+
 Think of this page as deciding whether the project fits your time and budget.
 The learning is part of the project. You can learn the server tools while
 using them; you don't have to take a separate course before starting.
@@ -39,7 +46,7 @@ background reading if you want it.
 > [!NOTE]
 > [v2.5.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.5.0) also ships a fresh-install bundle and remains a supported release, and the [release compatibility matrix](upgrades.md#release-compatibility-matrix) lists the supported upgrade paths from it. This handbook's install steps are written and validated for v2.7.0 only, so follow them with v2.7.0.
 
-**Recommended release for running installations:** [v2.7.3](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.3)
+**Recommended release for running installations:** [v2.7.4](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.4)
 
 Several release facts matter, and they can differ:
 
@@ -59,12 +66,6 @@ join**, follow the [upgrade walkthrough](upgrades.md) to the recommended release
 for running installations. If the two are the same, there is nothing to
 upgrade. With only practice data in it, the installation is at its safest point
 for a first upgrade.
-
-> [!WARNING]
-> **v2.5.0 to v2.7.2 let a teacher's Rent page show other classes' rent
-> waivers. v2.7.3 fixes this and is published.** Read
-> [Security notices](upgrades.md#security-notices). Upgrade a new installation
-> before a second teacher or real students join.
 
 > [!WARNING]
 > **v2.7.0 has security problems that v2.7.1 fixes, and v2.7.1 is published.**

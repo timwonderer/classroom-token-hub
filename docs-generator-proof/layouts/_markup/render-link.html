@@ -1,8 +1,11 @@
 {{- $url := urls.Parse .Destination -}}
 {{- $dest := .Destination -}}
+{{- $unpublished := false -}}
+{{- $unpublishedPath := "" -}}
 {{- if and (not $url.IsAbs) $url.Path -}}
   {{- $path := $url.Path -}}
   {{- if not (hasPrefix $path "/") -}}{{- $path = path.Join (path.Dir (.PageInner.Params.canonicalSource | default .PageInner.File.Path)) $path -}}{{- end -}}
+  {{- if in site.Data.cth.unpublished $path -}}{{- $unpublished = true -}}{{- $unpublishedPath = $path -}}{{- end -}}
   {{- if strings.HasSuffix $path "README.md" -}}{{- $path = path.Dir $path -}}{{- end -}}
   {{- with site.GetPage $path -}}
     {{- $dest = .RelPermalink -}}
@@ -12,4 +15,11 @@
     {{- if hasPrefix $path "assets/" -}}{{- $dest = relURL $path -}}{{- end -}}
   {{- end -}}
 {{- end -}}
+{{- /* A link into a page withheld from publication (build.py INSTALL_SUSPENDED): operator pages that rely on its
+     steps reach its repository source; the handbook's landing page keeps only the words, so it offers no install path. */ -}}
+{{- if and $unpublished (eq .PageInner.Params.canonicalSource "self-hosting/README.md") -}}{{ .Text | safeHTML }}
+{{- else if $unpublished -}}
+<a href="{{ printf "%s%s" site.Data.cth.source $unpublishedPath | safeURL }}{{ with $url.Fragment }}#{{ . }}{{ end }}" title="Not published on this site while guided installation is suspended: repository source">{{ .Text | safeHTML }}</a>
+{{- else -}}
 <a href="{{ $dest | safeURL }}"{{ with .Title }} title="{{ . }}"{{ end }}>{{ .Text | safeHTML }}</a>
+{{- end -}}
