@@ -567,8 +567,8 @@ def test_DOM_IDEN_003__a_principal_with_no_passkey_remediates_end_to_end(client,
 
 @pytest.mark.parametrize("role", ROLES)
 def test_DOM_IDEN_003__a_principal_with_a_short_seed_remediates_end_to_end(client, app, fake_passwordless, monkeypatch, role):
-    """A short seed cannot sign in with TOTP (pyotp refuses it), so the principal arrives by passkey: gated to the
-    Authenticator tab -> step-up replace (the sign-in ends) -> sign in with the new authenticator -> dashboard."""
+    """Authenticate by passkey with a noncompliant stored seed: gated to the Authenticator tab ->
+    step-up replace (the sign-in ends) -> sign in with the new authenticator -> dashboard."""
     user_id, username = _principal_with_username(role, client, app)
     make_passkey_missing(user_id)
     record_passkey(user_id, "cred-a", fake_passwordless)
@@ -588,6 +588,7 @@ def test_DOM_IDEN_003__a_principal_with_a_short_seed_remediates_end_to_end(clien
         staged = _start(client, fake_passwordless, "cred-a", prefix)
         assert staged.status_code == 200, staged.get_json()
         new_seed = staged.get_json()["secret"]
+        assert len(new_seed) == 32  # SPEC-SEC-001 §V.1 item 7
         done = _confirm(client, pyotp.TOTP(new_seed).at(start), prefix)
         assert done.status_code == 200 and done.get_json()["redirect"].endswith(f"{prefix}/login")
         # replacement ends the sign-in
