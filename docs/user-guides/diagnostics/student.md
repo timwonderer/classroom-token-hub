@@ -7,8 +7,7 @@ roles: [student]
 
 # Student Help and Support Guides
 
-Here are some issues that students typically encounters.
-
+Choose the topic that matches your problem.
 
 - [Login and Setup](student/login.md)
 - [Classes and Join Codes](student/classes.md)

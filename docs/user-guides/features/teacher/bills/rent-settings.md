@@ -5,15 +5,9 @@ subcategory: teacher-bills
 roles: [teacher]
 description: Set the rent amount, choose how often it comes due, pick the first due date, and read who is current and who is behind.
 keywords: [rent, amount, frequency, custom period, due date, day of month, roster, behind on rent, CWI]
-related:
-  - user-guides/features/teacher/bills/rent-behaviors
-  - user-guides/features/teacher/bills/rent-itemization
-  - user-guides/features/teacher/economy/economic-engine
 ---
 
 # Rent Settings
-
-## Overview
 
 **Bills > Rent** opens **Rent Management**, a three-tab page:
 
@@ -21,11 +15,9 @@ related:
 - **Settings** — the five collapsible sections where you configure everything
 - **Waivers** — forgiving a specific unpaid assessment
 
-This guide covers the Overview tab and the first two Settings sections: how much rent is, how often it comes due, and when the first one lands. Grace periods, penalties, and student payment options are in [Customizing Rent Behaviors](rent-behaviors.md); breaking rent into line items is in [Rent Itemization](rent-itemization.md).
+This guide covers the Overview tab and the first two Settings sections: how much rent is, how often it comes due, and when the first one lands. Grace periods, penalties, and student payment options are in [Customizing Rent Behaviors](rent-behaviors.md); reviewing rent-linked store items is in [Rent Itemization](rent-itemization.md).
 
-## Step-by-step instructions
-
-### Reading the Overview tab
+## Reading the Overview tab
 
 Two cards head the tab: **Current on Rent** and **Behind on Rent**, each a headcount.
 
@@ -44,7 +36,7 @@ Badges beneath show which behaviours are on: **Bill Preview** (with its day coun
 
 **Student Roster** splits the class into a green **Current** section and a red **Behind** section. Behind rows read *Behind by X cycle* or *Behind by X cycles* — cycles, not days, so a student two periods in arrears is visibly worse off than one who is a day late. With no students it reads *No students in class yet.*
 
-### When a change takes effect
+## When a change takes effect
 
 **A rent change never applies to a period students have already been billed for.** Once a period's bills have gone out, its terms are fixed — you cannot raise rent, shorten a grace period, or change a due date on a bill students already hold. Your change applies from the **first period not yet billed**, and the page tells you the exact date.
 
@@ -62,7 +54,7 @@ If rent billing has been stopped for the class, the notice says so instead: your
 
 This is the same rule that governs rent-linked store items. It exists so that a change of mind cannot land on students retroactively.
 
-### Turning rent off
+## Turning rent off
 
 Turning rent off in your class features stops **new** rent. It never erases what students already owe:
 
@@ -71,7 +63,7 @@ Turning rent off in your class features stops **new** rent. It never erases what
 - Rent already owed stays owed. Students keep their **Rent** page, can still pay, and late fees keep accruing under the terms each bill was issued with.
 - No new periods are scheduled while rent is off, and paying off the last bill does not turn rent back on. When you turn rent back on, billing resumes from the next period.
 
-### Setting the amount and frequency
+## Setting the amount and frequency
 
 Open the **Settings** tab and expand **Rent Amount & Frequency**.
 
@@ -82,7 +74,7 @@ Choosing **Custom** reveals two more fields: **Custom Period Value** (*Number of
 
 **Bypass CWI Warnings** sits at the bottom of this section: *Suppress live CWI warnings for rent and hide rent notes from Economy Health for this class.*
 
-### Setting when rent comes due
+## Setting when rent comes due
 
 Expand **Due Date Settings**.
 
@@ -93,7 +85,7 @@ These two are not alternatives. The first due date anchors the whole schedule fo
 
 Once a value is set, the section header shows an **Active** badge.
 
-### Saving
+## Saving
 
 **Save Settings** at the bottom of the tab commits every section at once, not just the one you expanded.
 
@@ -108,11 +100,9 @@ If payroll is not configured yet, a **Payroll Configuration Warning** banner app
 > [!IMPORTANT]
 > **Set payroll before you set rent.** Rent is priced as a share of what students earn. Without payroll configured there is no wage index to price against, and the page will tell you so.
 
-> [!NOTE]
-> **The Overview tab is a mirror, not a control panel.** Every value there comes from the Settings tab. If a figure looks wrong, fix it in Settings and save — there is nothing to click on Overview.
+**The Overview tab is a mirror, not a control panel.** Every value there comes from the Settings tab. If a figure looks wrong, fix it in Settings and save — there is nothing to click on Overview.
 
-> [!TIP]
-> Pick a **First Rent Due Date** a week or two after you launch the economy. Students need at least one payroll run in the bank before the first bill arrives, or rent begins as a debt rather than a decision.
+Pick a **First Rent Due Date** a week or two after you launch the economy. Students need at least one payroll run in the bank before the first bill arrives, or rent begins as a debt rather than a decision.
 
 ## Related guides
 

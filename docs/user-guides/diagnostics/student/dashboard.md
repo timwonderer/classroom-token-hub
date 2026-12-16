@@ -11,7 +11,7 @@ related:
 
 # Troubleshooting the Student Dashboard
 
-Use this guide when the Student Dashboard does not show the attendance status, balances, alerts, or recent activity you expect.
+Check **Switch Class** first. Attendance, balances, and recent activity belong to the class you selected.
 
 ## Attendance does not update
 
@@ -21,7 +21,6 @@ Use this guide when the Student Dashboard does not show the attendance status, b
 
 ## A balance or transaction looks wrong
 
-- Confirm that the correct class is selected in **Switch Class**. Balances and history belong to the selected class.
 - The dashboard shows a short **Recent Activity** list. Open **Accounts** for the fuller transaction history.
 - If one transaction is incorrect, use **Report an issue with this transaction** on that row so the transaction is attached to the report.
 
@@ -33,4 +32,4 @@ Use this guide when the Student Dashboard does not show the attendance status, b
 
 ## When to contact support
 
-Report the page title, selected class, visible status, and the exact error message when the problem remains after a reload. Do not share your passphrase in the report.
+Report the page title, selected class, visible status, and the exact error message when the problem remains after a reload. Keep your PIN and passphrase private.

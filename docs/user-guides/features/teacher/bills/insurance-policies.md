@@ -5,23 +5,15 @@ subcategory: teacher-bills
 roles: [teacher]
 description: Build an insurance policy, choose its type, group it into tiers, and understand why editing one publishes a new version rather than changing the old.
 keywords: [insurance, policies, premium, versioning, immutable, tier group, transaction, productivity, non-monetary, hide, retire]
-related:
-  - user-guides/features/teacher/bills/insurance-enrollment
-  - user-guides/features/teacher/bills/insurance-claims
-  - user-guides/diagnostics/teacher/rent-insurance
 ---
 
 # Insurance Policies
-
-## Overview
 
 A policy is a contract template. Students buy from it; what they buy is frozen at the moment of purchase. That is why the app never lets you change a policy in place — **every save creates a new version with a new identity**. Students already holding the old version finish their current period on it, then move to the new version at their next renewal.
 
 **Bills > Insurance** lists what you have built. The list shows policies that are for sale and policies you have hidden; retired ones drop off it entirely.
 
-## Step-by-step instructions
-
-### Creating a policy
+## Creating a policy
 
 1. Choose **New policy** on **Bills > Insurance**. You build the whole contract in one pass — there is no draft state.
 2. Give it a **Policy Title** and an optional **Description**. Students see both.
@@ -32,24 +24,17 @@ A policy is a contract template. Students buy from it; what they buy is frozen a
 7. Optionally put the policy in a tier group.
 8. Choose **Create policy**.
 
-### Choosing a type
+## Choosing a type
 
-The type is the biggest decision on the form, because it changes both what the policy covers and what you are allowed to configure.
+Every type has a **Waiting Period (days)**. Transaction and Productivity policies also let you set **Percent of loss covered** and **Maximum Payout (in multiple of premium amount)**.
 
-| Field | Transaction | Productivity | Non-monetary |
-| --- | --- | --- | --- |
-| Reimbursement % | ● | ● | — |
-| Payout Multiple | ● | ● | — |
-| Claims / week-equiv. | ● | — | ● |
-| Claim Window (days) | ● | — | — |
-| Claimable dates / week-equiv. | — | ● | — |
-| Waiting Period (days) | ● | ● | ● |
+- **Transaction** — Set the **Weekly Claimable Transactions Limit** and **Transaction claimable window (days)**. The window sets the filing deadline after a purchase.
+- **Productivity** — Set the **Weekly Claimable Dates Limit** for missed work.
+- **Non-monetary** — Set the **Weekly Claimable Transactions Limit** for requests.
 
-Fields that do not apply are hidden as you switch types, and they are not submitted at all — so switching type on an existing policy discards the terms that belonged to the old type.
+Rejected filings count toward the weekly limit. If you switch types, review the fields again before saving. Terms that no longer apply are left out.
 
-**Claim Window** is the deadline students face: how many days after an incident they may still file. **Claims / week-equiv.** and **Claimable dates / week-equiv.** are the usage caps.
-
-### Recurring billing
+## Recurring billing
 
 Every policy bills a premium each period for as long as the student keeps it. Each student's periods start from the moment they bought: weekly is every 7 days from the purchase day, monthly is the same date each month (a date the month does not have, like the 31st, rolls forward to the 1st of the next month). Every period costs the premium the student bought at, however long the month.
 
@@ -63,7 +48,7 @@ A premium the automatic payment could not cover stays owing, and the student can
 
 Under the cancel option, coverage that stays unpaid past the limit **expires** — it is not revoked. The student still owes the premiums for periods that had already started, and paying them afterwards does not bring the coverage back.
 
-### Tier groups
+## Tier groups
 
 Turn on **Part of a tier group** to offer students a choice of plans rather than a single product.
 
@@ -73,38 +58,31 @@ Turn on **Part of a tier group** to offer students a choice of plans rather than
 
 Pick an existing group from the dropdown or choose **＋ New group…** and name it.
 
-### Editing a policy
+## Editing a policy
 
 Selecting a policy from the list opens the same form, prefilled, with the button relabelled **Save as new version**. That label is literal:
 
 - A **new policy** is written, with its own identifier and your edited terms. It takes over the old one's place on the shelf — same state, and for a grouped policy the same rank.
 - The **old policy is retired**. It stops being purchasable, but it stays readable, because it is still the contract for each holder's current period. At their next renewal, holders move to the new version; they see the change on their insurance page before it's billed and can cancel first.
 
-So an edit is one action, not two: the revision goes on sale and the version it replaced comes off, together. Students only ever see one version of the product for sale.
+Saving publishes the revision and retires the version it replaces together. Students only ever see one version of the product for sale.
 
 Grouped policies edit exactly the same way. The original vacates its rank as the revision takes it, so there is nothing to retire by hand first.
 
-### Withdrawing a policy
+## Withdrawing a policy
 
 Each row carries **Hide** and **Retire**. Both stop new purchases, and current holders' coverage stops renewing: it ends when their current period does. [Insurance Coverage and Enrollment](insurance-enrollment.md) covers what those states mean for policyholders.
 
 A hidden policy also carries **Put back on sale**. Hiding is not reversible in the literal sense — a policy row never changes back — so this writes a new policy carrying the hidden one's exact terms and retires the hidden one. The result is the product back on the shelf on the terms you hid it with. Retired policies have no such control; retiring is final.
 
-## Important notes
+## Before you save
 
 > [!WARNING]
-> **An edit retires the version you edited, and retiring is permanent.** You cannot go back to the previous terms by undoing the edit — the old policy is closed to new purchases for good. To return to them you would build them again as a new policy. Read your changes back before saving.
+> Saving an edit permanently closes the previous version to new buyers. Check the premium, waiting period, and unpaid-premium rule before confirming.
 
-> [!IMPORTANT]
-> **Waiting Period delays when a policyholder can claim.** On any policy type, coverage becomes claimable at the start of the class day *N* days after purchase — a seven-day wait bought on a Monday opens the following Monday. A claim filed earlier is refused. Set it to zero if you want coverage effective immediately. Switching tiers within a group is a new purchase, so the new plan's wait starts over. Moving to a new version after you edit a policy is not a purchase, so no new wait applies.
->
-> **A period's terms are fixed when it starts.** A new version never changes a period a student has already started; it reaches current holders at their next renewal, and new buyers at once. That is why there is no in-place edit.
-> 
-> **Choose the unpaid-premium rule deliberately.** *Keep billing* never ends a policy, so a student who stops paying piles up premiums while uncovered. *Cancel after N days* ends it and stops the pile-up, but the student loses the coverage. Neither refunds anything.
+A seven-day wait on a Monday purchase ends the following Monday. A zero-day wait starts coverage at purchase. Switching tiers starts a new purchase and a new wait. Continuing under revised terms at renewal doesn’t restart the wait.
 
-> [!NOTE]
-> **Values outside the recommended range are allowed.** The Economic Engine's suggestions are advisory. Only hard limits are enforced — premium at or above zero, reimbursement at or below 100%, no negative terms.
-
+See [Insurance Coverage and Enrollment](insurance-enrollment.md) for when new terms apply and what happens to unpaid premiums.
 
 ## Related guides
 
