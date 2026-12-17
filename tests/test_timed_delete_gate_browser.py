@@ -196,7 +196,10 @@ def test_teacher_destruction_adds_authenticator_step_and_clears_code(page):
     page.keyboard.type("5")
     page.keyboard.press("Tab")
     page.keyboard.down(" ")
-    page.clock.run_for(11_500)
+    page.clock.run_for(10_100)
+    assert page.locator("#timed-delete-totp").is_disabled()
+    page.evaluate("document.querySelector('#timed-delete-totp').value = '999999'")
+    page.clock.run_for(1_400)
     page.keyboard.up(" ")
     assert page.evaluate("window.__gate.totp_code") == "012345"
     assert page.evaluate("window.__gate.destruction_scope") == "opaque-confirmation"

@@ -1158,9 +1158,19 @@ _ACCOUNT_UNKNOWN = "Account deletion could not be confirmed."
 _ACCOUNT_FAILED = "Account deletion did not complete."
 
 
-def _no_destruction_proof():
-    data = request.get_json(silent=True) if request.is_json else request.form
-    return not isinstance(data, dict) or not data.get("destruction_scope")
+def _charge_destruction_attempt():
+    """Budget authenticated submissions across all three terminal routes."""
+    import hmac
+
+    def teacher_key():
+        key = current_app.config["SECRET_KEY"]
+        if isinstance(key, str):
+            key = key.encode()
+        return hmac.new(key, f"teacher-destruction:{g.canonical_context.user_id}".encode(),
+                        "sha256").hexdigest()
+
+    with limiter.shared_limit("3 per hour", scope="teacher-destruction", key_func=teacher_key):
+        pass
 
 
 def _sanitize_csv_field(value):
@@ -4202,6 +4212,8 @@ def _dispatch_student_deletion(seat_ids, data, *, require_gate, form_response=Fa
     executor, idempotency_key = _deletion_executor(
         _deletion_scope(_student_deletion_plan(context, seat_ids)), context
     )
+    if executor is _execute_account_scope_deletion and data.get("destruction_scope"):
+        _charge_destruction_attempt()
     try:
         result = executor(
             context=context, seat_ids=seat_ids, data=data, require_gate=require_gate,
@@ -4283,7 +4295,6 @@ def unclaim_student():
 
 
 @admin_bp.route('/students/bulk-delete', methods=['POST'])
-@limiter.limit("3 per hour", exempt_when=_no_destruction_proof)
 @admin_required
 def bulk_delete_students():
     data = request.get_json(silent=True) or {}
@@ -4301,7 +4312,6 @@ def bulk_delete_students():
 # One rule only: a second rule `/join-code` (DELETE) was registered first, so
 # url_for built it and the Delete Class page POSTed there and got 405.
 @admin_bp.route('/join-code/delete', methods=['POST'])
-@limiter.limit("3 per hour", exempt_when=_no_destruction_proof)
 @admin_required
 def delete_join_code():
     """Hard-delete the *active* class economy and every record scoped to it.
@@ -4338,6 +4348,8 @@ def delete_join_code():
         return gate_error
 
     terminal = _class_deletion_destroys_principal(user_id, class_id)
+    if terminal and data.get("destruction_scope"):
+        _charge_destruction_attempt()
     if not terminal and data.get("destruction_scope"):
         return jsonify(status="error", message="Class scope changed. Reload and confirm again."), 409
     try:
@@ -9123,7 +9135,6 @@ def banking_settings_update():
 
 
 @admin_bp.route('/account-delete', methods=['GET', 'POST'])
-@limiter.limit("3 per hour")
 @admin_required
 def account_delete():
     """
@@ -9143,6 +9154,7 @@ def account_delete():
     confirmation_phrase = _account_delete_confirmation_phrase(g.canonical_context)
 
     if request.method == 'POST':
+        _charge_destruction_attempt()
         request_type = request.form.get('request_type')  # account only
 
         # Validate

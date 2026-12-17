@@ -194,10 +194,11 @@ function showTimedDeleteGate(options) {
                 if (holdTicker) clearInterval(holdTicker);
                 holdTimerEl.textContent = '';
                 holdStatus.textContent = 'Complete';
+                const proof = needsCode
+                    ? {totp_code: totp.value, destruction_scope: options.destructionScope}
+                    : {};
+                totp.disabled = true;
                 setTimeout(() => {
-                    const proof = needsCode
-                        ? {totp_code: totp.value, destruction_scope: options.destructionScope}
-                        : {};
                     cleanup();
                     modal.hide();
                     resolve({

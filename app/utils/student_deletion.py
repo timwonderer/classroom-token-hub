@@ -305,8 +305,14 @@ def remove_student_from_teacher_scope(seat_id, user_id, class_id):
     if not owner or owner.teacher_user_id != user_id:
         raise ValueError("Student seat is outside teacher ownership")
     student_user_id = seat.user_id
-    if student_user_id and lock_principal(student_user_id, "student") is None:
-        raise ValueError("Invalid student binding")
+    if student_user_id:
+        student = lock_principal(student_user_id, "student")
+        if student is None:
+            raise ValueError("Invalid student binding")
+        # The Seat FK alone would leave a dangling active Class on a survivor.
+        if student.last_active_seat_id == seat.id or student.last_active_class_id == class_id:
+            student.last_active_class_id = student.last_active_seat_id = None
+            db.session.flush()
     entitlement_ids, issue_ids, tx_ids, seat_ids = _collect_related_ids_for_seats([seat_id])
     _clear_support_transaction_refs(tx_ids)
     _delete_student_scoped_rows(entitlement_ids, issue_ids, tx_ids, seat_ids,

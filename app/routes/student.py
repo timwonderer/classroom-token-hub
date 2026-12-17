@@ -3302,11 +3302,13 @@ def switch_class(class_public_id):
 
     # Use canonical session context switch (Logs: SESSION-CONTEXT-SWITCH)
     from app.auth import switch_student_session_context
-    switch_student_session_context(
-        student, 
-        class_id=resolved_switch.scope.class_id, 
-        seat_id=seat.id,
-    )
+    from werkzeug.exceptions import Forbidden
+    try:
+        switch_student_session_context(
+            student, class_id=resolved_switch.scope.class_id, seat_id=seat.id,
+        )
+    except Forbidden:
+        return jsonify(status="error", message="You don't have access to that class."), 403
 
     # Get teacher name for response
     teacher_cache = get_teacher_display_name_cache()

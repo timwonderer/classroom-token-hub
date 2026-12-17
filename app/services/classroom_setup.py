@@ -115,9 +115,18 @@ def create_class(
 
     resolved_timezone = canonicalize_class_timezone(class_timezone)
     teacher = lock_principal(user_id, "teacher")
-    if teacher is None or (get_active_feat_name() == "FEAT-CLASS-001"
-                           and not interactive_session_is_current(teacher)):
+    if teacher is None:
         raise PermissionError("Teacher authorization changed.")
+    if get_active_feat_name() == "FEAT-CLASS-001":
+        if not interactive_session_is_current(teacher):
+            raise PermissionError("Teacher authorization changed.")
+        if teacher.provisioning_expires_at is not None:
+            now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time")
+            if not canonical_temporal_resolver(
+                SYSTEM_LEVEL_EVALUATION, primitive="earlier_than",
+                candidate=now.canonical_now_utc, reference=teacher.provisioning_expires_at,
+            ).is_earlier:
+                raise PermissionError("Teacher provisioning expired.")
 
     class_id = str(uuid.uuid4())
 

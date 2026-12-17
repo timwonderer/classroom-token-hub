@@ -46,7 +46,7 @@
                         <li>Once confirmed, the deletion process starts immediately.</li>
                         <li>This action is permanent, irreversible, and unrecoverable.</li>
                     </ul>
-                    <p>External passkey cleanup runs separately. A deleted account cannot sign in.</p>
+                    <p>Your passkey and username may remain with the external provider. This can prevent you from registering a new passkey with the same username. A deleted account cannot sign in.</p>
                     <form method="POST" action="{{ url_for('admin.account_delete') }}" id="account-delete-form" data-destruction-scope="{{ destruction_scope }}" data-confirmation-phrase="{{ confirmation_phrase }}">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <input type="hidden" name="destruction_scope" value="{{ destruction_scope }}">
