@@ -3,7 +3,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| FEAT-IDEN-003 | 1.1 | 2026-09-15 | 1.0 | Normative | ACTIVE |
+| FEAT-IDEN-003 | 1.2 | 2026-12-16 | 1.1 | Normative | ACTIVE |
 
 ---
 
@@ -46,7 +46,7 @@ Before mutation, the FEAT MUST resolve:
 ### A. Verification Phase (Read-Only)
 
 #### Step 1: Validate Student Seat
-1. Query `Seat` where `id = seat_id`.
+1. Query the selected Seat by seat_id within the current canonical class_id.
 2. Verify `Seat.claimed_at IS NOT NULL` (seat must be claimed).
 3. Verify `Seat.user_id IS NOT NULL` (seat must be bound to a user).
 4. Verify `Seat.role = 'student'` (seat must be a student seat, not admin).
@@ -66,7 +66,7 @@ The teacher initiating recovery MUST have administrative authority in the class:
 1. Query administrative `Seat` where:
    - `user_id = teacher_user_id`
    - `class_id = student_seat.class_id`
-   - `role = 'admin'`
+   - `role = 'teacher'` (DOM-IDEN-003 teacher Seat)
 2. If no matching seat found: Abort with `UNAUTHORIZED` (403).
 3. **Failure Behavior**: Return 403 Forbidden.
 
@@ -81,6 +81,14 @@ Per DOM-IDEN-002 §IX:
 ---
 
 ### B. Mutation Phase (Atomic Transaction)
+
+Serialize issuance on the teacher User, then both scoped teacher and target
+Seats in ascending ID order, then Class, then the selected student User.
+Refresh and repeat §III.A under lock after waits, including current teacher
+session, required step-up, ownership and the original claimed binding.
+A student who survives in another class does not preserve this teacher's
+authority after removal or unclaim. Abort on drift before erasing setup
+material or replacing a code. Keep the existing recovery mechanism and TTL.
 
 #### Step 1: Generate Reset Code
 1. Generate a random 8-character alphanumeric reset code.
@@ -111,15 +119,13 @@ Per DOM-IDEN-002 §IX:
 
 #### Step 3: Emit Audit Trace
 
-Per FEAT-CORE-000 §III.4:
+Under FEAT-CORE-000 §III.4 and DOM-OPS-002, use classroom and Seat attribution and the authorized teacher actor type. Never copy either authentication principal identifier into evidence or derive an audit key from one.
 
 1. Call `DOM-OPS` to emit `ACT-IDEN-003` audit event.
 2. **Required fields**:
    - `feat_id`: "FEAT-IDEN-003"
-   - `user_id`: `student_user_id`
    - `seat_id`: `student_seat_id`
    - `class_id`: The class context
-   - `initiator_user_id`: The teacher's user_id
    - `idempotency_key`: The provided key
    - `outcome`: `"RESET_CODE_GENERATED"` (only possible outcome)
    - `timestamp`: ISO 8601 UTC timestamp
@@ -199,10 +205,8 @@ The `DOM-OPS` audit log **MUST** contain:
 | Field | Type | Required | Rationale |
 |-------|------|----------|-----------|
 | `feat_id` | String | ✓ | Identifies FEAT (always "FEAT-IDEN-003") |
-| `user_id` | Integer | ✓ | The student user (not the teacher) |
 | `seat_id` | Integer | ✓ | The student seat |
 | `class_id` | UUID | ✓ | The classroom context |
-| `initiator_user_id` | Integer | ✓ | The teacher who initiated recovery |
 | `idempotency_key` | String | ✓ | Replay detection |
 | `outcome` | Enum | ✓ | Must be: `RESET_CODE_GENERATED` |
 | `timestamp` | ISO 8601 | ✓ | UTC timestamp of code generation |
@@ -296,6 +300,8 @@ Before code review, verify:
 ---
 
 ## XII. Amendments
+
+**Ratified v1.2 · 2026-12-16 · #1972.** Apply the superior audit prohibition to both field lists. Recheck the teacher and selected binding under ordered locks before reset issuance.
 
 Revisions to this document SHALL:
 

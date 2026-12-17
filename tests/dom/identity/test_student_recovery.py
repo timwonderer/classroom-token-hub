@@ -565,6 +565,10 @@ def test_recovery_completion_rechecks_authorization(client, recovery_data, monke
     elif reason == "reissued":
         from app.feats.identity_feat import generate_teacher_reset_code
         from app.services.context_resolver import CanonicalContext
+        from flask import session
+        set_canonical_context(session, user_id=recovery_data["teacher"].id,
+                              class_id=recovery_data["class_id"],
+                              seat_id=recovery_data["teacher_seat"].id, role="teacher")
         result = generate_teacher_reset_code(
             canonical_context=CanonicalContext(
                 user_id=recovery_data["teacher"].id, class_id=recovery_data["class_id"],
@@ -793,3 +797,23 @@ def test_recovery_completion_failure_rolls_back_nonce_and_credentials(client, re
     db.session.refresh(user)
     assert _credential_state(user) == before
     assert _complete_recovery(user.id, authorization).success
+
+
+def test_reset_audit_contains_no_raw_principal_identifiers(client, recovery_data):
+    """#1972 separate FEAT-IDEN-003 review. Never dump records or targets."""
+    from app.models import AuditEvent
+
+    teacher = recovery_data["teacher"]
+    targets = (str(teacher.id), str(recovery_data["user"].id))
+    with client.session_transaction() as sess:
+        set_canonical_context(sess, user_id=teacher.id, class_id=recovery_data["class_id"],
+                              seat_id=recovery_data["teacher_seat"].id, role="admin")
+    before = db.session.query(db.func.max(AuditEvent.id)).scalar() or 0
+    assert admin_generate_recovery_code(client, recovery_data["seat"].id).status_code == 302
+    db.session.expire_all()
+    assert recovery_data["user"].reset_code is not None
+    events = AuditEvent.query.filter(AuditEvent.id > before).all()
+    hits = sum(any(target in str(getattr(event, col.name)) for target in targets)
+               for event in events for col in AuditEvent.__table__.columns)
+    print(f"Reset evidence rows={len(events)} matching fields={hits}")
+    assert hits == 0

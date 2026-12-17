@@ -133,6 +133,10 @@ class TestCreateClassServiceInvariant:
 class TestCreateClassBoundaryFeatInvariant:
 
     def _teacher_ctx(self, classroom) -> CanonicalContext:
+        from flask import session
+        from tests.helpers.canonical_session import set_canonical_context
+        set_canonical_context(session, user_id=classroom.teacher_user_id, class_id=classroom.class_id,
+                              seat_id=classroom.teacher_seat_id, role="teacher")
         return CanonicalContext(
             user_id=classroom.teacher_user_id,
             class_id=classroom.class_id,

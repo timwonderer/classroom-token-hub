@@ -6,24 +6,25 @@ FEAT of their own: the caller owns the transaction (INV-ARC-000 §VIII.2).
 """
 from __future__ import annotations
 
+import uuid
+
 import sqlalchemy as sa
 from flask import current_app
 from sqlalchemy import text
 
 from app.extensions import db
-from app.feats.base import InvariantViolation
+from app.feats.base import InvariantViolation, get_active_feat_name
 from app.models import (
     Announcement, AttendanceSession, ClassEconomy, EntitlementEvent, HallPassLog,
-    HallPassSettings, Issue, IssueResolutionAction, IssueStatusHistory, LedgerBalanceSnapshot,
+    Issue, IssueResolutionAction, LedgerBalanceSnapshot,
     PayrollEvent, PendingAction, RentSettings, Seat, StoreItemVisibility,
-    StoreProduct, Transaction, User,
+    StoreProduct, Transaction, User, CredentialOperation, PasskeyCredential,
 )
 from app.services.admin_identity_service import delete_admin_account_rows, delete_admin_credentials_for_user
-from app.services.class_configuration_query_service import get_class_economy
+from app.services.class_configuration_query_service import get_class_economy, get_all_classes_by_teacher
 from app.services.payroll.settings import destroy_payroll_settings_for_classes
 from app.services.recovery_service import delete_recovery_rows_for_user
 from app.utils.student_deletion import delete_orphaned_users
-from sqlalchemy import text as sa_text
 
 
 def declare_attendance_teardown():
@@ -39,11 +40,10 @@ def declare_attendance_teardown():
     commit or rollback and cannot leak onto a pooled connection and silently
     disarm the guard for an unrelated request.
     """
-    db.session.execute(sa_text("SET LOCAL app.attendance_teardown = 'on'"))
+    db.session.execute(text("SET LOCAL app.attendance_teardown = 'on'"))
 
 
-
-def _destroy_class_scope_rows(*, class_id, canonical_context, **_ignored):
+def _destroy_class_scope_rows(*, class_id, canonical_context, orphan_candidates=None, **_ignored):
     """Domain command: permanently remove records scoped to a destroyed class.
 
     Plain command — it opens no FEAT context of its own so that composing
@@ -68,8 +68,8 @@ def _destroy_class_scope_rows(*, class_id, canonical_context, **_ignored):
     db.session.execute(text("SET LOCAL cth.class_universe_destroying = 'on'"))
 
     class_row = ClassEconomy.query.filter_by(class_id=class_id).with_for_update().one_or_none()
-    if not class_row:
-        return
+    if not class_row or class_row.teacher_user_id != user_id:
+        raise InvariantViolation("Class ownership changed during deletion")
 
     invalid_scope_rows = []
     scoped_models = (
@@ -150,15 +150,6 @@ def _destroy_class_scope_rows(*, class_id, canonical_context, **_ignored):
         Announcement.class_id == class_id,
     ).delete(synchronize_session=False)
 
-    # Hold every seat in the class before its tickets are removed. Support keeps
-    # no foreign key into `seats`, so a ticket inserted after this sweep would
-    # outlive the class it belongs to (DOM-SUP-001 §X). Issue writers validate
-    # the seat under FOR SHARE, which this conflicts with.
-    from app.utils.student_deletion import lock_seats_for_deletion
-    lock_seats_for_deletion(
-        [row[0] for row in db.session.query(Seat.id).filter(Seat.class_id == class_id).all()]
-    )
-
     # Issue data tied to this class
     IssueResolutionAction.query.filter(
         IssueResolutionAction.issue_id.in_(sa.select(issue_ids_subq))
@@ -208,99 +199,26 @@ def _destroy_class_scope_rows(*, class_id, canonical_context, **_ignored):
         StoreProduct.class_id == class_id
     ).delete(synchronize_session=False)
 
+    # Separate SET NULL triggers can recheck the still-populated Seat FK
+    # after the class cascade has removed that Seat. Clear the pair together
+    # on the already serialized principals before either trigger runs.
+    for principal in User.query.filter(
+        User.id.in_(scoped_student_ids),
+        User.last_active_class_id == class_id,
+    ).all():
+        principal.last_active_class_id = principal.last_active_seat_id = None
+    db.session.flush()
+
     # Seats/ownership for this class
     # One class cascade removes seats and mutually linked policy lineage together.
     # Deleting author seats first would strand policy-version references mid-command.
     ClassEconomy.query.filter_by(class_id=class_id).delete(synchronize_session=False)
 
-    # Principals that held a seat only in this class are now parentless and must
-    # not survive the scope that gave them existence. The teacher who owns the
-    # class is protected by the ownership check inside the sweep; they are
-    # destroyed only through FEAT-IDEN-007.
-    # The acting principal is never swept here: for single-class destruction they
-    # survive the class, and for account destruction FEAT-IDEN-007 removes them
-    # explicitly once every owned class is gone.
-    acting_user_id = getattr(canonical_context, "user_id", None)
-    _delete_orphan_students(
-        [sid for sid in scoped_student_ids if sid != acting_user_id]
-    )
-
-
-def _delete_teacher_residual_ownership_rows(canonical_context):
-    """Delete teacher-user link rows not already removed by class-scoped deletion."""
-    user_id = canonical_context.user_id
-    # SQLAlchemy forbids bulk delete() on a joined query; scope through a
-    # subquery instead (same pattern as the settings/activity deletions below).
-    owned_class_ids_subq = db.session.query(ClassEconomy.class_id).filter(
-        ClassEconomy.teacher_user_id == user_id
-    ).subquery()
-    Seat.query.filter(
-        Seat.class_id.in_(sa.select(owned_class_ids_subq))
-    ).delete(synchronize_session=False)
-
-
-def _delete_teacher_settings_activity_and_audit_rows(canonical_context):
-    """Delete teacher-user scoped settings, activity, and audit rows."""
-    user_id = canonical_context.user_id
-    class_ids_subq = db.session.query(ClassEconomy.class_id).filter(
-        ClassEconomy.teacher_user_id == user_id
-    ).subquery()
-    HallPassSettings.query.filter(
-        HallPassSettings.class_id.in_(sa.select(class_ids_subq))
-    ).delete(synchronize_session=False)
-    destroy_payroll_settings_for_classes(sa.select(class_ids_subq))
-    Announcement.query.filter(
-        Announcement.class_id.in_(sa.select(class_ids_subq))
-    ).delete(synchronize_session=False)
-    PendingAction.query.filter(
-        PendingAction.authoritative_feat == "FEAT-STOR-002",
-        PendingAction.class_id.in_(sa.select(class_ids_subq)),
-    ).delete(synchronize_session=False)
-
-
-def _delete_teacher_rent_rows(canonical_context):
-    """Delete rent settings and dependent items owned by the teacher user."""
-    user_id = canonical_context.user_id
-    class_ids_subq = db.session.query(ClassEconomy.class_id).filter(
-        ClassEconomy.teacher_user_id == user_id
-    ).subquery()
-    RentSettings.query.filter(
-        RentSettings.class_id.in_(sa.select(class_ids_subq))
-    ).delete(synchronize_session=False)
-
-
-def _delete_teacher_insurance_rows(canonical_context):
-    """Delete insurance policies and dependent rows scoped to classes owned by the teacher user."""
-    user_id = canonical_context.user_id
-    class_ids_subq = db.session.query(ClassEconomy.class_id).filter(
-        ClassEconomy.teacher_user_id == user_id
-    ).subquery()
-    # Insurance tables are removed in v2; no legacy cleanup path remains here.
-    _ = class_ids_subq
-
-
-def _delete_teacher_issue_rows(canonical_context):
-    """Delete issue records belonging to classes owned by this teacher.
-
-    Issues are scoped by class_public_id matching the teacher's classes.
-    """
-    user_id = canonical_context.user_id
-    class_public_ids = [
-        pub_id for (pub_id,) in
-        db.session.query(ClassEconomy.class_public_id).filter(ClassEconomy.teacher_user_id == user_id).all()
-    ]
-    if not class_public_ids:
-        return
-    issue_ids_subq = db.session.query(Issue.id).filter(
-        Issue.class_public_id.in_(class_public_ids)
-    ).subquery()
-    IssueResolutionAction.query.filter(
-        IssueResolutionAction.issue_id.in_(sa.select(issue_ids_subq))
-    ).delete(synchronize_session=False)
-    IssueStatusHistory.query.filter(
-        IssueStatusHistory.issue_id.in_(sa.select(issue_ids_subq))
-    ).delete(synchronize_session=False)
-    Issue.query.filter(Issue.class_public_id.in_(class_public_ids)).delete(synchronize_session=False)
+    candidates = set(scoped_student_ids) - {user_id}
+    if orphan_candidates is None:
+        _delete_orphan_students(sorted(candidates))
+    else:
+        orphan_candidates.update(candidates)
 
 
 def _delete_teacher_recovery_and_credentials_rows(canonical_context):
@@ -308,7 +226,6 @@ def _delete_teacher_recovery_and_credentials_rows(canonical_context):
     user_id = canonical_context.user_id
     delete_recovery_rows_for_user(user_id)
     delete_admin_credentials_for_user(user_id)
-
 
 
 def _delete_orphan_students(affected_student_ids):
@@ -324,72 +241,92 @@ def _delete_orphan_students(affected_student_ids):
     delete_orphaned_users(affected_student_ids)
 
 
-def _destroy_teacher_account_rows(*, canonical_context, admin_user=None):
-    """Terminal destruction of a teacher principal and everything it owns.
+def lock_teacher_scope(user_id, *, class_id=None):
+    """Serialize terminal decisions, including FK checks and pointer cascades.
 
-    Public FEAT entry (FEAT-IDEN-007). One envelope covers the whole command:
-    every owned class universe is destroyed through the ``_destroy_class_scope_rows``
-    *domain command*, then the account-level residue (settings, credentials,
-    recovery material, the ``users`` row itself). The class destruction is
-    composed, not delegated to FEAT-CLASS-006 — a FEAT never executes another
-    FEAT (INV-ARC-000 §VIII.2, INV-ARC-021 §V.2), and a single envelope is what
-    makes the whole account teardown one atomic transaction.
-
-    Authority is the canonical context alone; no display value or alias
-    participates in resolving what gets destroyed (INV-CORE-000 §III.4).
+    No new seats are added to the lock set after the parent locks. A competing
+    insert that committed while we waited invalidates the entire plan.
     """
-    if canonical_context is None or not getattr(canonical_context, "user_id", None):
-        raise ValueError("canonical_context is required for account deletion")
+    from app.services.identity_service import lock_principal
+
+    teacher = lock_principal(user_id, "teacher")
+    if teacher is None:
+        raise InvariantViolation("Teacher no longer available")
+    if get_active_feat_name() == "FEAT-IDEN-007":
+        for model in (CredentialOperation, PasskeyCredential):
+            db.session.query(model).filter_by(user_id=user_id).order_by(
+                model.id
+            ).populate_existing().with_for_update().all()
+
+    ids = ([class_id] if class_id is not None else
+           sorted(row.class_id for row in get_all_classes_by_teacher(user_id)))
+    owned = ClassEconomy.query.filter(
+        ClassEconomy.class_id.in_(ids), ClassEconomy.teacher_user_id == user_id
+    ).order_by(ClassEconomy.class_id)
+    if not ids:
+        raise InvariantViolation("No owned class in destruction scope")
+    scoped = Seat.query.filter(Seat.class_id.in_(ids)).order_by(Seat.id)
+    locked = scoped.populate_existing().with_for_update().all()
+    classes = owned.populate_existing().with_for_update().all()
+    bindings = [(s.id, s.class_id, s.user_id, s.role, s.claim_generation) for s in locked]
+    if ([c.class_id for c in classes] != ids or
+            scoped.with_entities(Seat.id, Seat.class_id, Seat.user_id, Seat.role,
+                                 Seat.claim_generation).all() != bindings or
+            {s.class_id for s in locked if s.role == "teacher" and s.user_id == user_id} != set(ids)):
+        raise InvariantViolation("Class membership changed during deletion")
+
+    students = {s.user_id for s in locked if s.user_id and s.user_id != user_id}
+    if class_id is None and Seat.query.filter(
+        Seat.user_id == user_id, Seat.class_id.notin_(ids),
+    ).first() is not None:
+        raise InvariantViolation("Teacher holds a Seat outside the authorized scope")
+    # FK SET NULL also writes the referencing User. Refuse corrupt pointers
+    # rather than reaching outside the locked membership to repair them.
+    pointers = User.query.filter(sa.or_(
+        User.last_active_class_id.in_(ids),
+        User.last_active_seat_id.in_(scoped.with_entities(Seat.id).order_by(None)),
+    )).with_entities(User.id, User.last_active_class_id, User.last_active_seat_id)
+    if students:
+        candidates = User.query.filter(User.id.in_(students), User.user_role == "student").order_by(
+            User.id
+        ).populate_existing().with_for_update().all()
+        if len(candidates) != len(students):
+            raise InvariantViolation("Invalid bound student principal")
+    memberships = {(s.user_id, s.class_id, s.id) for s in locked if s.user_id}
+    if any(tuple(pointer) not in memberships for pointer in pointers):
+        raise InvariantViolation("Inconsistent active class pointer")
+    return teacher
+
+
+def _destroy_teacher_account_rows(*, canonical_context, authorize_locked, scheduled=False):
+    """FEAT-IDEN-007. No provider I/O, intermediate commits or cleanup targets."""
+    from app.services.audit_service import emit_audit_event
+
+    if get_active_feat_name() != "FEAT-IDEN-007":
+        raise PermissionError("Teacher destruction requires FEAT-IDEN-007")
     user_id = canonical_context.user_id
-
-    # passwordless.dev first. Its credentials and alias outlive our rows
-    # otherwise, and a leftover alias blocks that username from ever
-    # registering a passkey again. If this raises, nothing local has changed.
-    # If the local teardown fails after it succeeds, the account survives
-    # without passkeys and signs in with TOTP, which every teacher holds.
-    from app.services.passkey_service import forget_principal_remotely
-    forget_principal_remotely(user_id)
-
-    # Lock the principal row before any other local work, the order every credential command
-    # uses (principal, then its operation row). Without it the cascade that removes the user's
-    # ``credential_operations`` rows could wait on an operation row a step-up consumption holds
-    # while that consumption waits on this principal: a deadlock. This is taken after the provider
-    # call above because no row lock may span provider work (SPEC-IDEN-002 §V); a stale-account
-    # purge already holds the same lock from its own entry. Re-locking within a transaction is a no-op.
-    db.session.execute(sa.select(User.id).where(User.id == user_id).with_for_update()).first()
-
-    class_ids = [
-        value for (value,) in db.session.query(ClassEconomy.class_id).filter(
-            ClassEconomy.teacher_user_id == user_id,
-        ).distinct().all()
-    ]
-
-    affected_student_ids = {
-        sid for (sid,) in db.session.query(Seat.user_id)
-        .filter(Seat.class_id.in_(class_ids), Seat.user_id.isnot(None))
-        .distinct()
-        .all()
-    }
-    # The teacher may hold a seat in their own class. Their principal is removed
-    # explicitly at the end of this command, not by the orphan sweep.
-    affected_student_ids.discard(user_id)
-
-    # Required ordering: all class-scoped data is destroyed before the account rows.
+    teacher = lock_teacher_scope(user_id)
+    authorize_locked(teacher)  # raises on denial, after the final wait
+    teacher.current_session_nonce = None
+    teacher.current_session_started_at = teacher.current_session_expires_at = None
+    teacher.credential_generation += 1
+    db.session.flush()
+    # The principal lock excludes credential issuance and activation. FK
+    # cascade erases all operations, including consumed-token replay evidence,
+    # in the very same transaction as the principal.
+    class_ids = sorted(row.class_id for row in get_all_classes_by_teacher(user_id))
+    candidates = set()
     for class_id in class_ids:
-        _destroy_class_scope_rows(
-            class_id=class_id,
-            canonical_context=canonical_context,
-        )
-
-    _delete_teacher_residual_ownership_rows(canonical_context)
-    _delete_teacher_settings_activity_and_audit_rows(canonical_context)
-    _delete_teacher_rent_rows(canonical_context)
-    _delete_teacher_insurance_rows(canonical_context)
-    _delete_teacher_issue_rows(canonical_context)
+        _destroy_class_scope_rows(class_id=class_id, canonical_context=canonical_context,
+                                  orphan_candidates=candidates)
+    _delete_orphan_students(sorted(candidates))
     _delete_teacher_recovery_and_credentials_rows(canonical_context)
-    _delete_orphan_students(affected_student_ids)
-
-    # The principal itself. Terminal — the users row does not survive.
-    admin_user = db.session.get(User, user_id)
-    if admin_user is not None:
-        delete_admin_account_rows(admin_user)
+    delete_admin_account_rows(teacher)
+    db.session.flush()
+    emit_audit_event(
+        "credential_lifecycle_outcome", str(uuid.uuid4()), "TRANSITION",
+        {"action": "ACT-IDEN-007", "execution_mode": "retention" if scheduled else "interactive",
+         "stage_before": "active", "stage_after": "destroyed",
+         "outcome": "local_destroyed_external_unverified"},
+        actor_type="system" if scheduled else "teacher",
+    )

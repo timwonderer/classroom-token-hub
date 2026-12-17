@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-CORE-000 | 1.4 | 2026-11-26 | 1.3 | Constitutional. Subordinate to `INV-CORE-000`, `INV-CORE-001`, and `INV-ARC-006`. |
+| FEAT-CORE-000 | 1.5 | 2026-12-16 | 1.4 | Constitutional. Subordinate to `INV-CORE-000`, `INV-CORE-001`, and `INV-ARC-006`. |
 
 ---
 
@@ -148,7 +148,7 @@ requirement of this directive applies, including §III.2, §III.3, §III.4 and �
 ### 2. Single Transaction Boundary (MANDATORY)
 A FEAT **MUST** execute within a single atomic transaction.
 
-The sole exception is a credential-provider workflow (§IV.6): it is a sequence of
+The sole exception is a credential-provider workflow (§III.6): it is a sequence of
 local atomic transactions under one FEAT identifier and correlation id, with the
 provider call made between them and no transaction open. Each local transaction
 commits or rolls back whole; a provider effect is never rolled back by the database,
@@ -221,8 +221,10 @@ not a long-running database transaction, to coordinate competing work.
 A reconciliation continuation uses FEAT-IDEN-108 because its authority differs from
 the initiating user. Initiating FEATs compose the shared Identity commands; they do
 not call the reconciliation FEAT executor. A job invokes FEAT-IDEN-108 separately.
-The account-destruction provider-failure exception is limited to DOM-IDEN-003 §VII.A;
-it never permits partial classroom/database destruction or omitted mandatory audit.
+For absent principals, authority covers the bounded sweep only. Exact targets
+are transient and must satisfy SPEC-IDEN-002 §VII immediately before dispatch.
+FEAT-IDEN-007 is subject to §III.2's single local transaction requirement.
+It invokes no provider and grants no continuation to FEAT-IDEN-108.
 
 Credential lifecycle audit fields use DOM-OPS-002 §2.5 rather than retaining resolved
 principal identifiers in durable observability. This does not weaken any financial
@@ -435,6 +437,10 @@ To ensure compliance, the implementation SHOULD utilize:
 - `docs/INVARIANT/CORE/INV-CORE-000_CORE_INVARIANTS.md`
 - `docs/INVARIANT/CORE/INV-CORE-001_CAPABILITY_BASED_ARCHITECTURE_AND_AUTHORITY_MODEL.md`
 - `docs/INVARIANT/ARCHITECTURE/INV-ARC-006_COMMAND_BOUNDARY_FOR_MUTATION.md`
+
+## XIII. Amendment
+
+**Ratified v1.5 · 2026-12-16 · #1972.** Keep teacher destruction under the single-transaction rule.
 
 **2026-11-26 amendment:** Scope item 6 covers sysadmin principals as well as teachers (DOM-IDEN-003 §VII.A).
 

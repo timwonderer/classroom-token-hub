@@ -651,23 +651,25 @@ def switch_student_session_context(student, *, class_id: str, seat_id: int):
     CANONICAL SESSION CONTEXT SWITCH.
     Logs the transition and ensures all session keys are synchronized.
     """
-    from flask import session, current_app
-    from app.models import User
-    
+    from flask import abort, session, current_app
+    from app.services.tlcp import class_log_ref
+
     old_class = getattr(getattr(g, "canonical_context", None), "class_id", None)
 
     from app.models import Seat
 
+    from app.services.identity_service import lock_session_target, select_student_class_fields, session_is_current
+    from app.utils.user_ids import session_user_id
+
+    linked_user = lock_session_target(
+        session_user_id(session), class_id=class_id, seat_id=seat_id, role="student",
+    )
+    if not session_is_current(linked_user, session.get("current_session_nonce")):
+        abort(403)
     seat = db.session.get(Seat, seat_id)
-    if seat and seat.user_id:
-        linked_user = db.session.get(User, seat.user_id)
-        if linked_user and (linked_user.last_active_class_id != class_id or linked_user.last_active_seat_id != seat_id):
-            from app.services.identity_service import select_student_class_fields
-            select_student_class_fields(linked_user, class_id=class_id, seat_id=seat_id)
-            db.session.flush()
-    
-    # Log the transition for audit clarity
-    from app.services.tlcp import class_log_ref
+    select_student_class_fields(linked_user, class_id=class_id, seat_id=seat_id)
+    db.session.flush()
+
     current_app.logger.info(
         "SESSION-CONTEXT-SWITCH: seat %s moved from class %s to %s.",
         seat.public_id if seat else "-", class_log_ref(old_class), class_log_ref(class_id),

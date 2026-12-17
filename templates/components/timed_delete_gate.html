@@ -1,9 +1,8 @@
 {#
   Shared markup for the timed destruction gate.
 
-  Two surfaces mount this: the global account-deletion page and the
-  class-scoped class-deletion page. The gate collects proof of intent
-  (countdown, typed phrase, continuous hold) and nothing else — it never
+  Account, class and roster pages share this gate. The authenticator field
+  appears only for teacher destruction. The form never
   carries a deletion target. Every target is resolved server-side from the
   canonical context.
 #}
@@ -34,6 +33,13 @@
                 <input type="text" class="form-control mb-2" id="timed-delete-phrase" autocomplete="off"
                        aria-describedby="timed-delete-countdown-text timed-delete-phrase-hint">
                 <div class="small text-muted mb-3" id="timed-delete-phrase-hint"></div>
+
+                <div id="timed-delete-step-up" hidden>
+                    <label for="timed-delete-totp" class="form-label">Current authenticator code</label>
+                    <input id="timed-delete-totp" type="text" inputmode="numeric" autocomplete="one-time-code"
+                           maxlength="6" pattern="[0-9]{6}" class="form-control" aria-describedby="timed-delete-totp-help">
+                    <div class="form-text mb-3" id="timed-delete-totp-help">Enter a fresh six-digit code from your authenticator app after the countdown. External passkey cleanup is separate and cannot be confirmed here.</div>
+                </div>
 
                 {# aria-disabled, not disabled: a disabled button leaves the Tab order, so a
                    screen-reader user could not find it or learn why it is locked. #}

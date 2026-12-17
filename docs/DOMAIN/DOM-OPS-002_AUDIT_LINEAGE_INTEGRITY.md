@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |:---|:---|:---|:---|:---|
-| DOM-OPS-002 | 1.13 | 2026-11-23 | 1.12 | Constitutional |
+| DOM-OPS-002 | 1.14 | 2026-12-16 | 1.13 | Constitutional |
 
 ---
 
@@ -128,7 +128,7 @@ protected-row snapshots or fabricate an ownership/lineage proof.
 |---|---|
 | Event identifier | Independently generated random identifier; never derived from a principal, credential or request payload |
 | FEAT/action | Fixed contract/action identifiers (ACT-IDEN-101/102/105/106/107/108 and the destruction outcome) |
-| Execution mode | Interactive principal operation or system reconciliation; no principal identifier |
+| Execution mode | Interactive principal operation, system retention or system reconciliation. No principal identifier |
 | Stage transition/outcome | Closed before/after stage values and outcome category; no arbitrary metadata |
 | Timestamp | Canonical UTC occurrence time |
 | Correlation/request/idempotency identifiers | Independently generated opaque identifiers only; no identity-derived values or surviving ownership map |
@@ -168,7 +168,19 @@ event, record failure only through a separate lawful failure-audit execution, ne
 committing a partially failed mutation. External provider calls occur outside database
 transactions: persist authorized intent before the call and emit its bounded result
 in the next local step. Uncertain results are not recorded as confirmed cleanup.
-The provider-failure exception for account destruction never waives mandatory local audit.
+FEAT-IDEN-007 commits its local destruction outcome in the same transaction
+as teardown. External cleanup is unverified. A rollback leaves no success event.
+Apply the separate failure-audit rule above. No destruction intent is recorded.
+
+For FEAT-IDEN-108 orphan discovery, commit target-free system authorization
+before inventory I/O and an independent attempt event before each removal.
+Revalidate absence after that commit. Record skipped, failed, uncertain or
+verified outcomes at the next local boundary. An unmatched attempt never
+establishes success or retry authority. Stop dispatch if mandatory audit fails.
+Use only the closed envelope above. Report aggregate examined, eligible,
+attempted, verified, deferred, uncertain and failed counts outside its protected
+payload under SPEC-OPS-003. Distinguish invalid evidence from exhausted capacity.
+No per-target history, identifier-derived key or provider payload is permitted.
 
 ---
 
@@ -495,6 +507,8 @@ This taxonomy is defined as canonical in `INV-ARC-016`. The operational semantic
 ---
 
 ## 9. Amendment
+
+**Ratified v1.14 · 2026-12-16 · #1972.** Separate atomic destruction evidence from target-free reconciliation evidence.
 
 Version 1.12 (2026-11-15) supersedes the singleton schema and writer with derived integrity assessments under INV-ARC-016 §§VI and IX. It distinguishes bounded scheduled diagnostics from protected-row acceptance against a complete class head. Audit emission, signature versions and scheduled execution remain governed by their existing contracts.
 

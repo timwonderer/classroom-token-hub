@@ -32,6 +32,11 @@ function showTimedDeleteGate(options) {
         const countdownText = document.getElementById('timed-delete-countdown-text');
         const countdownBar = document.getElementById('timed-delete-countdown-bar');
         const phraseInput = document.getElementById('timed-delete-phrase');
+        const totp = document.getElementById('timed-delete-totp');
+        const needsCode = Boolean(options.destructionScope);
+        document.getElementById('timed-delete-step-up').hidden = !needsCode;
+        totp.disabled = true;
+        totp.value = '';
         const phraseHint = document.getElementById('timed-delete-phrase-hint');
         const holdBtn = document.getElementById('timed-delete-hold-btn');
         const holdStatus = document.getElementById('timed-delete-hold-status');
@@ -77,7 +82,10 @@ function showTimedDeleteGate(options) {
         // ("hhhhho", 2026-10-20). The ticking countdown is a separate,
         // aria-hidden element; the live status speaks only on events.
         holdBtn.textContent = 'Hold to Confirm — click and hold, or hold Space or Enter';
-        holdStatus.textContent = 'Hold button unlocks after countdown + exact phrase match.';
+        const lockedMessage = needsCode
+            ? 'Hold button unlocks after the countdown, exact phrase and six-digit code.'
+            : 'Hold button unlocks after countdown + exact phrase match.';
+        holdStatus.textContent = lockedMessage;
         holdTimerEl.textContent = '';
         setHoldAvailable(false);
 
@@ -85,6 +93,8 @@ function showTimedDeleteGate(options) {
             if (countdownTimer) clearInterval(countdownTimer);
             if (holdTimer) clearTimeout(holdTimer);
             if (holdTicker) clearInterval(holdTicker);
+            totp.removeEventListener('input', onPhraseInput);
+            totp.value = '';
             phraseInput.removeEventListener('input', onPhraseInput);
             phraseInput.removeEventListener('paste', preventPasteLikeInput);
             phraseInput.removeEventListener('drop', preventPasteLikeInput);
@@ -110,12 +120,14 @@ function showTimedDeleteGate(options) {
             holdAvailable = available;
             holdStatus.textContent = available
                 ? HOLD_INSTRUCTION
-                : 'Hold button unlocks after countdown + exact phrase match.';
+                : lockedMessage;
         }
 
         const updateHoldAvailability = () => {
             const phraseOk = phraseInput.value.trim().toUpperCase() === expectedPhrase;
-            setHoldAvailable(countdownComplete && phraseOk);
+            const ready = countdownComplete && phraseOk && (!needsCode || /^[0-9]{6}$/.test(totp.value));
+            if (!ready && isHolding) resetHoldState();
+            setHoldAvailable(ready);
         };
 
         const updateCountdownUi = () => {
@@ -128,6 +140,7 @@ function showTimedDeleteGate(options) {
                 if (!phraseUnlocked) {
                     phraseUnlocked = true;
                     phraseInput.disabled = false;
+                    totp.disabled = !needsCode;
                     setTimeout(() => phraseInput.focus(), 100);
                 }
                 countdownText.textContent = 'Countdown complete. Enter exact phrase and hold button for 10 seconds.';
@@ -182,9 +195,13 @@ function showTimedDeleteGate(options) {
                 holdTimerEl.textContent = '';
                 holdStatus.textContent = 'Complete';
                 setTimeout(() => {
+                    const proof = needsCode
+                        ? {totp_code: totp.value, destruction_scope: options.destructionScope}
+                        : {};
                     cleanup();
                     modal.hide();
                     resolve({
+                        ...proof,
                         gate_phrase: expectedPhrase,
                         gate_countdown_seconds: countdownSeconds,
                         gate_hold_seconds: holdSeconds,
@@ -237,6 +254,7 @@ function showTimedDeleteGate(options) {
             resolve(null);
         };
 
+        totp.addEventListener('input', onPhraseInput);
         phraseInput.addEventListener('input', onPhraseInput);
         phraseInput.addEventListener('paste', preventPasteLikeInput);
         phraseInput.addEventListener('drop', preventPasteLikeInput);

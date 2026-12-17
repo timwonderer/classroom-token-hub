@@ -21,6 +21,7 @@ import pytest
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import ClassEconomy, IdentityProfile, Seat, User
+from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
 from tests.helpers.canonical_session import set_canonical_context
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
@@ -164,7 +165,7 @@ def test_account_delete_targets_only_the_canonical_user(client, app):
     assert acting_user_id != bystander_user_id
 
     response = client.post(
-        "/admin/account-delete", data=_account_form(phrase), follow_redirects=False
+        "/admin/account-delete", data={**_account_form(phrase), **manual_proof(client)}, follow_redirects=False
     )
     assert response.status_code == 302
 
@@ -209,7 +210,7 @@ def test_class_delete_targets_only_the_canonical_class(client, app):
     classroom = initialize_as_teacher("chemistry_p1", client, app)
     class_id = classroom.class_id
 
-    response = admin_delete_class(client, **valid_destruction_gate(_class_phrase(class_id)))
+    response = admin_delete_class(client, **manual_proof(client, "class"), **valid_destruction_gate(_class_phrase(class_id)))
 
     assert response.status_code == 200, response.get_data(as_text=True)
     db.session.expire_all()
@@ -224,7 +225,7 @@ def test_class_delete_ignores_a_supplied_join_code(client, app):
     response = admin_delete_class(
         client,
         join_code=other.join_code,
-        **valid_destruction_gate(_class_phrase(active.class_id)),
+        **manual_proof(client, "class"), **valid_destruction_gate(_class_phrase(active.class_id)),
     )
 
     assert response.status_code == 200, response.get_data(as_text=True)
@@ -274,7 +275,7 @@ def test_class_delete_class_display_name_is_not_an_authority_key(client, app):
         other_row.display_name = active_row.display_name
         db.session.flush()
 
-    response = admin_delete_class(client, **valid_destruction_gate(_class_phrase(active.class_id)))
+    response = admin_delete_class(client, **manual_proof(client, "class"), **valid_destruction_gate(_class_phrase(active.class_id)))
 
     assert response.status_code == 200, response.get_data(as_text=True)
     db.session.expire_all()

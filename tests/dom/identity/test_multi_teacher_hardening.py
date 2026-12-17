@@ -5,6 +5,7 @@ from sqlalchemy import delete as sa_delete
 from app import db
 from app.feats.base import FEATContext
 from app.models import User, UserRole, IdentityProfile, Seat
+from tests.helpers.destruction import manual_proof
 from tests.helpers.classroom_initializer import initialize
 
 
@@ -50,7 +51,7 @@ def test_DOM_IDEN_007__delete_teacher_cleans_up_links(client, app):
     # active class; the payload carries destruction-gate evidence only.
     class_row = db.session.get(ClassEconomy, class_id)
     phrase = f"DELETE {(class_row.display_name or '').strip() or class_row.join_code}".upper()
-    resp = admin_delete_class(client, **valid_destruction_gate(phrase))
+    resp = admin_delete_class(client, **manual_proof(client, "class"), **valid_destruction_gate(phrase))
     assert resp.status_code == 200, resp.get_data(as_text=True)
     assert resp.get_json()["status"] == "success"
 
