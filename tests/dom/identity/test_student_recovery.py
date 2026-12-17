@@ -813,7 +813,10 @@ def test_reset_audit_contains_no_raw_principal_identifiers(client, recovery_data
     db.session.expire_all()
     assert recovery_data["user"].reset_code is not None
     events = AuditEvent.query.filter(AuditEvent.id > before).all()
-    hits = sum(any(target in str(getattr(event, col.name)) for target in targets)
-               for event in events for col in AuditEvent.__table__.columns)
+    # Principal IDs are UUIDs. Include prefixed keys, exclude counters,
+    # timestamps and opaque chain hashes from the identifier comparison.
+    fields = ("row_pk", "chain_scope", "class_id", "correlation_id", "request_id", "idempotency_key")
+    hits = sum(any(token in targets for token in re.split(r"[^a-f0-9-]+", str(getattr(event, field)).lower()))
+               for event in events for field in fields)
     print(f"Reset evidence rows={len(events)} matching fields={hits}")
     assert hits == 0

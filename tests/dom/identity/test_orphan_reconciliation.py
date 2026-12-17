@@ -103,86 +103,130 @@ def test_writer_commit_before_comparison_or_before_dispatch(app, protected, earl
     assert AuditEvent.query.filter_by(feat_id="FEAT-IDEN-108").count() == (1 if early else 3)
 
 
-def test_budget_after_full_comparison_and_uncertain_result(protected):
+@pytest.mark.parametrize("calls,verified", [(3, 0), (7, 2)])
+def test_call_budget_reserves_verification_capacity(protected, calls, verified):
     fake = Simulator(protected, *(_entry(uuid4()) for _ in range(7)))
-    assert _run(fake, calls=3).attempted == 0
-    result = _run(fake, calls=7)
-    assert (result.status, result.calls, result.verified, result.deferred) == ("capacity", 7, 2, 5)
+    result = _run(fake, calls=calls, removals=7)
+    assert result.status == "capacity" and result.calls == 1 + 3 * verified
+    assert fake.removed == result.verified == verified and result.deferred == 7 - verified
+
+
+def test_removal_limit_is_independent_of_candidate_count(protected):
+    fake = Simulator(protected, *(_entry(uuid4()) for _ in range(7)))
+    result = _run(fake, removals=1)
+    assert result.verified == 1 and result.deferred == 6
+
+
+def test_lost_response_stops_dispatch(protected):
+    fake = Simulator(protected, _entry(uuid4()), _entry(uuid4()))
     fake.lost = True
     result = _run(fake)
-    assert result.attempted == result.uncertain == 1 and not result.verified
-    assert protected in fake.rows and fake.removed == 3
-    fake.lost = False
-    fake.rows.append(_entry(uuid4()))
-    assert _run(fake).eligible == 5
+    assert result.attempted == result.uncertain == fake.removed == 1 and not result.verified
+    assert protected in fake.rows
 
 
-def test_invalid_comparisons_and_isolation_stop_dispatch(protected, monkeypatch):
+@pytest.mark.parametrize("case", [
+    "no_overlap", "duplicate", "malformed", "credentials", "aliases", "count", "spelling",
+])
+def test_invalid_provider_rows_stop_dispatch(protected, case):
     target = _entry(uuid4())
-    for rows in (
-        (target,), (protected, target, target),
-        (protected, replace(target, external="user_3")),
-        (protected, replace(target, credentials=protected.credentials)),
-        (protected, replace(target, aliases=protected.aliases)),
-        (protected, replace(target, alias_count=2)),
-    ):
-        fake = Simulator(*rows)
-        assert _run(fake).status == "invalid" and not fake.removed
-    fake = Simulator(protected, target)
-    for invalid in (dict(total=3), dict(complete=False), dict(stable=False), dict(tenant="other")):
-        with monkeypatch.context() as patch:
-            patch.setattr(fake, "snapshot", lambda d: replace(Simulator.snapshot(fake, d), **invalid))
-            assert _run(fake).status == "invalid" and not fake.removed
-    fake.lease = False
-    assert _run(fake).status == "invalid" and not fake.removed
-    fake.lease = True
-    def unavailable(*args, **kwargs):
-        raise RuntimeError
-    monkeypatch.setattr(sweep, "emit_audit_event", unavailable)
+    rows = {
+        "no_overlap": (target,),
+        "duplicate": (protected, target, target),
+        "malformed": (protected, replace(target, external="user_3")),
+        "credentials": (protected, replace(target, credentials=protected.credentials)),
+        "aliases": (protected, replace(target, aliases=protected.aliases)),
+        "count": (protected, replace(target, alias_count=2)),
+        "spelling": (replace(protected, credentials=("ab+/cd==",)),
+                     replace(target, credentials=("ab-_cd",))),
+    }
+    fake = Simulator(*rows[case])
     assert _run(fake).status == "invalid" and not fake.removed
 
 
-def test_current_sysadmin_late_arrival_and_exclusion_loss(protected, monkeypatch):
+@pytest.mark.parametrize("invalid", [dict(total=3), dict(complete=False), dict(stable=False), dict(tenant="other")])
+def test_invalid_snapshot_stops_dispatch(protected, monkeypatch, invalid):
+    fake = Simulator(protected, _entry(uuid4()))
+    monkeypatch.setattr(fake, "snapshot", lambda d: replace(Simulator.snapshot(fake, d), **invalid))
+    assert _run(fake).status == "invalid" and not fake.removed
+
+
+@pytest.mark.parametrize("stage", ["initial", "inventory", "dispatch"])
+def test_exclusion_loss_stops_dispatch(protected, stage):
+    class LosingLease(Simulator):
+        def snapshot(self, deadline):
+            snapshot = super().snapshot(deadline)
+            if stage == "inventory":
+                self.lease = False
+            return snapshot
+
+        def remove_exact(self, row, deadline):
+            super().remove_exact(row, deadline)
+            self.lease = False
+            return True
+
+    fake = LosingLease(protected, _entry(uuid4()), _entry(uuid4()))
+    fake.lease = stage != "initial"
+    result = _run(fake)
+    assert result.verified == 0
+    assert result.attempted == fake.removed == result.uncertain == int(stage == "dispatch")
+    assert result.status == ("uncertain" if stage == "dispatch" else "invalid")
+
+
+@pytest.mark.parametrize("stage", ["before_read", "during_read"])
+def test_elapsed_budget_stops_dispatch(protected, monkeypatch, stage):
+    fake = Simulator(protected, _entry(uuid4()))
+    ticks = iter([0] if stage == "before_read" else [0, 0, 0])
+    monkeypatch.setattr(sweep, "monotonic", lambda: next(ticks, 61))
+    assert _run(fake).status == "capacity" and not fake.removed
+    assert fake.reads == int(stage == "during_read")
+
+
+@pytest.mark.parametrize("failure", ["authorized", "attempt"])
+def test_mandatory_audit_failure_stops_dispatch(protected, monkeypatch, failure):
+    fake = Simulator(protected, _entry(uuid4()))
+    emit = sweep.emit_audit_event
+
+    def fail(table, pk, op, fields, **kwargs):
+        if fields["outcome"] == failure:
+            raise RuntimeError
+        return emit(table, pk, op, fields, **kwargs)
+
+    monkeypatch.setattr(sweep, "emit_audit_event", fail)
+    assert _run(fake).status == "invalid" and not fake.removed
+    assert fake.reads == (0 if failure == "authorized" else 2)
+
+
+def test_current_sysadmin_is_protected(protected):
     from app.feats.base import FEATContext
     from app.services.identity_service import create_system_principal
     with FEATContext("FEAT-IDEN-008", idempotency_key="orphan:sysadmin"):
         create_system_principal("protected_sysadmin")
     admin = _entry(User.query.filter_by(user_role="sysadmin").one().id)
-    target = _entry(uuid4())
-    fake = Simulator(admin, protected, target)
+    fake = Simulator(admin, protected, _entry(uuid4()))
     assert _run(fake).verified == 1
     assert fake.rows == [admin, protected]
-    # Same external ID with a late credential must be rediscovered from scratch.
+
+
+def test_late_credential_is_rediscovered_after_uncertain_removal(protected):
+    target = _entry(uuid4())
+    fake = Simulator(protected, target)
+    fake.lost = True
+    assert _run(fake).uncertain == 1
+    fake.lost = False
     fake.rows.append(replace(target, credentials=(uuid4().hex,)))
     assert _run(fake).verified == 1
-    assert fake.rows == [admin, protected]
-    fake.rows.append(target)
-
-    def lose_lease(deadline):
-        snapshot = Simulator.snapshot(fake, deadline)
-        fake.lease = False
-        return snapshot
-
-    monkeypatch.setattr(fake, "snapshot", lose_lease)
-    assert _run(fake).attempted == 0
-    assert target in fake.rows
+    assert fake.rows == [protected]
 
 
-def test_failing_attempt_and_uncertain_verification_stop_the_run(protected, monkeypatch):
+def test_unverified_removal_stops_run(protected, monkeypatch):
     fake = Simulator(protected, _entry(uuid4()), _entry(uuid4()))
-    emit = sweep.emit_audit_event
-
-    def fail_attempt(table, pk, op, fields, **kwargs):
-        if fields["outcome"] == "attempt":
-            raise RuntimeError
-        return emit(table, pk, op, fields, **kwargs)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(sweep, "emit_audit_event", fail_attempt)
-        assert _run(fake).status == "invalid" and not fake.removed
     monkeypatch.setattr(fake, "remove_exact", lambda row, deadline: True)
     result = _run(fake)
     assert result.attempted == result.uncertain == 1 and result.verified == 0
-    with monkeypatch.context() as patch:
-        patch.setattr(sweep, "_writer_ids", lambda: set())
-        assert _run(fake).status == "invalid" and not fake.removed
+
+
+def test_empty_writer_stops_dispatch(protected, monkeypatch):
+    fake = Simulator(protected, _entry(uuid4()))
+    monkeypatch.setattr(sweep, "_writer_ids", lambda: set())
+    assert _run(fake).status == "invalid" and not fake.removed
