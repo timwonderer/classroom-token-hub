@@ -16,6 +16,7 @@ from app.models import (
     User,
 )
 from app.services.class_configuration_query_service import get_payroll_settings
+from tests.helpers.destruction import manual_proof
 from tests.helpers.canonical_session import set_canonical_context
 from tests.helpers.classroom_initializer import initialize
 from tests.dom.identity.helpers import (
@@ -99,7 +100,7 @@ def test_DOM_IDEN_006__delete_class_requires_confirmation(client):
     assert response.status_code == 400
     assert ClassEconomy.query.filter_by(class_id=class_row.class_id).first() is not None
 
-    response = admin_delete_class(client, **valid_destruction_gate(_expected_class_phrase(class_row.class_id)))
+    response = admin_delete_class(client, **manual_proof(client, "class"), **valid_destruction_gate(_expected_class_phrase(class_row.class_id)))
     assert response.status_code == 200
     assert ClassEconomy.query.filter_by(class_id=class_row.class_id).first() is None
 

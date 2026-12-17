@@ -6,6 +6,7 @@ from app.feats.base import FEATContext, generate_correlation_id
 from app.models import ClassEconomy, PendingAction, Seat, User
 from app.services.teacher_lifecycle import destroy_stale_teacher, teacher_account_is_stale
 from app.utils.canonical_temporal_resolver import utc_now
+from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 
@@ -26,7 +27,7 @@ def test_last_students_require_account_warning_then_destroy(client, app):
     assert blocked.status_code == 400
     assert db.session.get(User, user_id) is not None
     response = client.post('/admin/students/bulk-delete', json={
-        'student_ids': ids, **valid_destruction_gate(preview['expected_phrase'])})
+        'student_ids': ids, **manual_proof(client, 'roster', ids), **valid_destruction_gate(preview['expected_phrase'])})
     assert response.status_code == 200
     assert response.get_json()['account_deleted']
     db.session.expire_all()

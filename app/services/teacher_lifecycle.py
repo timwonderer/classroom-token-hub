@@ -12,7 +12,10 @@ NEVER_SIGNED_IN_RETENTION_SECONDS = 30 * 24 * 60 * 60
 
 def record_teacher_sign_in(user_id):
     """Called only after successful authentication, inside its FEAT transaction."""
-    user = User.query.filter_by(id=user_id, user_role="teacher").populate_existing().with_for_update().one()
+    from app.services.identity_service import lock_principal
+    user = lock_principal(user_id, "teacher")
+    if user is None:
+        raise PermissionError("Teacher sign-in is no longer authorized.")
     user.last_signed_in_at = canonical_temporal_resolver(
         SYSTEM_LEVEL_EVALUATION, primitive="current_time",
     ).canonical_now_utc
@@ -46,9 +49,14 @@ def destroy_stale_teacher(*, user_id, correlation_id, idempotency_key):
     if not teacher_account_is_stale(user, now):
         return False
     from app.services.teacher_destruction import _destroy_teacher_account_rows
+    def require_retention(teacher):
+        current = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
+        if not teacher_account_is_stale(teacher, current):
+            raise PermissionError("Retention eligibility changed")
+
     _destroy_teacher_account_rows(
         canonical_context=BoundaryContext(user_id=user.id, actor_role="teacher"),
-        admin_user=user,
+        authorize_locked=require_retention, scheduled=True,
     )
     return True
 
@@ -74,9 +82,9 @@ def purge_stale_teacher_accounts():
         try:
             deleted += bool(destroy_stale_teacher(
                 user_id=user_id, correlation_id=generate_correlation_id(),
-                idempotency_key=f"identity:stale-teacher:{user_id}",
+                idempotency_key=generate_correlation_id(),
             ))
         except Exception:
             db.session.rollback()
-            logging.getLogger(__name__).exception("Teacher lifecycle destruction failed")
+            logging.getLogger(__name__).error("Teacher lifecycle destruction failed")
     return deleted

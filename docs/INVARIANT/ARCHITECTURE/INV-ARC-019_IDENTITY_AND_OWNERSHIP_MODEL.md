@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| INV-ARC-019 | 1.8 | 2026-11-23 | 1.7 | Constitutional |
+| INV-ARC-019 | 1.9 | 2026-12-16 | 1.8 | Constitutional |
 
 ---
 
@@ -107,10 +107,10 @@ may remain in the shipping schema.
 
 ### Credential authority, activation and reconciliation
 
-CTH is the authoritative registry of credential ownership and authentication
-authority. External authentication providers establish cryptographic validity but
-do not independently confer authentication authority within CTH. Provider inventory
-SHALL NOT reconstruct, import, activate or otherwise establish local authority.
+CTH alone determines principal existence, credential ownership and authentication
+authority. External providers establish cryptographic validity. Provider residue
+does not constitute a CTH principal. Inventory SHALL NOT establish, reconstruct,
+import, activate or restore local authority.
 
 A credential undergoing enrollment or replacement SHALL NOT confer authentication
 authority until its activation has been successfully committed. Credential-management
@@ -140,14 +140,17 @@ separate narrowly scoped execution contexts. System reconciliation grants no cla
 authority. No historical principal references may survive destruction for orphan discovery.
 
 Ordinary passkey replacement/removal retires known remote credentials before removing
-local bindings. Account destruction attempts remote retirement and empty-set
-reconciliation first, but provider failure after bounded attempts SHALL NOT prevent
-lawful local destruction. Later residue is discovered from current provider inventory;
-no tombstone, ownership archive, or indefinite principal retention is authorized.
-Local authorization, database and mandatory audit failure do not qualify for this
-provider exception. Completion distinguishes local destruction from verified external
-cleanup. Reconciliation is point-in-time evidence, not a guarantee against later
-external registration. INV-ARC-012 hard-deletion requirements remain unchanged.
+local bindings. Teacher account destruction SHALL make zero external credential
+provider calls and SHALL neither initiate nor depend on remote retirement or
+reconciliation. Authentication revocation, credential-operation supersession,
+authorized classroom teardown, principal destruction and mandatory audit commit
+or roll back together. Failure leaves the previously lawful account intact.
+Success permanently ends its authentication authority.
+
+Only independent, bounded Identity reconciliation may retire confirmed provider
+orphans from current evidence. No historical principal reference, tombstone,
+ownership archive or persistent cleanup queue may survive. External cleanup is
+unverified at local completion. Later inventory establishes only present state.
 
 DOM-IDEN-003 §VII.A owns lifecycle policy; it incorporates SPEC-IDEN-002 for protocol,
 state minimization and operational bounds. Credential secrecy is distinct from PII;
@@ -407,6 +410,8 @@ removes this state. SPEC-CLASS-001 is incorporated for artifact and execution bi
 
 
 ## XVI. Amendment
+
+**Ratified v1.9 · 2026-12-16 · #1972.** Separate atomic local teacher destruction from provider inventory reconciliation.
 
 Revisions to this document must increment the version number, update the effective date, and remain consistent with foundational documentation standards and core invariants.
 

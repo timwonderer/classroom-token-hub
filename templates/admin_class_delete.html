@@ -75,6 +75,7 @@
                   
 
                     <form id="class-delete-form"
+                          data-destruction-scope="{{ destruction_scope }}"
                           data-confirmation-phrase="{{ class_confirmation_phrase }}"
                           data-class-label="{{ class_display_label }}">
                         <div class="d-grid">
@@ -110,7 +111,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const reportFailure = (message) => {
             feedback.replaceChildren(AppCore.buildAlertCard({
                 level: 'danger',
-                title: 'Class not deleted',
+                title: 'Class deletion',
                 icon: 'error',
                 body: message,
                 className: 'mb-3',
@@ -123,6 +124,7 @@ document.addEventListener('DOMContentLoaded', function() {
             title: 'Safety Check: Please Read Carefully',
             warning: `You are about to permanently delete ${classLabel}.`,
             expectedPhrase,
+            destructionScope: classDeleteForm.dataset.destructionScope,
             bullets: [
                 'You are performing an irreversible action.',
                 'Every transaction, payroll, and purchase record for this class will be destroyed.',
@@ -158,7 +160,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     reportFailure('Error: ' + (data.message || 'Class deletion failed.'));
                 })
                 .catch(() => {
-                    reportFailure('Network error while deleting the class. Please try again.');
+                    reportFailure('Deletion could not be confirmed. Check your account before proceeding.');
                 });
         });
     });
