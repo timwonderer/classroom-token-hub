@@ -285,3 +285,51 @@ def test_private_artifacts_are_root_only(host):
     for p in host.private.rglob("*"):
         if p.is_file() and not p.is_symlink():
             assert os.stat(p).st_uid == os.getuid() and os.stat(p).st_mode & 0o077 == 0, p
+
+
+# ---- Copilot review on PR #1983 ---------------------------------------------------------------------------
+
+def test_e1_refuses_a_symlink_to_a_directory_outside_the_tree(host, tmp_path):
+    """Only the target's owner and mode could be recorded, not the code inside it."""
+    outside = tmp_path / "outside-pkg"
+    outside.mkdir()
+    (outside / "__init__.py").write_text("x = 1\n")
+    (host.tree / "venv/lib/python3.10/site-packages/linked_pkg").symlink_to(outside)
+    with pytest.raises(fb.Refuse) as exc:
+        fb.build_manifest(host.h, "0042_head")
+    assert exc.value.check == "E1" and "outside the preserved tree" in exc.value.reason
+
+
+def test_e1_refuses_a_symlinked_runtime_configuration_without_hashing_it(host, tmp_path):
+    env = host.tree / ".env"
+    real = tmp_path / "real.env"
+    real.write_bytes(env.read_bytes())
+    env.unlink()
+    env.symlink_to(real)
+    calls = []
+    real_sha = fb.sha256_file
+    try:
+        fb.sha256_file = lambda p: (calls.append(p), real_sha(p))[1]
+        with pytest.raises(fb.Refuse) as exc:
+            fb.build_manifest(host.h, "0042_head")
+    finally:
+        fb.sha256_file = real_sha
+    assert exc.value.check == "E1" and "symlink" in exc.value.reason
+    assert str(real) not in [str(c) for c in calls]
+
+
+@pytest.mark.parametrize("name", sorted(fb.REPLACED_ENV))
+def test_environment_file_may_not_override_a_variable_the_unit_fixes(host, name):
+    frag = host.units / fb.UNIT
+    frag.write_text(frag.read_text().replace("[Service]\n", f"[Service]\nEnvironmentFile={host.tree}/.env\n"))
+    env = host.tree / ".env"
+    env.write_text(env.read_text() + f"{name}=/somewhere/else\n")
+    with pytest.raises(fb.Refuse) as exc:
+        fb.fixed_env_conflicts(host.h)
+    assert name in exc.value.reason
+
+
+def test_fixed_variable_in_the_configuration_is_fine_without_environment_file(host):
+    env = host.tree / ".env"
+    env.write_text(env.read_text() + "LOG_FILE=/root/classroom-economy/app.log\n")
+    fb.fixed_env_conflicts(host.h)   # load_dotenv(override=False) never beats the unit's own Environment=

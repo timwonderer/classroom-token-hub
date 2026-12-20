@@ -485,8 +485,13 @@ def enforce(h, reason):
     It never changes Cloudflare Access: closing Access is the operator's manual action. Mask first so nothing
     can activate the unit again between the two steps; then stop; then read both back.
     """
-    rc_mask, _ = systemctl(h, "mask", UNIT)
-    rc_stop, _ = systemctl(h, "stop", UNIT)
+    rcs = {}
+    for op in ("mask", "stop"):   # each attempted on its own: a mask that cannot run must not skip the stop
+        try:
+            rcs[op] = systemctl(h, op, UNIT)[0]
+        except Refuse:
+            rcs[op] = 1
+    rc_mask, rc_stop = rcs["mask"], rcs["stop"]
     try:
         p = show(h, UNIT, ["ActiveState", "UnitFileState"])
         stopped, masked = p.get("ActiveState") in ("inactive", "failed"), p.get("UnitFileState") == "masked"
@@ -496,8 +501,12 @@ def enforce(h, reason):
     _record_or_say(h, "enforcement-stop", "PASS" if ok else "FAIL", f"reason={reason} stopped={stopped} masked={masked}")
     _record_or_say(h, "mask-change", "PASS" if masked else "FAIL", f"unit={UNIT} masked={masked}")
     say(h, f"fallback enforcement: reason={reason} stopped={'yes' if stopped else 'NO'} masked={'yes' if masked else 'NO'}")
-    say(h, "Access is not changed by automation. The service is unavailable because it was stopped; "
-           "the operator closes Access manually.")
+    if stopped:
+        say(h, "Access is not changed by automation. The service is unavailable because it was stopped; "
+               "the operator closes Access manually.")
+    else:
+        say(h, "WARNING: the root runtime could not be confirmed stopped and may still be serving traffic. "
+               "Access is not changed by automation; the operator closes Access manually and stops the unit.")
     return 0 if ok else 1
 
 
@@ -571,17 +580,20 @@ def tree_entries(h):
             if CREDENTIAL_NAMES.fullmatch(name) and path != h.runtime_config:
                 # Its content digest would be credential-derived (f2 §VII.D.6.3). It must leave the tree first.
                 raise Refuse("E1", f"credential-bearing file {q(path)} is in the preserved tree")
+            if stat.S_ISLNK(st.st_mode) and path == h.runtime_config:
+                # Following it would put a credential-derived digest in the manifest (f2 §VII.D.6.3).
+                raise Refuse("E1", "the preserved runtime configuration is a symlink")
             if stat.S_ISLNK(st.st_mode):
                 target, resolved = os.readlink(path), os.path.realpath(path)
                 ext = ""
                 if not _within(resolved, tree):
+                    if os.path.isdir(resolved):
+                        # Only its owner and mode could be recorded, not what runs from inside it.
+                        raise Refuse("E1", f"{q(path)} links to a directory outside the preserved tree")
                     if os.path.isfile(resolved):
                         rst = os.stat(resolved)
                         size, digest = sha256_file(resolved)
                         ext = f" ext={rst.st_uid}:{rst.st_gid}:{stat.S_IMODE(rst.st_mode):04o}:{size}:{digest}"
-                    elif os.path.isdir(resolved):
-                        rst = os.stat(resolved)
-                        ext = f" ext={rst.st_uid}:{rst.st_gid}:{stat.S_IMODE(rst.st_mode):04o}:dir"
                     else:
                         ext = " ext=missing"
                 lines.append(f"L {q(path)} {own} target={q(target)} resolved={q(resolved)}{ext}")
@@ -839,9 +851,26 @@ def eligibility_digest(e1_digest, head):
     return hashlib.sha256(f"cth-fallback-eligibility-v1\ne1={e1_digest}\ne2={head}\n".encode()).hexdigest()
 
 
+def fixed_env_conflicts(h):
+    """systemd lets EnvironmentFile= values override Environment= ones, whatever the order. So when the fallback
+    unit carries the preserved runtime configuration, that file must not set a variable the unit fixes."""
+    try:
+        with open(h.fragment, "rb", opener=lambda p, f: os.open(p, f | os.O_NOFOLLOW)) as f:
+            unit = f.read(1 << 20).decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        raise Refuse("unit", "the installed fallback unit could not be read") from None
+    if not any(ln.strip().startswith("EnvironmentFile=") for ln in unit.splitlines()):
+        return
+    names = sorted(REPLACED_ENV & set(parse_env(h.runtime_config)))
+    if names:
+        raise Refuse("E3", "the preserved runtime configuration sets " + ", ".join(names)
+                     + ", which the fallback unit fixes and its EnvironmentFile= would override")
+
+
 def eligibility(h):
     """E1-E3 executed now (never inherited). Raises on the first failure; E3 statuses go only to the record."""
     e1_digest, head = e1(h)
+    fixed_env_conflicts(h)
     status, url = e3_compare(h)
     if any(v != "match" for v in status.values()):
         for name in REQUIRED_VARS:

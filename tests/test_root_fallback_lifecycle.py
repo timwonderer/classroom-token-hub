@@ -202,7 +202,26 @@ def test_check_failure_records_a_failed_enforcement_when_stop_fails(running):
     running.fail(f"systemctl stop {fb.UNIT}")
     rc, out = running.run("check")
     assert rc == 1 and "stopped=NO" in out
+    assert "may still be serving traffic" in out and "unavailable because it was stopped" not in out
     assert "event=enforcement-stop result=FAIL" in (running.private / "record.log").read_text()
+
+
+def test_enforcement_still_stops_when_mask_cannot_run(running, monkeypatch):
+    """A mask that raises (timeout, exec error) must not skip the stop (Copilot review on PR #1983)."""
+    real = fb.systemctl
+
+    def flaky(h, *args):
+        if args[:1] == ("mask",):
+            raise fb.Refuse("tool", "systemctl could not be run")
+        return real(h, *args)
+
+    monkeypatch.setattr(fb, "systemctl", flaky)
+    mark = running.mark()
+    rc, out = running.run("expire")
+    calls = [c["argv"] for c in running.calls(mark, tool="systemctl")]
+    assert ["stop", fb.UNIT] in calls
+    assert running.unit(fb.UNIT)["ActiveState"] == "inactive"
+    assert rc == 1 and "stopped=yes" in out   # the mask command failed, so enforcement reports failure
 
 
 # ---- deadline expiry, revocation and approver stops --------------------------------------------------------------------
