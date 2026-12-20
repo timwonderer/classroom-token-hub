@@ -40,7 +40,7 @@ Any of those buttons opens **Use Item**. For a Delayed Use item you may be asked
 
 Then enter your **passphrase** — *Enter your Passphrase to confirm:* — and confirm.
 
-Hall passes are not used here. A hall pass card in **My Items** has no button. Use it from **Break** on your dashboard after you start work. Break asks for your PIN. See [Hall Passes](../work/hall-passes.md).
+Hall passes are not used here and don't appear in **My Items**. Use them from **Break** on your dashboard after you start work. Break asks for your PIN. See [Hall Passes](../work/hall-passes.md).
 
 For an immediate item you will see *You used [item].* For a delayed item you will see *You have requested to use [item]. Awaiting admin approval.*
 
