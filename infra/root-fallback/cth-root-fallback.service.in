@@ -1,0 +1,28 @@
+# Root fallback unit (SOP-DEP-002 §VII.D.5.7). This template is the reviewed repository artifact; the installed
+# unit is RENDERED from it by `cth_fallback.py render-unit`, which fills the @...@ fields from the preserved
+# pre-cutover unit after strict allowlist validation, and is listed (by digest) in the signed fallback
+# environment manifest (E1). Never hand-edit the installed copy.
+#
+# Installed at /usr/local/lib/systemd/system/cth-root-fallback.service, NOT /etc/systemd/system: `systemctl
+# mask` places its /dev/null link in /etc/systemd/system and refuses when a unit file already sits there.
+# Masked outside an authorized start. No [Install] section, and that absence is not relied on: masking is.
+# The pre-cutover unit file is never reinstalled or enabled.
+[Unit]
+Description=Classroom Token Hub preserved runtime as root (emergency fallback; masked unless authorized)
+After=network.target postgresql.service redis-server.service cth-student-setup.service classroom-economy.service
+Conflicts=classroom-economy.service
+
+[Service]
+Type=@TYPE@
+WorkingDirectory=@WORKDIR@
+@ENVIRONMENT@
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=SCHEDULER_HEALTH_PATH=/run/cth-root-fallback/scheduler-heartbeat.json
+Environment=LOG_FILE=/var/log/cth-root-fallback/app.log
+RuntimeDirectory=cth-root-fallback
+LogsDirectory=cth-root-fallback
+ReadOnlyPaths=@TREE@
+ExecStartPre=/usr/bin/python3 -I -B /root/cth-fallback/bin/cth_fallback.py gate
+ExecStart=@EXECSTART@
+ExecStartPost=/usr/bin/python3 -I -B /root/cth-fallback/bin/cth_fallback.py record
+Restart=no
