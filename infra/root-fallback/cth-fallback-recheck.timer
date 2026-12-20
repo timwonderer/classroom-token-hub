@@ -1,0 +1,12 @@
+# The 5-minute continuing check while root fallback is active (SOP-DEP-002 §VII.D.5.11.2). Periodic, not
+# continuous: it establishes integrity at each check only.
+[Unit]
+Description=Root fallback continuing eligibility check, every 5 minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00
+AccuracySec=1s
+Unit=cth-fallback-recheck.service
+
+[Install]
+WantedBy=timers.target

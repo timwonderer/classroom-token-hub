@@ -1,0 +1,8 @@
+# Fired by cth-fallback-recheck.timer. Does nothing while the fallback is not running; any failed check while it
+# runs stops and masks it. It never touches Cloudflare Access.
+[Unit]
+Description=Root fallback continuing eligibility check
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /root/cth-fallback/bin/cth_fallback.py check

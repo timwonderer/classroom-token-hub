@@ -1,0 +1,8 @@
+# Fired by cth-fallback-deadline.timer. Stops and masks the root fallback whether or not an operator is
+# available. It never touches Cloudflare Access: closing Access is the operator's manual action.
+[Unit]
+Description=Root fallback restoration deadline reached: stop and mask the preserved root runtime
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /root/cth-fallback/bin/cth_fallback.py expire
