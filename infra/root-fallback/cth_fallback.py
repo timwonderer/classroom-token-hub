@@ -698,6 +698,11 @@ def interpreter_packages(h):
         raise Refuse("E1", "the preserved interpreter does not resolve to a system python3.X")
     venv_isolated(tree)
     stdlib = os.path.join(h.stdlib_root, m.group(1))
+    # CPython puts <prefix>/lib/python3XX.zip on sys.path ahead of the standard library even when it is absent,
+    # and the manifest does not cover it: one added later would run unrecorded code. Debian ships none.
+    stdlib_zip = os.path.join(h.stdlib_root, m.group(1).replace(".", "") + ".zip")
+    if os.path.lexists(stdlib_zip):
+        raise Refuse("E1", f"{q(stdlib_zip)} exists; the interpreter would import from it ahead of the standard library")
     dynload = sorted(glob.glob(os.path.join(stdlib, "lib-dynload", "*.so")))
     venv_so = sorted(os.path.join(r, f) for r, _, fs in os.walk(tree) for f in fs
                      if re.search(r"\.so(\.[0-9.]+)?$", f) and not os.path.islink(os.path.join(r, f)))

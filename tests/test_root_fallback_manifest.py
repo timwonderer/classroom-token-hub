@@ -479,3 +479,11 @@ def test_e1_refuses_a_venv_with_no_pyvenv_cfg(host):
 
 def test_e1_accepts_an_isolated_venv(host):
     fb.build_manifest(host.h, "0042_head")
+
+
+def test_e1_refuses_a_standard_library_zip_on_the_import_path(host):
+    """CPython searches <prefix>/lib/python310.zip ahead of the standard library, even in a venv."""
+    (host.base / "usr/lib/python310.zip").write_bytes(b"PK\x05\x06" + b"\x00" * 18)
+    with pytest.raises(fb.Refuse) as exc:
+        fb.build_manifest(host.h, "0042_head")
+    assert "python310.zip" in exc.value.reason
