@@ -195,6 +195,7 @@ from app.services.teacher_destruction import (
     _destroy_class_scope_rows,
     _destroy_teacher_account_rows,
 )
+from app.services.teacher_destruction_failure_audit import records_destruction_failure
 from app.services.admin_settings_service import (
     create_rent_settings,
     supersede_rent_settings,
@@ -1112,6 +1113,7 @@ def _hard_delete_class_scope(*, class_id, canonical_context, correlation_id, ide
     )
 
 
+@records_destruction_failure("interactive")
 @requires_feat_context("FEAT-IDEN-007")
 def _hard_delete_teacher_account_scope(
     *, canonical_context, entry, data, correlation_id, idempotency_key
@@ -4172,6 +4174,7 @@ def _execute_class_scope_deletion(*, context, seat_ids, data, require_gate,
     return _deletion_result(plan)
 
 
+@records_destruction_failure("interactive")
 @requires_feat_context("FEAT-IDEN-007")
 def _execute_account_scope_deletion(*, context, seat_ids, data, require_gate,
                                     correlation_id, idempotency_key):

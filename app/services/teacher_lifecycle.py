@@ -3,6 +3,7 @@ from app import db
 from app.feats.base import requires_feat_context, generate_correlation_id
 from app.models import User
 from app.services.context_resolver import BoundaryContext
+from app.services.teacher_destruction_failure_audit import records_destruction_failure
 from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
 
 # Elapsed-time retention windows (DOM-IDEN-003), in exact seconds.
@@ -40,6 +41,7 @@ def teacher_account_is_stale(user, now):
     ).is_later
 
 
+@records_destruction_failure("retention")
 @requires_feat_context("FEAT-IDEN-007")
 def destroy_stale_teacher(*, user_id, correlation_id, idempotency_key):
     # Successful sign-in uses the same lock. Re-evaluate after waiting: a stale

@@ -194,10 +194,12 @@ def test_account_delete_gate_fails_closed(client, app, overrides):
     phrase = _give_teacher_profile(classroom)
     user_id = classroom.teacher_user.id
 
-    payload = _account_form(phrase)
+    # Valid proof keeps the timing gate as the only reason for refusal.
+    payload = {**_account_form(phrase), **manual_proof(client)}
     payload.update(overrides)
-    client.post("/admin/account-delete", data=payload, follow_redirects=True)
+    response = client.post("/admin/account-delete", data=payload, follow_redirects=True)
 
+    assert b"Account deletion blocked" in response.data
     db.session.expire_all()
     assert db.session.get(User, user_id) is not None
 

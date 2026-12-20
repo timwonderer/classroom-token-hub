@@ -545,9 +545,9 @@ def test_student_pointer_and_unclaim(app, client, mode, reverse):
 
 
 def _outcomes():
-    from app.models import AuditEvent
-    return AuditEvent.query.filter_by(table_name="credential_lifecycle_outcome",
-                                      feat_id="FEAT-IDEN-007").count()
+    """Successful destructions only; failure audits are counted separately."""
+    from tests.helpers.destruction import destruction_outcomes
+    return sum(kind == "success" for kind, _mode, _category in destruction_outcomes())
 
 
 @both_orders
@@ -599,9 +599,15 @@ def test_waiter_independently_authorizes_after_first_audit_failure(app, client, 
     nonce = original_user.current_session_nonce
     generation = original_user.credential_generation
     encrypted_seed = original_user.totp_secret_encrypted
+    from tests.helpers.destruction import destruction_outcomes
+    recorded = len(destruction_outcomes())
     with temporal.movable_clock(pinned) as clock:
         assert _race(app, first, second, False) == (False, not expire)
     assert injected.is_set() and _outcomes() == before + int(not expire)
+    # The rolled-back first attempt leaves exactly one separate failure record.
+    added = destruction_outcomes()[recorded:]
+    assert added.count(("failure", "interactive", "internal")) == 1
+    assert len(added) == 1 + int(not expire)
     if expire:
         user = db.session.get(User, room.teacher_user_id)
         assert (user.current_session_nonce, user.credential_generation) == (nonce, generation)

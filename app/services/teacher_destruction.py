@@ -24,6 +24,7 @@ from app.services.admin_identity_service import delete_admin_account_rows, delet
 from app.services.class_configuration_query_service import get_class_economy, get_all_classes_by_teacher
 from app.services.payroll.settings import destroy_payroll_settings_for_classes
 from app.services.recovery_service import delete_recovery_rows_for_user
+from app.services.teacher_destruction_failure_audit import mark_authorized, mark_failed
 from app.utils.student_deletion import delete_orphaned_users
 
 
@@ -307,26 +308,32 @@ def _destroy_teacher_account_rows(*, canonical_context, authorize_locked, schedu
     user_id = canonical_context.user_id
     teacher = lock_teacher_scope(user_id)
     authorize_locked(teacher)  # raises on denial, after the final wait
-    teacher.current_session_nonce = None
-    teacher.current_session_started_at = teacher.current_session_expires_at = None
-    teacher.credential_generation += 1
-    db.session.flush()
-    # The principal lock excludes credential issuance and activation. FK
-    # cascade erases all operations, including consumed-token replay evidence,
-    # in the very same transaction as the principal.
-    class_ids = sorted(row.class_id for row in get_all_classes_by_teacher(user_id))
-    candidates = set()
-    for class_id in class_ids:
-        _destroy_class_scope_rows(class_id=class_id, canonical_context=canonical_context,
-                                  orphan_candidates=candidates)
-    _delete_orphan_students(sorted(candidates))
-    _delete_teacher_recovery_and_credentials_rows(canonical_context)
-    delete_admin_account_rows(teacher)
-    db.session.flush()
-    emit_audit_event(
-        "credential_lifecycle_outcome", str(uuid.uuid4()), "TRANSITION",
-        {"action": "ACT-IDEN-007", "execution_mode": "retention" if scheduled else "interactive",
-         "stage_before": "active", "stage_after": "destroyed",
-         "outcome": "local_destroyed_external_unverified"},
-        actor_type="system" if scheduled else "teacher",
-    )
+    mark_authorized()
+    try:
+        teacher.current_session_nonce = None
+        teacher.current_session_started_at = teacher.current_session_expires_at = None
+        teacher.credential_generation += 1
+        db.session.flush()
+        # The principal lock excludes credential issuance and activation. FK
+        # cascade erases all operations, including consumed-token replay evidence,
+        # in the very same transaction as the principal.
+        class_ids = sorted(row.class_id for row in get_all_classes_by_teacher(user_id))
+        candidates = set()
+        for class_id in class_ids:
+            _destroy_class_scope_rows(class_id=class_id, canonical_context=canonical_context,
+                                      orphan_candidates=candidates)
+        _delete_orphan_students(sorted(candidates))
+        _delete_teacher_recovery_and_credentials_rows(canonical_context)
+        delete_admin_account_rows(teacher)
+        db.session.flush()
+        emit_audit_event(
+            "credential_lifecycle_outcome", str(uuid.uuid4()), "TRANSITION",
+            {"action": "ACT-IDEN-007", "execution_mode": "retention" if scheduled else "interactive",
+             "stage_before": "active", "stage_after": "destroyed",
+             "outcome": "local_destroyed_external_unverified"},
+            actor_type="system" if scheduled else "teacher",
+        )
+    except Exception as error:
+        # The FEAT rolls back; its envelope audits the failure separately.
+        mark_failed(error)
+        raise

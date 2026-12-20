@@ -174,7 +174,10 @@ the timed phrase and hold, does not replace fresh purpose-bound step-up.
    No operation, secret, identity link or cleanup target survives destruction.
 4. Commit once. Report local deletion with external cleanup unverified only
    after confirmed commit. On rollback report incomplete deletion and leave
-   the prior lawful account intact. An unknown commit result authorizes
+   the prior lawful account intact. After the confirmed rollback of an
+   authorized attempt, one separate FEAT-IDEN-007 execution records the
+   DOM-OPS-002 §2.5 failure outcome with a coarse error category only.
+   Refusals and unknown commit results record no failure. An unknown commit result authorizes
    neither a success claim nor a blind retry. Each manual resubmission requires
    independent current authorization under SPEC-IDEN-002 §VIII. Scheduled retries must requalify under §IX.A.
 
