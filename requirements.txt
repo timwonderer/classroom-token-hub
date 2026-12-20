@@ -59,3 +59,5 @@ prometheus-client==0.26.0
 redis==8.1.0
 passwordless==2.0.0
 requests==2.34.2
+# Pin the HTTP client transitive dependency to the security-fixed release.
+urllib3==2.8.1
