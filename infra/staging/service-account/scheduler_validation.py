@@ -291,6 +291,7 @@ def _seed_store(app):
     from tests.dom.entitlement.helpers import purchase_entitlement_item
     from tests.helpers import temporal
     from tests.helpers.class_domain import enable_class_feature
+    from tests.helpers.canonical_classroom import login_student
     from tests.helpers.classroom_initializer import initialize_as_student
     from tests.helpers.store_products import publish_store_product
     client = app.test_client()
@@ -303,6 +304,8 @@ def _seed_store(app):
     from app.extensions import db
     db.session.commit()
     with temporal.pinned_clock(temporal.shifted(temporal.now(), hours=1)):  # store feature effective_at is just ahead
+        # A student session lasts SESSION_TIMEOUT_MINUTES, now checked against the clock: sign in again an hour on.
+        login_student(client, s)
         _browser_csrf(client)
         r = purchase_entitlement_item(client, policy_uuid=p.policy_uuid, passphrase=s.passphrase)
     assert r.get_json()["status"] == "success"
