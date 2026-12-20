@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.83 | 2026-12-16 | 3.82 | Normative |
+| SOP-DOC-001 | 3.84 | 2026-12-20 | 3.83 | Normative |
 
 ---
 
@@ -291,6 +291,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.84 (2026-12-20):**
+- Register DOM-OPS-002 v1.15: the nightly audit chain walk runs to the stored head, and `VERIFIED` means the complete chain (D-3).
 
 **Ratified v3.83 · 2026-12-16 · #1972.** Coordinate atomic local teacher destruction and independent hourly reconciliation across INV-ARC-019 v1.9, DOM-IDEN-003 v2.17, DOM-IDEN-005 v2.5, DOM-OPS-002 v1.14, FEAT-CORE-000 v1.5, FEAT-IDEN-007 v1.2, FEAT-IDEN-106 v1.5, FEAT-IDEN-107 v1.6, FEAT-IDEN-108 v1.1 and SPEC-IDEN-002 v1.5.
 
