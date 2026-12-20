@@ -1616,9 +1616,10 @@ def attendance_history():
         # Entries whose class day ran past the daily limit in force when they
         # opened. A pure read: an interval that ran long is shown, never
         # closed or rewritten here, and the teacher decides what to do.
-        # One query for all the page's seats' rows, one for the class's
+        # Only the class days this page's entries belong to are read: one
+        # query for those days' rows of the page's seats, one for the class's
         # payroll settings; the rest is computed in memory.
-        over_limit = find_daily_limit_excess(seats.keys(), current_class_id, ctx=context)
+        over_limit = find_daily_limit_excess(records, current_class_id, ctx=context)
 
         records_data = []
         for record in records:

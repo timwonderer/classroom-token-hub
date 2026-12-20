@@ -341,6 +341,11 @@ def list_attendance_interval_evidence(seat_id, class_id, *, ctx, as_of_utc=None,
             rows = query.all()
         if len(rows) > source_limit:
             raise ValueError("EVIDENCE_LIMIT_EXCEEDED")
+    return tuple(rows), _pair_attendance_rows(rows, ctx=ctx, as_of_utc=as_of_utc)
+
+
+def _pair_attendance_rows(rows, *, ctx, as_of_utc):
+    """The canonical pairs of ``rows``, one seat's rows in timestamp order, as of ``as_of_utc`` (UTC)."""
     intervals, opening, opening_at, opening_day_end = [], None, None, None
     consumed_closings = set()
     for row in rows:
@@ -390,44 +395,12 @@ def list_attendance_interval_evidence(seat_id, class_id, *, ctx, as_of_utc=None,
         intervals.append(AttendanceInterval(opening.id, None, start, end,
             elapsed_attendance_seconds(ctx, [(start, end)]), opening.mechanism, None,
             bounded_at_day_end=canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="same_instant", candidate=end, reference=opening_day_end).is_same))
-    return tuple(rows), tuple(intervals)
+    return tuple(intervals)
 
 
 def list_attendance_intervals(seat_id, class_id, *, ctx, as_of_utc=None):
     """Pure canonical pairs from one scoped source snapshot."""
     return list_attendance_interval_evidence(seat_id, class_id, ctx=ctx, as_of_utc=as_of_utc)[1]
-
-
-def prefetch_canonical_seat_rows(seat_ids, class_id):
-    """Fill the per-request row cache for several seats of one class in one query.
-
-    Each seat's entry is exactly what :func:`_canonical_seat_rows` would have
-    fetched for it (same scope, same order), so readers that follow see no
-    difference except the saved round trips. Outside a request nothing is
-    cached, so this does nothing and each reader queries as before.
-    """
-    from flask import g, has_request_context
-
-    if not has_request_context():
-        return
-    cache = g.setdefault("_attendance_canonical_rows_cache", {})
-    missing = sorted({seat_id for seat_id in seat_ids if seat_id and (seat_id, class_id) not in cache})
-    if not missing:
-        return
-    with db.session.no_autoflush:
-        rows = (
-            AttendanceSession.query.filter(
-                AttendanceSession.target_seat_id.in_(missing),
-                AttendanceSession.class_id == class_id,
-            )
-            .order_by(AttendanceSession.timestamp.asc(), AttendanceSession.id.asc())
-            .all()
-        )
-    by_seat = {seat_id: [] for seat_id in missing}
-    for row in rows:
-        by_seat[row.target_seat_id].append(row)
-    for seat_id, seat_rows in by_seat.items():
-        cache[(seat_id, class_id)] = seat_rows
 
 
 @dataclass(frozen=True)
@@ -443,37 +416,96 @@ class DailyLimitExcess:
     daily_limit_seconds: int
 
 
-def find_daily_limit_excess(seat_ids, class_id, *, ctx, as_of_utc=None) -> dict[int, DailyLimitExcess]:
-    """Attendance rows whose class day passed the daily limit, keyed by row id. A pure read.
+def _class_days_window(ctx, timestamps):
+    """``[start, end]`` covering, whole, every class day an interval paired with one of these rows opened on.
+
+    An interval belongs to the class day it opened on, and a row closes an
+    interval of its own day or, when it sits exactly on a day's first instant,
+    of the day before (``_pair_attendance_rows`` accepts a close at the
+    opening day's end). The end is inclusive for that reason too.
+    """
+    def day_bounds(instant):
+        return canonical_temporal_resolver(CLASS_LEVEL_EVALUATION, canonical_execution_context=ctx,
+            primitive="evaluation_day_boundaries", reference_time_utc=instant)
+
+    earliest, latest = min(timestamps), max(timestamps)
+    start = day_bounds(earliest).boundary_start_utc
+    if canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="same_instant",
+            candidate=earliest, reference=start).is_same:
+        start = day_bounds(canonical_temporal_resolver(CLASS_LEVEL_EVALUATION,
+            canonical_execution_context=ctx, primitive="shift_timestamp", timestamp=start,
+            elapsed_seconds=-1, reference_time_utc=earliest).shifted_timestamp_utc).boundary_start_utc
+    return start, day_bounds(latest).boundary_end_utc
+
+
+def find_daily_limit_excess(rows, class_id, *, ctx, as_of_utc=None) -> dict[int, DailyLimitExcess]:
+    """Which of ``rows`` mark an interval whose class day passed the daily limit, keyed by row id. A pure read.
 
     DOM-PROD-001 §XI.1 and §XIII.10.
 
-    The daily limit is cumulative across every session of a class-timezone day.
-    For each seat, the recorded intervals are grouped by the class day they
-    opened on and walked in order with a running total of recorded seconds. An
-    interval is over the limit when that total, with it included, exceeds the
-    limit in force at the interval's opening; a later limit, raised or lowered,
-    does not change the answer. A class with no limit in force flags nothing.
+    ``rows`` are attendance rows of ``class_id`` the caller shows (one page of
+    the teacher attendance log). The daily limit is cumulative across every
+    session of a class-timezone day. For each seat, the recorded intervals are
+    grouped by the class day they opened on and walked in order with a running
+    total of recorded seconds. An interval is over the limit when that total,
+    with it included, exceeds the limit in force at the interval's opening; a
+    later limit, raised or lowered, does not change the answer. A class with no
+    limit in force flags nothing.
 
     The interval is reported on its closing row, or on its opening row when it
     has none (a session still open, or a day end no row recorded). Nothing is
     closed or rewritten: an interval that ran long because the closing sweep
     missed its runs stays as recorded, and the teacher decides what to do.
+
+    Only the class days those rows' intervals opened on are replayed, each from
+    its first instant to its end, so every interval and running total is the
+    one a replay of the seat's whole history gives: pairing that starts at a
+    day's first instant ignores only what closes an earlier day's session. The
+    rows are fetched in one query and never enter the per-request row cache,
+    which holds whole histories only.
     """
+    from sqlalchemy import and_, or_
+
     from app.services.payroll.settings import daily_limit_seconds_lookup
 
-    seat_ids = sorted({seat_id for seat_id in seat_ids if seat_id})
-    if not seat_ids:
+    if ctx.class_id != class_id:
+        raise ValueError("Attendance context does not authorize this class.")
+    timestamps = {}
+    for row in rows:
+        if row.target_seat_id and row.class_id == class_id:
+            timestamps.setdefault(row.target_seat_id, []).append(row.timestamp)
+    if not timestamps:
         return {}
     if as_of_utc is None:
         as_of_utc = canonical_temporal_resolver(CLASS_LEVEL_EVALUATION,
             canonical_execution_context=ctx, primitive="current_time").canonical_now_utc
+    as_of_utc = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION,
+        primitive="localize_timestamp", timestamp=as_of_utc).local_timestamp
+    windows = {seat_id: _class_days_window(ctx, seat_times) for seat_id, seat_times in timestamps.items()}
+    with db.session.no_autoflush:
+        window_rows = (
+            AttendanceSession.query.filter(
+                AttendanceSession.class_id == class_id,
+                or_(*(
+                    and_(
+                        AttendanceSession.target_seat_id == seat_id,
+                        AttendanceSession.timestamp >= start,
+                        AttendanceSession.timestamp <= end,
+                    )
+                    for seat_id, (start, end) in windows.items()
+                )),
+            )
+            .order_by(AttendanceSession.timestamp.asc(), AttendanceSession.id.asc())
+            .all()
+        )
+    by_seat = {seat_id: [] for seat_id in windows}
+    for row in window_rows:
+        by_seat[row.target_seat_id].append(row)
     limit_at = daily_limit_seconds_lookup(class_id)
-    prefetch_canonical_seat_rows(seat_ids, class_id)
 
     excess = {}
-    for seat_id in seat_ids:
-        intervals = list_attendance_intervals(seat_id, class_id, ctx=ctx, as_of_utc=as_of_utc)
+    for seat_id in sorted(by_seat):
+        intervals = _pair_attendance_rows(by_seat[seat_id], ctx=ctx, as_of_utc=as_of_utc)
         day_totals = {}
         for interval in intervals:
             day_start = canonical_temporal_resolver(CLASS_LEVEL_EVALUATION,
