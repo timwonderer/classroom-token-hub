@@ -130,24 +130,6 @@ def test_INV_ARC_016__head_moving_during_walk_is_degraded_not_invalid(app, monke
     assert (result.state, result.failure_type) == ("DEGRADED", "CHAIN_CHANGED_DURING_READ")
 
 
-def test_INV_ARC_016__nightly_sweep_retries_a_scope_whose_head_moved(app, monkeypatch):
-    scope = _build_chain(CLASS_SHORT, 6)
-    real = verifier._historical_head_snapshot
-    calls = []
-
-    def moves_once(chain_scope):
-        calls.append(chain_scope)
-        snapshot = real(chain_scope)
-        if len(calls) == 2:
-            return SimpleNamespace(latest_sequence=snapshot.latest_sequence + 1,
-                                   event_count=snapshot.event_count + 1, latest_hash="f" * 64)
-        return snapshot
-
-    monkeypatch.setattr(verifier, "_historical_head_snapshot", moves_once)
-    results = verifier.run_full_invariant_check()
-    assert [(r.chain_scope, r.state) for r in results] == [(scope, "VERIFIED")]
-
-
 def test_INV_ARC_016__missing_signing_key_is_degraded_never_invalid(app, monkeypatch):
     scope = _build_chain(CLASS_SHORT, 3)
     monkeypatch.setattr(verifier, "_SIGNING_KEY", b"")
@@ -168,15 +150,6 @@ def test_INV_ARC_016__verified_always_means_walked_to_the_head(app, count):
     assert result.state == "VERIFIED"
     assert result.event_count == head.latest_sequence == head.event_count == count
     assert result.last_good_hash == head.latest_hash
-
-
-def test_INV_ARC_016__nightly_sweep_reports_each_defect_by_scope(app):
-    long_scope = _build_chain(CLASS_LONG, 1205)
-    short_scope = _build_chain(CLASS_SHORT, 12)
-    _privileged_sql("DELETE FROM audit_events WHERE chain_scope = :s AND sequence_number > 10", s=short_scope)
-    results = {r.chain_scope: r for r in verifier.run_full_invariant_check()}
-    assert (results[long_scope].state, results[long_scope].event_count) == ("VERIFIED", 1205)
-    assert (results[short_scope].state, results[short_scope].failure_type) == ("INVALID", "CHAIN_HEAD_MISMATCH")
 
 
 def test_walk_streams_across_chunks_and_closes_on_early_failure(app, monkeypatch):

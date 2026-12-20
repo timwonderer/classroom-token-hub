@@ -12,7 +12,9 @@ keywords: [support, help, report issue]
 This section covers help resources and issue reporting.
 
 ## Help center
+
 - [Help Center Basics](help-center.md)
 
 ## Issue reporting
+
 - [Report Issues](report-issues.md)

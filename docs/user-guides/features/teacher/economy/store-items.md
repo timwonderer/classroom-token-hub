@@ -3,61 +3,48 @@ title: Store Items
 category: features
 subcategory: teacher-economy
 roles: [teacher]
-description: Create, price, and retire store items — including bulk discounts and packs, collective goals, and the difference between deactivating and deleting.
+description: Create, price, and retire store items — including bulk discounts, collective goals, and rent-linked items.
 keywords: [store, items, pricing, tier, inventory, pack, bulk discount, collective goal, deactivate, delete, rent perk, CWI]
-related:
-  - user-guides/features/teacher/economy/store-bulk-goals
-  - user-guides/features/teacher/economy/store-pricing
-  - user-guides/features/teacher/economy/store-redemptions
-  - user-guides/features/teacher/economy/economic-engine
-  - user-guides/diagnostics/teacher/store
 ---
 
 # Store Items
-
-## Overview
 
 **Economy > Store** opens **Store Management**, a five-tab page. Two of those tabs belong to items: **Manage Items** is your catalogue, and **Add New Item** is the form that fills it.
 
 An item is worth building carefully. Price is only one of its dials — item type decides whether a student gets the thing instantly or waits for you, and the discount and collective-goal settings change what a single purchase even means.
 
-## Step-by-step instructions
-
-### Creating an item
+## Creating an item
 
 Open the **Add New Item** tab. The form is five sections.
 
-#### Basic Information
+### Basic Information
 
 | Field | What it does |
 | --- | --- |
 | **Item Name** | What students see in the store. Required. |
 | **Price** | Required. Checked live against your Classroom Wage Index — see *Pricing against the CWI* below. |
-| **Pricing Tier (optional)** | Organisational grouping. Selecting one shows a recommended price range. |
-| **Description** | Free text, shown on the item. |
-| **Item Type** | Required. Decides the whole redemption path — see the table below. |
-| **Item is Active** | Off means students never see it. |
-| **Bypass CWI Warnings** | *Suppress live CWI warnings for this item and hide it from Economy Health.* |
-| **Long-Term Goal Item** | *For expensive items students save for over many weeks (won't trigger CWI warnings).* |
-| **Visible to Periods/Blocks** | Hold Ctrl/Cmd to select several. Leave empty to show to all periods. |
-
-**Item Type** is the decision that matters most:
+| **Economic Role** | Choose **Necessity**, **Convenience**, or **Add-on** to describe the purchase. See [Store Pricing Strategy](store-pricing.md). |
+| **Description** | Text shown on the item. |
+| **Item Type** | Determines how the student uses the item. |
+| **Long-Term Goal Item** | Excludes the item from CWI balance checks. |
+| **Bypass CWI Warnings** | Suppresses CWI warnings and excludes the item from Economy Health. |
 
 | Type | What happens when a student buys |
 | --- | --- |
-| **Immediate Use** | The student gets it at once. You don't approve it, but it appears on the **Redemptions** tab as a reminder to deliver it, until you mark it complete. |
-| **Delayed Use** | When the student asks to use it, the request lands on the **Redemptions** tab and waits for you to accept, deny or return it. |
-| **Collective Goal** | Nothing unlocks until the class hits the target you set. |
-| **Hall Pass** | Adds to the student's hall-pass balance rather than granting an object. |
+| **Immediate Use** | The item is used at purchase. The purchase appears in **Redemptions** for you to mark complete after delivery. |
+| **Delayed Use** | The student can request to use the item later. Review the request in **Redemptions**. |
+| **Collective Goal** | Students buy toward a shared target. Reaching the target does not automatically deliver the reward. |
+| **Hall Pass** | Adds to the student's hall-pass balance. |
+| **Privilege** | Grants the configured privilege. |
 
-The four **Pricing Tier** options are **Basic**, **Standard**, **Premium**, and **Luxury**. Selecting one shows a **Recommended range** in dollars, computed from your Classroom Wage Index. Note that the percentages printed in the dropdown labels do not match the range the app actually recommends — see [Store Pricing Strategy](store-pricing.md) for the real bands and how to read them.
+Check **Students may purchase this item directly** and **Essential: allow purchase when rent is overdue** separately from the economic role. The role alone does not grant access.
 
-#### Inventory & Limits
+### Inventory & Limits
 
 - **Inventory** — total redemptions available across everyone. Leave blank for unlimited.
-- **Purchase Limit per Student** — caps one student's repeat buys. Leave blank for no limit.
+- **Holding Limit per Student** — caps how many unused units of this item one student can hold at once, whether bought, granted by you or received with rent. Used, expired or revoked units don't count, so a student can buy again after using one. Leave blank for no limit.
 
-#### Bulk Discount Settings
+### Bulk Discount Settings
 
 Tick **Enable Bulk Discount**, then set **Minimum Quantity for Discount** and **Discount Percentage (%)**. Both are required once enabled; the percentage cannot exceed 100.
 
@@ -65,70 +52,61 @@ At or above the threshold the discount applies to the whole order, not only to t
 
 Bulk discounts are available on **Delayed Use** and **Hall Pass** items only. Those types can hold several independent, unredeemed units. **Immediate Use** items are single-unit purchases, and a **Collective Goal** is a shared class pot rather than a student's multi-unit order.
 
-#### Collective Goal Settings
+### Collective Goal Settings
 
-> [!NOTE]
-> This setting only applies to Collective Goal items.
+This setting only applies to Collective Goal items.
 
 - **Fixed Number of Purchases** — you set **Target Number of Purchases**.
 - **Whole Class Must Purchase (1 per person)** — *Every student in the class must purchase. The target dynamically updates based on class size.*
 
 **Goal Expiration Date** is required for this item type. If the goal is not reached, the hourly expiry sweep deactivates the product, refunds every buyer their initial payment, and clears the live progress bar. The expired product remains in history but cannot be reactivated as the same goal; create a new goal if you want to try again.
 
-#### Advanced Settings
+### Advanced Settings
 
+- **Start date (optional)** — when the item becomes available.
 - **Auto-Delist Date** — the item is automatically hidden on this date.
-- **Item Expiry in Days** — for delayed-use, privilege and hall-pass items, how many days from purchase the student has to use it. At that moment the item can no longer be used and leaves the student's My Items. A redemption request the student sent before then still waits for your answer. Editing the item later does not change the expiry of items already bought. Leave it blank for an item that never expires.
+- **Item Expiry in Days** — for delayed-use, privilege and hall-pass items, how many days from purchase the student has to use it. At that moment the item can no longer be used, and a delayed-use or privilege item leaves the student's My Items. A redemption request the student sent before then still waits for your answer. Editing the item later does not change the expiry of items already bought. Leave it blank for an item that never expires.
 - **Redemption Prompt** — optional text shown to students when they redeem a delayed-use item, so you collect what you need up front. Example: *Please describe when and where you'd like to use this item.*
 
 Finish with **Save Item**.
 
-### Reading the catalogue
+## Reading the catalogue
 
 **Manage Items** shows one card per item. Each card carries:
 
 - Name, price, and item type
 - **Active** or **Inactive**
-- Tier badge and a *n% off n+* badge where those apply
+- Economic role and a *n% off n+* badge where applicable
 - **Inventory** and **Limit per student** (**Unlimited** / **None** when unset)
 - **Active In** — the class badges, or **All Classes**
 - For collective items: a per-class progress bar reading *count/target*, plus **Deadline** if one is set
 
 Before you have created anything: *No store items yet. Use the Add New Item tab to get started.*
 
-### Editing and deactivating
+## Editing and deactivating
 
-Each card has two controls in its footer: **Edit** and **Deactivate**.
+Use **Edit** to update an item or **Deactivate** to remove it from the student store.
 
 **Deactivate** asks for confirmation and then *removes it from the student store but preserves purchase history.* It retires every version of the item for good — there is no way to bring that exact item back, so create a new item if you want to offer it again. It is the control to use for anything you want gone from the store; per-item hard deletion is not offered here. Delete the class join code instead for a full scoped cleanup.
 
-### Rent-linked items
+## Rent-linked items
 
-An item carrying a **Rent Perk** badge is one you built here with the rent-link toggle on. It is an ordinary store item in every other respect — edit and deactivate work normally on it, and this page is the only place it is defined.
+To give students an item when they pay rent, select **Students receive this item when they pay rent** on the item form. Enter the **Quantity granted per rent payment** when prompted. A privilege grants one benefit.
 
-What the toggle changes is what paying rent does: students who pay receive the item as a perk. That set is read at the start of each cycle, so adding or removing a rent-linked item takes effect on the **next** cycle and never disturbs one already open.
-
-A student holding rent perks sees them in their **My Items** tab as free uses. Those uses are not a discount in the store — if the same student buys the item again, they pay the listed price.
+The store owns the item and its rent link. Changes to the rent-linked set apply to the next rent cycle. Students see granted items under **My Items**.
 
 ## Pricing against the CWI
 
-The price field validates live against your Classroom Wage Index as you type, and tier selection shows a **Recommended range** to price into.
-
-Two checkboxes opt an item out of that scrutiny, and they are not the same thing:
-
-- **Long-Term Goal Item** — the honest option for a genuinely expensive reward students save toward for weeks. It excludes the item from CWI balance checks.
-- **Bypass CWI Warnings** — a blunter override. It silences warnings *and* hides the item from Economy Health, so the item stops contributing to your economy's health picture entirely.
+Use the **Economic Role** reference range to review the price against your Classroom Wage Index. The role does not set the price or control access during overdue rent. See [Store Pricing Strategy](store-pricing.md).
 
 ## Important notes
 
-> [!IMPORTANT]
-> **Rent-linked items are ordinary store items carrying a toggle.** They are built here, not in Rent Settings. You build one like any other item and tick the rent-link option; a change to the rent-linked set takes effect on the *next* rent cycle, so adding or removing one never disturbs a cycle already open.
+**Rent-linked items are ordinary store items carrying a toggle.** They are built here, not in Rent Settings. Select the rent-link option on the item form; a change to the rent-linked set takes effect on the *next* rent cycle, so adding or removing one never disturbs a cycle already open.
 
 > [!WARNING]
 > **Meeting a collective goal is not automatic.** The deadline is enforced — the item stops selling once it passes — but reaching the target unlocks nothing on its own. A goal that lapses *unmet* refunds itself; a goal that was *reached* is yours to fulfil. Read [Bulk Discounts and Collective Goals](store-bulk-goals.md) before you build one.
 
-> [!TIP]
-> Use **Delayed Use** with a **Redemption Prompt** for anything that costs you classroom time — seating changes, homework passes, music choice. The prompt collects the details when the student asks, instead of leaving you to chase them.
+Use **Delayed Use** with a **Redemption Prompt** for anything that costs you classroom time — seating changes, homework passes, music choice. The prompt collects the details when the student asks, instead of leaving you to chase them.
 
 ## Related guides
 

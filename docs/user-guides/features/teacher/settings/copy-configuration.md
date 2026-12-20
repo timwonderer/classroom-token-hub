@@ -12,20 +12,16 @@ related:
 
 # Copy Configuration
 
-## Overview
-
 **Copy Configuration** lets you set up one class and reuse its settings in another class you teach. You export a file from the class that is already set up, then import that file in the other class.
 
 What can be copied depends on which features are on in the exporting class: economy, banking, payroll, rent, store items, insurance policies, and hall passes. Students, balances, and activity are never copied.
 
-## Step-by-step instructions
-
-### Opening the page
+## Opening the page
 
 1. In the teacher sidebar, open **Class Tools**.
 2. Select **Copy Configuration**.
 
-### Exporting from a class
+## Exporting from a class
 
 1. Switch to the class whose settings you want to copy.
 2. Under **Export this class**, tick the settings you want. For store items, insurance policies, and hall passes you can untick individual entries.
@@ -33,7 +29,7 @@ What can be copied depends on which features are on in the exporting class: econ
 
 The file works for **five days**, and only in classes you own. Each new export replaces your previous one, so an older file stops working as soon as you make a new export.
 
-### Importing into another class
+## Importing into another class
 
 1. Switch to the class that should receive the settings, and open **Copy Configuration**.
 2. Under **Import into this class**, choose the file and select **Upload and choose configuration**.

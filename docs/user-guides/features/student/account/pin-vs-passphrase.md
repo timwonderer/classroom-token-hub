@@ -5,69 +5,30 @@ subcategory: student-account
 roles: [student]
 description: Which of your two credentials each action asks for, why the app has both, and what to do if one stops working.
 keywords: [PIN, passphrase, credentials, confirm, transfer, purchase, start work, recovery, security]
-related:
-  - user-guides/features/student/account/login-setup
-  - user-guides/features/student/account/reset-recovery
-  - user-guides/diagnostics/student/login
 ---
 
 # PIN vs Passphrase
 
-## Overview
+Your PIN confirms clock actions and transfers between your own accounts. Your passphrase signs you in and confirms purchases and payments.
 
-You have two credentials, and the app asks for different ones in different places. That is deliberate, not a bug: your **PIN** is short and typed constantly during class, and your **passphrase** is long and typed when you sign in or spend money.
-
-The rule behind the split is roughly *how much damage could someone do*. Clocking in is annoying to undo. Emptying your checking account is not.
-
-## Step-by-step instructions
-
-### What each one is
-
-| | PIN | Passphrase |
-| --- | --- | --- |
-| **Looks like** | 4–6 digits | At least four words, with numbers and symbols |
-| **Typed** | Many times a day | Every time you sign in, and for purchases and payments |
-| **Job** | Proving it's still you at this device | Proving it's really you |
-
-You set both when you first claim your account. See [Log In and First-Time Setup](login-setup.md).
-
-### Which action asks for which
-
-| What you're doing | What it asks for |
+| Action | Credential |
 | --- | --- |
-| Signing in | Username + **Passphrase** |
-| **Start Work** | **PIN** |
-| **Done for the day** | **PIN** |
-| Using an item you already own | **PIN** |
-| Buying something in the store | **Passphrase** |
-| Moving money between checking and savings | **PIN** |
-| Verifying your teacher's recovery request | **Passphrase** |
-| Requesting a hall pass | Neither |
-| Paying a rent bill | **Passphrase** |
-| Buying insurance | **Passphrase** |
-| Cancelling insurance | **Passphrase** |
+| Sign in | Username and passphrase |
+| Start Work, take a break, or mark Done for the day | PIN |
+| Transfer between checking and savings | PIN |
+| Request a hall pass | PIN |
+| Buy a store item or use an item other than a hall pass | Passphrase |
+| Pay rent, buy insurance, pay a premium, or cancel coverage | Passphrase |
+| Verify a teacher recovery request | Your own passphrase |
 
-The pattern worth remembering: **non-monetary or reversible actions use the PIN; account authentication and irreversible expense actions use the passphrase.** Hall-pass use is the exception among entitlements and uses the PIN.
+Your PIN is 4–6 digits, not all the same digit and not a straight run up or down like 1234 or 4321. Your passphrase is accepted once the strength meter on the setup page shows **Strong** or **Very strong**. Keep both private.
 
-### If one of them stops working
+## If a credential is rejected
 
-- **Passphrase rejected at sign-in.** Ask your teacher to reset it. They can do this from your student page without knowing your old one.
-- **Passphrase rejected at a purchase or payment.** Check capitalisation and spacing first — it is case-sensitive and the spaces between words count. If it is genuinely lost, see [Reset or Recover Your Account](reset-recovery.md).
-- **You know both but the page keeps sending you back to sign in.** That is a session timeout, not a credential problem. Sign in again.
-
-## Important notes
-
-> [!WARNING]
-> **Buying and cancelling insurance both ask for your passphrase.** The **Buy — $X** form commits you to a recurring premium only after the passphrase is verified, and **Cancel coverage** asks for it too — stopping renewal is a decision about money, so it is held to the same standard as starting one.
-
-> [!IMPORTANT]
-> **Never tell anyone your passphrase, including someone claiming to be your teacher.** Your teacher never needs it. The one time they ask you to *use* it — verifying a recovery request — you type it into your own screen yourself and hand over a code instead. See [Verify a Teacher Recovery Request](verify-teacher-recovery.md).
-
-> [!NOTE]
-> **Sharing your PIN is not harmless.** Someone with your PIN can clock you out, mark you done for the day, and burn items you paid for. They cannot drain your balance, which is exactly why the passphrase exists.
-
-> [!TIP]
-> Pick a passphrase you can type from muscle memory rather than one you have to reconstruct. Four ordinary words in an order that means something to you beats one clever word with symbols wedged into it.
+- Check the prompt first. A PIN cannot replace a passphrase.
+- Check capitalization and spacing in your passphrase.
+- If you cannot sign in, ask your teacher for a reset code. Use it on the sign-in page to set new credentials.
+- If the app asks you to sign in again after your session ends, sign in with your username and passphrase.
 
 ## Related guides
 
