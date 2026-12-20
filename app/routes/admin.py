@@ -188,10 +188,14 @@ from app.services.class_configuration_view_models import (
 )
 from app.services.identity_service import resolve_teacher_seat_for_class
 from app.services.admin_identity_service import delete_admin_account_rows
+from app.services.teacher_destruction_proof import (
+    DestructionDenied, destruction_scope, verify_manual_destruction,
+)
 from app.services.teacher_destruction import (
     _destroy_class_scope_rows,
     _destroy_teacher_account_rows,
 )
+from app.services.teacher_destruction_failure_audit import records_destruction_failure
 from app.services.admin_settings_service import (
     create_rent_settings,
     supersede_rent_settings,
@@ -1068,15 +1072,18 @@ class _DeletionScopeChanged(Exception):
     """
 
 
-def _lock_class_destruction_scope(*, class_id, user_id):
-    """Take the destruction locks in one fixed order.
+def _lock_class_destruction_scope(*, class_id, context):
+    from flask import has_request_context
+    from app.services.teacher_destruction import lock_teacher_scope
+    from app.services.identity_service import interactive_session_is_current
 
-    Both class destruction and roster deletion serialize on the same two rows,
-    and both take them principal-first. A second order anywhere would let the two
-    paths deadlock against each other.
-    """
-    User.query.filter_by(id=user_id).with_for_update().one()
-    ClassEconomy.query.filter_by(class_id=class_id).with_for_update().one()
+    if context.class_id != class_id or context.actor_role != "teacher":
+        raise _DeletionScopeChanged("Teacher scope changed")
+    owner = lock_teacher_scope(context.user_id, class_id=class_id)
+    if (not interactive_session_is_current(owner) or
+            (has_request_context() and (owner.last_active_class_id != class_id or
+                                        owner.last_active_seat_id != context.seat_id))):
+        raise _DeletionScopeChanged("Teacher authorization changed")
 
 
 @requires_feat_context("FEAT-CLASS-006")
@@ -1095,7 +1102,7 @@ def _hard_delete_class_scope(*, class_id, canonical_context, correlation_id, ide
     refused without mutation: that is FEAT-IDEN-007's command, and a principal
     holding no seat anywhere cannot exist (DOM-IDEN-005 §V.6, §VI).
     """
-    _lock_class_destruction_scope(class_id=class_id, user_id=canonical_context.user_id)
+    _lock_class_destruction_scope(class_id=class_id, context=canonical_context)
     if _class_deletion_destroys_principal(canonical_context.user_id, class_id):
         raise _DeletionScopeChanged(
             f"expected=class actual=account class_id={class_id}"
@@ -1106,11 +1113,66 @@ def _hard_delete_class_scope(*, class_id, canonical_context, correlation_id, ide
     )
 
 
+@records_destruction_failure("interactive")
 @requires_feat_context("FEAT-IDEN-007")
 def _hard_delete_teacher_account_scope(
-    *, canonical_context, admin_user=None, correlation_id=None, idempotency_key=None
+    *, canonical_context, entry, data, correlation_id, idempotency_key
 ):
-    return _destroy_teacher_account_rows(canonical_context=canonical_context, admin_user=admin_user)
+    def authorize_locked(teacher):
+        if entry == "class":
+            class_id = canonical_context.class_id
+            row = ClassEconomy.query.filter_by(
+                class_id=class_id, teacher_user_id=teacher.id,
+            ).populate_existing().one_or_none()
+            if not row or not _class_deletion_destroys_principal(teacher.id, class_id):
+                raise _DeletionScopeChanged
+            phrase = _class_delete_confirmation_phrase(row)
+        else:
+            phrase = _account_delete_confirmation_phrase(canonical_context)
+        if _validate_destruction_gate(data, expected_phrase=phrase):
+            raise DestructionDenied
+        verify_manual_destruction(
+            teacher, context=canonical_context, session_nonce=session.get("current_session_nonce"),
+            data=data, entry=entry,
+        )
+
+    return _execute_manual_destruction(canonical_context, authorize_locked)
+
+
+class _DestructionAborted(Exception):
+    """The domain command failed before the FEAT attempted commit."""
+
+
+def _execute_manual_destruction(context, authorize_locked):
+    try:
+        return _destroy_teacher_account_rows(
+            canonical_context=context, authorize_locked=authorize_locked,
+        )
+    except (DestructionDenied, _DeletionScopeChanged, InvariantViolation, HTTPException):
+        raise
+    except Exception as error:
+        raise _DestructionAborted from error
+
+
+_ACCOUNT_DELETED = "Account deleted. External passkey cleanup is unverified."
+_ACCOUNT_DENIED = "Account deletion did not complete. Review the confirmation and enter a fresh authenticator code."
+_ACCOUNT_UNKNOWN = "Account deletion could not be confirmed."
+_ACCOUNT_FAILED = "Account deletion did not complete."
+
+
+def _charge_destruction_attempt():
+    """Budget authenticated submissions across all three terminal routes."""
+    import hmac
+
+    def teacher_key():
+        key = current_app.config["SECRET_KEY"]
+        if isinstance(key, str):
+            key = key.encode()
+        return hmac.new(key, f"teacher-destruction:{g.canonical_context.user_id}".encode(),
+                        "sha256").hexdigest()
+
+    with limiter.shared_limit("3 per hour", scope="teacher-destruction", key_func=teacher_key):
+        pass
 
 
 def _sanitize_csv_field(value):
@@ -2201,7 +2263,12 @@ def _apply_teacher_class_selection(ctx, raw_options):
     session["last_activity"] = canonical_temporal_resolver(
         SYSTEM_LEVEL_EVALUATION, primitive="current_time",
     ).canonical_now_utc.isoformat()
-    user = db.session.get(User, ctx.user_id)
+    from app.services.identity_service import lock_session_target, session_is_current
+    user = lock_session_target(
+        ctx.user_id, class_id=selected["class_id"], seat_id=selected["seat_id"], role="teacher",
+    )
+    if not session_is_current(user, session.get("current_session_nonce")):
+        return redirect(url_for("admin.login"))
     if user:
         # Move BOTH canonical pointers together. Updating last_active_class_id
         # alone leaves last_active_seat_id pointing at the previous class's
@@ -2586,11 +2653,29 @@ def login():
                     totp_valid = False
                 if totp_valid:
                     attempt_token = secrets.token_urlsafe(32)
+                    user_id, generation = user.id, user.credential_generation
+                    lookup = user.username_lookup_hash
                     with FEATContext(
                         "FEAT-IDEN-009",
                         idempotency_key=f"identity:teacher-login:{user.id}:{attempt_token}",
                     ):
                         from app.services.teacher_lifecycle import record_teacher_sign_in
+                        from app.services.credential_lifecycle import evaluate_totp_code
+                        from app.services.identity_service import lock_principal, lock_session_target
+                        user = lock_principal(user_id, "teacher")
+                        if (not user or user.credential_generation != generation
+                                or user.username_lookup_hash != lookup or not evaluate_totp_code(user, totp_code)):
+                            flash("Invalid credentials or TOTP code.", "error")
+                            return redirect(url_for("admin.login"))
+                        class_options = []
+                        if not (user.last_active_class_id and user.last_active_seat_id):
+                            class_options = _get_validated_teacher_class_options(user.id)
+                            if len(class_options) == 1:
+                                target = class_options[0]
+                                if not lock_session_target(user.id, role="teacher", class_id=target["class_id"],
+                                                           seat_id=target["seat_id"]) or not evaluate_totp_code(user, totp_code):
+                                    flash("Invalid credentials or TOTP code.", "error")
+                                    return redirect(url_for("admin.login"))
                         user = record_teacher_sign_in(user.id)
                         session.clear()
                         establish_teacher_session(user)
@@ -2614,7 +2699,6 @@ def login():
                         if user.last_active_class_id and user.last_active_seat_id:
                             return redirect(next_url)
 
-                        class_options = _get_validated_teacher_class_options(user.id)
                         if not class_options:
                             return redirect(url_for("admin.onboarding"))
 
@@ -3282,7 +3366,10 @@ def set_current_class():
         idempotency_key = f"feat:iden:set-current-class:{user_id}:{class_id}"
         with FEATContext("FEAT-IDEN-009", idempotency_key=idempotency_key):
             from app.services.identity_service import select_teacher_class_fields
-            user = db.session.get(User, user_id)
+            from app.services.identity_service import lock_session_target, session_is_current
+            user = lock_session_target(user_id, class_id=class_id, seat_id=target_seat.id, role="teacher")
+            if not session_is_current(user, session.get("current_session_nonce")):
+                return jsonify({"status": "error", "message": "Access denied"}), 403
             select_teacher_class_fields(user, class_id=class_id, seat_id=target_seat.id)
             db.session.flush()
     except Exception:
@@ -3992,7 +4079,16 @@ def _student_deletion_plan(context, seat_ids):
 @admin_required
 def student_deletion_preview():
     data = request.get_json(silent=True) or {}
-    return jsonify(_student_deletion_plan(g.canonical_context, data.get('student_ids', [])))
+    if not isinstance(data, dict):
+        abort(400)
+    context = g.canonical_context
+    plan = _student_deletion_plan(context, data.get('student_ids', []))
+    if plan['account_deleted']:
+        plan['destruction_scope'] = destruction_scope(
+            db.session.get(User, context.user_id), entry='roster', class_id=context.class_id,
+            seat_ids=plan['student_ids'],
+        )
+    return jsonify(plan)
 
 
 # Roster deletion terminates at one of three scopes, and each scope is a
@@ -4031,7 +4127,7 @@ def _locked_deletion_plan(context, seat_ids, *, expected_scope):
     a wider scope than the FEAT attests to.
     """
     # Serialize roster-empty decisions and parent destruction with new membership.
-    _lock_class_destruction_scope(class_id=context.class_id, user_id=context.user_id)
+    _lock_class_destruction_scope(class_id=context.class_id, context=context)
     plan = _student_deletion_plan(context, seat_ids)
     actual_scope = _deletion_scope(plan)
     if actual_scope != expected_scope:
@@ -4044,7 +4140,7 @@ def _locked_deletion_plan(context, seat_ids, *, expected_scope):
 def _deletion_result(plan):
     return dict(status="success", class_deleted=plan['class_deleted'],
                 account_deleted=plan['account_deleted'], deleted_count=len(plan['student_ids']),
-                message="Teacher account deleted." if plan['account_deleted'] else
+                message=_ACCOUNT_DELETED if plan['account_deleted'] else
                         "Class and its data deleted." if plan['class_deleted'] else "Selected students deleted.",
                 redirect=url_for('admin.login') if plan['account_deleted'] else
                          url_for('admin.dashboard') if plan['class_deleted'] else url_for('admin.students'))
@@ -4075,34 +4171,36 @@ def _execute_class_scope_deletion(*, context, seat_ids, data, require_gate,
     if error:
         return error
     _destroy_class_scope_rows(class_id=context.class_id, canonical_context=context)
-    # The destroyed class must not survive as a canonical pointer (INV-ARC-012 §V).
-    user = db.session.get(User, context.user_id)
-    user.last_active_class_id = None
-    user.last_active_seat_id = None
     return _deletion_result(plan)
 
 
+@records_destruction_failure("interactive")
 @requires_feat_context("FEAT-IDEN-007")
 def _execute_account_scope_deletion(*, context, seat_ids, data, require_gate,
                                     correlation_id, idempotency_key):
     """The final seats in the teacher's only class: the principal cannot survive it."""
-    plan = _locked_deletion_plan(context, seat_ids, expected_scope=_DELETION_SCOPE_ACCOUNT)
-    error = _validate_destruction_gate(data, expected_phrase=plan['expected_phrase'])
-    if error:
-        return error
-    _destroy_teacher_account_rows(canonical_context=context)
+    def authorize_locked(teacher):
+        nonlocal plan
+        # The common account command already holds all teacher, Seat and Class locks.
+        plan = _student_deletion_plan(context, seat_ids)
+        if _deletion_scope(plan) != _DELETION_SCOPE_ACCOUNT:
+            raise _DeletionScopeChanged
+        if _validate_destruction_gate(data, expected_phrase=plan['expected_phrase']):
+            raise DestructionDenied
+        verify_manual_destruction(
+            teacher, context=context, session_nonce=session.get('current_session_nonce'),
+            data=data, entry='roster', seat_ids=plan['student_ids'],
+        )
+
+    plan = None
+    _execute_manual_destruction(context, authorize_locked)
     return _deletion_result(plan)
 
 
 def _deletion_executor(scope, context):
-    """Pair a terminal scope with the FEAT that owns it and that FEAT's key.
-
-    The two HIGH-blast-radius scopes take the same idempotency keys the
-    join-code destruction route uses for the same commands, so one class or one
-    principal destroyed through either surface reads as the same operation.
-    """
+    """Select one executor and independent idempotency key per request."""
     if scope == _DELETION_SCOPE_ACCOUNT:
-        return _execute_account_scope_deletion, f"account:destroy:{context.user_id}"
+        return _execute_account_scope_deletion, uuid.uuid4().hex
     if scope == _DELETION_SCOPE_CLASS:
         return _execute_class_scope_deletion, f"class:destroy:{context.class_id}"
     return _execute_seat_deletion, f"identity:roster-delete:{uuid.uuid4().hex}"
@@ -4117,11 +4215,15 @@ def _dispatch_student_deletion(seat_ids, data, *, require_gate, form_response=Fa
     executor, idempotency_key = _deletion_executor(
         _deletion_scope(_student_deletion_plan(context, seat_ids)), context
     )
+    if executor is _execute_account_scope_deletion and data.get("destruction_scope"):
+        _charge_destruction_attempt()
     try:
         result = executor(
             context=context, seat_ids=seat_ids, data=data, require_gate=require_gate,
             correlation_id=generate_correlation_id(), idempotency_key=idempotency_key,
         )
+    except DestructionDenied:
+        return jsonify(status="error", message=_ACCOUNT_DENIED), 400
     except _DeletionScopeChanged as change:
         db.session.rollback()
         current_app.logger.warning(
@@ -4135,9 +4237,15 @@ def _dispatch_student_deletion(seat_ids, data, *, require_gate, form_response=Fa
             return redirect(url_for('admin.students'))
         return jsonify(status="error", message=message), 409
     except (HTTPException, InvariantViolation):
+        if executor is _execute_account_scope_deletion:
+            return jsonify(status="error", message=_ACCOUNT_FAILED), 409
         raise
+    except _DestructionAborted:
+        return jsonify(status="error", message=_ACCOUNT_FAILED), 500
     except Exception:
         db.session.rollback()
+        if executor is _execute_account_scope_deletion:
+            return jsonify(status="error", message=_ACCOUNT_UNKNOWN), 500
         # Seat public ids locate the records; never log decrypted profile names (INV-ARC-005).
         current_app.logger.exception(
             "Error deleting student seats=%s", ",".join(seat_log_ref(seat_id) for seat_id in seat_ids)
@@ -4151,6 +4259,7 @@ def _dispatch_student_deletion(seat_ids, data, *, require_gate, form_response=Fa
         return result
     if result['account_deleted']:
         session.clear()
+        flash(_ACCOUNT_DELETED, 'success')
     elif result['class_deleted']:
         session.pop('class_id', None)
         session.pop('seat_id', None)
@@ -4192,6 +4301,8 @@ def unclaim_student():
 @admin_required
 def bulk_delete_students():
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        abort(400)
     return _dispatch_student_deletion(data.get('student_ids', []), data, require_gate=True)
 
 
@@ -4214,6 +4325,8 @@ def delete_join_code():
     cross-tenant isolation violation (INV-CORE-000 §III.1, INV-ARC-004 §V.1).
     """
     data = request.get_json(silent=True) or request.form
+    if not isinstance(data, dict):
+        abort(400)
     user_id = g.canonical_context.user_id
     class_id = (getattr(g.canonical_context, "class_id", None) or "").strip() or None
 
@@ -4229,7 +4342,6 @@ def delete_join_code():
 
     # Class display name is presentation only — it never selects the target.
     display_label = _class_display_label(class_row)
-    display_join_code = get_display_join_code(class_id)
 
     # Unconditional. There is no alias-echo shortcut around the timed gate.
     gate_error = _validate_destruction_gate(
@@ -4238,28 +4350,26 @@ def delete_join_code():
     if gate_error:
         return gate_error
 
+    terminal = _class_deletion_destroys_principal(user_id, class_id)
+    if terminal and data.get("destruction_scope"):
+        _charge_destruction_attempt()
+    if not terminal and data.get("destruction_scope"):
+        return jsonify(status="error", message="Class scope changed. Reload and confirm again."), 409
     try:
-        if _class_deletion_destroys_principal(user_id, class_id):
+        if terminal:
             # This class holds the principal's last seat, so the principal cannot
             # survive it (DOM-IDEN-005 §VI). That is FEAT-IDEN-007, not
             # FEAT-CLASS-006.
             _hard_delete_teacher_account_scope(
                 canonical_context=g.canonical_context,
-                admin_user=db.session.get(User, user_id),
+                entry="class", data=data,
                 correlation_id=generate_correlation_id(),
-                idempotency_key=f"account:destroy:{user_id}",
+                idempotency_key=uuid.uuid4().hex,
             )
-            session.pop("user_id", None)
-            session.pop("last_activity", None)
-            return jsonify({
-                "status": "success",
-                "account_deleted": True,
-                "redirect": url_for("admin.login"),
-                "message": (
-                    f"{display_label} was your last class. It, your teacher account, "
-                    "and every record belonging to them were permanently deleted."
-                ),
-            })
+            session.clear()
+            flash(_ACCOUNT_DELETED, "success")
+            return jsonify(status="success", account_deleted=True,
+                           redirect=url_for("admin.login"), message=_ACCOUNT_DELETED)
 
         _hard_delete_class_scope(
             class_id=class_id,
@@ -4267,17 +4377,12 @@ def delete_join_code():
             correlation_id=generate_correlation_id(),
             idempotency_key=f"class:destroy:{class_id}",
         )
-        # The destroyed class must not survive as a canonical pointer
-        # (INV-ARC-012 §V). Clear both pointers together.
-        acting_user = db.session.get(User, user_id)
-        if acting_user is not None and acting_user.last_active_class_id == class_id:
-            acting_user.last_active_class_id = None
-            acting_user.last_active_seat_id = None
-
         return jsonify({
             "status": "success",
             "message": f"{display_label} and all scoped records were permanently deleted."
         })
+    except DestructionDenied:
+        return jsonify(status="error", message=_ACCOUNT_DENIED), 400
     except _DeletionScopeChanged as change:
         # Between the pre-FEAT read and the locks, this became the principal's
         # last class. FEAT-CLASS-006 does not destroy principals, so nothing was
@@ -4290,17 +4395,21 @@ def delete_join_code():
         return jsonify({
             "status": "error",
             "message": (
-                "This became your last class while the delete was being confirmed. "
+                "Class scope changed while deletion was being confirmed. "
                 "Nothing was deleted — reload the page and confirm again."
             ),
         }), 409
     except InvariantViolation:
         db.session.rollback()
+        if terminal:
+            return jsonify(status="error", message=_ACCOUNT_FAILED), 409
         raise
-    except Exception as e:
+    except _DestructionAborted:
+        return jsonify(status="error", message=_ACCOUNT_FAILED), 500
+    except Exception:
         db.session.rollback()
-        current_app.logger.error("Error deleting class (join code %s): %s", display_join_code, e)
-        return jsonify({"status": "error", "message": "An error occurred while deleting the class. Please try again."}), 500
+        message = _ACCOUNT_UNKNOWN if terminal else "Class deletion could not be confirmed."
+        return jsonify(status="error", message=message), 500
 
 
 def _cle_context(class_id=None):
@@ -9029,7 +9138,6 @@ def banking_settings_update():
 
 
 @admin_bp.route('/account-delete', methods=['GET', 'POST'])
-@limiter.limit("3 per hour")
 @admin_required
 def account_delete():
     """
@@ -9049,6 +9157,7 @@ def account_delete():
     confirmation_phrase = _account_delete_confirmation_phrase(g.canonical_context)
 
     if request.method == 'POST':
+        _charge_destruction_attempt()
         request_type = request.form.get('request_type')  # account only
 
         # Validate
@@ -9076,29 +9185,29 @@ def account_delete():
             # Terminal destruction of the teacher principal, under FEAT-IDEN-007.
             _hard_delete_teacher_account_scope(
                 canonical_context=g.canonical_context,
-                admin_user=admin,
+                entry="account", data=request.form,
                 correlation_id=generate_correlation_id(),
-                idempotency_key=f"account:destroy:{user_id}",
+                idempotency_key=uuid.uuid4().hex,
             )
 
-            session.pop("user_id", None)
-            session.pop("last_activity", None)
-            flash('Your account and associated class data were permanently deleted.', 'success')
+            session.clear()
+            flash(_ACCOUNT_DELETED, 'success')
             return redirect(url_for('admin.login'))
-        except passkey_service.PasskeyServiceUnavailable as e:
-            db.session.rollback()
-            current_app.logger.error("Account deletion stopped before any change: %s", e)
-            flash(e.public_message, 'error')
+        except DestructionDenied:
+            flash(_ACCOUNT_DENIED, 'error')
             return redirect(url_for('admin.account_delete'))
-        except Exception as e:
+        except (InvariantViolation, _DestructionAborted):
+            flash(_ACCOUNT_FAILED, 'error')
+            return redirect(url_for('admin.account_delete'))
+        except Exception:
             db.session.rollback()
-            current_app.logger.exception(f"Error deleting admin account: {e}")
-            flash('Error deleting account.', 'error')
+            flash(_ACCOUNT_UNKNOWN, 'error')
             return redirect(url_for('admin.account_delete'))
 
     return render_template(
         'admin_account_delete.html',
         current_page="account_delete",
+        destruction_scope=destruction_scope(admin, entry='account'),
         confirmation_phrase=confirmation_phrase,
     )
 
@@ -9124,13 +9233,17 @@ def class_delete():
         return redirect(url_for('admin.dashboard'))
 
     # Presentation only (INV-CORE-000 §III.4): lawful Class display reads.
+    terminal = _class_deletion_destroys_principal(user_id, active_class_id)
     return render_template(
         'admin_class_delete.html',
         current_page="class_delete",
         class_confirmation_phrase=_class_delete_confirmation_phrase(active_class_row),
         class_display_label=_class_display_label(active_class_row),
         class_join_code=get_display_join_code(active_class_id),
-        deletes_account=_class_deletion_destroys_principal(user_id, active_class_id),
+        deletes_account=terminal,
+        destruction_scope=destruction_scope(
+            db.session.get(User, user_id), entry='class', class_id=active_class_id,
+        ) if terminal else '',
     )
 
 
@@ -9881,16 +9994,20 @@ def create_new_class():
     idempotency_key = f"feat:class:create-class:{user_id}:{payload_hash}"
 
     db.session.rollback()
-    with FEATContext("FEAT-CLASS-001", idempotency_key=idempotency_key):
-        economy = create_class(
-            user_id,
-            join_code=join_code,
-            display_name=class_display_name,
-            section=section,
-            class_timezone=class_timezone,
-            teacher_first_name=teacher_first_name,
-            teacher_last_name=teacher_last_name,
-        )
+    try:
+        with FEATContext("FEAT-CLASS-001", idempotency_key=idempotency_key):
+            economy = create_class(
+                user_id,
+                join_code=join_code,
+                display_name=class_display_name,
+                section=section,
+                class_timezone=class_timezone,
+                teacher_first_name=teacher_first_name,
+                teacher_last_name=teacher_last_name,
+            )
+    except PermissionError:
+        flash("Your authorization changed. Sign in again.", "error")
+        return redirect(url_for("admin.login"))
 
     # The teacher is already signed in (admin_required); re-establishing the
     # session here would restart the fixed sign-in window (DOM-IDEN-003).
@@ -10273,7 +10390,6 @@ def passkey_auth_start():
 
 
 @admin_bp.route('/passkey/auth/finish', methods=['POST'])
-@requires_feat_context("FEAT-IDEN-009", key_per_call=True)
 @limiter.limit("20 per minute")
 def passkey_auth_finish():
     """
@@ -10287,43 +10403,40 @@ def passkey_auth_finish():
         if not data or 'token' not in data:
             return jsonify({"error": "Missing token"}), 400
 
-        # The token must name a credential recorded for the teacher it names,
-        # and, when sign-in began from a username, that teacher.
-        try:
-            user = passkey_service.verify_sign_in(
-                data['token'],
-                expected_role="teacher",
-                expected_user_id=session.pop('passkey_auth_user_id', None),
+        from app.feats.credential_operations_feat import release_read_transaction
+        expected_id = session.pop('passkey_auth_user_id', None)
+        release_read_transaction()
+        verified = passkey_service.verify_token(data["token"])
+        with FEATContext("FEAT-IDEN-009", idempotency_key=f"identity:teacher-login:{uuid.uuid4().hex}"):
+            user = passkey_service.accept_verified_sign_in(
+                verified, expected_role="teacher", expected_user_id=expected_id,
             )
-        except passkey_service.PasskeyError as e:
-            current_app.logger.warning("Passkey sign-in refused: %s", e)
-            return jsonify({"error": "Authentication failed"}), 401
-        now = canonical_temporal_resolver(
-            SYSTEM_LEVEL_EVALUATION, primitive="current_time",
-        ).canonical_now_utc
+            now = canonical_temporal_resolver(
+                SYSTEM_LEVEL_EVALUATION, primitive="current_time",
+            ).canonical_now_utc
 
-        from app.services.teacher_lifecycle import record_teacher_sign_in
-        user = record_teacher_sign_in(user.id)
+            from app.services.teacher_lifecycle import record_teacher_sign_in
+            user = record_teacher_sign_in(user.id)
 
-        # Create session
-        auth_username = session.get('passkey_auth_username')
-        session.clear()
-        establish_teacher_session(user)
-        session["login_time"] = now.isoformat()
-        session["last_activity"] = now.isoformat()
-        session['admin_auth_username'] = auth_username or f"user_{user.id}"
-        set_admin_display_name_cache(user_id=user.id, display_name=user.get_display_username())
-        session.permanent = True
+            # Create session
+            auth_username = session.get('passkey_auth_username')
+            session.clear()
+            establish_teacher_session(user)
+            session["login_time"] = now.isoformat()
+            session["last_activity"] = now.isoformat()
+            session['admin_auth_username'] = auth_username or f"user_{user.id}"
+            set_admin_display_name_cache(user_id=user.id, display_name=user.get_display_username())
+            session.permanent = True
 
-        redirect_url = url_for('admin.dashboard')
+            redirect_url = url_for('admin.dashboard')
 
-        return jsonify({
-            "success": True,
-            "redirect": redirect_url
-        }), 200
+            return jsonify({
+                "success": True,
+                "redirect": redirect_url
+            }), 200
 
-    except Exception as e:
-        current_app.logger.error(f"Error finishing passkey authentication: {e}")
+    except Exception:
+        current_app.logger.warning("Teacher passkey authentication failed")
         return jsonify({"error": "Authentication failed"}), 401
 
 

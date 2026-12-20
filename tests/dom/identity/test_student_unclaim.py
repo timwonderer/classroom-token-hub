@@ -82,6 +82,10 @@ def test_unclaim_preserves_multi_class_user_and_allows_consolidation(client, app
     assert _unclaim(client, seat).get_json()['account_deleted'] is False
     assert db.session.get(User, old_user_id) is not None
     assert db.session.get(Seat, sibling_seat.id).user_id == old_user_id
+    from flask import session
+    from tests.helpers.canonical_session import set_canonical_context
+    set_canonical_context(session, user_id=old_user_id, class_id=sibling.class_id,
+                          seat_id=sibling_seat.id, role="student")
     result = bind_authenticated_student_to_class(user_id=old_user_id,
         join_code=classroom.join_code, first_name='Fresh', last_name='Claim',
         correlation_id='corr_unclaim_bind', idempotency_key='unclaim:bind')

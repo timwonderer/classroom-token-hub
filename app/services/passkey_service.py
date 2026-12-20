@@ -250,21 +250,49 @@ def verify_sign_in(token: str, *, expected_role: str, expected_user_id: str | No
     and the token must name them.
 
     The ownership and role checks are the pure evaluation in
-    ``credential_lifecycle.evaluate_passkey_assertion``, shared with every other
+    ``credential_lifecycle.evaluate_verified_assertion``, shared with every other
     assertion consumer. Only the ``last_used`` stamp below is this command's own write.
     """
-    from app.services.credential_lifecycle import SIGN_IN_PURPOSE, evaluate_passkey_assertion
-    evaluation = evaluate_passkey_assertion(
-        token, expected_role=expected_role, expected_user_id=expected_user_id,
-        purpose=SIGN_IN_PURPOSE,
+    return accept_verified_sign_in(
+        verify_token(token), expected_role=expected_role, expected_user_id=expected_user_id,
+    )
+
+
+def accept_verified_sign_in(verified, *, expected_role, expected_user_id):
+    """Recheck the verified factor under the principal lock before stamping usage."""
+    from app.services.credential_lifecycle import SIGN_IN_PURPOSE, evaluate_verified_assertion
+    from app.services.identity_service import lock_principal
+    from app.utils.user_ids import parse_passkey_external_id
+
+    user_id = parse_passkey_external_id(getattr(verified, "user_id", None))
+    generation = (db.session.query(User.credential_generation).filter_by(id=user_id).scalar()
+                  if user_id else None)
+    principal = lock_principal(user_id, expected_role) if generation is not None else None
+    if principal is None:
+        raise PasskeyError("principal missing or wrong role")
+    evaluation = evaluate_verified_assertion(
+        verified, expected_role=expected_role, expected_user_id=expected_user_id,
+        purpose=SIGN_IN_PURPOSE, expected_generation=generation,
     )
     user = evaluation.user
-
     credentials = _credentials()
+    binding = db.session.execute(
+        sa.select(credentials.c.id).where(
+            credentials.c.user_id == user.id, credentials.c.credential_id == evaluation.credential_id,
+        ).with_for_update()
+    ).first()
+    if binding is None:
+        raise PasskeyError("credential is not recorded for this principal")
+    now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
+    if not verified.expires_at or not canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="earlier_than", candidate=now, reference=verified.expires_at,
+    ).is_earlier:
+        raise PasskeyError("expired assertion")
+
     result = db.session.execute(
         sa.update(credentials)
         .where(credentials.c.user_id == user.id, credentials.c.credential_id == evaluation.credential_id)
-        .values(last_used=canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc)
+        .values(last_used=now)
     )
     if not result.rowcount:
         raise PasskeyError("credential is not recorded for this principal")

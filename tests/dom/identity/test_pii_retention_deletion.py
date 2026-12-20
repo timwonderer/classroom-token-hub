@@ -19,6 +19,7 @@ from app import db
 from app.feats.base import FEATContext
 from app.models import ClassEconomy, IdentityProfile, Seat, User
 from app.services.classroom_setup import delete_seat_with_profile
+from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 
@@ -158,7 +159,7 @@ def test_class_deletion_leaves_no_identity_profile_behind(client, app):
     assert profile_ids, "fixture class has no students, so it retains no PII"
 
     resp = admin_delete_class(
-        client, **valid_destruction_gate(_class_delete_phrase(class_id))
+        client, **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(class_id))
     )
     assert resp.status_code == 200, resp.get_data(as_text=True)
 
@@ -175,7 +176,7 @@ def test_class_deletion_leaves_no_profile_referencing_a_deleted_seat(client, app
     assert [_assert_pii_is_present(s.seat).id for s in classroom.students]
 
     resp = admin_delete_class(
-        client, **valid_destruction_gate(_class_delete_phrase(class_id))
+        client, **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(class_id))
     )
     assert resp.status_code == 200, resp.get_data(as_text=True)
     db.session.expire_all()

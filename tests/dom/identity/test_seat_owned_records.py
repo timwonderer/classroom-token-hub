@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 import sqlalchemy as sa
 
+from tests.helpers.destruction import manual_proof
 from tests.helpers.payroll_fixture import record_payroll_source_fixture
 from app import db
 from app.feats.base import FEATContext
@@ -99,7 +100,7 @@ def test_class_destroy_removes_seat_authored_announcements_and_policy_definition
                 'bill_preview_days': 3, 'nonpayment_mode': 'ACCUMULATE'})
         announcement_id, policy_uuid = announcement.id, policy.policy_uuid
     from app.routes.admin import _class_delete_confirmation_phrase
-    response = admin_delete_class(client, **valid_destruction_gate(
+    response = admin_delete_class(client, **manual_proof(client, "class"), **valid_destruction_gate(
         _class_delete_confirmation_phrase(db.session.get(ClassEconomy, classroom.class_id))))
     assert response.status_code == 200, response.get_data(as_text=True)
     db.session.expire_all()

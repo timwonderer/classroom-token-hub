@@ -17,6 +17,7 @@ from app.feats.base import FEATContext
 from app.models import (
     ClassEconomy, CredentialOperation, CredentialOperationStage, PasskeyCredential, User, UserRole,
 )
+from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import (
     admin_delete_class,
     admin_passkey_auth_finish,
@@ -263,33 +264,36 @@ def test_a_failed_remote_removal_keeps_the_local_record(client, fake_passwordles
 
 # ---- account destruction ---------------------------------------------------
 
-def test_destroying_an_account_deletes_its_passwordless_user(client, fake_passwordless):
+def test_destroying_an_account_does_not_contact_passwordless(client, fake_passwordless):
     classroom = initialize_as_teacher("chemistry_p1", client, client.application)
     user_id = classroom.teacher_user.id
     record_passkey(user_id, "cred-destroy", fake_passwordless)
     fake_passwordless.aliases["teacher.alice"] = f"user_{user_id}"
 
-    response = admin_delete_class(client, **valid_destruction_gate(_class_delete_phrase(classroom.class_id)))
+    response = admin_delete_class(client, **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id)))
 
     assert response.status_code == 200, response.get_data(as_text=True)
     assert response.get_json().get("account_deleted") is True
-    assert ("delete_user", f"user_{user_id}") in fake_passwordless.calls
-    assert not fake_passwordless.credentials and not fake_passwordless.aliases
+    assert not fake_passwordless.calls
+    assert fake_passwordless.credentials["cred-destroy"] == f"user_{user_id}"
+    assert fake_passwordless.aliases["teacher.alice"] == f"user_{user_id}"
+    assert "unverified" in response.get_json()["message"]
     db.session.expire_all()
     assert db.session.get(User, user_id) is None
 
 
-def test_a_failed_remote_deletion_destroys_nothing(client, fake_passwordless):
+def test_passwordless_outage_cannot_block_local_destruction(client, fake_passwordless):
     classroom = initialize_as_teacher("chemistry_p1", client, client.application)
     user_id = classroom.teacher_user.id
     fake_passwordless.fail_deletes = True
 
-    response = admin_delete_class(client, **valid_destruction_gate(_class_delete_phrase(classroom.class_id)))
+    response = admin_delete_class(client, **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id)))
 
-    assert response.status_code >= 400
+    assert response.status_code == 200
+    assert not fake_passwordless.calls
     db.session.expire_all()
-    assert db.session.get(User, user_id) is not None
-    assert db.session.get(ClassEconomy, classroom.class_id) is not None
+    assert db.session.get(User, user_id) is None
+    assert db.session.get(ClassEconomy, classroom.class_id) is None
 
 
 # ---- sessions from before the UUID change ----------------------------------

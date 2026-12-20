@@ -53,6 +53,7 @@ PAGE = f"""<!doctype html><html lang="en"><head><title>Delete</title></head><bod
       title: 'Safety Check: Please Read Carefully',
       warning: 'You are about to permanently delete Gooner Club.',
       expectedPhrase: 'DELETE GOONER CLUB',
+      destructionScope: window.__scope,
       bullets: ['You are performing an irreversible action.', 'Recovery of this class is not possible.'],
     }}).then((payload) => {{ window.__gate = payload; }});
   }});
@@ -175,6 +176,34 @@ def test_a_keyboard_hold_of_ten_seconds_confirms(page):
     assert page.evaluate("() => window.__gate") == {
         "gate_phrase": "DELETE GOONER CLUB", "gate_countdown_seconds": 30, "gate_hold_seconds": 10,
     }
+
+
+def test_teacher_destruction_adds_authenticator_step_and_clears_code(page):
+    assert page.locator("#timed-delete-totp").is_hidden()
+    page.get_by_role("button", name="Cancel").click()
+    page.clock.run_for(1000)
+    page.evaluate("window.__scope = 'opaque-confirmation'")
+    page.click("#start")
+    page.clock.run_for(1000)
+    assert page.locator("#timed-delete-totp").is_disabled()
+    finish_countdown(page)
+    page.keyboard.type("DELETE GOONER CLUB")
+    page.keyboard.press("Tab")
+    assert page.evaluate("document.activeElement.id") == "timed-delete-totp"
+    assert "six-digit code" in description(ax(page, "textbox", "Current authenticator code"))
+    page.keyboard.type("01234")
+    assert page.get_attribute("#timed-delete-hold-btn", "aria-disabled") == "true"
+    page.keyboard.type("5")
+    page.keyboard.press("Tab")
+    page.keyboard.down(" ")
+    page.clock.run_for(10_100)
+    assert page.locator("#timed-delete-totp").is_disabled()
+    page.evaluate("document.querySelector('#timed-delete-totp').value = '999999'")
+    page.clock.run_for(1_400)
+    page.keyboard.up(" ")
+    assert page.evaluate("window.__gate.totp_code") == "012345"
+    assert page.evaluate("window.__gate.destruction_scope") == "opaque-confirmation"
+    assert page.locator("#timed-delete-totp").input_value() == ""
 
 
 def test_holding_does_not_rename_the_focused_button_or_flood_the_live_region(page):
