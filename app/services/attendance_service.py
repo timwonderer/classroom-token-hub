@@ -8,6 +8,7 @@ from sqlalchemy import event
 from app.extensions import db
 from app.models import (
     AttendanceIntervalInvalidation,
+    ClassEconomy,
     AttendanceReasonCode,
     AttendanceSession,
     HallPassLog,
@@ -470,6 +471,11 @@ def find_daily_limit_excess(seat_ids, class_id, *, ctx, as_of_utc=None) -> dict[
             canonical_execution_context=ctx, primitive="current_time").canonical_now_utc
     limit_at = daily_limit_seconds_lookup(class_id)
     prefetch_canonical_seat_rows(seat_ids, class_id)
+    # The class-timezone lookups in the replay read the class by primary key.
+    # The session's identity map is weak, so hold the row here: without this
+    # reference each lookup can query again and the round trips grow with the
+    # seats' history (Codex review on PR #1982).
+    class_row = db.session.get(ClassEconomy, class_id)  # noqa: F841 - kept alive on purpose
 
     excess = {}
     for seat_id in seat_ids:

@@ -248,3 +248,45 @@ def test_INV_ARC_007__the_history_read_writes_nothing_even_for_a_session_the_sch
     # The stale session counts to the end of its own day, 12:00 to midnight.
     assert records[stale_in.id]["day_total_seconds"] == 14 * ONE_HOUR
     assert records[stale_in.id]["daily_limit_seconds"] == ONE_HOUR
+
+
+def test_the_replay_reads_the_class_a_fixed_number_of_times_however_long_the_history(client):
+    """Each replayed interval resolves the class timezone; those reads must not each query."""
+    from datetime import timedelta
+
+    from sqlalchemy import event
+
+    from app.services.attendance_service import find_daily_limit_excess
+
+    classroom = initialize("chemistry_p1", client.application)
+    short_student, long_student = classroom.students[0], classroom.students[1]
+    _set_daily_limit(classroom, hours=1, at=_at(classroom, DAY_1, 7))
+    for student, days in ((short_student, 2), (long_student, 12)):
+        for offset in range(days):
+            day = DAY_1 + timedelta(days=offset)
+            _session(classroom, student, _at(classroom, day, 9), _at(classroom, day, 9, 30))
+    class_id = classroom.class_id
+    review_at = _at(classroom, DAY_1 + timedelta(days=20), 9)
+    readers = {
+        days: (student.seat.id, _student_ctx(classroom, student))
+        for student, days in ((short_student, 2), (long_student, 12))
+    }
+    db.session.commit()
+
+    def class_reads(days):
+        seat_id, ctx = readers[days]
+        db.session.expunge_all()  # a fresh request starts with nothing in the identity map
+        statements = []
+
+        def record(conn, cursor, statement, *args):
+            statements.append(statement)
+
+        event.listen(db.engine, "before_cursor_execute", record)
+        try:
+            with temporal.pinned_clock(review_at):
+                find_daily_limit_excess([seat_id], class_id, ctx=ctx)
+        finally:
+            event.remove(db.engine, "before_cursor_execute", record)
+        return sum("FROM classes" in statement for statement in statements)
+
+    assert class_reads(12) == class_reads(2)
