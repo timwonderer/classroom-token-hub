@@ -171,7 +171,7 @@ system-services directory names `cth-root-fallback`, other than the installed fr
 
 ## Operator procedures
 
-All as root on the droplet. `F=/usr/bin/python3 -I -B /root/cth-fallback/bin/cth_fallback.py`.
+All as root on the droplet, after `F='/usr/bin/python3 -I -B /root/cth-fallback/bin/cth_fallback.py'` (quoted, so `$F` runs the tool).
 
 ### Authorize a start (§VII.D.5.7.3)
 

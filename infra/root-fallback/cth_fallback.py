@@ -778,7 +778,11 @@ def parse_env(path, check="E3"):
     """KEY=VALUE lines -> {name: value}; a value whose meaning is not certain is None (compared as mismatch)."""
     try:
         with open(path, "rb", opener=lambda p, f: os.open(p, f | os.O_NOFOLLOW)) as f:
-            text = f.read(1 << 20).decode("utf-8")
+            data = f.read((1 << 20) + 1)
+        if len(data) > 1 << 20:
+            # load_dotenv reads the whole file: judging only a prefix could miss a later assignment.
+            raise Refuse(check, "a runtime configuration file is larger than 1 MiB")
+        text = data.decode("utf-8")
     except (OSError, UnicodeDecodeError):
         raise Refuse(check, "a runtime configuration file could not be read") from None
     values, seen = {}, set()
@@ -791,8 +795,8 @@ def parse_env(path, check="E3"):
         name, val = name.strip(), val.strip()
         if not sep:
             continue   # a bare name: load_dotenv sets nothing for it
-        if len(name) >= 2 and name[0] == name[-1] and name[0] in "'\"":
-            name = name[1:-1]   # python-dotenv accepts 'KEY'=value and "KEY"=value as KEY
+        if len(name) >= 2 and name[0] == name[-1] == "'":
+            name = name[1:-1]   # python-dotenv reads 'KEY'=value as KEY (but keeps double quotes in the key)
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
             # Skipping it could hide a second assignment of a required variable: refuse instead.
             raise Refuse(check, "a runtime configuration line could not be parsed")

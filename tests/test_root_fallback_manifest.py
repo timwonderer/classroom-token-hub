@@ -9,6 +9,7 @@ one may appear in any output, record, manifest, authorization or log the scripts
 import hashlib
 import os
 import re
+from pathlib import Path
 
 import pytest
 
@@ -393,3 +394,24 @@ def test_environment_file_may_not_redirect_what_code_runs(host, name):
     with pytest.raises(fb.Refuse) as exc:
         fb.fixed_env_conflicts(host.h)
     assert name in exc.value.reason
+
+
+def test_e3_double_quoted_key_refuses(host):
+    """python-dotenv keeps double quotes in a key, so "SECRET_KEY"=x is not SECRET_KEY: never a silent match."""
+    env = host.tree / ".env"
+    env.write_text(re.sub(r"(?m)^SECRET_KEY=", '"SECRET_KEY"=', env.read_text()))
+    with pytest.raises(fb.Refuse):
+        fb.e3_compare(host.h)
+
+
+def test_e3_refuses_an_oversized_configuration(host):
+    env = host.tree / ".env"
+    env.write_text(env.read_text() + "#" + "x" * (1 << 20) + "\nSECRET_KEY=changed\n")
+    with pytest.raises(fb.Refuse) as exc:
+        fb.e3_compare(host.h)
+    assert "larger than 1 MiB" in exc.value.reason
+
+
+def test_readme_command_prefix_is_quoted():
+    readme = (Path(fb.__file__).parent / "README.md").read_text()
+    assert "F='/usr/bin/python3 -I -B /root/cth-fallback/bin/cth_fallback.py'" in readme
