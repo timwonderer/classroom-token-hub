@@ -37,7 +37,7 @@ Each row shows the date, student, type, account, amount, and description. Studen
 ## Reversing an eligible purchase
 
 1. Find the purchase on **Banking > Transactions**.
-2. If the **Reverse transaction** button appears in **Actions**, select it.
+2. If **Actions** shows the red cancel icon (a circled X, labeled **Reverse transaction** for screen readers and on hover), select it.
 3. Confirm **Reverse**.
 
 The system adds a compensating entry and removes the unused grants from that purchase. The original entry stays in the history. A purchase must be eligible for reversal in full.

@@ -21,7 +21,7 @@ Your PIN confirms clock actions and transfers between your own accounts. Your pa
 | Pay rent, buy insurance, pay a premium, or cancel coverage | Passphrase |
 | Verify a teacher recovery request | Your own passphrase |
 
-Your PIN is 4–6 digits. Your passphrase must have at least 8 characters, including a letter and a number, and must not contain your username. Keep both private.
+Your PIN is 4–6 digits, not all the same digit and not a straight run up or down like 1234 or 4321. Your passphrase is accepted once the strength meter on the setup page shows **Strong** or **Very strong**. Keep both private.
 
 ## If a credential is rejected
 

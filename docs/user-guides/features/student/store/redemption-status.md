@@ -31,7 +31,6 @@ Only **Ready to Use** items have a working button, and which button you get depe
 
 - **Use Now** — an Immediate Use item. *This item will be redeemed immediately upon confirmation.*
 - **Request Redemption** — a Delayed Use item. *This will request redemption. Your teacher will review and approve it.*
-- **Request Hall Pass** — a hall pass item. *This will request a hall pass. Your teacher will be notified.*
 
 Items already in flight show a disabled **Awaiting Approval** or **Processing** button instead.
 
@@ -39,9 +38,11 @@ Items already in flight show a disabled **Awaiting Approval** or **Processing** 
 
 Any of those buttons opens **Use Item**. For a Delayed Use item you may be asked for details first — either a general **Additional Information** box or a specific question your teacher wrote. The hint reads *This information will be sent to your teacher for review.*
 
-Then enter your **passphrase** — *Enter your Passphrase to confirm:* — and confirm. Hall passes use your PIN.
+Then enter your **passphrase** — *Enter your Passphrase to confirm:* — and confirm.
 
-For an immediate item you will see *You used [item].* For a delayed or hall pass item you will see *You have requested to use [item]. Awaiting admin approval.*
+Hall passes are not used here. A hall pass card in **My Items** has no button. Use it from **Break** on your dashboard after you start work. Break asks for your PIN. See [Hall Passes](../work/hall-passes.md).
+
+For an immediate item you will see *You used [item].* For a delayed item you will see *You have requested to use [item]. Awaiting admin approval.*
 
 ## If the tab is empty
 
@@ -49,7 +50,7 @@ For an immediate item you will see *You used [item].* For a delayed or hall pass
 
 ## Important notes
 
-Use your passphrase for store items other than hall passes, which use your PIN. Wait for a pending request to be reviewed before requesting again.
+Use your passphrase to use store items. Hall passes are used from **Break** on your dashboard with your PIN. Wait for a pending request to be reviewed before requesting again.
 
 ## Related guides
 

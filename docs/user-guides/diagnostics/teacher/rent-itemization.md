@@ -17,7 +17,7 @@ Use **Bills > Rent** to review rent benefits and **Economy > Store** to manage w
 3. Open the item and check **Students receive this item when they pay rent**.
 4. Save the item, then return to **Rent Benefits**.
 
-Changes apply from the next rent cycle. A cycle already underway keeps the terms used when its bill was assessed.
+Changes apply from the next rent cycle. A cycle already underway keeps the terms used when its bill was assessed. With **Bill Preview** on, the next period’s bill is assessed when the preview window opens, so a change saved during that window starts one period later. See [When a change takes effect](../../features/teacher/bills/rent-settings.md#when-a-change-takes-effect).
 
 ## A student has no benefit badge
 

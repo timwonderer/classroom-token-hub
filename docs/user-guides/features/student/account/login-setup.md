@@ -36,8 +36,8 @@ Your finished username appears at the top of this page. **Classroom Token Hub do
     - **Show my username again** closes the box without checking, if you want another look first.
     - If you use assistive technology that can only enter text by pasting, open **Can't type in this box?** and turn pasting back on.
 
-3. Once your username matches, set a **PIN** — 4 to 6 digits. This is what you type for clock actions, transfers between your own accounts, and hall passes.
-4. Set a **Passphrase**. Use at least 8 characters, including a letter and a number. Do not include your username. Four memorable words with numbers and symbols can help. You type it every time you sign in, and again for purchases and payments. It is also how you verify your teacher's identity if they ever lose their own account.
+3. Once your username matches, set a **PIN** — 4 to 6 digits, not all the same digit and not a straight run up or down like 1234 or 4321. This is what you type for clock actions, transfers between your own accounts, and hall passes.
+4. Set a **Passphrase**. The strength meter under the box rates it as you type, and you can finish setup once it shows **Strong** or **Very strong**. Several memorable words with numbers and symbols usually get there. You type it every time you sign in, and again for purchases and payments. It is also how you verify your teacher's identity if they ever lose their own account.
 5. Submit.
 
 A confirmation screen greets you by name. Select **Thanks, Let's Go!** to reach your dashboard.

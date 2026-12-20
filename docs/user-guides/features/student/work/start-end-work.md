@@ -11,7 +11,7 @@ keywords: [start work, break, done for the day, attendance, clock in, PIN, hall 
 
 You get paid for time on the clock. The **Attendance** card on your dashboard is that clock: **Start Work** puts you on it, **Break** takes you off.
 
-Enter your PIN to confirm clock actions.
+**Start Work** and the **Break** dialog ask for your PIN. **Leave** and **Return** on an approved hall pass only ask you to confirm.
 
 ## Reading the Attendance card
 

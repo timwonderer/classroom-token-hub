@@ -16,7 +16,7 @@ keywords: [issues, tickets, disputes, escalate, compensating transaction, deny i
 1. In the teacher sidebar, open **Classroom**.
 2. Select **Student Issues**.
 
-Three tabs sit across the top, each with a count:
+Three tabs sit across the top. **Pending Review** shows a count when tickets are waiting:
 
 | Tab | What is in it |
 | --- | --- |

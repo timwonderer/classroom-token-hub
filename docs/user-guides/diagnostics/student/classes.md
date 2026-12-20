@@ -31,8 +31,8 @@ related:
 
 ## When to report an issue
 
-If you've checked everything above and the problem is still occurring:
+If you've checked everything above and the problem is still occurring, tell your teacher in person. **Help & Support** only opens after you sign in and select a class, so you can't use it if you can't claim your first class.
 
 - Tell them the join code you used and the block/period it belongs to.
 - Tell them the exact roster name you entered on the form.
-- Open **Help & Support → Report an Issue** for a general issue.
+- Once you can sign in to the class, use **Help & Support → Report an Issue** for other problems.

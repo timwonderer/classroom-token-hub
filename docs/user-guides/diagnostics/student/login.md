@@ -28,9 +28,9 @@ related:
 
 ## When to report an issue
 
-If you've checked everything above and the problem is still occurring:
+If you've checked everything above and the problem is still occurring, tell your teacher in person. **Help & Support** only opens after you sign in, so you can't use it while you're locked out.
 
 - Tell them the error text and whether you used your saved username. Do not share your passphrase or PIN.
 - Tell them whether the CAPTCHA widget appeared and was checked.
 - Tell them whether you completed the setup flow before logging in.
-- Open **Help & Support → Report an Issue** for a general issue.
+- Once you can sign in, use **Help & Support → Report an Issue** for other problems.

@@ -77,7 +77,7 @@ This is a fallback, not an error. Choose a class from the dropdown — each is l
 > **The time zone is permanent.** It anchors when a payroll day starts, when rent comes due, and how attendance days are counted. You cannot change it after the class is created. If you pick the wrong one, create a new class.
 
 > [!WARNING]
-Use distinct **Class Name** values such as “Chemistry P1” and “Chemistry P3” so you can tell classes apart in **Switch Class**.
+> Use distinct **Class Name** values such as “Chemistry P1” and “Chemistry P3” so you can tell classes apart in **Switch Class**.
 
 **Names must match.** A student claiming a seat types the first and last name exactly as they appear on your roster. If a student cannot find their account, check the roster spelling before anything else.
 

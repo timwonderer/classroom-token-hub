@@ -55,7 +55,7 @@ Each card shows **Created** and, when set, **Expires** in the class time zone.
 > [!WARNING]
 > **Delete cannot be undone.** The confirmation asks *Are you sure you want to delete the announcement "{title}"? This action cannot be undone.* If you only want it off students' screens, use **Deactivate** — it stays in your list.
 
-**Students can dismiss an announcement, and their dismissal is per-device.** Closing it on a classroom computer does not close it on a phone. If a student says an old announcement "came back," that is why — and a student dismissing one does not remove it for anyone else.
+**Students can dismiss an announcement, and the dismissal is saved in the browser, not in the student’s account.** Closing it on a classroom computer does not close it on a phone. If a student says an old announcement "came back," that is why. On a shared computer the reverse also happens: once one student closes an announcement, it stays hidden for every student who signs in on that browser. If an announcement matters, tell students on shared computers about it too.
 
 ## Related guides
 

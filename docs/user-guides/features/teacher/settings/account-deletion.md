@@ -32,7 +32,7 @@ To remove one class, open **Class Tools > Delete Class**. If it is your last cla
 
 ## If you see an error
 
-Keep the exact message and contact support if the outcome is unclear. An error alone doesn’t confirm whether your account was deleted. Never send a passphrase or authentication code.
+Keep the exact message and contact support if the outcome is unclear. An error alone doesn’t confirm whether your account was deleted. If your passkey no longer works after the error, sign in with your authenticator app. Never send a passphrase or authentication code.
 
 ## Related guides
 

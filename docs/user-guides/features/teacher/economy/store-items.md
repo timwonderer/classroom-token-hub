@@ -42,7 +42,7 @@ Check **Students may purchase this item directly** and **Essential: allow purcha
 ### Inventory & Limits
 
 - **Inventory** — total redemptions available across everyone. Leave blank for unlimited.
-- **Holding Limit per Student** — caps one student's repeat buys. Leave blank for no limit.
+- **Holding Limit per Student** — caps how many unused units of this item one student can hold at once, whether bought, granted by you or received with rent. Used, expired or revoked units don't count, so a student can buy again after using one. Leave blank for no limit.
 
 ### Bulk Discount Settings
 

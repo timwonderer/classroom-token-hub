@@ -43,7 +43,7 @@ That tab controls the destinations and per-destination limits students see. [Hal
 
 ## Office Verification
 
-Select **Generate QR** to create a public verification link and QR code. **Hall Pass Verification (Public)** opens the page in a new tab. **Regenerate Verification Link** replaces the link and invalidates the old one.
+Select **Generate QR** to create a public verification link and QR code. **Hall Pass Verification (Public)** opens the page in a new tab. **Regenerate Verification Link** replaces the link and invalidates the old one. Reload the page before you share or scan the QR code, because the QR image keeps showing the old link until you do.
 
 ## When a student leaves
 

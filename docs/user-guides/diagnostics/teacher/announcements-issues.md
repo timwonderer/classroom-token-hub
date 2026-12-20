@@ -57,7 +57,7 @@ related:
 **Older issue is outside the displayed list**
 
 - **Check:** Compare the submission time with the student’s recent issues.
-- **Fix:** Check the teacher’s **Student Issues** tabs for the ticket. The student page shows only recent issues.
+- **Fix:** Check the teacher’s **Student Issues** tabs for the ticket. The student page shows only recent issues. Closed tickets don't appear in any **Student Issues** tab, and **Teacher Final Review** lists only the 50 most recently updated tickets.
 
 ## When to Contact Support
 

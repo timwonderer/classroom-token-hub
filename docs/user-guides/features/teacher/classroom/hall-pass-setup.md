@@ -52,7 +52,7 @@ Saving with an empty list is refused with *Please add at least one pass type.* S
 
 Students choose enabled destinations in **Choose Break Type**. When a destination fills up, another student must return before a place opens.
 
-Approval checks count students currently out. A destination blocks further approvals when its **Students Out At Once** limit is reached. Across the class, approvals are blocked when the count reaches the smaller of **Out Limit** (above the tabs) and the sum of destination limits. For example, an Out Limit of 10 and destination limits totaling 6 block further approvals when 6 students are out. Approved students who have not left are not included in that count.
+Approval checks count every pass approved today that has not been returned. That includes students who were approved but have not left yet. A destination blocks further approvals when its **Students Out At Once** limit is reached. Across the class, approvals are blocked when the count reaches the smaller of **Out Limit** (above the tabs) and the sum of destination limits. For example, an Out Limit of 10 and destination limits totaling 6 block further approvals when 6 passes are approved and not yet returned. With a limit of 1, an approved pass fills the place even before the student leaves.
 
 ## Related guides
 

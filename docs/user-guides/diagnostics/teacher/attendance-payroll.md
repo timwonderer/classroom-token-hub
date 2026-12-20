@@ -47,7 +47,8 @@ related:
 **Missing tap-out events**
 
 - **Check:** Check the attendance log for unpaired "Start Work" events.
-- **Fix:** Review the interval on the student’s **Attendance** tab. Open intervals cannot be invalidated. For a completed interval, use **Invalidate work interval** if available and review the correction preview.
+- **Fix:** Review the interval on the student’s **Attendance** tab. For a completed interval, use **Invalidate work interval** if available and review the correction preview.
+- **Fix (interval still open):** Open intervals cannot be invalidated. To end the student’s current work status, select the student and use **Students > Bulk Actions > Break**. This records a new Break event at the current time. It doesn’t correct the earlier time. If the pay that results is still wrong, contact Support with the student, class, date and expected amount.
 
 **Confusion from hall passes**
 

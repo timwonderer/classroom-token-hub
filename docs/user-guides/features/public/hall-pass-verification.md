@@ -47,4 +47,4 @@ Select **Verify Another** to start a new check.
 
 ## Replace a shared link
 
-If someone who shouldn’t have the link gets a copy, select **Regenerate Verification Link** and confirm. The previous link stops working immediately. Open **Hall Pass Verification (Public)** and send the new address to staff.
+If someone who shouldn’t have the link gets a copy, select **Regenerate Verification Link** and confirm. The previous link stops working immediately. Reload the **Hall Pass** page before you share or scan the QR code. Until you reload, the QR image beside the button still opens the old link. Open **Hall Pass Verification (Public)** and send the new address to staff.

@@ -31,7 +31,7 @@ Passes are not free and they do not refill on their own. You get them by buying 
 
 If you pick a destination with the PIN box empty, the dialog stays open and asks you to *Enter your PIN first.* A wrong PIN is refused with *Incorrect PIN.*
 
-Requesting a pass asks for your PIN, the same as every other clock action — it stops anyone else sending a request in your name.
+Requesting a pass asks for your PIN, the same as **Start Work** — it stops anyone else sending a request in your name. **Leave** and **Return** later only ask you to confirm.
 
 ## Waiting
 
