@@ -5,25 +5,22 @@ subcategory: student-support
 roles: [student]
 description: Find quick help links and diagnostics.
 keywords: [help center, support, diagnostics]
-related:
-  - user-guides/diagnostics/student
 ---
 
 # Help Center Basics
 
-## Overview
-The Help and Support page is your starting point for diagnosing common issues or reaching out to your teacher when something goes wrong with your account or balances.
+Open **Help & Support** to read guides, report a problem, or follow an issue you submitted.
 
-## Step-by-Step Instructions
+## Getting Help
 
-### Getting Help
-1. Navigate to **Help and Support** from the student sidebar.
-2. Review the provided diagnostic links (e.g., "Why is my rent late?", "Where did my checking balance go?") for immediate self-serve answers.
-3. If you cannot solve the problem yourself, use the **Report an Issue** button to formally submit a ticket to your teacher.
+1. Select **Help & Support** in the sidebar.
+2. Open **Knowledge Base** and choose a guide or troubleshooting article.
+3. For a general problem, open **Report an Issue** and choose **Report General Issue**. For a specific transaction or attendance entry, use the report icon on that record.
 
 ## Important Notes
-> [!TIP]
-> **Check your History:** Before submitting a report about missing money, always double-check your **Accounts > Transactions** tab. Often, an automatic rent deduction or insurance premium is the culprit, not a bug.
+
+**Check your History:** Before submitting a report about missing money, always double-check your **Accounts > Transactions** tab. Often, an automatic rent deduction or insurance premium is the culprit, not a bug.
 
 ## Related guides
+
 - [Student Help and Support Guides](../../../diagnostics/student.md)

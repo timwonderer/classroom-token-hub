@@ -12,5 +12,6 @@ keywords: [store, purchases, redemption]
 This section covers browsing items and tracking redemptions.
 
 ## Store basics
+
 - [Browse and Buy Items](browse-buy.md)
 - [Track Redemptions](redemption-status.md)

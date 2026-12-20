@@ -33,6 +33,7 @@ from app.feats.prod import record_attendance_session
 from app.models import AttendanceReasonCode, ClassEconomy, Seat
 from app.services.context_resolver import CanonicalContext
 from app.utils.canonical_temporal_resolver import utc_now
+from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import (
     admin_delete_class,
     admin_set_current_class,
@@ -312,6 +313,10 @@ def test_DOM_IDEN_002_item2__unclaimed_seat_work_does_not_show_it(client, app):
     classroom = initialize_as_teacher("chemistry_p1", client, app, with_payroll_settings=False)
     unclaimed = classroom.students[0]
     _record_completed_work(classroom, unclaimed.seat.id)
+    # The direct FEAT call runs in pytest-flask's request, outside the client.
+    from flask import session
+    with client.session_transaction() as signed_in:
+        session.update(signed_in)
     _unclaim(classroom, unclaimed)
 
     assert _notice(client.get("/admin/")) is None
@@ -469,7 +474,7 @@ def test_INV_ARC_013__the_last_acknowledged_class_and_its_teacher_can_be_destroy
     teacher_seat_id = classroom.teacher_seat.id
 
     response = admin_delete_class(
-        client, **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
+        client, **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
     )
     assert response.status_code == 200, response.get_data(as_text=True)
     assert response.get_json().get("account_deleted") is True

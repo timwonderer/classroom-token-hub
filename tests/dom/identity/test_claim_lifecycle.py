@@ -81,6 +81,10 @@ def test_batch_namesakes_get_system_codes_and_bind(client):
     ).order_by(Seat.id)]
     # Client-supplied codes are ignored; the system assigns distinct ones.
     assert len(codes) >= 2 and len(set(codes)) == len(codes) and 'ONE' not in codes
+    from flask import session
+    from tests.helpers.canonical_session import set_canonical_context
+    set_canonical_context(session, user_id=source.students[0].user.id,
+                          class_id=source.class_id, seat_id=source.students[0].seat.id, role="student")
     result = bind_authenticated_student_to_class(
         user_id=source.students[0].user.id, join_code=target.join_code,
         first_name='New', last_name='Student', dedupe_code=codes[-2],

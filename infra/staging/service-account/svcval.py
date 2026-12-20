@@ -20,7 +20,7 @@ RESULTS = f"{STAGE}/results.jsonl"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNIT_REPO = os.path.normpath(os.path.join(HERE, "../../production/classroom-economy.service"))
 SOP_DEFAULT = "/opt/classroom-economy/docs/STANDARD_OPERATING_PROCEDURES/DEPLOYMENT/SOP-DEP-002_Production_Transition_Runbook.md"
-UNIT_INSTALLED = f"/etc/systemd/system/{SVC}.service"
+UNIT_INSTALLED = f"/usr/local/lib/systemd/system/{SVC}.service"  # /etc/systemd/system stays free for `systemctl mask`
 ZERO_CAP = "0" * 16
 LOG_PAT = r"Permission denied|Read-only file system|PermissionError|EACCES|EROFS|Errno 13|Errno 30"
 
@@ -309,9 +309,9 @@ class ToolMissing(RuntimeError):
     pass
 
 
-def sh(argv, timeout=60, stdin=None):
+def sh(argv, timeout=60, stdin=None, cwd=None):
     try:
-        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, stdin=stdin if stdin is not None else subprocess.DEVNULL)
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, stdin=stdin if stdin is not None else subprocess.DEVNULL, cwd=cwd)
     except FileNotFoundError:
         raise ToolMissing(f"tool missing: {argv[0]}")
     return p.returncode, p.stdout, p.stderr
@@ -815,18 +815,26 @@ def sub_logs(a):
     return R.finish(["F0", "F1", "F2", "F3"])
 
 
+def launched_from(argv, env_root):
+    """Gunicorn was started from a venv under env_root: its interpreter or script (argv[0:2]) sits in a
+    directory under it. Only the directory is resolved: a venv's python links to the system binary, so
+    /proc/<pid>/exe never points into the venv."""
+    root = os.path.realpath(env_root) + "/"
+    return any(x.startswith("/") and os.path.realpath(os.path.dirname(x)).startswith(root) for x in argv[:2])
+
+
 def sub_rollback_state(a):
     R = Rec("rollback-state")
     main, worker, pids = service_ctx()
     R.chk("H3-ACTIVE", "ACTUAL", "service", lambda: (lambda s: yn(s == "active", s))(sh(["systemctl", "is-active", SVC])[1].strip()))
     R.chk("H3-UID", "ACTUAL", "service", lambda: (lambda u: yn(set(u) == {0} and len(u) >= 1, f"uids of {len(pids)} cgroup pids: {sorted(set(u))}"))([parse_status(status_text(p))["uid"][0] for p in pids]))
-    R.chk("H3-PATH", "ACTUAL", "service", lambda: (lambda c, e: yn(c == a.old_root and e.startswith(a.old_env), f"cwd={c} exe={e}"))(
-        os.readlink(f"/proc/{main}/cwd"), os.path.realpath(f"/proc/{main}/exe")))
+    R.chk("H3-PATH", "ACTUAL", "service", lambda: (lambda c, l, e: yn(c == a.old_root and launched_from(l, a.old_env), f"cwd={c} launcher={l[:2]} exe={e}"))(
+        os.readlink(f"/proc/{main}/cwd"), open(f"/proc/{main}/cmdline", "rb").read().decode().split("\0"), os.path.realpath(f"/proc/{main}/exe")))
     R.chk("H3-HEALTH", "ACTUAL", "service", lambda: (lambda o: yn(o[1].strip() == "ok", f"rc={o[0]} body={o[1].strip()[:20]}"))(sh(["curl", "-fsS", "-m", "3", "http://127.0.0.1:8000/health"])))
     R.chk("H3-NOISOLATION", "ACTUAL", "service", lambda: (lambda g: yn(g == "READABLE", f"service reads synthetic credential: {g} (isolation claim TERMINATED in rollback state)"))(probe("svc", "read", a.cred, real_ctx())))
     def head():
-        out = sh([f"{a.old_root}/venv/bin/flask", "db", "heads"], timeout=120)[1].strip().splitlines()
-        cur = sh([f"{a.old_root}/venv/bin/flask", "db", "current"], timeout=120)[1].strip().splitlines()
+        out = sh([f"{a.old_root}/venv/bin/flask", "db", "heads"], timeout=120, cwd=a.old_root)[1].strip().splitlines()
+        cur = sh([f"{a.old_root}/venv/bin/flask", "db", "current"], timeout=120, cwd=a.old_root)[1].strip().splitlines()
         h = [l.split()[0] for l in out if l.strip()]; c = [l.split()[0] for l in cur if l.strip()]
         return yn(len(h) == 1 and h == c and (not a.alembic_before or c == [a.alembic_before]), f"heads={h} current={c} before={a.alembic_before}")
     R.chk("H3-HEAD", "ACTUAL", "database", head)
@@ -856,7 +864,15 @@ def latest_runs(rows):
     return res, exp
 
 
-SCHED_STATIC = {"seed": ["seed:distinct_classes"], "layer1": ["layer1:lock_held", "layer1:lock_still_held"],
+# Canonical job lists (pinned to scheduler_validation.ORDER and SCHEDULED_JOB_SPECS by a test): a --only or
+# --no-smoke run lacks some of these ids and so can never yield a passing section.
+SCHED_JOBS = ["close_prior_day_hall_pass_requests", "rent_reconciliation", "automatic_payroll", "store_item_expiry",
+              "insurance_expiry", "expired_teacher_signups", "ledger_settlement", "savings_interest_payout"]
+SCHED_SMOKE = ["expire_credential_operations", "stale_teacher_accounts", "enforce_daily_limits", "database_maintenance",
+               "audit_invariant_check", "insurance_renewal", "collective_goal_expiry"]
+SCHED_STATIC = {"seed": ["seed:distinct_classes"] + [f"seed:{j}" for j in SCHED_JOBS],
+                "layer1": ["layer1:lock_held", "layer1:lock_still_held"] + [f"layer1:{j}" for j in SCHED_JOBS]
+                + [f"layer1:smoke:{j}" for j in SCHED_SMOKE],
                 "layer2": ["layer2:heartbeat_changes", "layer2:single_lock_holder", "layer2:second_instance_no_scheduler",
                            "layer2:restart_new_pid", "layer2:registration_matches_specs", "layer2:restart_lock_holders", "layer2:heartbeat_after_restart"]}
 
@@ -948,7 +964,22 @@ def main(argv=None):
     try:
         return a.fn(a)
     except Exception as e:   # a broken harness is a FAIL, never a PASS
-        print(f"HARNESS EXCEPTION {type(e).__name__}: {e}\n{a.cmd.upper()} VERDICT: FAIL"); return 1
+        print(f"HARNESS EXCEPTION {type(e).__name__}: {e}")
+        name = a.cmd if isinstance(a.cmd, str) else "svc-exec"   # svc-exec's own `cmd` argument shadows the subcommand
+        record_exception(getattr(a, "sub", None) if name == "ingest" else name, e)
+        print(f"{name.upper()} VERDICT: FAIL"); return 1
+
+
+def record_exception(sub, e):
+    """Write the raising run as ERR, so it supersedes an earlier passing run of the same section."""
+    if sub not in EXPECTED_SUBS:
+        return
+    try:
+        R = Rec(sub)
+        R.chk("HARNESS-EXCEPTION", "HARNESS", "-", lambda: ("ERR", f"{type(e).__name__}: {e}"))
+        R.finish()
+    except Exception as w:
+        print(f"could not record the failed run: {type(w).__name__}: {w}")
 
 
 if __name__ == "__main__":

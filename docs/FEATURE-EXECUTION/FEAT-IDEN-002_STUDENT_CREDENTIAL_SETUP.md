@@ -3,7 +3,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| FEAT-IDEN-002 | 2.3 | 2026-10-01 | 2.2 | Normative | ACTIVE |
+| FEAT-IDEN-002 | 2.4 | 2026-12-16 | 2.3 | Normative | ACTIVE |
 
 ---
 
@@ -79,9 +79,12 @@ For initial claim, the FEAT MUST:
 * Read the `Seat` matching the session's `seat_id` without a lock, only to learn its `class_id`. That
   `class_id` comes from the database, never from the request. A Seat's `class_id` is fixed at provisioning:
   bindings do not migrate between classes (DOM-IDEN-005 §VIII), and no command reassigns it.
-* Lock that `ClassEconomy` row, then lock and reload the `Seat`, and use `class_id` from the locked Seat.
-  The class lock is always taken before the Seat lock, the order every class-scoped command uses. A Seat
-  deleted between the read and the lock fails with `INVALID_SEAT_STATE`.
+* Lock and reload the Seat by the discovered class_id and seat_id, then lock
+  the matching ClassEconomy. Recheck both rows, vacancy, role, claim generation,
+  current onboarding proof and deadline after waiting. Missing or changed scope
+  fails closed with `INVALID_SEAT_STATE`. Apply this order to initial setup
+  staging as well as completion. The new User and its pointers are created only
+  after the scoped rows are secured. Recovery remains User-only.
 * Resolve no `User`. None exists for an initial claim, and none may be inferred (DOM-IDEN-005 §VII).
 
 ---
@@ -386,6 +389,8 @@ Before code review, verify:
 
 ## XII. Amendments
 
+**Ratified v2.4 · 2026-12-16 · #1972.** Acquire initial claim Seat before Class while preserving principal-only recovery.
+
 Revisions to this document SHALL:
 
 1. Increment the version.
@@ -426,4 +431,4 @@ Added the `setup_token` / `setup_generation` inputs; the username lookup digest 
 
 ## Claim verification lifetime
 
-For initial claim only, lock the resolved class and Seat and recheck that the Seat remains unclaimed and the signed onboarding session contains the current integer `claim_generation`. Missing or stale generations fail closed without provisioning a User or changing credentials. Recovery continues to use only its server-validated User authorization nonce.
+For initial claim only, lock the resolved Seat then its class and recheck that the Seat remains unclaimed and the signed onboarding session contains the current integer `claim_generation`. Missing or stale generations fail closed without provisioning a User or changing credentials. Recovery continues to use only its server-validated User authorization nonce.

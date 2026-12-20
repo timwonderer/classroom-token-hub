@@ -11,39 +11,47 @@ related:
 
 # Transactions and Banking Troubleshooting
 
-Diagnostic guide for resolving errors with ledgers, student balances, and banking transfers.
-
 ## Balances look wrong
 
 ### Symptoms
+
 - A student reports having less or more money than expected.
 - The class total net worth looks incorrect.
 
-### Causes & Solutions
-**Cause 1: Wrong class context**
-- **Check:** Confirm which class the student is actively viewing on their dashboard.
-- **Fix:** Balances are strictly isolated per join code. A student might be looking at their Period 1 balance instead of Period 2.
+### What to check
 
-**Cause 2: Voided transactions**
-- **Check:** Check the student's transaction ledger for voided entries.
-- **Fix:** Voided transactions are removed from the totals but remain visible in the ledger for transparency.
+**Wrong class context**
+
+- **Check:** Confirm which class the student is actively viewing on their dashboard.
+- **Fix:** Balances are isolated by class. A student might be looking at their Period 1 balance instead of Period 2.
+
+**Reversed purchases**
+
+- Find the original charge and the matching credit. Both stay in the history.
+- Check the account and date filters if only one entry appears.
 
 ## Students cannot transfer funds
 
 ### Symptoms
+
 - Students cannot move money between Checking and Savings.
 - The transfer button is greyed out or errors upon submission.
 
-### Causes & Solutions
-**Cause 1: Banking disabled**
-- **Check:** Open **Class Tools → Economy Features** for that class period.
-- **Fix:** Enable Banking for the period.
+### What to check
 
-**Cause 2: Insufficient funds or wrong passphrase**
+**Wrong class selected**
+
+- **Check:** Confirm the student is viewing the intended class.
+- **Fix:** Switch to that class and try the transfer again. Banking is a core feature.
+
+**Insufficient funds or wrong passphrase**
+
 - **Check:** Ask the student if they see a specific error.
-- **Fix:** Students must enter their exact passphrase and have enough funds in the source account to transfer. 
+- **Fix:** Check the displayed error. Students need enough funds in the source account to transfer.
 
 ## When to Contact Support
+
 Report this issue if:
-- A voided transaction still actively affects the mathematical balance totals.
+
+- A confirmed purchase reversal has no matching credit after you clear the filters.
 - Interest algorithms miscalculate payouts or post infinite loops.

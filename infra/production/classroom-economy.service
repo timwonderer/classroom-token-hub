@@ -1,4 +1,6 @@
-# Repository copy of the production unit, installed BY HAND at /etc/systemd/system/classroom-economy.service.
+# Repository copy of the production unit, installed BY HAND at /usr/local/lib/systemd/system/classroom-economy.service.
+# /etc/systemd/system must hold no file for this unit (move the old one to /root/cth-rollback first): it would
+# override this copy, and `systemctl mask` needs that path free for its /dev/null symlink.
 # No drop-ins should override it. The app runs as cthapp and cannot read /root.
 [Unit]
 Description=Classroom Token Hub

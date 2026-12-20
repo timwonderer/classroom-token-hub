@@ -4,25 +4,16 @@ category: features
 subcategory: teacher-classroom
 roles: [teacher]
 description: Work one student's record — balances, transactions, items, attendance, payroll, hall passes — and hand out the codes they need to claim or recover their account.
-keywords: [student detail, void transaction, hall pass adjustment, reset code, recovery, edit student, teacher notes, setup status, join code]
-related:
-  - user-guides/features/teacher/classroom/students-overview
-  - user-guides/features/teacher/economy/transactions
-  - user-guides/features/teacher/classroom/attendance-corrections
-  - user-guides/diagnostics/teacher/students
+keywords: [student detail, reverse transaction, hall pass adjustment, reset code, recovery, edit student, teacher notes, setup status, join code]
 ---
 
 # Student Detail Page
 
-## Overview
-
 Selecting a student from **Students** opens their detail page. Everything the app knows about that one student in this class is here, split across six tabs.
 
-Two things on this page cannot be done anywhere else: **voiding a single transaction** and **adjusting a student's hall-pass balance by hand**.
+You can adjust the student’s hall-pass balance and review eligible purchases for reversal.
 
-## Step-by-step instructions
-
-### Reading the header
+## Reading the header
 
 Four cards run across the top:
 
@@ -37,7 +28,7 @@ If the student has anything covered by rent, an **Active Rent Privileges** panel
 
 **Edit Student** is at the top right. **Back** returns you to the roster.
 
-### Overview tab
+## Overview tab
 
 **Student Information** lists Name, **Setup Status**, Insurance, and **Join Code(s)**.
 
@@ -56,7 +47,7 @@ Two alert cards appear on this tab only when they apply.
 
 **Account Recovery In Progress** (red) shows when you have issued a reset code. It displays the code in large monospace, the join code, and the exact time the code expires, with the instruction that the student goes to the login page and clicks **"I can't log into my account"**.
 
-### Transactions tab
+## Transactions tab
 
 The tab label carries a count. The table shows **Date**, **Type**, **Account**, **Amount**, **Description**, **Status**, and **Actions**.
 
@@ -72,19 +63,19 @@ Reversing a store purchase also removes every item it paid for, including hall p
 
 **Reverse** appears only on entries that can be reversed. It doesn't appear on rent or insurance payments, on immediate-use items, privileges or insurance purchases, on refunds or the "item removed" entry a reversal adds, or on entries already reversed.
 
-### Items tab
+## Items tab
 
 Everything the student owns, with a status badge: **Purchased**, **Processing**, **Redeemed**, **Expired**, **Revoked**, **Used**, or **Approved**. Redemption itself is handled in [Store Redemptions](../economy/store-redemptions.md).
 
-### Attendance tab
+## Attendance tab
 
-The full attendance record for this student. The table caps at 50 rows and tells you when it has — *Showing most recent 50 records out of N total*. Corrections are made from the attendance screens, not here; see [Fix Attendance Errors](attendance-corrections.md).
+Expand work intervals to see the original scans and payroll evidence. Use **Older intervals** or **Newest intervals** to navigate. When available, **Invalidate work interval** opens a correction preview. Invalidation is permanent. See [Fix Attendance Errors](attendance-corrections.md).
 
-### Payroll tab
+## Payroll tab
 
 Three counters — **Total Earnings**, **Payroll Deposits**, **Manual Credits** — over a **Recent Earnings** table of the last 20 entries with Date, Type, Amount, and Description.
 
-### Settings tab
+## Settings tab
 
 **Hall Pass Management**, showing the current balance and a form to change it:
 
@@ -94,7 +85,7 @@ Three counters — **Total Earnings**, **Payroll Deposits**, **Manual Credits** 
 
 Removing does not erase history. It records a reversal against passes the student has not used yet, so a pass already spent cannot be taken back.
 
-### Editing the student
+## Editing the student
 
 **Edit Student** opens a modal with:
 
@@ -104,7 +95,7 @@ Removing does not erase history. It records a reversal against passes the studen
 
 Resetting a student's login is not part of this modal. Use **Generate reset code** on the Overview tab.
 
-### Resetting a student's login
+## Resetting a student's login
 
 **Generate reset code** issues an 8-character reset code that expires in **10 minutes**. The code is flashed to you immediately and also appears in the red **Account Recovery In Progress** card on the Overview tab until it expires. It only works for a student whose account is set up; a Pending student claims their seat instead.
 
@@ -112,20 +103,17 @@ The student then goes to the login page, selects **"I can't log into my account"
 
 ## Important notes
 
-> [!IMPORTANT]
-> **A reset is not a re-claim.** Resetting does not delete the account or return it to Pending. The student's balances, items, and history are untouched; only their login credentials are replaced.
+**A reset is not a re-claim.** Resetting does not delete the account or return it to Pending. The student's balances, items, and history are untouched; only their login credentials are replaced.
 
 > [!WARNING]
 > **Reset codes expire in 10 minutes.** Issue one when the student is in front of you and ready to use it. If it lapses, select **Generate a new reset code** for a fresh one.
 
 > [!CAUTION]
-> **Voiding is per-transaction and immediate.** There is one confirmation dialog and no undo. If you meant to correct an amount rather than cancel the entry, void it and post a replacement so the record shows what happened.
+> **Reversals are final.** Check the student, purchase, and amount before confirming.
 
-> [!NOTE]
-> **Insurance status is derived from active coverage.** The page shows the current policy title for an active insurance entitlement and shows *None* when the student has no active coverage.
+**Insurance status is derived from active coverage.** The page shows the current policy title for an active insurance entitlement and shows *None* when the student has no active coverage.
 
-> [!NOTE]
-> **Account recovery uses the roster name and class join code.** The app does not collect or store a date of birth.
+**Student login reset uses the reset code.** The student does not need to enter their roster name or join code for this step.
 
 ## Related guides
 

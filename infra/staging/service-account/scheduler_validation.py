@@ -8,8 +8,12 @@ Never run in production. Every result is one JSON line
   FLASK_ENV=development (FEAT-TEST-SETUP is refused otherwise; owner decision D7).
 * ``layer1`` (kind RECONSTRUCTED) runs each job function once, then again, in the
   current process. The harness runs it under nsenter+setpriv as the service
-  account. It refuses to run unless some other session holds the scheduler's
-  advisory lock. Proof is a class-scoped query, before / after / rerun.
+  account. It refuses to run unless the scheduler's advisory lock is held by
+  the rehearsal blocker: a separate session with application_name
+  ``cth-rehearsal-blocker`` (e.g. ``PGAPPNAME=cth-rehearsal-blocker psql``
+  running ``select pg_advisory_lock(<SCHEDULER_LOCK_KEY>)`` and left open). A live
+  scheduler holding the lock would run jobs alongside the fixtures, so it does
+  not count. Proof is a class-scoped query, before / after / rerun.
 * ``layer2`` (kind ACTUAL) observes the real scheduler under gunicorn. Evidence
   counts only after a window-start marker taken at the start of each check: the
   byte offset of the log, so no clock is read here.
@@ -37,6 +41,7 @@ LOCK_SQL = (
     "select count(*)||' '||count(distinct pid) from pg_locks where locktype='advisory' "
     "and granted and objsubid=1 and ((classid::bigint<<32)|objid::bigint)={key}"
 )
+BLOCKER_APP = "cth-rehearsal-blocker"
 DEFAULT_STATE = "/run/classroom-economy/sched-validation-state.json"
 DEFAULT_HEARTBEAT = "/run/classroom-economy/scheduler-heartbeat.json"
 ERROR_RE = re.compile(r' ERROR in |"level": ?"ERROR"')
@@ -88,9 +93,19 @@ def count_lines(lines, needle) -> int:
     return sum(needle in line for line in lines)
 
 
+def log_message(line: str) -> str:
+    """The record's message: the ``message`` field under LOG_FORMAT=json, else the whole text line."""
+    if line.lstrip().startswith("{"):
+        with contextlib.suppress(ValueError):
+            d = json.loads(line)
+            if isinstance(d, dict) and isinstance(d.get("message"), str):
+                return d["message"]
+    return line
+
+
 def registration_diff(lines, expected_ids):
     """(verdict, observed): the one registration line after the marker vs SCHEDULED_JOB_SPECS."""
-    hits = [m.group(1) for line in lines for m in [re.search(r"Scheduled tasks initialized: (.*)$", line)] if m]
+    hits = [m.group(1) for line in lines for m in [re.search(r"Scheduled tasks initialized: (.*)$", log_message(line))] if m]
     if not expected_ids:
         raise EvidenceError("no expected ids")
     if not hits:
@@ -276,6 +291,7 @@ def _seed_store(app):
     from tests.dom.entitlement.helpers import purchase_entitlement_item
     from tests.helpers import temporal
     from tests.helpers.class_domain import enable_class_feature
+    from tests.helpers.canonical_classroom import login_student
     from tests.helpers.classroom_initializer import initialize_as_student
     from tests.helpers.store_products import publish_store_product
     client = app.test_client()
@@ -288,6 +304,8 @@ def _seed_store(app):
     from app.extensions import db
     db.session.commit()
     with temporal.pinned_clock(temporal.shifted(temporal.now(), hours=1)):  # store feature effective_at is just ahead
+        # A student session lasts SESSION_TIMEOUT_MINUTES, now checked against the clock: sign in again an hour on.
+        login_student(client, s)
         _browser_csrf(client)
         r = purchase_entitlement_item(client, policy_uuid=p.policy_uuid, passphrase=s.passphrase)
     assert r.get_json()["status"] == "success"
@@ -407,7 +425,10 @@ def lock_held_by_other(session):
     ex = _execute(session)
     count, pids = parse_lock_rows(ex(LOCK_SQL.format(key=int(SCHEDULER_LOCK_KEY)), {}))
     mine = int(ex(LOCK_SQL.format(key=int(SCHEDULER_LOCK_KEY)) + " and pid = pg_backend_pid()", {}).split()[0])
-    return (count, pids) == (1, 1) and mine == 0, dict(holders=count, backends=pids, self_holds=mine)
+    # Only the rehearsal blocker counts: the live scheduler also holds this lock, and it runs jobs while it does.
+    blocker = int(ex(LOCK_SQL.format(key=int(SCHEDULER_LOCK_KEY))
+                     + " and pid in (select pid from pg_stat_activity where application_name = :app)", {"app": BLOCKER_APP}).split()[0])
+    return (count, pids, blocker) == (1, 1, 1) and mine == 0, dict(holders=count, backends=pids, self_holds=mine, blocker_holds=blocker)
 
 
 def month_start_date(class_id, months_ahead):

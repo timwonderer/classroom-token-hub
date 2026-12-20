@@ -171,6 +171,74 @@ def resolve_teacher_target_seat(*, ctx, target_seat_id):
 # call these; the policy of *what* gets written lives here.
 # ---------------------------------------------------------------------------
 
+def lock_principal(user_id, role):
+    """Refresh even a principal already loaded by the request's session hook."""
+    return (User.query.filter_by(id=user_id, user_role=role)
+            .populate_existing().with_for_update().one_or_none())
+
+
+def session_is_current(user, session_nonce):
+    """Recheck the fixed window after the last lock wait."""
+    from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
+
+    if (user is None or not isinstance(session_nonce, str) or not session_nonce
+            or not secrets.compare_digest(user.current_session_nonce or "", session_nonce)
+            or user.current_session_expires_at is None):
+        return False
+    now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
+    return canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="earlier_than",
+        candidate=now, reference=user.current_session_expires_at,
+    ).is_earlier
+
+
+def interactive_session_is_current(user):
+    """For interactive commands, bind the locked User to the actual request."""
+    from flask import has_request_context, session
+    from app.utils.user_ids import session_user_id
+
+    if user is None:
+        return False
+    if not has_request_context():
+        return True
+    return (session_user_id(session) == user.id
+            and session_is_current(user, session.get("current_session_nonce")))
+
+
+def lock_claim_target(seat_id, claim_generation, *, class_id):
+    """FEAT-IDEN-002. An onboarding reference locates only the immutable class scope."""
+    if not class_id or seat_id is None or type(claim_generation) is not int:
+        return None
+    seat = (Seat.query.filter_by(id=seat_id, class_id=class_id, role="student")
+            .populate_existing().with_for_update().one_or_none())
+    if seat is None:
+        return None
+    classroom = (ClassEconomy.query.filter_by(class_id=class_id)
+                 .populate_existing().with_for_update().one_or_none())
+    if (classroom is None or seat.user_id is not None or seat.claimed_at is not None
+            or seat.claim_generation != claim_generation):
+        return None
+    return seat
+
+
+def lock_session_target(user_id, *, class_id, seat_id, role):
+    """FEAT-IDEN-009. Teacher → Seat → Class → student, omitting unused roles."""
+    if role not in ("teacher", "student") or not class_id or not seat_id:
+        return None
+    teacher = lock_principal(user_id, role) if role == "teacher" else None
+    seat = (Seat.query.filter_by(id=seat_id, class_id=class_id, user_id=user_id, role=role)
+            .populate_existing().with_for_update().one_or_none())
+    if seat is None:
+        return None
+    classroom = (ClassEconomy.query.filter_by(class_id=class_id)
+                 .populate_existing().with_for_update().one_or_none())
+    if classroom is None:
+        return None
+    if role == "teacher":
+        return teacher if classroom.teacher_user_id == user_id else None
+    return lock_principal(user_id, role) if seat.claimed_at is not None else None
+
+
 def establish_teacher_session_fields(user: User, *, started_at, expires_at) -> str:
     """Write the teacher's fixed session window and a fresh nonce (DOM-IDEN-003).
 
@@ -262,7 +330,7 @@ def revoke_signed_in_session(user_id, nonce: str) -> bool:
     _require_feat("FEAT-IDEN-009")
     if not nonce:
         return False
-    user = User.query.filter_by(id=user_id).with_for_update().one_or_none()
+    user = User.query.filter_by(id=user_id).populate_existing().with_for_update().one_or_none()
     if user is None or user.current_session_nonce != nonce:
         return False
     user.current_session_nonce = None

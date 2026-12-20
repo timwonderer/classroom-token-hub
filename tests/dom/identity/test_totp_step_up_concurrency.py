@@ -24,11 +24,9 @@ import pytest
 from sqlalchemy import text
 
 from app import db
-from app.feats.base import FEATContext
 from app.feats.credential_operations_feat import authorize_totp_replacement
 from app.models import CredentialOperation, CredentialOperationStage, User
 from app.services import credential_lifecycle as lifecycle
-from app.services.context_resolver import BoundaryContext
 from tests.dom.identity.test_totp_step_up_evidence import AWAITING, Rig, at, base, rig, text as instant  # noqa: F401
 from tests.helpers import temporal
 from tests.helpers.passkey import fake_passwordless  # noqa: F401  (fixture)
@@ -256,13 +254,17 @@ def _destroy_stale(user_id):
         user_id=user_id, correlation_id=f"corr_{uuid.uuid4().hex}", idempotency_key=f"stale:{uuid.uuid4().hex}")
 
 
-def _destroy_account(user_id):
-    from app.services.teacher_destruction import _destroy_teacher_account_rows
+def _destroy_account(rig):
+    from tests.dom.identity.helpers import valid_destruction_gate
+    from tests.helpers.destruction import manual_proof
+
+    payload = dict(request_type="account", **valid_destruction_gate("DELETE MY ACCOUNT"),
+                   **manual_proof(rig.client))
+    db.session.remove()
 
     def run():
-        with FEATContext("FEAT-IDEN-007", idempotency_key=f"test:destroy:{uuid.uuid4().hex}"):
-            return _destroy_teacher_account_rows(
-                canonical_context=BoundaryContext(user_id=user_id, actor_role="teacher"))
+        result = rig.client.post("/admin/account-delete", data=payload)
+        assert result.status_code == 302 and result.location.endswith("/admin/login")
     return run
 
 
@@ -275,8 +277,9 @@ def test_FEAT_IDEN_106__destruction_waits_on_the_principal_lock_before_touching_
     if entry == "stale_purge":
         from app.services import teacher_lifecycle
         monkeypatch.setattr(teacher_lifecycle, "teacher_account_is_stale", lambda user, now: True)
-    destroy = _destroy_account(raced.user_id) if entry == "account_destruction" else _destroy_stale(raced.user_id)
     class_id = raced.classroom.class_id
+    with temporal.pinned_clock(at(base, 30_000)):
+        destroy = _destroy_account(raced) if entry == "account_destruction" else _destroy_stale(raced.user_id)
     token = raced.token(10_000, 70_000, base)
     holding, release, restore = _pause_consumption_after_the_principal_lock(monkeypatch)
 

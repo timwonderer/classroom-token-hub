@@ -410,32 +410,29 @@ def run_automatic_payroll_job():
 
 
 def run_audit_invariant_check_job():
-    """Nightly audit chain integrity verification.
+    """Nightly audit chain integrity verification (DOM-OPS-002 §6.3).
 
-    Walks all active class chains and the system chain, recomputing HMAC
-    signatures and verifying hash continuity. The result is consumed by the
-    Operations status-signal pipeline.
+    Dispatches one read-only execution per chain scope, each walking its chain
+    completely to the head (DOM-OPS-001 INV-OPS-005A), then appends one
+    aggregate run record. ``/health/status`` derives ``invariant_verification``
+    from that record. Nothing here names a class except by public reference.
     """
     logger = logging.getLogger(__name__)
     logger.info("Starting nightly audit invariant check")
     try:
-        from app.utils.audit_verifier import run_full_invariant_check, record_integrity_verification
-        results = run_full_invariant_check()
-        record_integrity_verification(results)
-
-        passing = all(r.state == "VERIFIED" for r in results)
-        if passing:
-            logger.info(
-                "Audit invariant check passed: %d chain(s) verified", len(results)
-            )
+        from app.utils.audit_verifier import record_verification_run, run_verification_dispatch
+        run = run_verification_dispatch()
+        recorded = record_verification_run(run)
+        summary = (
+            "Audit invariant check: %d chain(s); verified %d, invalid %d, degraded %d, "
+            "dispatch failed %d; evidence %s"
+        )
+        values = (run.scopes, run.verified, run.invalid, run.degraded, run.dispatch_failed,
+                  "recorded" if recorded else "NOT recorded")
+        if run.invalid or run.degraded or run.dispatch_failed or not recorded:
+            logger.error(summary, *values)
         else:
-            failed = [r for r in results if r.state != "VERIFIED"]
-            logger.error(
-                "Audit invariant check FAILED: %d/%d chain(s) invalid — %s",
-                len(failed),
-                len(results),
-                [{"scope": r.chain_scope, "type": r.failure_type} for r in failed],
-            )
+            logger.info(summary, *values)
     except Exception:
         logger.exception("Audit invariant check job encountered an unhandled error")
 

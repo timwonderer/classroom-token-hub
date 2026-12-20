@@ -170,6 +170,31 @@ def current_daily_limit_seconds(class_id: str, *, as_of=None) -> int | None:
     return daily_limit_seconds(current_payroll_setting(class_id, as_of=as_of))
 
 
+def daily_limit_seconds_lookup(class_id: str):
+    """``instant -> daily limit in force then`` from one read of the class's settings.
+
+    For a reader that asks about many instants at once (the teacher attendance
+    log): the class's setting history is read once, and each instant is answered
+    in memory by the same rule as :func:`payroll_setting_effective_at` -- the
+    greatest ``effective_date`` at or before the instant, then the latest
+    ``created_at`` -- so the answer always equals
+    ``current_daily_limit_seconds(class_id, as_of=instant)``. None means no
+    setting was in force, or the one in force sets no limit.
+    """
+    history = payroll_setting_history(class_id)  # newest effective first, then newest created
+
+    def limit_at(instant) -> int | None:
+        for row in history:
+            if not canonical_temporal_resolver(
+                SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+                candidate=row.effective_date, reference=instant,
+            ).is_later:
+                return daily_limit_seconds(row)
+        return None
+
+    return limit_at
+
+
 def append_payroll_setting(
     *, class_id: str, settings_data: dict, effective_date, created_at
 ) -> PayrollSettings:

@@ -12,5 +12,6 @@ keywords: [banking, checking, savings, transfers]
 This section covers balances, transfers, and interest.
 
 ## Accounts
+
 - [Accounts and Transfers](accounts-transfers.md)
 - [Savings Interest](savings-interest.md)

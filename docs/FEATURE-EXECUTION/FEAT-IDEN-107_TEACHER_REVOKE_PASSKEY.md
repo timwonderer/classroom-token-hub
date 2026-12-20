@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| FEAT-IDEN-107 | 1.5 | 2026-11-27 | 1.4 | Normative |
+| FEAT-IDEN-107 | 1.6 | 2026-12-16 | 1.5 | Normative |
 
 ## I. Purpose
 
@@ -45,8 +45,8 @@ retirement, lock/revalidate current principal, generation, operation stage and s
 hard-delete only the selected local binding, advance generation, invalidate sessions and
 outstanding challenges/grants, consume completion and emit ACT-IDEN-107 atomically.
 
-Provider failure leaves ordinary removal incomplete; do not use account destruction's
-provider-failure exception. After remote retirement, database failure is recoverable
+Provider failure leaves ordinary removal incomplete.
+After remote retirement, database failure is recoverable
 coordination, not restoration of the old passkey. Session expiry cannot grant discretion,
 but FEAT-IDEN-108 can finish the exact recorded obligation. Supersession permits cleanup
 only and cannot invalidate a newer session again.
@@ -71,6 +71,8 @@ concurrent and repeated completion, supersession, session expiry and later-sessi
 preservation, refusal to revoke the only passkey. Retain GHSA remote-before-local and local-binding regression coverage.
 
 ## IX. Amendment
+
+**Ratified v1.6 · 2026-12-16 · #1972.** Preserve remote-first ordinary removal independently of teacher destruction.
 
 Increment version and effective date, preserve the INV → DOM → FEAT hierarchy,
 and update SOP-DOC-001 and dependent references. The 2026-11-26 revision widens scope to sysadmin principals and refuses revocation of the only activated passkey (DOM-IDEN-003 §VII.A). The 2026-11-23 revision records

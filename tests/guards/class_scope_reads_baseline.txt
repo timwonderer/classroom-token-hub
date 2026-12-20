@@ -2,11 +2,9 @@
 # `path::function::Model count`. Lower or delete a line when you scope a query; never raise one or add one.
 # Many are scoped some other way (a class-specific id, a lock row, a join); none has been reviewed here.
 app/feats/assess_obligation_feat.py::assess_obligation::ObligationAssessment 1
-app/feats/class_configuration/feat_class_001_create_class_boundary.py::_execute_create_class_boundary_impl::ClassEconomy 1
 app/feats/class_configuration/feat_class_004_feature_enablement.py::_withdraw_untouched_advance_rent::ObligationAssessment 1
 app/feats/direct_entitlement_grant_feat.py::_execute_direct_grant_impl::Seat 1
 app/feats/entitlement_lifecycle_feat.py::_lock_pending_action::PendingAction 1
-app/feats/identity_feat.py::activate_student_credentials::Seat 1
 app/feats/identity_feat.py::unclaim_student_seat::IdentityProfile 1
 app/feats/insurance_claim_feat.py::_enforce_transaction_submission::EntitlementEvent 1
 app/feats/insurance_coverage_renewal_feat.py::list_renewable_insurance_entitlements::EntitlementEvent 2
@@ -59,12 +57,6 @@ app/services/obligations_service.py::get_satisfaction_events::ObligationAssessme
 app/services/obligations_service.py::get_withdrawal_event::ObligationAssessment 1
 app/services/payroll/settings.py::classes_with_payroll_settings::PayrollSettings 1
 app/services/store_policy_resolver.py::StorePolicyResolver.resolve_store_item::StoreProduct 1
-app/services/teacher_destruction.py::_delete_teacher_insurance_rows::ClassEconomy 1
-app/services/teacher_destruction.py::_delete_teacher_issue_rows::ClassEconomy 1
-app/services/teacher_destruction.py::_delete_teacher_rent_rows::ClassEconomy 1
-app/services/teacher_destruction.py::_delete_teacher_residual_ownership_rows::ClassEconomy 1
-app/services/teacher_destruction.py::_delete_teacher_settings_activity_and_audit_rows::ClassEconomy 1
-app/services/teacher_destruction.py::_destroy_teacher_account_rows::ClassEconomy 1
 app/services/tlcp.py::create_ticket_correlation_pack::ActorRequestTrace 1
 app/services/tlcp.py::persist_request_trace::ActorRequestTrace 3
 app/services/tlcp.py::seat_log_ref::Seat 1

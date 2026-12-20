@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.82 | 2026-12-09 | 3.81 | Normative |
+| SOP-DOC-001 | 3.85 | 2026-12-20 | 3.84 | Normative |
 
 ---
 
@@ -148,7 +148,7 @@ Archived material is deliberately absent; see §VI.
 - [SPEC-DES-002 — HTTP Error Page Presentation](../SPEC/SPEC-DES-002_HTTP_ERROR_PAGE_PRESENTATION.md) — v1.0: presentation of application-generated HTTP error pages (layout, tokens, icons, alert levels, default theme).
 - [SPEC-DISPLAY-001 — Display Metadata Resolver](../SPEC/SPEC-DISPLAY-001_DISPLAY_IDENTITY_METADATA_RESOLVER.md)
 - [SPEC-IDEN-001 — Username Retention Verification](../SPEC/SPEC-IDEN-001_USERNAME_RETENTION_VERIFICATION.md) — incorporated by FEAT-IDEN-002; memory-only setup staging, retrieval verification and page-bound proof.
-- [SPEC-IDEN-002 — Credential Lifecycle Protocol](../SPEC/SPEC-IDEN-002_CREDENTIAL_LIFECYCLE_PROTOCOL.md) — incorporated by DOM-IDEN-003 and INV-ARC-019; lifecycle state, reconciliation, destruction budgets and validation.
+- [SPEC-IDEN-002 — Credential Lifecycle Protocol](../SPEC/SPEC-IDEN-002_CREDENTIAL_LIFECYCLE_PROTOCOL.md) — incorporated by DOM-IDEN-003 and INV-ARC-019. Covers lifecycle state, atomic teacher destruction, bounded orphan reconciliation and validation.
 - [SPEC-ECON-001 — Savings Interest Accrual and Disbursement Specification](../SPEC/SPEC-ECON-001_SAVINGS_INTEREST_ACCRUAL_AND_DISBURSEMENT_SPECIFICATION.md)
 - [SPEC-ECON-002 — Economic Policy Visibility and Disclosure](../SPEC/SPEC-ECON-002_ECONOMIC_POLICY_VISIBILITY_AND_DISCLOSURE.md)
 - [SPEC-ECON-003 — Economic Engine Calculation and Reference Specification](../SPEC/SPEC-ECON-003_ECONOMIC_ENGINE_CALCULATION_AND_REFERENCE_SPECIFICATION.md)
@@ -291,6 +291,16 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.85 (2026-12-20):**
+- Register INV-ARC-016 v2.4 and DOM-OPS-002 v1.16: integrity status is the derived `invariant_verification` outcome, produced by one read-only execution per chain scope and read by `/health/status` (D-3c, owner rulings AC-3, AC-4, AC-7).
+
+**Version 3.84 (2026-12-20):**
+- Register DOM-OPS-002 v1.15: the nightly audit chain walk runs to the stored head, and `VERIFIED` means the complete chain (D-3).
+
+**Ratified v3.83 · 2026-12-16 · #1972.** Coordinate atomic local teacher destruction and independent hourly reconciliation across INV-ARC-019 v1.9, DOM-IDEN-003 v2.17, DOM-IDEN-005 v2.5, DOM-OPS-002 v1.14, FEAT-CORE-000 v1.5, FEAT-IDEN-007 v1.2, FEAT-IDEN-106 v1.5, FEAT-IDEN-107 v1.6, FEAT-IDEN-108 v1.1 and SPEC-IDEN-002 v1.5.
+
+- Coordinate FEAT-CLASS-001 v0.3, FEAT-CLASS-006 v1.1, FEAT-IDEN-002 v2.4, FEAT-IDEN-003 v1.2, FEAT-IDEN-004 v1.5, FEAT-IDEN-006 v1.0 and FEAT-IDEN-009 v1.1 for shared membership, session and recovery lock ordering. FEAT-IDEN-007 and SPEC-IDEN-002 consume destruction authority only at commit.
 
 **Version 3.82 (2026-12-09):**
 - Register SPEC-DES-002 v1.0 and SPEC-OPS-007 v1.0: the HTTP error-page presentation and communication contracts, from the owner's error-page decisions D1–D7, the D3 review, and the 2026-12-09 rulings on the 418 page, the wait time, the safe destination for unrecognized visitors, the generic wording, and scope. Incorporated into INV-ARC-020 v1.4, DOM-OPS-001 v2.19, SPEC-DES-001 v2.7 and SPEC-OPS-004 v1.9.

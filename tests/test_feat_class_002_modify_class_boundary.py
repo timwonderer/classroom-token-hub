@@ -140,6 +140,14 @@ class TestModifyStudent:
 # ---------------------------------------------------------------------------
 
 
+def _signed_in_teacher(classroom):
+    from flask import session
+    from tests.helpers.canonical_session import set_canonical_context
+    ctx = _teacher_context(classroom)
+    set_canonical_context(session, user_id=ctx.user_id, class_id=ctx.class_id, seat_id=ctx.seat_id, role="teacher")
+    return ctx
+
+
 class TestProvisionStudentSeat:
     """Tests for the IDENTITY-owned existing-class seat provisioning FEAT."""
 
@@ -147,7 +155,7 @@ class TestProvisionStudentSeat:
         """Happy path: teacher can provision a new student seat."""
         with app.app_context():
             classroom = provision_classroom("chemistry_p1")
-            ctx = _teacher_context(classroom)
+            ctx = _signed_in_teacher(classroom)
 
             result = execute_provision_student_seat(
                 canonical_context=ctx,
@@ -221,7 +229,7 @@ class TestRemoveStudentSeat:
         """Happy path: teacher removes an unclaimed student seat."""
         with app.app_context():
             classroom = provision_classroom("chemistry_p1")
-            ctx = _teacher_context(classroom)
+            ctx = _signed_in_teacher(classroom)
 
             # First provision a new unclaimed seat (no user_id set)
             provision_result = execute_provision_student_seat(

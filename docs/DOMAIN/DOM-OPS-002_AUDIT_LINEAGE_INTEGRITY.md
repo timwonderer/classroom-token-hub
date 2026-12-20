@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |:---|:---|:---|:---|:---|
-| DOM-OPS-002 | 1.13 | 2026-11-23 | 1.12 | Constitutional |
+| DOM-OPS-002 | 1.16 | 2026-12-20 | 1.15 | Constitutional |
 
 ---
 
@@ -128,7 +128,7 @@ protected-row snapshots or fabricate an ownership/lineage proof.
 |---|---|
 | Event identifier | Independently generated random identifier; never derived from a principal, credential or request payload |
 | FEAT/action | Fixed contract/action identifiers (ACT-IDEN-101/102/105/106/107/108 and the destruction outcome) |
-| Execution mode | Interactive principal operation or system reconciliation; no principal identifier |
+| Execution mode | Interactive principal operation, system retention or system reconciliation. No principal identifier |
 | Stage transition/outcome | Closed before/after stage values and outcome category; no arbitrary metadata |
 | Timestamp | Canonical UTC occurrence time |
 | Correlation/request/idempotency identifiers | Independently generated opaque identifiers only; no identity-derived values or surviving ownership map |
@@ -168,7 +168,19 @@ event, record failure only through a separate lawful failure-audit execution, ne
 committing a partially failed mutation. External provider calls occur outside database
 transactions: persist authorized intent before the call and emit its bounded result
 in the next local step. Uncertain results are not recorded as confirmed cleanup.
-The provider-failure exception for account destruction never waives mandatory local audit.
+FEAT-IDEN-007 commits its local destruction outcome in the same transaction
+as teardown. External cleanup is unverified. A rollback leaves no success event.
+Apply the separate failure-audit rule above. No destruction intent is recorded.
+
+For FEAT-IDEN-108 orphan discovery, commit target-free system authorization
+before inventory I/O and an independent attempt event before each removal.
+Revalidate absence after that commit. Record skipped, failed, uncertain or
+verified outcomes at the next local boundary. An unmatched attempt never
+establishes success or retry authority. Stop dispatch if mandatory audit fails.
+Use only the closed envelope above. Report aggregate examined, eligible,
+attempted, verified, deferred, uncertain and failed counts outside its protected
+payload under SPEC-OPS-003. Distinguish invalid evidence from exhausted capacity.
+No per-target history, identifier-derived key or provider payload is permitted.
 
 ---
 
@@ -445,7 +457,7 @@ place of one §6.2 call per record.
 
 ### 6.3 Scheduled checks and fresh-install acceptance
 
-The existing nightly job invokes `run_full_invariant_check()` to inspect each stored head with `verify_chain(scope, limit=1000)`. It checks sequence, continuity and HMAC for the events it walks. `record_integrity_verification()` logs failures. A bounded walk can stop before the head. An empty set of scopes supplies no evidence of business execution. DOM-OPS-001 INV-OPS-005A requires independently authorized, single-class application executions and redacted results. Enumerating all stored scope identifiers within one scheduled execution does not establish that boundary.
+The nightly job inspects each stored head with `verify_chain(scope)`. The chain head is read as an independent scalar snapshot before and after the walk. The walk covers every event through one past the head and checks sequence, continuity and HMAC. `VERIFIED` is returned only when the walk ends exactly at the head (sequence, event count and hash); a head/walk disagreement is `INVALID` (`CHAIN_HEAD_MISMATCH`). A head that moves during the walk, a missing head, a missing signing key, a walk limit below the head or an infrastructure failure is `DEGRADED`; a scope whose head moves is walked once more before it is reported. A verified chain prefix is never reported as `VERIFIED`. An empty set of scopes supplies no evidence of business execution. The coordinator reads only the `chain_scope` keys of `chain_heads` and dispatches one verification execution per scope under DOM-OPS-001 INV-OPS-005A. Each execution reduces its result to state, failure type, events walked and duration before it returns; no scope or class identifier leaves it. The coordinator appends one aggregate run record (counts per state and dispatch failures, never identifiers) to append-only evidence. The derived `invariant_verification` outcome is read from the newest record by `/health/status`, which never runs a check.
 
 Fresh-install acceptance requires a known class, a protected record created by its authorized FEAT and a nonempty creation proof under §6.2 or §6.2C. Check the expected record, INSERT event, protected payload and complete chain against the expected head (sequence, event count and hash). A partial walk, empty request, absent row proof or unavailable verification cannot satisfy acceptance. Operational evidence handling and class-scoped application access follow DOM-OPS-001.
 
@@ -495,6 +507,12 @@ This taxonomy is defined as canonical in `INV-ARC-016`. The operational semantic
 ---
 
 ## 9. Amendment
+
+Version 1.16 (2026-12-20; owner rulings AC-3, AC-4, AC-7) restores the status signal for the §6.3 scheduled walk: one read-only execution per `chain_heads` scope under DOM-OPS-001 INV-OPS-005A, an append-only aggregate run record without identifiers, and the derived `invariant_verification` outcome read by `/health/status`. Supersedes 1.15's "no status signal consumes them". Public status page presentation is unchanged.
+
+Version 1.15 (2026-12-20) makes the §6.3 scheduled walk complete: it runs to the stored head and reports `VERIFIED` only for the complete chain, matching §7 and INV-ARC-016 §VI. Supersedes the 1,000-event bounded walk, which labelled a verified prefix `VERIFIED` and could not see a removed tail. Status-signal publication and INV-OPS-005A single-scope dispatch are unchanged and tracked separately.
+
+**Ratified v1.14 · 2026-12-16 · #1972.** Separate atomic destruction evidence from target-free reconciliation evidence.
 
 Version 1.12 (2026-11-15) supersedes the singleton schema and writer with derived integrity assessments under INV-ARC-016 §§VI and IX. It distinguishes bounded scheduled diagnostics from protected-row acceptance against a complete class head. Audit emission, signature versions and scheduled execution remain governed by their existing contracts.
 

@@ -5,31 +5,19 @@ subcategory: student-bills
 roles: [student]
 description: Find the insurance page, read a tier before you buy it, keep your premiums paid, and understand what cancelling does and does not get you back.
 keywords: [insurance, coverage, policy, tier, premium, buy, cancel, enroll, basic, mid, premium tier, reimburses, payout, overdue premium, coverage paused, autopay]
-related:
-  - user-guides/features/student/bills/insurance-claims
-  - user-guides/features/student/bills/rent-payments
-  - user-guides/diagnostics/student/rent-insurance
 ---
 
 # Insurance Coverage
 
-## Overview
-
 Insurance trades a small, repeating payment for protection against a large one-off loss. You pay a **premium** every period whether or not anything goes wrong; in exchange, when something does go wrong you can file a claim and get part of the money back.
 
-Three things are worth knowing before you spend anything:
+Buying, paying a premium, and cancelling require your **passphrase**. Unpaid premiums pause coverage; cancelling does not refund premiums already paid.
 
-- Buying, paying a premium, and cancelling all ask for your **passphrase**.
-- Your coverage only works while your premiums are paid. An unpaid premium **pauses** your coverage.
-- Cancelling **does not refund you**.
-
-## Step-by-step instructions
-
-### Finding the page
+## Finding the page
 
 Insurance has its own **Insurance** item in the sidebar. It is independent of Rent: turning Rent off does not hide Insurance, and turning Insurance off does not hide Rent. If your teacher has disabled Insurance, the item is not shown — unless you still owe a premium. Then it stays, the page reads *Insurance is closed to new purchases in this class*, and you can still pay what you owe.
 
-### Reading the page
+## Reading the page
 
 The page has three tabs:
 
@@ -37,7 +25,7 @@ The page has three tabs:
 2. **Buy coverage** — everything you could buy. The page opens here when you hold no coverage yet.
 3. **My claims** — every claim you have filed, with the date of the loss, when you filed it, its status (**Waiting for review**, **Approved**, or **Rejected**, with your teacher's reason), and what it paid you.
 
-### Tier groups: pick one, not all
+## Tier groups: pick one, not all
 
 Most policies are offered in **tier groups**. A group is one card with several rows inside it, labelled **Basic**, **Mid**, and **Premium** — cheaper tiers pay back less, expensive ones pay back more.
 
@@ -59,7 +47,7 @@ The button on the right tells you what you can do:
 
 Some policies are not in a group at all and appear as standalone cards further down, with a fuller description, the most the policy pays out in a period in dollars, and a **Buy — $X a week** (or month) button.
 
-### Buying
+## Buying
 
 Press **Buy**. A window opens that says exactly what you're agreeing to — how much comes out of checking now and every period, what a claim pays back, and when claims open. Type your **passphrase** there and press **Buy for $X**, or **Not now** to back out. Insurance is a money decision, so it is held to the same standard as a store purchase: the premium only leaves your account after the passphrase is verified. Your PIN does not work here.
 
@@ -75,7 +63,7 @@ If it does not work, the message says why:
 | *You already hold active coverage for this policy.* | Nothing to do. |
 | *That policy is no longer available for new coverage.* | Your teacher retired it. Existing holders keep theirs. |
 
-### How your periods work
+## How your periods work
 
 Your coverage runs in periods that start from the day you bought it:
 
@@ -84,7 +72,7 @@ Your coverage runs in periods that start from the day you bought it:
 
 Each new period starts at midnight. Every period costs the same premium you agreed to when you bought, no matter how long the month is.
 
-### Paying premiums
+## Paying premiums
 
 A few days **before** each new period starts, that period's premium is billed and taken from checking automatically. You do not have to do anything if checking has enough money.
 
@@ -99,7 +87,7 @@ What happens if you never pay depends on the policy. Your teacher chose one of t
 - **Keep billing** — the policy keeps billing you each period, and coverage stays paused until **every** unpaid premium is paid. Paying only the newest one does not bring it back.
 - **Cancel after a number of days** — if the premium is still unpaid that many days after your coverage paused, your coverage ends. You still owe the premiums for periods that had already started, and paying them later does not bring the coverage back. To be covered again you buy a new policy.
 
-### Cancelling
+## Cancelling
 
 **Cancel coverage** sits on the card in **My coverage**. It opens a window that spells out what cancelling does — including the exact date you stay covered through — and asks for your **passphrase**. Press **Cancel coverage** to go ahead, or **Keep my coverage** to back out.
 
@@ -113,7 +101,7 @@ Cancelling means **stop charging me for future periods**. It is not a refund and
 
 You get *Coverage cancelled — it won't renew.* If you had already cancelled, it says *This coverage is already set to not renew.* If the passphrase is missing or wrong you get *Enter your passphrase to confirm the cancellation.* and nothing changes.
 
-### When your teacher changes your plan
+## When your teacher changes your plan
 
 Your teacher can update a plan you hold. The period you're in always finishes on the terms you bought. At your next renewal your coverage moves to the updated plan, and from then on you pay its premium and get its coverage.
 
@@ -123,29 +111,13 @@ Your teacher can update a plan you hold. The period you're in always finishes on
 
 If your teacher stops offering a plan instead, your card shows **Ending** and *This plan is ending*: it won't renew, and you're covered until your current period ends.
 
-### Switching tiers
+## Switching tiers
 
 There is no upgrade button. To move from **Basic** to **Premium** in the same group you cancel Basic, wait for your coverage to end, and then buy Premium. Until then, the other tiers in that group stay greyed out as **Unavailable**.
 
 ## Important notes
 
-> [!WARNING]
-> **A premium is a recurring charge, not a one-off.** After the first one, the policy bills you again every period until you cancel. Read the premium and the frequency on the row before you buy, and keep enough in checking for it.
-
-> [!IMPORTANT]
-> **An unpaid premium pauses your coverage.** A claim for something that happens while your coverage is paused is refused, and paying later does not change that. Keeping checking topped up before each period starts is what keeps you covered.
-
-> [!IMPORTANT]
-> **Cancelling gets you nothing back.** There is no refund, no partial credit, and no early exit. If you buy a weekly policy and cancel an hour later, you have paid for that week. Cancelling only saves you future premiums.
-
-> [!NOTE]
-> **Plan the tier switch around your periods.** Cancelling Basic partway through a period leaves you unable to buy Premium in that group until the period is out — and unable to buy Basic back either, since it is cancelled. Switch near the end of a period, not the middle.
-
-> [!NOTE]
-> **Coverage usually starts immediately.** You can file a claim against something that happens right after you buy, as long as the incident is *after* your purchase. Claims about things that happened before you bought the policy are rejected. The exception is a policy with a **waiting period** — any type of policy can have one. It becomes claimable a set number of days after you buy, and switching tiers restarts that wait because it is a new purchase.
-
-> [!TIP]
-> Insurance is only worth buying if the loss it covers is one you actually risk. Compare the premium across a whole term against the size of the thing it protects, and remember the *up to $X a week/month* ceiling caps what you can recover in a period no matter how much you lost.
+Unpaid premiums pause coverage. Cancelling stops future renewal; premiums already paid are not refunded. Read the end date before confirming.
 
 ## Related guides
 

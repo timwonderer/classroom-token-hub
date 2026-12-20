@@ -129,24 +129,46 @@ do_health_check() {
   return 1
 }
 
-# A target outside the app tree is only trustworthy if cthapp cannot swap it: a regular file owned
-# by $owner, not group/world-writable, under ancestors that are the same all the way up. TRUST_ROOT
-# bounds that walk; it defaults to / (production) and is only lowered by tests.
-trusted_external() {
-  local p="$1" owner="${TRUSTED_OWNER:-root}" stop="${TRUST_ROOT:-/}" d o m
-  # A failed stat is untrusted: never let an empty substitution compare as "fine".
-  [ -f "$p" ] || return 1
+# One directory entry root will look up: owned by $owner, not group/world-writable, no extended ACL.
+# TRUST_ROOT bounds the walk: directories strictly above it are skipped. It defaults to / (production)
+# and is only lowered by tests. A failed stat is untrusted: an empty substitution never compares as fine.
+trusted_entry() {
+  local p="$1" owner="${TRUSTED_OWNER:-root}" stop="${TRUST_ROOT:-/}" o m
+  if [ "$p" != "$stop" ] && { [ "$p" = / ] || [ "${stop#"$p"/}" != "$stop" ]; }; then return 0; fi
   o=$(stat -c %U "$p") && m=$(stat -c %a "$p") || return 1
   [ "$o" = "$owner" ] && [ $(( 8#$m & 8#22 )) -eq 0 ] || return 1
-  ! has_extended_acl "$p" || return 1
-  d=$(dirname "$p")
+  ! has_extended_acl "$p"
+}
+
+# Resolve absolute path $1 the way the kernel does, one component at a time, and trust it only if
+# cthapp can swap nothing on the way: every directory searched is a trusted_entry, and each symlink
+# hop restarts from its own target (realpath would hide a writable intermediate link). It must end at
+# a trusted regular file, or at a directory inside $2 (venv-internal directory links).
+trusted_external() {
+  local rest="$1" inside="${2:-}" dir=/ comp next t hops=0
+  case "$rest" in (/*) ;; (*) return 1 ;; esac
   while :; do
-    o=$(stat -c %U "$d") && m=$(stat -c %a "$d") || return 1
-    [ "$o" = "$owner" ] && [ $(( 8#$m & 8#22 )) -eq 0 ] || return 1
-    ! has_extended_acl "$d" || return 1
-    { [ "$d" = "$stop" ] || [ "$d" = / ]; } && return 0
-    d=$(dirname "$d")
+    while [ "${rest#/}" != "$rest" ]; do rest=${rest#/}; done
+    [ -n "$rest" ] || break
+    comp=${rest%%/*}
+    if [ "$comp" = "$rest" ]; then rest=; else rest=${rest#*/}; fi
+    case "$comp" in (.) continue ;; (..) dir=$(dirname "$dir"); continue ;; esac
+    trusted_entry "$dir" || return 1
+    next="${dir%/}/$comp"
+    if [ -L "$next" ]; then
+      hops=$((hops + 1)); [ "$hops" -le 40 ] || return 1
+      t=$(readlink "$next") || return 1
+      case "$t" in (/*) dir=/ ;; esac
+      rest="$t${rest:+/$rest}"
+    else
+      dir=$next
+    fi
   done
+  if [ -n "$inside" ] && [ -d "$dir" ]; then
+    case "$dir/" in ("$inside"/*) trusted_entry "$dir"; return ;; esac
+    return 1
+  fi
+  [ -f "$dir" ] && trusted_entry "$dir"
 }
 
 # An extended ACL can grant cthapp write access that mode bits and owner do not show. `getfacl -s`
@@ -170,16 +192,13 @@ hardened_git() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c prot
 # Root must never consume (source, import, exec, follow) anything cthapp can write, so this runs
 # BEFORE each privileged step, not only after; fails closed naming the first offending path.
 verify_trusted_tree() {
-  local owner="${TRUSTED_OWNER:-root}" bad link target venv="$APP_DIR/venv"
+  local owner="${TRUSTED_OWNER:-root}" bad link venv="$APP_DIR/venv"
   command -v getfacl >/dev/null || fail "untrusted: acl tool missing (install the acl package)"
-  for t in find stat realpath; do command -v "$t" >/dev/null || fail "untrusted: required tool $t missing"; done
+  for t in find stat realpath readlink dirname; do command -v "$t" >/dev/null || fail "untrusted: required tool $t missing"; done
   [ ! -L "$APP_DIR" ] || fail "untrusted: $APP_DIR is a symlink"
   [ ! -L "$venv" ] && [ -d "$venv" ] || fail "untrusted: $venv is a symlink or not a directory"
-  target=$(realpath "$venv/bin/python") || fail "untrusted: cannot resolve $venv/bin/python"
-  case "$target" in
-    ("$(realpath "$venv")"/*) ;;
-    (*) trusted_external "$target" || fail "untrusted: interpreter $target is not a $owner-owned file under $owner-owned, non-writable directories" ;;
-  esac
+  trusted_external "$venv/bin/python" \
+    || fail "untrusted: interpreter $venv/bin/python resolves through or to a path cthapp could change (every hop must be a $owner-owned, non-writable entry)"
   bad=$(find "$APP_DIR" -xdev ! -type l \( ! -user "$owner" -o -perm /022 \) -print -quit) || fail "untrusted: find failed on $APP_DIR"
   [ -z "$bad" ] || fail "untrusted: $bad is not owned by $owner or is group/world-writable"
   bad=$(getfacl -R -P -s -p "$APP_DIR" 2>&1) || fail "untrusted: getfacl failed on $APP_DIR"
@@ -189,14 +208,10 @@ verify_trusted_tree() {
   [ -z "$bad" ] || fail "untrusted: unexpected symlink $bad"
   venv=$(realpath "$venv")
   bad=$(find "$APP_DIR/venv" -xdev -type l -print0 | while IFS= read -r -d '' link; do
-    target=$(realpath "$link" 2>/dev/null) || { echo "$link"; continue; }
-    case "$target" in
-      ("$venv"/*) ;;
-      (*) trusted_external "$target" || echo "$link" ;;
-    esac
+    trusted_external "$link" "$venv" || echo "$link"
   done; [ "${PIPESTATUS[0]}" -eq 0 ] || echo "@find-failed@")   # no early break: under pipefail a SIGPIPE to find would exit without this message
   [ "$bad" != "@find-failed@" ] || fail "untrusted: find failed on $APP_DIR/venv"
-  [ -z "$bad" ] || fail "untrusted: venv symlink $bad escapes to a path not owned by $owner"
+  [ -z "$bad" ] || fail "untrusted: venv symlink $bad resolves through or to a path not owned by $owner or writable by others"
 }
 
 do_deploy() {

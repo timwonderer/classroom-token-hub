@@ -3,19 +3,13 @@ title: Classroom Economy Guide
 category: user-guides
 description: The recommended ranges for rent, store prices, insurance, fines, collective goals and savings interest, how policy modes change them, and how to check your economy adds up.
 roles: [teacher]
-related:
-  - user-guides/features/teacher/economy/economic-engine
-  - user-guides/features/teacher/economy/policy-mode-rebalancer
-  - user-guides/features/teacher/economy/store-items
-  - user-guides/features/teacher/bills/insurance-policies
-  - user-guides/features/teacher/economy/banking-interest
 ---
 
 # Classroom Economy Guide
 
 This guide collects the ranges CTH recommends for the prices and charges you set, so your class economy stays balanced: students can pay their bills, still save, and still have a reason to work.
 
-Every range here is **advice, not a rule**. CTH shows these ranges where you set each price, and warns you when you go outside one, but your number always stands. Nothing is ever changed for you.
+Every range here is **advice, not a rule**. CTH shows these ranges where you set each price, and warns you when you go outside one, but your number always stands. Review and apply any recommended rebalance yourself.
 
 ## Quick start
 
@@ -36,7 +30,7 @@ CWI = pay rate × expected weekly hours
 Everything else is measured against it, so the same advice works for a class paid $5 a week and a class paid $500. Until both inputs are set, the Economic Engine shows **Needs setup** and no ranges appear.
 
 > [!NOTE]
-> **All ranges are per week.** For something charged monthly, CTH compares it against about 4.3 weeks (30 days ÷ 7). Divide a monthly amount by 4.3 before comparing it with a weekly range below.
+> **All ranges are per week.** For monthly insurance, the comparison uses the actual number of days in the coverage period. Use the dollar guidance on the settings page when comparing a monthly premium with the weekly range.
 
 ## Policy modes
 
@@ -50,15 +44,21 @@ The policy mode sets how tight the economy feels. It changes the **recommended**
 
 ## Recommended ranges
 
-All as a share of CWI, per week:
+Use the weekly Classroom Wage Index (CWI) as the starting point. The savings target is the share students should be able to keep.
 
-| What | Tight | Default | Comfortable |
-| --- | ---: | ---: | ---: |
-| Savings target (what a student should be able to keep) | 5% | 10% | 15% |
-| Rent | 30% to 40% | 35% to 50% | 40% to 55% |
-| Insurance premium | 6% to 14% | 5% to 12% | 4% to 10% |
-| Fine, per incident | 5% to 10% | 5% to 12% | 7% to 15% |
-| Collective goal amount | 1× to 3× | 1× to 5× | 1.5× to 7× |
+| Mode | Savings target | Rent |
+| --- | --- | --- |
+| Tight | 5% | 30% to 40% |
+| Default | 10% | 35% to 50% |
+| Comfortable | 15% | 40% to 55% |
+
+| Mode | Insurance premium | Fine per incident |
+| --- | --- | --- |
+| Tight | 6% to 14% | 5% to 10% |
+| Default | 5% to 12% | 5% to 12% |
+| Comfortable | 4% to 10% | 7% to 15% |
+
+For a **collective goal**, multiply CWI by 1 to 3 in Tight mode, 1 to 5 in Default mode, or 1.5 to 7 in Comfortable mode.
 
 **Rent** is the biggest fixed cost, so set it first. The rent settings page shows your class's range in dollars.
 
@@ -97,7 +97,7 @@ Interest should make saving worthwhile without letting money grow on its own fas
 | Default | 4 years | about 19% |
 | Comfortable | 2 years | about 41% |
 
-These are ceilings, not suggestions; most classes do well well below them. The banking page shows your class's ceiling and warns you if you set a rate above it. Simple and compound interest are explained in [Savings Interest](features/teacher/economy/banking-interest.md).
+These are advisory ceilings; most classes do well well below them. The banking page shows your class's ceiling and warns you if you set a rate above it. Simple and compound interest are explained in [Savings Interest](features/teacher/economy/banking-interest.md).
 
 ## Affordability check
 

@@ -65,6 +65,15 @@ def _latest_seat_event(seat_id, class_id):
     ).order_by(AttendanceSession.timestamp.desc(), AttendanceSession.id.desc()).first()
 
 
+def _is_prior_day_session(ctx, row, event_time) -> bool:
+    """An ``active`` row from before ``event_time``'s class day: open, but already over."""
+    return (
+        row is not None
+        and row.status == "active"
+        and not is_live_session(ctx, row, reference_time_utc=event_time)
+    )
+
+
 def _is_hall_pass_exit(row) -> bool:
     return (
         row is not None
@@ -178,10 +187,55 @@ def record_attendance_session_command(
     # fall -- exactly the half-open window that let a concurrent payroll run
     # (which locks its own actor and target ascending, #1640) deadlock against
     # this command (Codex review on PR #1832).
-    locked_seats = {
-        sid: lock_attendance_seat(sid, ctx.class_id)
-        for sid in sorted({resolved_actor_seat_id, resolved_target_seat_id})
-    }
+    #
+    # A start that closes a prior day's open session also appends a system row
+    # attributed to the class's canonical teacher seat (see below), so that
+    # seat must be in the same ascending set: the sweep and class payroll lock
+    # it first whenever its id is lower, which it normally is. An unlocked read
+    # predicts the common case. It cannot be the whole answer: a concurrent
+    # start stamped before midnight can commit after it and before the seat
+    # lock. So the locks are taken inside a savepoint and the session re-read
+    # under them; if a prior-day session needs closing and the teacher seat is
+    # not held, the savepoint is rolled back, which releases every lock taken
+    # since it (PostgreSQL "Explicit Locking"), and the whole set is locked
+    # again, ascending, with the teacher seat in it. That retry happens only in
+    # that race. Locking the teacher seat on every start would instead
+    # serialize every tap-in of the class on one row (Copilot and CodeRabbit
+    # review on PR #1982).
+    lock_set = {resolved_actor_seat_id, resolved_target_seat_id}
+    system_actor_seat_id = None
+    if status == "active" and _is_prior_day_session(
+        ctx, _latest_seat_event(resolved_target_seat_id, ctx.class_id), event_time,
+    ):
+        from app.services.identity_service import resolve_teacher_seat_for_class
+
+        system_actor_seat_id = resolve_teacher_seat_for_class(ctx.class_id).id
+        lock_set.add(system_actor_seat_id)
+
+    def _lock_seats_ascending():
+        return {sid: lock_attendance_seat(sid, ctx.class_id) for sid in sorted(lock_set)}
+
+    if status == "active" and system_actor_seat_id is None:
+        savepoint = db.session.begin_nested()
+        try:
+            locked_seats = _lock_seats_ascending()
+            if _is_prior_day_session(
+                ctx, _latest_seat_event(resolved_target_seat_id, ctx.class_id), event_time,
+            ):
+                from app.services.identity_service import resolve_teacher_seat_for_class
+
+                system_actor_seat_id = resolve_teacher_seat_for_class(ctx.class_id).id
+        except BaseException:
+            savepoint.rollback()
+            raise
+        if system_actor_seat_id is not None and system_actor_seat_id not in lock_set:
+            savepoint.rollback()
+            lock_set.add(system_actor_seat_id)
+            locked_seats = _lock_seats_ascending()
+        else:
+            savepoint.commit()
+    else:
+        locked_seats = _lock_seats_ascending()
     target_seat = locked_seats[resolved_target_seat_id]
     # Attendance is paid time, so recording it against an unclaimed seat is what
     # made that seat payroll-eligible. An unclaimed seat has no activated runtime
@@ -210,25 +264,38 @@ def record_attendance_session_command(
             raise ValueError("Student is done for the day and cannot start work again until the next canonical day.")
 
         # Close any existing active session with done_for_day
-        if existing_active is not None and existing_active.status == "active":
-            # DOM-PROD-001 §312: the auto-close `inactive` entry must be dated to
-            # the SAME canonical day as the originating `active` entry. If the new
-            # tap-in is on a later day, the prior day's open session terminates at
-            # that prior day's end-of-day boundary — never carried to today.
-            existing_day_bounds = canonical_temporal_resolver(
-                CLASS_LEVEL_EVALUATION,
-                canonical_execution_context=ctx,
-                primitive="evaluation_day_boundaries",
-                reference_time_utc=existing_active.timestamp,
+        if _is_prior_day_session(ctx, existing_active, event_time):
+            # DOM-PROD-001 §XI.1: a prior day's open session ended on its own day,
+            # at that day's end or at the daily limit, whichever came first, and
+            # that closure is a system transition by the canonical teacher seat.
+            # The sweep writes it when it runs in time; when this tap-in comes
+            # first, append the very same closure here. Closing it at the day end
+            # instead left a closed interval the sweep never revisits and payroll
+            # prices in full, past the limit (D-2).
+            from app.models import ClassEconomy
+            from app.services.attendance_service import close_due_attendance_intervals
+            from app.services.identity_service import resolve_teacher_seat_for_class
+
+            system_actor_seat_id = system_actor_seat_id or resolve_teacher_seat_for_class(ctx.class_id).id
+            close_due_attendance_intervals(
+                ctx=CanonicalContext(
+                    user_id=db.session.get(ClassEconomy, ctx.class_id).teacher_user_id,
+                    class_id=ctx.class_id,
+                    seat_id=system_actor_seat_id,
+                    actor_role="teacher",
+                ),
+                seat_id=resolved_target_seat_id,
+                as_of_utc=event_time,
             )
-            closing_timestamp = min(event_time, existing_day_bounds.boundary_end_utc)
+        elif existing_active is not None and existing_active.status == "active":
+            # A session opened earlier today ends where this one starts.
             closing_row = AttendanceSession(
                 target_seat_id=existing_active.target_seat_id,
                 actor_seat_id=resolved_actor_seat_id,
                 class_id=existing_active.class_id,
                 status="inactive",
                 reason_code=AttendanceReasonCode.DONE_FOR_DAY.value,
-                timestamp=closing_timestamp,
+                timestamp=event_time,
                 mechanism=mechanism,
                 hall_pass_id=None,
             )
