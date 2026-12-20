@@ -412,9 +412,10 @@ def run_automatic_payroll_job():
 def run_audit_invariant_check_job():
     """Nightly audit chain integrity verification.
 
-    Walks all active class chains and the system chain, recomputing HMAC
-    signatures and verifying hash continuity. The result is consumed by the
-    Operations status-signal pipeline.
+    Walks every stored chain completely, to its head, recomputing HMAC
+    signatures and verifying hash continuity. Results are logged only: no
+    status signal consumes them yet (``/health/status`` reports
+    ``invariant_verification`` as ``CHECK_NOT_REGISTERED``).
     """
     logger = logging.getLogger(__name__)
     logger.info("Starting nightly audit invariant check")
@@ -423,18 +424,21 @@ def run_audit_invariant_check_job():
         results = run_full_invariant_check()
         record_integrity_verification(results)
 
-        passing = all(r.state == "VERIFIED" for r in results)
-        if passing:
+        by_state = {}
+        for r in results:
+            by_state[r.state] = by_state.get(r.state, 0) + 1
+        failed = [r for r in results if r.state != "VERIFIED"]
+        if not failed:
             logger.info(
-                "Audit invariant check passed: %d chain(s) verified", len(results)
+                "Audit invariant check: %d chain(s) verified complete to head", len(results)
             )
         else:
-            failed = [r for r in results if r.state != "VERIFIED"]
             logger.error(
-                "Audit invariant check FAILED: %d/%d chain(s) invalid — %s",
+                "Audit invariant check FAILED: %d/%d chain(s) not verified %s — %s",
                 len(failed),
                 len(results),
-                [{"scope": r.chain_scope, "type": r.failure_type} for r in failed],
+                by_state,
+                [{"scope": r.chain_scope, "state": r.state, "type": r.failure_type} for r in failed],
             )
     except Exception:
         logger.exception("Audit invariant check job encountered an unhandled error")

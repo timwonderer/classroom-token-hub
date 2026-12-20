@@ -8,6 +8,10 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The nightly audit chain check walks every chain to its head.** It used to verify only the first 1,000 events of each chain, never compared the walk with the chain head, and labelled the result `VERIFIED`. So events past 1,000, a removed tail at any chain length, and a chain whose events were all removed ("Chain is empty") all passed. `verify_chain()` now reads the head before and after the walk, walks one event past it, and returns `VERIFIED` only when the walk ends exactly at the head; otherwise `INVALID` (`CHAIN_HEAD_MISMATCH`). A missing signing key, a missing head, a head that moves during the walk, or a walk limit below the head is `DEGRADED`, never `VERIFIED` or a false `INVALID`. `DOM-OPS-002` v1.15 §6.3 describes the complete walk. Results are still logged only; restoring the status signal is tracked separately.
+
 ### Removed
 
 - **Retired Pulsetic and old firewall-builder scripts.** Removed `scripts/pulsetic_firewall.py`, `setup-pulsetic-firewall.sh`, `firewall_complete.py`, `setup-firewall-complete.sh` and `firewall-ips.json`, plus the Pulsetic monitoring-key comment in `templates/hall_pass_verify.html`. Pulsetic is no longer used. The scripts needed `pydo`, which is not a dependency, and they built a `cloudflare-pulsetic-firewall` rather than the production `Cloudflare` firewall. That firewall is managed in DigitalOcean, so its rules do not change.
