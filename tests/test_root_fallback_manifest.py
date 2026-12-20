@@ -487,3 +487,16 @@ def test_e1_refuses_a_standard_library_zip_on_the_import_path(host):
     with pytest.raises(fb.Refuse) as exc:
         fb.build_manifest(host.h, "0042_head")
     assert "python310.zip" in exc.value.reason
+
+
+@pytest.mark.parametrize("home", ["/opt/otherpython/bin", "", None])
+def test_e1_refuses_a_venv_whose_home_is_not_the_system_interpreter(host, home, tmp_path):
+    """`home` chooses the standard library CPython loads, so it must be the inventoried system installation."""
+    cfg = host.tree / "venv/pyvenv.cfg"
+    lines = [ln for ln in cfg.read_text().splitlines() if not ln.startswith("home")]
+    if home is not None:
+        lines.insert(0, f"home = {home}")
+    cfg.write_text("\n".join(lines) + "\n")
+    with pytest.raises(fb.Refuse) as exc:
+        fb.build_manifest(host.h, "0042_head")
+    assert "home" in exc.value.reason

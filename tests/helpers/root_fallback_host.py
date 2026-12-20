@@ -266,7 +266,7 @@ class FallbackHost:
         (t / "instance/config.py").write_text("DEBUG = False\n")
         (t / ".git/config").write_text("[remote \"origin\"]\n\turl = git@github.com:example/classroom-economy.git\n")
         (t / "venv/bin/gunicorn").write_text("#!/root/classroom-economy/venv/bin/python\n")
-        (t / "venv/pyvenv.cfg").write_text("home = /usr/bin\ninclude-system-site-packages = false\nversion = 3.10.12\n")
+        (t / "venv/pyvenv.cfg").write_text(f"home = {self.base}/usr/bin\ninclude-system-site-packages = false\nversion = 3.10.12\n")
         (t / "venv/lib/python3.10/site-packages/distutils-precedence.pth").write_text("import os\n")
         (t / "venv/lib/python3.10/site-packages/ext/_speedups.cpython-310-x86_64-linux-gnu.so").write_bytes(b"\x7fELF")
         (t / ".env").write_text(env_text({**SECRETS, "DATABASE_URL": DATABASE_URL, "FLASK_ENV": "production"}))

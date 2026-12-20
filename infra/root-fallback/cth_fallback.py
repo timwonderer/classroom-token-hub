@@ -696,7 +696,7 @@ def interpreter_packages(h):
     m = re.fullmatch(r".*/(python3\.[0-9]{1,2})", real)
     if _within(real, tree) or not m or not os.path.isfile(real):
         raise Refuse("E1", "the preserved interpreter does not resolve to a system python3.X")
-    venv_isolated(tree)
+    venv_isolated(tree, os.path.dirname(real))
     stdlib = os.path.join(h.stdlib_root, m.group(1))
     # CPython puts <prefix>/lib/python3XX.zip on sys.path ahead of the standard library even when it is absent,
     # and the manifest does not cover it: one added later would run unrecorded code. Debian ships none.
@@ -715,7 +715,7 @@ def interpreter_packages(h):
     return package_lines(h, "interpreter", pkgs) + stdlib_entries(stdlib)
 
 
-def venv_isolated(tree):
+def venv_isolated(tree, interpreter_dir):
     """Refuse a venv that also imports from the system's site-packages.
 
     The manifest covers the tree and the standard library, not the global site-packages directories, so a module
@@ -729,11 +729,16 @@ def venv_isolated(tree):
             text = f.read(1 << 16).decode("utf-8")
     except (OSError, UnicodeDecodeError):
         raise Refuse("E1", "the preserved venv has no readable pyvenv.cfg") from None
-    system_site = "false"
+    system_site, home = "false", None
     for ln in text.splitlines():
         key, sep, value = ln.partition("=")
         if sep and key.strip().lower() == "include-system-site-packages":
             system_site = value.strip().lower()
+        elif sep and key.strip().lower() == "home":
+            home = value.strip()
+    # `home` picks the installation whose standard library loads; only the inventoried system one may.
+    if not home or os.path.realpath(home) != interpreter_dir:
+        raise Refuse("E1", "the preserved venv's home is not the system interpreter's directory")
     if system_site == "true":
         raise Refuse("E1", "the preserved venv imports from the system site-packages, which the manifest does not cover")
 
