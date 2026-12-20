@@ -224,7 +224,7 @@ def test_sessions_on_different_class_days_are_not_summed(client):
     assert _flagged(records) == set()
 
 
-def test_the_history_read_writes_nothing_even_for_a_session_the_scheduler_missed(client):
+def test_INV_ARC_007__the_history_read_writes_nothing_even_for_a_session_the_scheduler_missed(client):
     """A stale open session is flagged on its tap-in and left open: the teacher decides."""
     classroom = initialize("chemistry_p1", client.application)
     student = classroom.students[0]
