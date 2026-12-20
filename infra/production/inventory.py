@@ -414,7 +414,8 @@ def collect(out):
     for p in ("/root/.ssh", "/root/.ssh/authorized_keys", GATE, "/srv/cth-docs", "/srv/cth-docs/current", "/srv/cth-docs/releases",
               "/run/cth-student-setup", "/run/cth-student-setup/redis.sock", "/run/classroom-economy", "/var/log/classroom-economy",
               "/etc/cth-student-setup/redis.conf", "/etc/systemd/system/cth-student-setup.service",
-              "/etc/systemd/system/classroom-economy.service", "/etc/systemd/system/classroom-economy.service.d"):
+              "/etc/systemd/system/classroom-economy.service", "/usr/local/lib/systemd/system/classroom-economy.service",
+              "/etc/systemd/system/classroom-economy.service.d"):
         stat_line(out, p, p)
     for p in ("/etc/cth-student-setup/redis.conf", "/etc/systemd/system/cth-student-setup.service"):
         out.kv(f"sha256 {p}", sha256_file(p) or "", SHA_RE)

@@ -20,7 +20,7 @@ RESULTS = f"{STAGE}/results.jsonl"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNIT_REPO = os.path.normpath(os.path.join(HERE, "../../production/classroom-economy.service"))
 SOP_DEFAULT = "/opt/classroom-economy/docs/STANDARD_OPERATING_PROCEDURES/DEPLOYMENT/SOP-DEP-002_Production_Transition_Runbook.md"
-UNIT_INSTALLED = f"/etc/systemd/system/{SVC}.service"
+UNIT_INSTALLED = f"/usr/local/lib/systemd/system/{SVC}.service"  # /etc/systemd/system stays free for `systemctl mask`
 ZERO_CAP = "0" * 16
 LOG_PAT = r"Permission denied|Read-only file system|PermissionError|EACCES|EROFS|Errno 13|Errno 30"
 
