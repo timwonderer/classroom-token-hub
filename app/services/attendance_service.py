@@ -398,6 +398,96 @@ def list_attendance_intervals(seat_id, class_id, *, ctx, as_of_utc=None):
     return list_attendance_interval_evidence(seat_id, class_id, ctx=ctx, as_of_utc=as_of_utc)[1]
 
 
+def prefetch_canonical_seat_rows(seat_ids, class_id):
+    """Fill the per-request row cache for several seats of one class in one query.
+
+    Each seat's entry is exactly what :func:`_canonical_seat_rows` would have
+    fetched for it (same scope, same order), so readers that follow see no
+    difference except the saved round trips. Outside a request nothing is
+    cached, so this does nothing and each reader queries as before.
+    """
+    from flask import g, has_request_context
+
+    if not has_request_context():
+        return
+    cache = g.setdefault("_attendance_canonical_rows_cache", {})
+    missing = sorted({seat_id for seat_id in seat_ids if seat_id and (seat_id, class_id) not in cache})
+    if not missing:
+        return
+    with db.session.no_autoflush:
+        rows = (
+            AttendanceSession.query.filter(
+                AttendanceSession.target_seat_id.in_(missing),
+                AttendanceSession.class_id == class_id,
+            )
+            .order_by(AttendanceSession.timestamp.asc(), AttendanceSession.id.asc())
+            .all()
+        )
+    by_seat = {seat_id: [] for seat_id in missing}
+    for row in rows:
+        by_seat[row.target_seat_id].append(row)
+    for seat_id, seat_rows in by_seat.items():
+        cache[(seat_id, class_id)] = seat_rows
+
+
+@dataclass(frozen=True)
+class DailyLimitExcess:
+    """An attendance entry whose class day had run past the daily limit by its end.
+
+    ``day_total_seconds`` is the seat's recorded time that class day through the
+    end of this entry's interval; ``daily_limit_seconds`` is the limit in force
+    when the interval opened.
+    """
+
+    day_total_seconds: int
+    daily_limit_seconds: int
+
+
+def find_daily_limit_excess(seat_ids, class_id, *, ctx, as_of_utc=None) -> dict[int, DailyLimitExcess]:
+    """Attendance rows whose class day passed the daily limit, keyed by row id. A pure read.
+
+    The daily limit is cumulative across every session of a class-timezone day.
+    For each seat, the recorded intervals are grouped by the class day they
+    opened on and walked in order with a running total of recorded seconds. An
+    interval is over the limit when that total, with it included, exceeds the
+    limit in force at the interval's opening; a later limit, raised or lowered,
+    does not change the answer. A class with no limit in force flags nothing.
+
+    The interval is reported on its closing row, or on its opening row when it
+    has none (a session still open, or a day end no row recorded). Nothing is
+    closed or rewritten: an interval that ran long because the closing sweep
+    missed its runs stays as recorded, and the teacher decides what to do.
+    """
+    from app.services.payroll.settings import daily_limit_seconds_lookup
+
+    seat_ids = sorted({seat_id for seat_id in seat_ids if seat_id})
+    if not seat_ids:
+        return {}
+    if as_of_utc is None:
+        as_of_utc = canonical_temporal_resolver(CLASS_LEVEL_EVALUATION,
+            canonical_execution_context=ctx, primitive="current_time").canonical_now_utc
+    limit_at = daily_limit_seconds_lookup(class_id)
+    prefetch_canonical_seat_rows(seat_ids, class_id)
+
+    excess = {}
+    for seat_id in seat_ids:
+        intervals = list_attendance_intervals(seat_id, class_id, ctx=ctx, as_of_utc=as_of_utc)
+        day_totals = {}
+        for interval in intervals:
+            day_start = canonical_temporal_resolver(CLASS_LEVEL_EVALUATION,
+                canonical_execution_context=ctx, primitive="evaluation_day_boundaries",
+                reference_time_utc=interval.opened_at).boundary_start_utc
+            total = day_totals.get(day_start, 0) + interval.credited_seconds
+            day_totals[day_start] = total
+            if interval.credited_seconds <= 0:
+                continue  # adds no time, so it cannot be what ran over
+            limit = limit_at(interval.opened_at)
+            if limit and total > limit:
+                row_id = interval.closing_event_id or interval.opening_event_id
+                excess[row_id] = DailyLimitExcess(day_total_seconds=total, daily_limit_seconds=int(limit))
+    return excess
+
+
 def lock_attendance_seat(seat_id, class_id):
     """Shared serialization point for all attendance and settlement writers."""
     seat = Seat.query.filter_by(id=seat_id, class_id=class_id).with_for_update().first()

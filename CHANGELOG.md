@@ -8,6 +8,11 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Added
+- <!-- notes: new -->
+
+  **The attendance log marks entries whose day ran past the daily limit.** A session that ran long because the closing sweep missed its runs, but that the student tapped out of before the day ended, is a complete interval and stays exactly as recorded: nothing rewrites it. The teacher's Attendance Log now shows a timer icon on such an entry instead, so the teacher can decide what to do. The limit counts every session in the class-timezone day, and it is the limit in force when the session started, not the one in force at review. The icon sits on the session's tap-out row, or on its tap-in row while it has none, and its label gives the day's total through that session and the limit. `GET /api/attendance/history` adds `over_daily_limit` to every record, and `day_total_seconds` and `daily_limit_seconds` to a flagged one. The read stays pure (INV-ARC-007): it closes nothing and appends no row. It costs one query for all the page's seats' attendance rows and one for the class's payroll settings. No migration. `tests/dom/prod/test_attendance_log_daily_limit_flag.py` covers sessions that cross the limit, a day under it, no limit set, a limit changed after the entry, sessions either side of class-local midnight, and a read that writes nothing while a stale session is still open.
+
 ### Removed
 
 - **Retired Pulsetic and old firewall-builder scripts.** Removed `scripts/pulsetic_firewall.py`, `setup-pulsetic-firewall.sh`, `firewall_complete.py`, `setup-firewall-complete.sh` and `firewall-ips.json`, plus the Pulsetic monitoring-key comment in `templates/hall_pass_verify.html`. Pulsetic is no longer used. The scripts needed `pydo`, which is not a dependency, and they built a `cloudflare-pulsetic-firewall` rather than the production `Cloudflare` firewall. That firewall is managed in DigitalOcean, so its rules do not change.
