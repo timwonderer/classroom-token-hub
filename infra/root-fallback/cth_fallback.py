@@ -706,7 +706,18 @@ def stdlib_entries(stdlib):
             st = os.lstat(path)
             own, mode = f"{st.st_uid}:{st.st_gid}", f"{stat.S_IMODE(st.st_mode):04o}"
             if stat.S_ISLNK(st.st_mode):
-                lines.append(f"SL {q(path)} {own} target={q(os.readlink(path))}")
+                resolved, ext = os.path.realpath(path), ""
+                if not _within(resolved, root):
+                    # Debian links sitecustomize.py into /etc: what it points at runs too, so record its content.
+                    if os.path.isdir(resolved):
+                        raise Refuse("E1", f"{q(path)} links to a directory outside the standard library")
+                    if os.path.isfile(resolved):
+                        rst = os.stat(resolved)
+                        size, digest = sha256_file(resolved)
+                        ext = f" ext={rst.st_uid}:{rst.st_gid}:{stat.S_IMODE(rst.st_mode):04o}:{size}:{digest}"
+                    else:
+                        ext = " ext=missing"
+                lines.append(f"SL {q(path)} {own} target={q(os.readlink(path))} resolved={q(resolved)}{ext}")
             elif stat.S_ISREG(st.st_mode):
                 size, digest = sha256_file(path)
                 lines.append(f"SF {q(path)} {own} {mode} size={size} sha256={digest}")
@@ -869,10 +880,19 @@ def fixed_env_conflicts(h):
         raise Refuse("unit", "the installed fallback unit could not be read") from None
     if not any(ln.strip().startswith("EnvironmentFile=") for ln in unit.splitlines()):
         return
-    names = sorted(REPLACED_ENV & set(parse_env(h.runtime_config)))
+    names = sorted(n for n in parse_env(h.runtime_config) if n in REPLACED_ENV or _changes_what_runs(n))
     if names:
         raise Refuse("E3", "the preserved runtime configuration sets " + ", ".join(names)
-                     + ", which the fallback unit fixes and its EnvironmentFile= would override")
+                     + ", which the fallback unit fixes or which changes what code runs; its EnvironmentFile= "
+                     "would apply it outside the signed manifest")
+
+
+def _changes_what_runs(name):
+    """Variables that pick the code or libraries a process loads (PYTHONPATH, LD_PRELOAD, PATH, ...).
+
+    The manifest covers the code; a runtime configuration that redirects the loader would run code it does not.
+    """
+    return name.startswith(("PYTHON", "LD_")) or name in ("PATH", "GUNICORN_CMD_ARGS")
 
 
 def eligibility(h):

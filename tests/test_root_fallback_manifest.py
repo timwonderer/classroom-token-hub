@@ -361,3 +361,35 @@ def test_database_url_with_two_hosts_refuses():
 def test_database_url_with_only_a_query_host_is_used():
     env = fb.pg_env("postgresql://cth:pw@/cth?host=/var/run/postgresql")
     assert env["PGHOST"] == "/var/run/postgresql"
+
+
+# ---- Codex review on PR #1983, third round ----------------------------------------------------------------------
+
+def test_e1_records_the_content_behind_an_external_stdlib_symlink(host, tmp_path):
+    """Debian links sitecustomize.py to /etc; a change behind the link must be drift."""
+    target = tmp_path / "etc-sitecustomize.py"
+    target.write_text("# site\n")
+    (host.base / "usr/lib/python3.10/sitecustomize.py").symlink_to(target)
+    before = fb.build_manifest(host.h, "0042_head")
+    target.write_text("import evil\n")
+    assert fb.build_manifest(host.h, "0042_head") != before
+
+
+def test_e1_refuses_a_stdlib_symlink_to_an_outside_directory(host, tmp_path):
+    outside = tmp_path / "pkg"
+    outside.mkdir()
+    (host.base / "usr/lib/python3.10/linked").symlink_to(outside)
+    with pytest.raises(fb.Refuse) as exc:
+        fb.build_manifest(host.h, "0042_head")
+    assert "outside the standard library" in exc.value.reason
+
+
+@pytest.mark.parametrize("name", ["PYTHONPATH", "PYTHONHOME", "LD_PRELOAD", "LD_LIBRARY_PATH", "PATH", "GUNICORN_CMD_ARGS"])
+def test_environment_file_may_not_redirect_what_code_runs(host, name):
+    frag = host.units / fb.UNIT
+    frag.write_text(frag.read_text().replace("[Service]\n", f"[Service]\nEnvironmentFile={host.tree}/.env\n"))
+    env = host.tree / ".env"
+    env.write_text(env.read_text() + f"{name}=/outside/the/manifest\n")
+    with pytest.raises(fb.Refuse) as exc:
+        fb.fixed_env_conflicts(host.h)
+    assert name in exc.value.reason
