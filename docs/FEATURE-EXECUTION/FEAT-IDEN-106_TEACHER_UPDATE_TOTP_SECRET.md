@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| FEAT-IDEN-106 | 1.4 | 2026-11-27 | 1.3 | Normative |
+| FEAT-IDEN-106 | 1.5 | 2026-12-16 | 1.4 | Normative |
 
 ## I. Purpose
 
@@ -56,8 +56,8 @@ expiry, current proof coverage, expected generation and the new authenticator co
 
 After that proof, commit exact recovery completion intent and perform remote retirement
 of prior passkeys and principal reconciliation outside database transactions/row locks.
-Recovery is not the account-destruction provider-failure exception: unavailable provider
-work leaves recovery completion pending. Preserve only the material needed for recovery
+Unavailable provider work leaves recovery completion pending.
+Preserve only the material needed for recovery
 within its original deadline. Expired/superseded recovery cannot activate; remaining
 remote effects become cleanup-only under FEAT-IDEN-108.
 
@@ -94,6 +94,8 @@ races, username uniqueness rollback, secret erasure and no-class maintenance. Pr
 all SATAR selection, class-confirmation and independent-recovery tests.
 
 ## IX. Amendment
+
+**Ratified v1.5 · 2026-12-16 · #1972.** Remove obsolete destruction comparison without changing recovery.
 
 Increment version and effective date, preserve the INV → DOM → FEAT hierarchy,
 and update SOP-DOC-001 and dependent references. The 2026-11-27 revision (v1.4) replaces the passkey assertion with dedicated provider step-up evidence consumed against a stored single-use challenge (SPEC-IDEN-002 v1.4 §V); SATAR is unchanged. The 2026-11-26 revision widens routine replacement to sysadmin principals, requires seed-length-compliant generation and records the post-SATAR gate (DOM-IDEN-003 §VII.A). The 2026-11-23 revision records

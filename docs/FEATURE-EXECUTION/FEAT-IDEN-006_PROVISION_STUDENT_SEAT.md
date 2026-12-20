@@ -1,5 +1,9 @@
 # FEAT-IDEN-006 — Provision Student Seat in Existing Class
 
+| Reference Number | Version | Effective Date | Supersedes | Authority Level |
+|---|---|---|---|---|
+| FEAT-IDEN-006 | 1.0 | 2026-12-16 | Prior unversioned contract | Normative |
+
 ## Contract
 
 Student roster upload/paste-grid provisioning is an IDENTITY operation. It
@@ -18,6 +22,37 @@ modification; `FEAT-IDEN-006` owns identity seat provisioning.
 
 Authority: DOM-IDEN-007, DOM-CLASS-001, SOP-DEV-002.
 
+
+## Shared membership serialization
+
+For teacher-driven membership changes, lock and refresh the teacher User
+first. Lock the complete set of existing affected Seats, including namesakes
+whose codes may change, in ascending Seat-ID order with class_id scope, then
+the Class. For a new Seat alone, serialize on the parent before insertion.
+Recheck the current session, role, teacher Seat, class ownership, selection,
+binding, claim generation and terminal consequence after waits. An incomplete
+or changed plan aborts. Never extend a locked set out of order.
+
+Authenticated student binding locks the complete relevant existing Seat set
+ascending, then Class, then the current student User. Recheck current session,
+eligibility, claim evidence, vacancy and absence of a duplicate membership.
+Initial claim follows FEAT-IDEN-002. Neither requires a fabricated teacher.
+
+For detachment or removal, lock and refresh all potentially affected student
+Users in ascending User-ID order after Seats and Classes, before any writes,
+including implicit pointer changes. Derive candidates from original bindings
+under lock, never from a provisional absence check. Account for implicit
+active-pointer SET NULL writes and refuse inconsistent scope before cascading.
+Include each candidate
+once across the entire command. Recheck bindings before mutation. Refuse
+unexpected principal roles rather than treating a teacher as an orphan.
+Hold locks through completion. After applying all planned removals, use a
+fresh authoritative read of surviving associations and ownership under those
+User locks before deleting any orphan. Do not lock additional surviving Seats
+from this position. A stale snapshot cannot authorize the decision.
+Apply this rule also to FEAT-CLASS-006 and FEAT-IDEN-007. Concurrent binding
+and removal must serialize on the same User. Enforce SPEC-IDEN-001 erasure
+under lifecycle locks before destroying each affected owner.
 
 ## Additive roster import (2026-09-15)
 
@@ -38,7 +73,7 @@ FEAT-CLASS-002. Notes are passed to the encrypted profile field.
 
 Teacher-authorized deletion uses the active canonical class and explicit student
 Seat IDs; cross-class, teacher-seat, missing, or malformed selections fail closed.
-One transaction locks the teacher and class and verifies the current roster. The
+One transaction applies shared membership serialization and verifies the current roster. The
 confirmation phrase must match the current consequence, including deletion of
 the class and teacher account when their final student/class is removed.
 Delete physically destroys the Seat; it is not an implicit Unclaim operation.
@@ -52,7 +87,7 @@ one FEAT executes per request (INV-ARC-000 §VIII.2) and the FEAT recorded in
 `feat_code` is the one whose contract covers what was destroyed.
 
 The dispatching preview holds no lock and authorizes nothing; it selects the
-FEAT. The selected executor takes the teacher and class locks, re-derives the
+FEAT. The selected executor acquires the ordered lifecycle locks, re-derives the
 plan, and **fails closed** if the terminal scope has changed since the preview
 (DOM-CLASS-001 §Terminal Roster Deletion). A narrower FEAT must never perform a
 wider destruction than its contract covers.
@@ -76,7 +111,7 @@ names must remain independently claimable: under the class lock, the system (nev
 the teacher) assigns distinct claim deduplication codes to the unclaimed Seat and any
 unclaimed namesake lacking a unique code, exactly as additive import does.
 
-One FEAT transaction validates/locks teacher ownership, class, detached principal, and Seat; writes
+One FEAT transaction applies shared membership serialization and writes
 only Identity state; clears the binding and claimed_at; increments claim_generation; writes the
 entered names to BOTH the seat claim hashes/fingerprint (with any code system-assigned) AND the
 IdentityProfile display name, so the roster shows the name the Seat is claimable under (DOM-IDEN-005
@@ -96,3 +131,7 @@ signed onboarding session. Credential completion rechecks it under the class/Sea
 lock; missing/stale generations fail closed. Authenticated binding revalidates the
 live principal and claim material under the same class lock. A new claimant uses
 the ordinary claim flow; an existing account uses authenticated class binding.
+
+## Amendment
+
+**Ratified v1.0 · 2026-12-16 · #1972.** Register the existing roster contract and align membership writers and removals.

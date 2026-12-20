@@ -1026,6 +1026,7 @@
         title: preview.account_deleted ? 'Delete Class and Teacher Account' :
                preview.class_deleted ? 'Delete Last Students and Class' : 'Delete Students',
         warning: preview.warning, expectedPhrase: preview.expected_phrase,
+        destructionScope: preview.destruction_scope,
         bullets: ['This action CANNOT be undone.'],
       });
       if (!gate) return;
@@ -1039,7 +1040,7 @@
       }
       window.location.assign(result.redirect);
     } catch (error) {
-      announceStudentManagement(error.message || 'Unable to delete students.', 'danger');
+      announceStudentManagement('Deletion could not be confirmed. Check your account before proceeding.', 'danger');
     }
   }
 

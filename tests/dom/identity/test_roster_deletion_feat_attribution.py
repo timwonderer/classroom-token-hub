@@ -33,14 +33,16 @@ import pytest
 from app import db
 from app.feats.base import FEAT_REGISTRY, get_active_feat_name
 from app.models import ClassEconomy, Seat, User
+from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 
 
 def _bulk_delete(client, seat_ids, phrase):
+    proof = manual_proof(client, "roster", seat_ids) if phrase == "DELETE TEACHER ACCOUNT" else {}
     return client.post(
         "/admin/students/bulk-delete",
-        json={"student_ids": list(seat_ids), **valid_destruction_gate(phrase)},
+        json={"student_ids": list(seat_ids), **valid_destruction_gate(phrase), **proof},
     )
 
 

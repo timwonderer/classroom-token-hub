@@ -39,8 +39,12 @@ def _product_exists(policy_uuid: str) -> bool:
 
 def test_DOM_CLASS_001__hard_delete_class_scope_spares_sibling_class(client):
     """Destroying class A leaves class B (same teacher) fully intact."""
-    class_a = initialize("chemistry_p1", client.application)
     class_b = initialize("ap_csp_p3", client.application)
+    class_a = initialize("chemistry_p1", client.application)
+    from flask import session
+    from tests.helpers.canonical_session import set_canonical_context
+    set_canonical_context(session, user_id=class_a.teacher_user_id, class_id=class_a.class_id,
+                          seat_id=class_a.teacher_seat_id, role="admin")
     assert class_a.teacher_user.id == class_b.teacher_user.id
     assert class_a.class_id != class_b.class_id
 

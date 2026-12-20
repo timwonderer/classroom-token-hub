@@ -531,15 +531,11 @@ def _stage_username_setup(seat, user):
         if not recovery_setup_is_valid(user, session.get('recovery_setup_authorization')):
             raise student_setup.SetupExpired('Setup expired.')
     else:
-        # Seat-then-class (INV-LED-015, DOM-LED-001 §VII): since #1640 widened
-        # rent reconciliation's lock set to every seat in the class --
-        # including this one, unclaimed though it still is -- locking the
-        # class first here can complete the same circular wait against a
-        # concurrent reconciliation sweep that #1640 otherwise closed.
-        seat = Seat.query.filter_by(id=seat.id).populate_existing().with_for_update().one_or_none()
-        if seat:
-            ClassEconomy.query.filter_by(class_id=seat.class_id).with_for_update().one()
-        if not seat or seat.user_id is not None or seat.claim_generation != session.get('onboarding_claim_generation'):
+        from app.services.identity_service import lock_claim_target
+        seat = lock_claim_target(
+            seat.id, session.get("onboarding_claim_generation"), class_id=seat.class_id,
+        ) if seat else None
+        if seat is None:
             raise student_setup.SetupExpired('Setup expired.')
     owner, binding = student_setup.scope(seat, user, recovery_authorization=session.get('recovery_setup_authorization'))
     ttl = student_setup.TTL_SECONDS
@@ -3154,10 +3150,31 @@ def _complete_student_login(form):
                     "correlation_version": "v1",
                 },
             )
-            from app.services.identity_service import clear_student_class_fields
-            clear_student_class_fields(linked_user)
+
+    from app.services.identity_service import clear_student_class_fields, lock_principal, lock_session_target
+
+    # The provisional credential and membership reads choose a lock set only.
+    # A classless login never acquires a Seat lock after locking the student.
+    expected_lookup, expected_hash = linked_user.username_lookup_hash, linked_user.passphrase_hash
+    if valid_persisted_selection is None:
+        linked_user = lock_principal(linked_user.id, "student")
+    else:
+        linked_user = lock_session_target(
+            linked_user.id, role="student", class_id=persisted_class_id,
+            seat_id=valid_persisted_selection["seat_id"],
+        )
+    if (linked_user is None or linked_user.username_lookup_hash != expected_lookup
+            or linked_user.passphrase_hash != expected_hash
+            or linked_user.last_active_class_id != persisted_class_id
+            or not Seat.query.filter_by(user_id=linked_user.id, role="student")
+            .filter(Seat.claimed_at.isnot(None)).first()):
+        if is_json:
+            return jsonify(status="error", message="Invalid credentials"), 401
+        flash("Invalid credentials", "error")
+        return redirect(url_for("student.login"))
 
     if valid_persisted_selection is None:
+        clear_student_class_fields(linked_user)
         # No valid class selection — establish a class-less session and send
         # to the class selector. The surrounding FEAT-IDEN-009 context owns
         # the transaction boundary (identity_service.establish_student_session_fields
@@ -3165,24 +3182,9 @@ def _complete_student_login(form):
         establish_student_session(linked_user)
         return redirect(url_for('student.select_class_context'))
 
-    # Resolve the canonical seat for the selected class.
-    target_seat = Seat.query.filter(
-        Seat.user_id == linked_user.id,
-        Seat.class_id == valid_persisted_selection["class_id"],
-        Seat.claimed_at.isnot(None),
-    ).first()
-    if target_seat is None:
-        return _student_login_hard_fail(
-            student_id=linked_user.id,
-            reason=f"login failed to resolve seat for class {class_log_ref(valid_persisted_selection['class_id'])}.",
-            is_json=is_json,
-        )
-
-    # Establish canonical session (user_id + class_id + seat + role + nonce).
-    # The surrounding FEAT-IDEN-009 context owns the transaction boundary
-    # (identity_service.establish_student_session_fields owns the row write,
-    # including the canonical active-class pointers).
-    establish_student_session(linked_user, class_id=valid_persisted_selection["class_id"], seat_id=target_seat.id)
+    establish_student_session(
+        linked_user, class_id=persisted_class_id, seat_id=valid_persisted_selection["seat_id"],
+    )
 
     _prime_seat_teacher_display_name_cache(linked_user.id)
 
@@ -3300,11 +3302,13 @@ def switch_class(class_public_id):
 
     # Use canonical session context switch (Logs: SESSION-CONTEXT-SWITCH)
     from app.auth import switch_student_session_context
-    switch_student_session_context(
-        student, 
-        class_id=resolved_switch.scope.class_id, 
-        seat_id=seat.id,
-    )
+    from werkzeug.exceptions import Forbidden
+    try:
+        switch_student_session_context(
+            student, class_id=resolved_switch.scope.class_id, seat_id=seat.id,
+        )
+    except Forbidden:
+        return jsonify(status="error", message="You don't have access to that class."), 403
 
     # Get teacher name for response
     teacher_cache = get_teacher_display_name_cache()
