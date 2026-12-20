@@ -12,8 +12,10 @@ keywords: [bills, rent, insurance]
 This section covers rent and insurance actions.
 
 ## Rent
+
 - [Pay Rent](rent-payments.md)
 
 ## Insurance
+
 - [Insurance Coverage](insurance-coverage.md)
 - [Submit an Insurance Claim](insurance-claims.md)

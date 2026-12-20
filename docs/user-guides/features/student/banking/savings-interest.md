@@ -5,22 +5,15 @@ subcategory: student-banking
 roles: [student]
 description: Find your interest rate, read the 12-month savings projection, and understand what the chart is and is not promising you.
 keywords: [savings, interest, interest rate, projection, chart, compound, simple, APY, payout, next payout, monthly interest]
-related:
-  - user-guides/features/student/banking/accounts-transfers
-  - user-guides/diagnostics/student/money
 ---
 
 # Savings Interest
 
-## Overview
-
-Savings can earn interest. Whether it does, and at what rate, is a setting your teacher controls — the app will not invent a rate to make the page look better.
+Savings can earn interest at the rate your teacher sets for the class.
 
 Everything about interest lives on the **Accounts** page, on its first tab, also called **Accounts**.
 
-## Step-by-step instructions
-
-### Finding your rate
+## Finding your rate
 
 The **Statistics** card, to the right of your balances, carries four numbers. Two of them are about interest:
 
@@ -35,21 +28,21 @@ The **Statistics** card, to the right of your balances, carries four numbers. Tw
 
 The **Transfer** tab states the same thing the other way round, in a blue **Tip** under the form: the annual rate, whether it is simple or compound, and *approximately $X per weekly payout* or *per monthly payout*.
 
-### Reading the projection
+## Reading the projection
 
 Below Statistics, **Savings Balance Projection (12 Months)** draws a line from today out twelve months. Hovering a point shows *Balance: $NN.NN*. The horizontal labels are **Now**, then **Month 1** through **Month 12**.
 
 The caption under the chart tells you exactly what it assumed:
 
-> Projection based on current balance of **$X** with N.NN% annual compound interest (compounded monthly)
+> Projection based on current posted balance of **$X** with N.NN% annual compound interest (compounded monthly)
 
 If your class has no rate set, it says so plainly instead:
 
 > Savings interest is not currently configured for this class, so your balance of **$X** is projected flat.
 
-A flat line is not a broken chart. It is the app declining to show you growth that is not configured.
+If no rate is set, the flat line shows your current balance without interest growth.
 
-### Simple and compound
+## Simple and compound
 
 The caption names which one your class uses.
 
@@ -60,7 +53,7 @@ Once interest is paid, it stays in your savings either way. With **Compound**, p
 
 Over one term the difference is usually small. Over the whole chart it is visible.
 
-### When interest arrives
+## When interest arrives
 
 Interest is paid on the schedule your teacher chose, once each payout period has ended:
 
@@ -77,17 +70,7 @@ Payouts happen automatically — nobody has to press a button, and you cannot tr
 
 ## Important notes
 
-> [!IMPORTANT]
-> **The projection assumes you never touch the money.** It takes today's savings balance and grows it forward, day by day and payout by payout, with nothing added and nothing removed. It is a picture of the rate, not a prediction of your behaviour. Every transfer out resets the line lower.
-
-> [!NOTE]
-> **Only savings earns.** Checking does not. That is the trade — savings grows but cannot be spent, checking can be spent but sits still. See [Accounts and Transfers](accounts-transfers.md).
-
-> [!NOTE]
-> **The chart has a text version.** The same month-by-month figures are published in a table beside the chart for screen readers, captioned *Projected savings balance by month*. Nothing in the chart is picture-only.
-
-> [!TIP]
-> Compare **Estimated interest next payout** against the price of something in the store. If a payout of interest does not buy a pencil, the way to grow savings faster is a bigger balance, not a longer wait — the rate is fixed, the balance is the part you control.
+The projection assumes no further deposits or withdrawals. Use the chart caption and table to check the rate and projected balances.
 
 ## Related guides
 

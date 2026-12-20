@@ -12,7 +12,13 @@ no_progress = true
 # publishes. The link and its destination are therefore both checked.
 root_dir = "."
 
-exclude = ["^mailto:", "^tel:", "^\\$\\{\\{"]
+exclude = [
+  "^mailto:", "^tel:", "^\\$\\{\\{",
+  # /privacy and /terms are app routes (app/routes/main.py) that redirect to the
+  # configured MARKETING_SITE_URL. The user guides linking to them are served only
+  # by the in-app /docs site, so they have no file under root_dir to resolve to.
+  "^file://.*/(privacy|terms)$",
+]
 exclude_path = [
   "(^|/)templates/",
   # Hugo layouts: their hrefs are Go template expressions, resolved at build time;

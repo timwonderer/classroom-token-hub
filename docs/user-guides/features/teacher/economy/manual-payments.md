@@ -5,23 +5,15 @@ subcategory: teacher-economy
 roles: [teacher]
 description: Pay selected students a one-time credit, or fine them, from the Payroll page.
 keywords: [manual payment, credit, bonus, payroll, one-time payment, fine, penalty, deduction]
-related:
-  - user-guides/features/teacher/economy/payroll-run
-  - user-guides/features/teacher/economy/payroll-settings
-  - user-guides/features/teacher/bills/index
 ---
 
 # Manual Payments
-
-## Overview
 
 A manual payment is a one-time credit you issue outside the regular payroll run — a bonus for helping a classmate, a make-good for a missed payday, a prize for a class competition. It lands in the student's **checking** account immediately.
 
 Manual payments live on the **Payroll** page, under the **Manual Payments** tab. The same tab lets you **fine** students: take a set amount from their checking, with a reason they can see.
 
-## Step-by-step instructions
-
-### Issuing a credit
+## Issuing a credit
 
 1. In the teacher sidebar, open **Economy**.
 2. Select **Payroll**.
@@ -29,27 +21,24 @@ Manual payments live on the **Payroll** page, under the **Manual Payments** tab.
 4. In the **Select Students** panel on the left, check the box beside each student who should receive the credit. The checkbox in the table header selects everyone at once, and the banner below the table shows how many students you have selected. The table also shows each student's current checking and savings balance.
 5. In the **Payment Details** panel on the right, fill in:
 
-   | Field | What to enter |
-   | --- | --- |
-   | Description | A short note explaining the credit. It appears on the student's transaction history. |
-   | Action | Fixed at **Manual Credit**. This panel only adds money. To take money away, use **Fine Students** below it. |
-   | Amount | A positive dollar amount. |
+    - **Description** — A short note explaining the credit. It appears in the student's transaction history.
+    - **Action** — Fixed at **Manual Credit**.
+    - **Amount** — A positive dollar amount.
 
 6. Select **Apply Payment**.
 
-Each selected student is credited the full amount — the amount is not split between them. A confirmation tells you how many students were paid.
+Each selected student receives the full amount. A confirmation tells you how many students were paid.
 
-### Fining students
+## Fining students
 
 1. On the **Manual Payments** tab, check the box beside each student you are fining, in the same **Select Students** panel.
 2. In the **Fine Students** panel, fill in:
 
-   | Field | What to enter |
-   | --- | --- |
-   | Reason | Why you are fining them. Students see it in their transaction history as **Fine: your reason**. |
-   | Amount | A positive dollar amount. Each selected student is fined the full amount. |
+    - **Reason** — Students see it as **Fine: your reason** in their transaction history.
+    - **Amount** — A positive dollar amount for each selected student.
 
-   Below the amount you see the recommended fine range for your class. The range is a guide, not a limit.
+    The recommended fine range is a guide. You can enter an amount outside it.
+
 3. Select **Review fine**. Nothing is taken yet.
 4. Check the review page. It shows the amount, the recommended range (with a warning if your amount is outside it), and for each student their checking and savings now, anything moved from savings, and their balances after the fine.
 5. Select **Apply fine** to fine every selected student, or **Cancel** to fine nobody.
@@ -60,21 +49,11 @@ What happens to the student's money:
 - If you have overdraft protection on and the student's savings can cover the whole amount checking is short, that amount moves from savings first. If savings can't cover all of it, savings is left alone.
 - Otherwise checking can go below zero. A fine never adds a fee and never becomes a bill.
 
-To undo a fine, open the student's page and reverse the fine transaction. The fine and its reversal both stay in the student's history.
+To correct a fine, use an authorized manual credit. The original fine stays in the student's history.
 
-## Important notes
+## Before you confirm
 
-> [!NOTE]
-> **A fine is applied to everyone you selected, or to no one.** If any selected student can't be fined, for example because they have not claimed their account yet, nothing is applied and the page tells you why.
-
-> [!NOTE]
-> **Selecting Apply fine twice does not fine twice.** If you really mean to fine the same students again for the same reason, review the fine again and apply it.
-
-> [!NOTE]
-> Manual payments always go to **checking**. If a student should end up with the money in savings, they can transfer it themselves.
-
-> [!IMPORTANT]
-> The credit applies only to students in the class you currently have selected. Checkboxes are not carried over when you switch classes.
+Check the class and selected students. If any selected student can’t be fined, nobody is charged. Repeating **Apply fine** on the same review won’t charge anyone twice.
 
 ## Troubleshooting
 

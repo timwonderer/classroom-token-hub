@@ -21,6 +21,9 @@ and this project follows semantic versioning principles.
 - **Retired Pulsetic and old firewall-builder scripts.** Removed `scripts/pulsetic_firewall.py`, `setup-pulsetic-firewall.sh`, `firewall_complete.py`, `setup-firewall-complete.sh` and `firewall-ips.json`, plus the Pulsetic monitoring-key comment in `templates/hall_pass_verify.html`. Pulsetic is no longer used. The scripts needed `pydo`, which is not a dependency, and they built a `cloudflare-pulsetic-firewall` rather than the production `Cloudflare` firewall. That firewall is managed in DigitalOcean, so its rules do not change.
 
 ### Changed
+- <!-- notes: accessibility -->
+
+  **Guide lists, tables and alert cards render as written.** The guide refresh (#1973) found list markers rendering as paragraph text, two tables and a bare link that overflowed at 390px, and one Warning card in the class setup guide that rendered empty because its text had lost its quote marker. List spacing and nesting are corrected, dense comparisons are split, the bare URL became a descriptive link and the Warning card has its text again. Most alert cards became plain paragraphs (245 to 30). Markdown only; no template, style or script changed.
 - **Teacher account deletion (#1972).** Manual deletion requires a fresh authenticator code alongside the existing confirmation steps. The keyboard-accessible confirmation dialog labels the code field, explains when to enter it and clears it on dismissal. Account deletion commits locally even when Passwordless is unavailable. A surviving external passkey cannot sign in, but its alias may still block enrollment. When an authorized deletion fails and rolls back, a separate execution records a target-free failure outcome, as DOM-OPS-002 §2.5 requires. Refused attempts and unknown commit results record none. The tenant audit script is read-only.
 - <!-- notes: internal -->
 

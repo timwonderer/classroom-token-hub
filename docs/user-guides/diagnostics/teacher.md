@@ -7,10 +7,7 @@ roles: [teacher]
 
 # Teacher Help and Support Guides
 
-Here are some issues that teachers typically encounter.
-
-
-
+Choose the guide that matches what you see.
 
 - [Login and Account Security](teacher/login.md)
 - [Onboarding and Feature Settings](teacher/onboarding.md)
