@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.84 | 2026-12-20 | 3.83 | Normative |
+| SOP-DOC-001 | 3.85 | 2026-12-20 | 3.84 | Normative |
 
 ---
 
@@ -291,6 +291,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.85 (2026-12-20):**
+- Register INV-ARC-016 v2.4 and DOM-OPS-002 v1.16: integrity status is the derived `invariant_verification` outcome, produced by one read-only execution per chain scope and read by `/health/status` (D-3c, owner rulings AC-3, AC-4, AC-7).
 
 **Version 3.84 (2026-12-20):**
 - Register DOM-OPS-002 v1.15: the nightly audit chain walk runs to the stored head, and `VERIFIED` means the complete chain (D-3).
