@@ -168,81 +168,88 @@ def verify_chain(chain_scope: str, limit: int | None = None) -> VerificationResu
                 ),
             )
 
-        events = (
-            AuditEvent.query
-            .filter_by(chain_scope=chain_scope)
+        # Stream scalar rows (as §6.2C does) so memory stays flat however long
+        # the chain grows; the result is always closed, early returns included.
+        columns = [getattr(AuditEvent, name) for name in _CHAIN_WALK_COLUMNS]
+        statement = (
+            sa.select(*columns)
+            .where(AuditEvent.chain_scope == chain_scope)
             .order_by(AuditEvent.sequence_number.asc())
             .limit(head.latest_sequence + 1)
-            .all()
+            .execution_options(yield_per=_CREATION_PROOF_STREAM_CHUNK)
         )
 
         previous_hash = "genesis"
         last_good_hash = "genesis"
         expected_sequence = 1
 
-        for event in events:
-            # Sequence gap check
-            if event.sequence_number != expected_sequence:
-                return VerificationResult(
-                    chain_scope=chain_scope,
-                    state=LineageState.INVALID,
-                    event_count=expected_sequence - 1,
-                    failure_type="SEQUENCE_GAP",
-                    first_bad_sequence=expected_sequence,
-                    last_good_hash=last_good_hash,
-                    detail=(
-                        f"Expected sequence {expected_sequence}, "
-                        f"found {event.sequence_number}"
-                    ),
+        result = db.session.execute(statement)
+        try:
+            for event in result:
+                # Sequence gap check
+                if event.sequence_number != expected_sequence:
+                    return VerificationResult(
+                        chain_scope=chain_scope,
+                        state=LineageState.INVALID,
+                        event_count=expected_sequence - 1,
+                        failure_type="SEQUENCE_GAP",
+                        first_bad_sequence=expected_sequence,
+                        last_good_hash=last_good_hash,
+                        detail=(
+                            f"Expected sequence {expected_sequence}, "
+                            f"found {event.sequence_number}"
+                        ),
+                    )
+
+                # previous_hash continuity check
+                if event.previous_hash != previous_hash:
+                    return VerificationResult(
+                        chain_scope=chain_scope,
+                        state=LineageState.INVALID,
+                        event_count=expected_sequence - 1,
+                        failure_type="BAD_HASH",
+                        first_bad_sequence=event.sequence_number,
+                        last_good_hash=last_good_hash,
+                        detail=(
+                            f"Hash chain broken at sequence {event.sequence_number}: "
+                            f"expected previous_hash={previous_hash!r}, "
+                            f"stored={event.previous_hash!r}"
+                        ),
+                    )
+
+                # HMAC recomputation — normalize to UTC so isoformat matches emit path
+                created_at_str = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="localize_timestamp", timestamp=event.created_at_utc).local_timestamp.isoformat()
+                actor_context_json = _rebuild_actor_context_json(event)
+                expected_hash = _compute_event_hash(
+                    _SIGNING_KEY,
+                    previous_hash,
+                    chain_scope,
+                    event.sequence_number,
+                    event.table_name,
+                    event.row_pk,
+                    event.operation,
+                    actor_context_json,
+                    event.payload_digest,
+                    created_at_str,
                 )
+                if expected_hash != event.event_hash:
+                    return VerificationResult(
+                        chain_scope=chain_scope,
+                        state=LineageState.INVALID,
+                        event_count=expected_sequence - 1,
+                        failure_type="BAD_HMAC",
+                        first_bad_sequence=event.sequence_number,
+                        last_good_hash=last_good_hash,
+                        detail=f"HMAC mismatch at sequence {event.sequence_number}",
+                    )
 
-            # previous_hash continuity check
-            if event.previous_hash != previous_hash:
-                return VerificationResult(
-                    chain_scope=chain_scope,
-                    state=LineageState.INVALID,
-                    event_count=expected_sequence - 1,
-                    failure_type="BAD_HASH",
-                    first_bad_sequence=event.sequence_number,
-                    last_good_hash=last_good_hash,
-                    detail=(
-                        f"Hash chain broken at sequence {event.sequence_number}: "
-                        f"expected previous_hash={previous_hash!r}, "
-                        f"stored={event.previous_hash!r}"
-                    ),
-                )
+                previous_hash = event.event_hash
+                last_good_hash = event.event_hash
+                expected_sequence += 1
+        finally:
+            result.close()
 
-            # HMAC recomputation — normalize to UTC so isoformat matches emit path
-            created_at_str = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="localize_timestamp", timestamp=event.created_at_utc).local_timestamp.isoformat()
-            actor_context_json = _rebuild_actor_context_json(event)
-            expected_hash = _compute_event_hash(
-                _SIGNING_KEY,
-                previous_hash,
-                chain_scope,
-                event.sequence_number,
-                event.table_name,
-                event.row_pk,
-                event.operation,
-                actor_context_json,
-                event.payload_digest,
-                created_at_str,
-            )
-            if expected_hash != event.event_hash:
-                return VerificationResult(
-                    chain_scope=chain_scope,
-                    state=LineageState.INVALID,
-                    event_count=expected_sequence - 1,
-                    failure_type="BAD_HMAC",
-                    first_bad_sequence=event.sequence_number,
-                    last_good_hash=last_good_hash,
-                    detail=f"HMAC mismatch at sequence {event.sequence_number}",
-                )
-
-            previous_hash = event.event_hash
-            last_good_hash = event.event_hash
-            expected_sequence += 1
-
-        walked = len(events)
+        walked = expected_sequence - 1
         if _historical_head_snapshot(chain_scope) != head:
             # A lawful append moves the head atomically: stale, not corrupt.
             return VerificationResult(
