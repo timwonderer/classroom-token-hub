@@ -17,6 +17,11 @@ class. It is idempotent and safe to run repeatedly (on a schedule or on demand):
     against the CURRENT cycle, never retroactively against one that already
     advanced past before the seat was claimed. Idempotent per (seat, cycle),
     so a roster with nothing new to assess costs nothing extra.
+  - A late run that creates several cycles at once (missed scheduler runs) also
+    assesses each created cycle whose period has already ended, as the on-time
+    run would have: on its own terms, to the seats claimed before the period
+    ended, and not for a period that began while rent was disabled or not yet
+    enabled (DOM-OBL-001 §VII.2, §VIII, §IX.15).
   - Runs before the boundary with no roster change, or for a disabled class,
     are no-ops.
 
@@ -110,10 +115,20 @@ def _rent_roster(class_id: str) -> list[Seat]:
     )
 
 
-def _assess_cycle(settings: RentSettings, class_id: str, cycle) -> int:
-    """Create one RENT ASSESSMENT per roster seat for ``cycle``. Idempotent."""
+def _assess_cycle(settings: RentSettings, class_id: str, cycle, *, claimed_before=None) -> int:
+    """Create one RENT ASSESSMENT per roster seat for ``cycle``. Idempotent.
+
+    ``claimed_before`` limits the roster to seats claimed before that instant: a
+    period that has already ended bills only the seats an on-time run could have
+    reached while it was open, never one claimed after it ended.
+    """
     created = 0
     for seat in _rent_roster(class_id):
+        if claimed_before is not None and not canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="earlier_than",
+            candidate=seat.claimed_at, reference=claimed_before,
+        ).is_earlier:
+            continue
         internal_ref = f"rent:{class_id}:{seat.id}"
         correlation_id = f"rent:{class_id}:{seat.id}:cycle:{cycle.cycle_number}"
         before = obligations_service.check_idempotency_assessment(internal_ref, correlation_id)
@@ -270,6 +285,20 @@ def _rent_disabled_for_period(class_id: str, boundary, now) -> bool:
     for row in get_class_feature_history(class_id, "rent"):  # newest first
         if not canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=row.effective_at, reference=boundary).is_later:
             return row.economic_version_id is None
+    return False
+
+
+def _rent_enabled_at(class_id: str, boundary) -> bool:
+    """Whether the class feature timeline had rent enabled at ``boundary``.
+
+    DOM-OBL-001 §IX.15: rent is owed for a period only if rent was enabled at the
+    period's ``cycle_boundary_at`` according to the class feature timeline. The
+    newest timeline row taking effect at or before ``boundary`` decides; with
+    none, rent was not yet enabled there.
+    """
+    for row in get_class_feature_history(class_id, "rent"):  # newest first
+        if not canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=row.effective_at, reference=boundary).is_later:
+            return row.economic_version_id is not None
     return False
 
 
@@ -442,6 +471,7 @@ def reconcile_rent(
     # is the domain's determination (DOM-OBL-001 §V.7); this loop only asks. The
     # first cycle is not a separate command: an EMPTY lineage is succeeded to 1.
     iterations = 0
+    created_cycles = []
     while enabled:
         eligibility, latest = obligations_service.get_succession_eligibility(
             class_id, internal_ref_cycle, reference_time_utc=now
@@ -484,6 +514,7 @@ def reconcile_rent(
             context=None,
         )
         result.cycles_created.append(new_cycle.cycle_number)
+        created_cycles.append(new_cycle)
         if latest is None:
             result.reason = "CREATED_INITIAL"
         elif result.reason == "NOOP":
@@ -509,6 +540,26 @@ def reconcile_rent(
     # already ended. Idempotent per (seat, cycle). New assessment is new work, so
     # it happens only while rent is enabled.
     if enabled:
+        # Catch-up (DOM-OBL-001 §VII.2: a late helper's next run processes the
+        # due cycle). When runs were missed, succession above creates every
+        # missed cycle, and those whose periods have already ended are neither
+        # current nor upcoming. Each is billed as the on-time run would have
+        # billed it: on its own frozen terms, due at its own boundary (§VIII),
+        # to the seats claimed before the period ended, and not at all for a
+        # period that began while rent was disabled or not yet enabled (§IX.15).
+        open_cycle_ids = {cycle.id for cycle in (current, upcoming) if cycle is not None}
+        for cycle in created_cycles:
+            if cycle.id in open_cycle_ids:
+                continue
+            if not _rent_enabled_at(class_id, cycle.cycle_boundary_at):
+                continue
+            cycle_settings = _cycle_terms(class_id, cycle, settings, result)
+            if cycle_settings is None:
+                continue
+            result.assessments_created += _assess_cycle(
+                cycle_settings, class_id, cycle, claimed_before=cycle.next_assessment_at
+            )
+
         for cycle in (current, upcoming):
             if cycle is None:
                 continue

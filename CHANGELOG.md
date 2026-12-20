@@ -17,6 +17,11 @@ and this project follows semantic versioning principles.
 - The handbook's sidebar and page-to-page navigation follow the tutorial order instead of last-updated dates.
 - The four maintainer staging pages left the published handbook: the Phase C plan and the staging workflow and bootstrap moved to `infra/staging/`, and the rehearsal findings to `docs/ops/audits/`.
 
+### Fixed
+- <!-- notes: fixed -->
+
+  **A late rent reconciliation run bills every period it catches up.** When the hourly `rent_reconciliation` job missed runs, the next run created every missed bill cycle but assessed rent only for the current and upcoming one, so a period that had already ended kept its cycle and no rent, permanently (one run after a 54-hour gap on daily rent left cycle 2 with no assessments). `reconcile_rent` now also assesses each cycle it created whose period has ended, as an on-time run would have: on that cycle's frozen terms, due at its own boundary (DOM-OBL-001 §VII.2, §VIII), to the seats claimed before the period ended, and not for a period that began while rent was disabled or before it was first enabled (§IX.15). Late fees and perk expiry are unchanged and now apply to those assessments as they would on time, so an unpaid caught-up period past its grace boundary accrues its late fee on the same run. Cycles left without rent by earlier late runs are not backfilled. No migration. `tests/dom/obligations/test_rent_catchup_assesses_every_cycle.py` compares a late run with on-time runs for daily and weekly rent, seats claimed during the gap, late fees, perks, the 120-cycle catch-up bound, a disabled window and a first due date before enablement.
+
 ## [2.7.4] - 2026-12-14 — Class scope at the point of use
 
 Released as `fc63621` on 2026-12-14 at 03:31 UTC by release run [49205857714](https://github.com/timwonderer/classroom-token-hub/actions/runs/49205857714). No migration. Record: [DEPLOY_2026-12-14_fc63621.md](docs/ops/audits/DEPLOY_2026-12-14_fc63621.md).
