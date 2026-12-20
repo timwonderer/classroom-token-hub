@@ -19,9 +19,10 @@ class. It is idempotent and safe to run repeatedly (on a schedule or on demand):
     so a roster with nothing new to assess costs nothing extra.
   - A late run that creates several cycles at once (missed scheduler runs) also
     assesses each created cycle whose period has already ended, as the on-time
-    run would have: on its own terms, to the seats claimed before the period
-    ended, and not for a period that began while rent was disabled or not yet
-    enabled (DOM-OBL-001 §VII.2, §VIII, §IX.15).
+    run would have: on its own terms, to the seats an on-time run reached while
+    the period was open (claimed before it ended, and not only while rent was
+    disabled), and not for a period that began while rent was disabled or not
+    yet enabled (DOM-OBL-001 §VII.2, §VIII, §IX.15, §IX.16).
   - Runs before the boundary with no roster change, or for a disabled class,
     are no-ops.
 
@@ -52,7 +53,7 @@ from app.services import rent_schedule_service
 from app.services import entitlement_service
 from app.services.identity_service import resolve_teacher_seat_for_class
 from app.services.class_configuration_query_service import (
-    get_class_feature_history, get_rent_settings, is_feature_enabled,
+    get_class_feature, get_class_feature_history, get_rent_settings, is_feature_enabled,
 )
 from app.services.ledger_recovery_service import lock_ledger_seats
 from app.feats.base import requires_feat_context, FEATContext
@@ -115,19 +116,17 @@ def _rent_roster(class_id: str) -> list[Seat]:
     )
 
 
-def _assess_cycle(settings: RentSettings, class_id: str, cycle, *, claimed_before=None) -> int:
+def _assess_cycle(settings: RentSettings, class_id: str, cycle, *, ended_period: bool = False) -> int:
     """Create one RENT ASSESSMENT per roster seat for ``cycle``. Idempotent.
 
-    ``claimed_before`` limits the roster to seats claimed before that instant: a
-    period that has already ended bills only the seats an on-time run could have
-    reached while it was open, never one claimed after it ended.
+    ``ended_period`` limits the roster to the seats an on-time run could have
+    reached while the period was open (``_on_time_run_reached``): never one
+    claimed after it ended, nor one claimed while rent was disabled and not
+    re-enabled before it ended.
     """
     created = 0
     for seat in _rent_roster(class_id):
-        if claimed_before is not None and not canonical_temporal_resolver(
-            SYSTEM_LEVEL_EVALUATION, primitive="earlier_than",
-            candidate=seat.claimed_at, reference=claimed_before,
-        ).is_earlier:
+        if ended_period and not _on_time_run_reached(class_id, cycle, seat):
             continue
         internal_ref = f"rent:{class_id}:{seat.id}"
         correlation_id = f"rent:{class_id}:{seat.id}:cycle:{cycle.cycle_number}"
@@ -288,18 +287,60 @@ def _rent_disabled_for_period(class_id: str, boundary, now) -> bool:
     return False
 
 
-def _rent_enabled_at(class_id: str, boundary) -> bool:
-    """Whether the class feature timeline had rent enabled at ``boundary``.
+def _rent_enabled_at(class_id: str, instant) -> bool:
+    """Whether the class feature timeline has rent enabled at ``instant``.
 
-    DOM-OBL-001 §IX.15: rent is owed for a period only if rent was enabled at the
-    period's ``cycle_boundary_at`` according to the class feature timeline. The
-    newest timeline row taking effect at or before ``boundary`` decides; with
-    none, rent was not yet enabled there.
+    The domain query decides (INV-ARC-009 §V): ``get_class_feature`` returns the
+    newest timeline row taking effect at or before ``instant`` when it enables
+    the feature, and ``None`` when that row disables it or there is none yet.
     """
-    for row in get_class_feature_history(class_id, "rent"):  # newest first
-        if not canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=row.effective_at, reference=boundary).is_later:
-            return row.economic_version_id is not None
+    return get_class_feature(class_id, "rent", effective_at=instant) is not None
+
+
+def _rent_enabled_during(class_id: str, start, end) -> bool:
+    """Whether rent is enabled at any instant of ``[start, end)``.
+
+    The state at ``start`` and at each timeline change inside the window is read
+    from the domain query; the history only supplies the instants to ask about.
+    """
+    if _rent_enabled_at(class_id, start):
+        return True
+    for row in get_class_feature_history(class_id, "rent"):
+        inside = canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+            candidate=row.effective_at, reference=start,
+        ).is_later and canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="earlier_than",
+            candidate=row.effective_at, reference=end,
+        ).is_earlier
+        if inside and _rent_enabled_at(class_id, row.effective_at):
+            return True
     return False
+
+
+def _on_time_run_reached(class_id: str, cycle, seat) -> bool:
+    """Whether on-time runs would have billed ``seat`` for the ended ``cycle``.
+
+    On time, a period is billed to a seat by a run while the period is open
+    (``[cycle_boundary_at, next_assessment_at)``), the seat is claimed, and rent
+    is enabled: while rent is disabled, new rent assessment stops (DOM-OBL-001
+    §IX.16). The caller has already established that rent was enabled at the
+    boundary (§IX.15), so a seat claimed before the boundary was reached; a seat
+    claimed during the period was reached only if rent was enabled at some
+    instant between its claim and the period's end.
+    """
+    end = cycle.next_assessment_at
+    if not canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="earlier_than",
+        candidate=seat.claimed_at, reference=end,
+    ).is_earlier:
+        return False
+    if canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+        candidate=cycle.cycle_boundary_at, reference=seat.claimed_at,
+    ).is_later:
+        return True
+    return _rent_enabled_during(class_id, seat.claimed_at, end)
 
 
 def _expire_ended_period_perks(class_id: str, now, actor_seat_id_fn) -> int:
@@ -545,8 +586,10 @@ def reconcile_rent(
         # missed cycle, and those whose periods have already ended are neither
         # current nor upcoming. Each is billed as the on-time run would have
         # billed it: on its own frozen terms, due at its own boundary (§VIII),
-        # to the seats claimed before the period ended, and not at all for a
-        # period that began while rent was disabled or not yet enabled (§IX.15).
+        # to the seats an on-time run reached while the period was open (claimed
+        # before it ended, with rent enabled at some point after the claim:
+        # §IX.16), and not at all for a period that began while rent was
+        # disabled or not yet enabled (§IX.15).
         open_cycle_ids = {cycle.id for cycle in (current, upcoming) if cycle is not None}
         for cycle in created_cycles:
             if cycle.id in open_cycle_ids:
@@ -557,7 +600,7 @@ def reconcile_rent(
             if cycle_settings is None:
                 continue
             result.assessments_created += _assess_cycle(
-                cycle_settings, class_id, cycle, claimed_before=cycle.next_assessment_at
+                cycle_settings, class_id, cycle, ended_period=True
             )
 
         for cycle in (current, upcoming):

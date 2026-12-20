@@ -399,6 +399,72 @@ def test_DOM_OBL_001__no_rent_for_caught_up_periods_rent_was_disabled_for(app):
         assert counts == {1: roster, 2: 0, 3: 0, 4: roster, 5: roster}
 
 
+def test_DOM_OBL_001__seat_claimed_while_rent_was_disabled_is_billed_as_on_time_runs_would(app):
+    """DOM-OBL-001 §IX.16: while rent is disabled, new rent assessment stops. A
+    seat claimed during a disabled window inside a period that began enabled is
+    billed for that period on time only if rent is re-enabled before the period
+    ends; the late run must bill it the same way, not by claim time alone."""
+    late = _provision(app, "chemistry_p1")
+    on_time = _provision(app, "ap_csp_p3")
+    # cycle 2: [Jan 2 08Z, Jan 3 08Z) — disabled mid-period, re-enabled before it ends.
+    # cycle 3: [Jan 3 08Z, Jan 4 08Z) — disabled mid-period, still off when it ends.
+    disable_2, claim_0, enable_2 = _utc(2026, 1, 2, 12, 0), _utc(2026, 1, 2, 14, 0), _utc(2026, 1, 2, 18, 0)
+    disable_3, claim_1, enable_4 = _utc(2026, 1, 3, 12, 0), _utc(2026, 1, 3, 14, 0), _utc(2026, 1, 4, 18, 0)
+    run_late = _utc(2026, 1, 4, 20, 0)                  # during cycle 4
+
+    def disable(classroom, at):
+        with temporal.pinned_clock(at):
+            done = execute_disable_feature(
+                canonical_context=_teacher_context(classroom), class_id=classroom.class_id,
+                feature="rent", idempotency_key=f"disable:{uuid4().hex}",
+            )
+        assert done.success, done.error_message
+
+    def enable(classroom, at):
+        # Fixture path: skips the CWI readiness gate; only the timeline row matters.
+        with temporal.pinned_clock(at):
+            enable_class_feature(class_id=classroom.class_id, feature="rent")
+
+    with app.app_context():
+        for classroom in (late, on_time):
+            _unclaim(classroom.students[0].seat.id)
+            _unclaim(classroom.students[1].seat.id)
+            _reconcile(classroom, _T_INITIAL)
+
+        # On time: hourly runs; the ones while rent is disabled assess nothing.
+        _reconcile(on_time, _utc(2026, 1, 2, 9, 0))
+        disable(on_time, disable_2)
+        _claim(on_time.students[0].seat.id, claim_0)
+        _reconcile(on_time, _utc(2026, 1, 2, 15, 0))
+        enable(on_time, enable_2)
+        _reconcile(on_time, _utc(2026, 1, 2, 19, 0))
+        _reconcile(on_time, _utc(2026, 1, 3, 9, 0))
+        disable(on_time, disable_3)
+        _claim(on_time.students[1].seat.id, claim_1)
+        _reconcile(on_time, _utc(2026, 1, 3, 15, 0))
+        _reconcile(on_time, _utc(2026, 1, 4, 9, 0))
+        enable(on_time, enable_4)
+        _reconcile(on_time, run_late)
+
+        # Late: the same timeline and claims, and one run after the gap.
+        disable(late, disable_2)
+        _claim(late.students[0].seat.id, claim_0)
+        enable(late, enable_2)
+        disable(late, disable_3)
+        _claim(late.students[1].seat.id, claim_1)
+        enable(late, enable_4)
+        result = _reconcile(late, run_late)
+        assert result.cycles_created == [2, 3, 4]
+
+        billed = _billing_by_cycle(late)
+        assert billed == _billing_by_cycle(on_time)
+        positions = {n: {row[0] for row in rows} for n, rows in billed.items()}
+        assert positions[1] == {2, 3}
+        assert positions[2] == {0, 2, 3}        # seat 0: rent came back on before cycle 2 ended
+        assert positions[3] == {0, 2, 3}        # seat 1: rent stayed off through cycle 3's end
+        assert positions[4] == {0, 1, 2, 3}
+
+
 def test_DOM_OBL_001__no_rent_for_caught_up_periods_before_rent_was_enabled(app):
     """A first due date earlier than the enablement creates the earlier cycles,
     but no seat owes rent for a period that began before rent was enabled (§IX.15)."""
