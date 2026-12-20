@@ -316,3 +316,76 @@ def test_no_axe_violations_across_student_feature_gated_pages(app, client, wcag_
                 page.context.close()
 
             assert_no_violations(failures)
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright Python package is unavailable")
+def test_no_axe_violations_on_the_attendance_log_with_an_over_limit_entry(app, client, wcag_live_server):
+    """The over-the-daily-limit badge is drawn client-side from /api/attendance/history, so the
+    no-data sweep above never renders it. Seed a day that ran past a one-hour limit, wait for the
+    badge, check its total and limit are visible without hover, then audit the page
+    (DOM-PROD-001 §XIII.10)."""
+    from datetime import datetime, timedelta, timezone
+
+    from app import db
+    from app.feats.prod import record_attendance_session
+    from app.models import AttendanceReasonCode, PayrollSettings
+    from app.services.context_resolver import CanonicalContext
+    from app.services.payroll.settings import append_payroll_setting, first_payroll_setting
+    from tests.helpers import temporal
+    from tests.helpers.classroom_initializer import initialize
+
+    classroom = initialize("chemistry_p1", app)
+    student = classroom.students[0]
+    # A real past day: the live server reads attendance as of its own clock, not a pinned one.
+    day = datetime.now(timezone.utc).date() - timedelta(days=2)
+
+    def at(hour, minute=0):
+        return temporal.class_wall_time(classroom.class_id, day, hour, minute)
+
+    with temporal.pinned_clock(at(7)):
+        current = first_payroll_setting(classroom.class_id)   # provisioned now, so later than `day`
+        data = {f: getattr(current, f) for f in PayrollSettings.SETTING_FIELDS}
+        data.update(max_time_per_day=1, max_time_per_day_unit="hours", pay_rate=0.25)
+        with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"axe-over-limit:{classroom.class_id}"):
+            append_payroll_setting(class_id=classroom.class_id, settings_data=data,
+                                   effective_date=at(7), created_at=at(7))
+    db.session.commit()
+
+    ctx = CanonicalContext(user_id=student.user.id, class_id=classroom.class_id,
+                           seat_id=student.seat.id, actor_role="student")
+    for status, when, extra in (
+        ("active", at(9), {}),
+        ("inactive", at(10, 30), {"reason_code": AttendanceReasonCode.DONE_FOR_DAY}),
+    ):
+        with temporal.pinned_clock(when):
+            record_attendance_session(ctx=ctx, status=status, mechanism="self",
+                                      idempotency_key=f"axe-over-limit:{status}:{when.isoformat()}", **extra)
+        db.session.commit()
+
+    login_teacher(client, classroom)
+    records = client.get("/api/attendance/history?page_size=100").get_json()["records"]
+    assert any(r["over_daily_limit"] for r in records), "the seeded day did not produce an over-limit entry"
+
+    teacher_session = _build_teacher_session(
+        client, user_id=classroom.teacher_user.id, class_id=classroom.class_id,
+        seat_id=classroom.teacher_seat.id,
+    )
+
+    def badge_drawn(page):
+        page.wait_for_selector(".visually-hidden:has-text('Over the daily limit')", state="attached",
+                               timeout=15000)
+        # The total and the limit are visible text, not hover-only (INV-ARC-020 §V.4, §VII.E):
+        # 09:00 to 10:30 against the one-hour limit.
+        page.wait_for_selector(".badge:has-text('1h 30m / 1h limit')", state="visible", timeout=15000)
+
+    with sync_playwright() as playwright:
+        try:
+            browser = launch_chromium(playwright)
+        except Exception as exc:  # pragma: no cover - browser installation varies
+            skip_or_fail_without_browser(exc)
+
+        with browser:
+            page = authenticated_page(browser, wcag_live_server, teacher_session)
+            violations = axe_violations(page, f"{wcag_live_server}/admin/attendance-log", before_axe=badge_drawn)
+            page.context.close()
+            assert_no_violations({"/admin/attendance-log (over-limit entry)": violations} if violations else {})

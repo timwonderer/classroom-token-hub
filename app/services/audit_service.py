@@ -383,8 +383,8 @@ class RowVerificationResult:
     detail: str | None = None
 
 
-def verify_chain(chain_scope: str, limit: int = 500) -> VerificationResult:
-    """Walk the chain and verify hash continuity and HMAC integrity.
+def verify_chain(chain_scope: str, limit: int | None = None) -> VerificationResult:
+    """Walk the complete chain to its head and verify continuity and HMAC integrity.
 
     Implemented fully in Phase 5 (audit_verifier.py). This stub allows
     Phase 4 FEAT integration to import the result type without circular deps.

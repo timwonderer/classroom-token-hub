@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-IDEN-003 | 2.16 | 2026-11-27 | 2.15 | Constitutional |
+| DOM-IDEN-003 | 2.17 | 2026-12-16 | 2.16 | Constitutional |
 
 ---
 
@@ -94,7 +94,7 @@ field/erasure inventory incorporated from SPEC-IDEN-002. It is not an identity a
 - `passkey_credentials`: Passwordless external IDs use `user_<users.id>`, where `users.id` is a UUID (INV-ARC-019 §VI). An external ID that does not name a current UUID principal names no principal; this includes the integer forms issued before 2026-09-28 and legacy forms such as `admin_<id>`. Passkey metadata does not authorize class access, seat access, recovery, or economic actions.
   - **Credential binding.** Every row carries the passwordless.dev `credential_id`, NOT NULL and UNIQUE. It is recorded only from a registration token verified server-side, of type `passkey_register`, naming the registering principal.
   - **Sign-in.** A passkey authenticates a principal only when the verified token is a successful `passkey_signin` token whose `credential_id` is recorded for the `users.id` the token names, and that principal holds the expected role. When sign-in began from a username, the principal must be the one that username resolves to. A token proves that some credential in the tenant was used; the recorded binding is what makes it this principal's.
-  - **Removal.** Ordinary replacement/removal deletes the exact credential remotely before its local binding. Provider failure leaves it incomplete. Account destruction attempts provider-user deletion (including credentials and aliases) and empty-set reconciliation first, but bounded provider failure SHALL NOT prevent lawful local destruction (§VII.A). No unverified remote deletion is reported as successful.
+  - **Removal.** Ordinary replacement/removal deletes the exact credential remotely before its local binding. Provider failure leaves it incomplete. Teacher account destruction is entirely local (§VII.A).
   - **Activation and assertions.** A verified provider token is insufficient. INV-ARC-019 §VI requires an existing principal and exact, owned, lawfully activated local credential, plus purpose, expiry and generation checks on every assertion surface. Validation has no local mutations; usage bookkeeping follows through a command.
 - `teacher_signup_attempts`: Temporary state only. It references no `users`, `classes` or `seats` row and grants no identity, lookup or classroom authority. The plaintext nonce is never stored. A row past `expires_at` is inert and is removed by cleanup; a restart deletes the previous attempt; successful provisioning deletes the attempt in the same transaction that creates the `User`, `Class`, `Seat` and `IdentityProfile`, so a replay cannot provision a second account.
 
@@ -213,7 +213,7 @@ action, not authority inferred from an existing session.
 
 The following actions SHALL require step-up authentication:
 
-- Final classroom deletion (destruction of the teacher's last class, which triggers identity destruction per DOM-IDEN-005 §VI)
+- Every manual teacher destruction under FEAT-IDEN-007, including final classroom and terminal roster deletion. Require fresh local TOTP from the currently activated teacher credential and independent deliberate confirmation. Scheduled retention has no interactive proof requirement.
 - Disabling or replacing the enrolled TOTP secret
 - Registering or removing passkey credentials
 - Initiating student account recovery (issuing a reset code for another actor)
@@ -267,6 +267,10 @@ After authentication, a principal whose credential state fails mandatory dual
 enrollment, or whose stored TOTP seed is below the minimum in SPEC-SEC-001 §V
 (noncompliant), may reach only credential maintenance, sign-out and, for a teacher, account destruction under
 FEAT-IDEN-007 with its own confirmation and authorization, until it complies.
+The gate permits reaching direct deletion. It grants no exemption from step-up.
+A missing passkey alone does not prevent destruction with lawful TOTP.
+Missing, unusable or below-minimum TOTP grants no destruction authority.
+No pending seed, prior login, provider assertion or confirmation substitutes.
 Compliance is evaluated from current credential state on every request; no completion
 flag is stored. Rendering the gate mutates nothing (INV-ARC-007).
 
@@ -302,7 +306,7 @@ Interactive authority expires at its fixed deadline (at most ten minutes)
 or session invalidation. Pending secrets/credentials do not authenticate.
 Expiry prevents further discretionary mutations, but does not cancel a durably
 committed exact remote-retirement intent. Reconciliation can complete only its
-recorded operation, or retire material superseded by recovery/destruction; it cannot
+recorded credential operation, or retire material superseded by recovery; it cannot
 register, substitute a target, extend a session or restore authority.
 
 Serialize credential work per principal and combine it with generation/stage checks.
@@ -352,8 +356,8 @@ class ownership or economic state.
 ### Reconciliation authority
 
 Identity owns one canonical reconciliation implementation, invoked at initial/additional
-passkey enrollment, removal, SATAR and account-destruction completion
-boundaries, and periodically under system authority through FEAT-IDEN-108. Initiating
+passkey enrollment, removal and SATAR boundaries, and independently under
+scheduled system authority through FEAT-IDEN-108. Initiating
 FEATs compose shared domain commands; no FEAT-to-FEAT execution is introduced.
 System reconciliation may read only minimal Identity/provider state needed to evaluate
 credential correspondence. It confers no classroom-data or classroom-mutation access.
@@ -374,31 +378,28 @@ until inventory completeness/pagination, tenant permissions and exact deletion b
 have been verified for the integration. Mock tests alone do not prove that readiness.
 Authentication-time local validation remains effective while reconciliation is unavailable.
 
-### Account destruction exception
+### Atomic teacher account destruction
 
-At destruction start, revoke authentication authority, advance generation, supersede
-pending operations and prohibit new registration authorization. Attempt remote deletion
-of known credentials and the provider user/aliases, then principal reconciliation with
-an empty expected provider set. Apply SPEC-IDEN-002's bounded provider-work budget.
+FEAT-IDEN-007 alone executes direct, final-class, terminal roster and retention
+destruction. Preserve §VII authorization and step-up, terminal confirmation and
+§IX.A retention checks. In one local transaction revoke authentication, invalidate
+sessions, challenges and grants, supersede credential operations, destroy all
+owned class universes and dependent associations, resolve orphaned Users, erase
+the principal and its credentials, secrets and operations, and emit mandatory audit.
+No intermediate revocation, intent, retry authority or completion receipt persists.
+No external provider call, signal or reconciliation trigger is part of this action.
 
-If provider work fails after bounded attempts, proceed with the lawful local destruction
-command anyway. Provider unavailability cannot retain classroom/personal data against
-expressed destruction intent. Authorization, database or mandatory audit failure still
-prevents local completion. Local class/principal destruction remains atomic under
-DOM-IDEN-005 and FEAT-IDEN-007; prior external effects are not claimed to roll back.
+A rollback preserves the prior lawful account and its authentication state.
+SPEC-IDEN-001 still requires erasure of volatile setup attempts before
+destructive mutation. A rollback does not restore those attempts.
+A new manual attempt must satisfy current authorization and confirmation.
+Scheduled attempts independently recheck eligibility. Only confirmed commit
+establishes local deletion. External cleanup remains unverified. No late assertion,
+registration or callback may recreate authority after commit.
 
-Destroy every local credential, operation, secret and identity association with the
-principal. Do not retain tombstones, post-destruction references, ownership archives or
-indefinitely retained principals to discover remote residue. Scheduled reconciliation
-rediscovers subsequent residue from current provider inventory. Local validation denies
-it even before cleanup. Provider registration fencing is not a prerequisite for local
-destruction. Reconciliation proves consistency at execution time, not absence of future
-external registrations.
-
-Completion distinguishes local destruction with verified external cleanup, local
-destruction with unverified cleanup, and incomplete local destruction. Never describe
-unverified provider deletion as successful. Retry or cleanup cannot resurrect local
-authentication authority or manufacture an identity from provider data.
+FEAT-IDEN-108 independently discovers provider orphans hourly under SPEC-IDEN-002
+§VII once its integration gate is met. Protect every existing User in this sweep.
+A live principal's ordinary credential operations retain their own rules.
 
 ### Audit, secrecy and retention
 
@@ -615,6 +616,8 @@ removes this state. SPEC-CLASS-001 is incorporated for artifact and execution bi
 
 
 ## XII. Amendment
+
+**Ratified v2.17 · 2026-12-16 · #1972.** Apply atomic destruction to all teacher entry points and preserve independent provider cleanup.
 
 Revisions to this document SHALL:
 

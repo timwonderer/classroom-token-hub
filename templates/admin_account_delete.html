@@ -15,13 +15,13 @@
 
 {% call help.topic('acct-del-before', 'download', 'Before you start') %}
 <p><strong>Export anything you still need first.</strong> Your classes, students, and records cannot be retrieved afterwards — not by you, not by support.</p>
-<p><strong>One thing is not erased.</strong> Each token transaction wrote a tamper-evident audit entry when it happened, and those entries cannot be edited or deleted by anyone, including us. They hold identifiers and cryptographic digests — not names, not credentials, and not readable transaction detail.</p>
+<p>Have your authenticator app ready. You will need a fresh code to confirm.</p>
 <p class="mb-0"><strong>Deletion begins as soon as you confirm.</strong> There is no grace period and no cancellation window.</p>
 {% endcall %}
 
 {% call help.topic('acct-del-gate', 'lock_clock', 'The confirmation gate') %}
 <p><strong>The gate is deliberately slow.</strong> A countdown, a phrase you must type by hand, then a ten-second hold. You can back out at any point before the hold completes.</p>
-<p class="mb-0 text-muted">If you only want to remove a single class, use Class Tools &rsaquo; Delete Class instead. Your account is unaffected there.</p>
+<p class="mb-0 text-muted">If you only want to remove a single class, use Class Tools &rsaquo; Delete Class instead. Deleting your last class also deletes your account.</p>
 {% endcall %}
 {% endblock %}
 
@@ -46,16 +46,11 @@
                         <li>Once confirmed, the deletion process starts immediately.</li>
                         <li>This action is permanent, irreversible, and unrecoverable.</li>
                     </ul>
-                    {% call cards.alert_card('info', 'One thing is not erased', icon='history_edu', body_class='mb-3') %}
-                        <p class="mb-0">Each token transaction wrote a
-                        tamper-evident audit entry when it happened, and those entries cannot be
-                        edited or deleted by anyone, including us. They record identifiers and
-                        cryptographic digests — not names, not credentials, and not readable
-                        transaction detail.</p>
-                    {% endcall %}
-
-                    <form method="POST" action="{{ url_for('admin.account_delete') }}" id="account-delete-form" data-confirmation-phrase="{{ confirmation_phrase }}">
+                    <p>Your passkey and username may remain with the external provider. This can prevent you from registering a new passkey with the same username. A deleted account cannot sign in.</p>
+                    <form method="POST" action="{{ url_for('admin.account_delete') }}" id="account-delete-form" data-destruction-scope="{{ destruction_scope }}" data-confirmation-phrase="{{ confirmation_phrase }}">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="destruction_scope" value="{{ destruction_scope }}">
+                        <input type="hidden" name="totp_code" id="deletion-totp">
                         <input type="hidden" name="request_type" value="account">
                         <input type="hidden" name="gate_phrase" id="gate_phrase">
                         <input type="hidden" name="gate_countdown_seconds" id="gate_countdown_seconds">
@@ -103,12 +98,13 @@ document.addEventListener('DOMContentLoaded', function() {
             title: 'DANGER! YOU ARE DELETING YOUR ACCOUNT!',
             warning: 'You are requesting permanent deletion of your own teacher account.',
             expectedPhrase,
+            destructionScope: deletionRequestForm.dataset.destructionScope,
             bullets: [
                 'You are performing an irreversible action.',
                 'Every class you own, and all of its records, will be destroyed.',
                 'Recovery of your account is not possible.',
                 'Any student account not linked to another class will be deleted as well.',
-                'Tamper-evident audit entries for past token transactions are kept permanently and cannot be deleted. They hold identifiers and digests, not names or credentials.',
+                'Have your authenticator app ready for the final confirmation.',
             ],
         }).then(gatePayload => {
             if (!gatePayload) {
@@ -119,6 +115,7 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('gate_countdown_seconds').value = gatePayload.gate_countdown_seconds;
             document.getElementById('gate_hold_seconds').value = gatePayload.gate_hold_seconds;
 
+            document.getElementById('deletion-totp').value = gatePayload.totp_code;
             gateConfirmed = true;
             deletionRequestForm.submit();
         });

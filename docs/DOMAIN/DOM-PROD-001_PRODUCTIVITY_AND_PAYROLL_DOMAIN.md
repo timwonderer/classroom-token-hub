@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-PROD-001 | 1.17 | 2026-11-28 | 1.16 | Constitutional |
+| DOM-PROD-001 | 1.18 | 2026-12-20 | 1.17 | Constitutional |
 
 ---
 
@@ -417,6 +417,9 @@ Rules:
     - Any `active` sessions SHALL automatically terminate by end of day at canonical class timezone with the `reason_code = done_for_day`. Timestamp for the `inactive` entry SHALL be recorded using the same date as the originating `active` entry.
     - An `inactive` state with `reason_code = hall_pass` exist without a corresponding `active` row (known as "hanging hall pass") SHALL automatically generate an `active` row and an `inactive` + `reason_code = done_for_day` using the same timestamp when the following occurs: the day ends in the canonical class timezone. Activity in another class never selects or closes this seat's timeline.
     - An `active` session reaching or exceeding the set daily limit SHALL generate an `inactive` row with `reason_code = done_for_day`. If the session exceeds the set limit, the closing row shall correct the timestamp so the accumulated time is equal to the set limit.
+- The daily limit is cumulative across every session of the target seat that opened in the same canonical class-timezone day. Each interval is measured against the limit in force at its opening, never a later setting (§XV.7).
+- A session closed by a non-system `inactive` row before any system closure was appended is a complete interval and stands as recorded, even when it took the day's total past the daily limit (for example because due system closure did not run). No row is edited, appended, or backdated to cap it. Its full credited time remains payable under §XV.11 unless the teacher invalidates the interval through `FEAT-PROD-005` (§VIII.5). The decision belongs to the teacher.
+- The teacher's attendance views SHALL indicate each interval that took the day's total past the daily limit in force at its opening (§XIII.10). The indication is informational and changes no attendance, eligibility, or payroll fact.
 - System-generated transitions MUST use the canonical teacher seat for the explicit class_id, resolved through the Identity domain’s canonical seat-resolution operation.
 - Current attendance state and accumulated daily minutes are derived from this timeline and are not stored here. 
 - Hall-pass destination and hall-pass elapsed time are derived elsewhere and are not stored here.
@@ -625,6 +628,12 @@ This domain incorporates SPEC-PROD-002 §V–VIII and SPEC-PROD-001 §VI.1–2 f
 
 Complete bounded immutable attendance, original payroll boundaries and retained versioned settings are the source authority for the historical selection replay. Their absence or ambiguity denies; lack of a newly introduced allocation/receipt/audit field alone does not. The former requirement for a separately signed original source snapshot or creation-visibility attestation is superseded for this reconstruction contract. Changed relevant evidence during the read or confirmation denies. Returned membership is an explicit reconstruction, not original recorded allocation or canonical lawful-lineage state. PROD supplies it to Ledger only through FEAT.
 
+### 10. Daily-limit excess indication
+
+`find_daily_limit_excess(seat_ids, class_id, *, ctx, as_of_utc=None)` is a pure, class-scoped read for the teacher's attendance views. For each seat it groups the canonical intervals by the canonical class-timezone day of their opening and walks each day in order with a running total of credited seconds. An interval is reported when that running total, with the interval included, is greater than the daily limit in force at the interval's opening. A day with no limit in force reports nothing. The report is attached to the interval's closing row, or to its opening row when no closing row exists.
+
+The query emits no closures, audits, or payroll writes, and its result is not an eligibility or payroll input. It supplies the indication required by §XI.1 so the teacher can decide whether to invalidate the interval through `FEAT-PROD-005`.
+
 ## XV. Payroll Cycle Completion and the Economic-Cycle Boundary
 
 ### 1. Payroll completion is the canonical class-level economic-cycle boundary
@@ -776,6 +785,8 @@ A class-level run (`FEAT-PROD-004`) that finds no seat with a closed, unpaid ses
 The single authoritative reading of what a seat's attendance owes under this rule separates each session into exactly one of: payable (closed, unpaid), in-progress (still open, never payable yet), or unprovable (excluded from estimate and settlement alike, §XV.9–10). The payroll run and every unpaid-time preview shown to a teacher or student read this same reading, so what is shown and what is paid cannot diverge.
 
 ## XVI. Amendment
+
+**Version 1.18 (2026-12-20)** records the owner ruling of 2026-12-20 on intervals that ran past the daily limit. The daily limit is cumulative across all of a seat's sessions in the canonical class-timezone day (§XI.1). A session the student or teacher closed before a system closure was appended stands as recorded even when it took the day past the limit; nothing is edited, appended, or backdated to cap it, and the teacher decides, through interval invalidation (§VIII.5), whether its time is paid. The teacher's attendance views indicate such intervals, measured against the limit in force at the interval's opening, not at review (§XI.1, §XIII.10). The automatic closure rule for a session still open when the limit is reached is unchanged.
 
 **Version 1.17 (2026-11-28)** removes `hall_pass_logs.approved_by_seat_id` (owner ruling 2026-11-28, issue #1886). The column was a required persistence field with no stated consumer and no domain, audit or provenance purpose. Approval authority was already evaluated against the request context, and the row's existence already established approval. In practice the column always repeated the class's owning teacher seat, and its NOT NULL / `ON DELETE SET NULL` declaration was internally contradictory. INV-PROD-007 now binds the row's lifecycle to the requesting seat. Existing approver values are discarded with the column and are not reconstructed (a destructive, forward-only change under SOP-DB-003 and SOP-DB-004). No cryptographic lineage requirement is added for `hall_pass_logs` (INV-ARC-016). Authorization, class scope, entitlement consumption and provenance (`correlation_id`, `hall_pass_id`) are unchanged.
 

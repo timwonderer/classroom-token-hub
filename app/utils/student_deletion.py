@@ -22,7 +22,7 @@ from app.models import (
 from app.services.recovery_service import delete_recovery_codes_for_seat
 
 
-def lock_seats_for_deletion(seat_ids):
+def lock_seats_for_deletion(seat_ids, *, class_id):
     """Take an exclusive lock on each seat before its dependents are collected.
 
     Support holds no foreign key into ``seats`` (DOM-SUP-001 §X, INV-ARC-021
@@ -47,8 +47,9 @@ def lock_seats_for_deletion(seat_ids):
         return []
     return (
         Seat.query
-        .filter(Seat.id.in_(ids))
+        .filter(Seat.id.in_(ids), Seat.class_id == class_id)
         .order_by(Seat.id)
+        .populate_existing()
         .with_for_update()
         .all()
     )
@@ -241,6 +242,13 @@ def delete_orphaned_users(user_ids):
     if not candidate_ids:
         return []
 
+    # Decide only after serializing with every competing bind or detach.
+    candidates = (User.query.filter(User.id.in_(candidate_ids)).order_by(User.id)
+                  .populate_existing().with_for_update().all())
+    candidate_ids = {user.id for user in candidates if user.user_role == "student"}
+    if not candidate_ids:
+        return []
+
     still_seated = {
         row[0]
         for row in db.session.query(Seat.user_id)
@@ -258,9 +266,6 @@ def delete_orphaned_users(user_ids):
     orphan_ids = sorted(candidate_ids - still_seated - owns_classes)
     if not orphan_ids:
         return []
-
-    # Serialize volatile setup creation with erasure of the owning principal.
-    User.query.filter(User.id.in_(orphan_ids)).order_by(User.id).with_for_update().all()
 
     # Only authentication-owned artifacts depend on the detached principal.
     RecoveryRequest.query.filter(
@@ -286,16 +291,28 @@ def remove_student_from_teacher_scope(seat_id, user_id, class_id):
     Ownership is not class scope (INV-ARC-004 §V.1): the seat must belong to ``class_id``, the class
     being acted in, not merely to some class the teacher owns.
     """
-    seat = db.session.get(Seat, seat_id)
-    if not seat or seat.role != "student":
+    from app.services.identity_service import lock_principal
+    if lock_principal(user_id, "teacher") is None:
+        raise ValueError("Student seat is outside teacher ownership")
+    seat = Seat.query.filter_by(id=seat_id, class_id=class_id).populate_existing().with_for_update().one_or_none()
+    if not seat:
+        raise ValueError("Student seat is outside the active class")
+    if seat.role != "student":
         return False
     if not class_id or seat.class_id != class_id:
         raise ValueError("Student seat is outside the active class")
-    owner = db.session.get(ClassEconomy, seat.class_id)
+    owner = ClassEconomy.query.filter_by(class_id=class_id).populate_existing().with_for_update().one_or_none()
     if not owner or owner.teacher_user_id != user_id:
         raise ValueError("Student seat is outside teacher ownership")
     student_user_id = seat.user_id
-    lock_seats_for_deletion([seat_id])
+    if student_user_id:
+        student = lock_principal(student_user_id, "student")
+        if student is None:
+            raise ValueError("Invalid student binding")
+        # The Seat FK alone would leave a dangling active Class on a survivor.
+        if student.last_active_seat_id == seat.id or student.last_active_class_id == class_id:
+            student.last_active_class_id = student.last_active_seat_id = None
+            db.session.flush()
     entitlement_ids, issue_ids, tx_ids, seat_ids = _collect_related_ids_for_seats([seat_id])
     _clear_support_transaction_refs(tx_ids)
     _delete_student_scoped_rows(entitlement_ids, issue_ids, tx_ids, seat_ids,

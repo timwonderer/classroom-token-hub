@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---| --- | --- | --- |
-| FEAT-CLASS-001 | 0.2 | 2026-09-17 | 0.1 | Normative |
+| FEAT-CLASS-001 | 0.3 | 2026-12-16 | 0.2 | Normative |
 
 ---
 
@@ -76,6 +76,13 @@ This workflow SHALL NOT execute within CanonicalContext because the target Class
 
 ## IV. Workflow
 
+For an existing teacher, lock and reload the teacher User before creating
+ownership or writing active pointers. Recheck existence, role, session,
+expiry and provisioning authority after waiting. If destruction won, abort.
+If creation wins, a stale terminal confirmation cannot cover the new class.
+No lock on unrelated Classes, student Users or credential operations is needed.
+Initial registration creates its own principal in the provisioning transaction.
+
 The workflow SHALL execute in the following order.
 
 1. Create the Class.
@@ -84,7 +91,7 @@ The workflow SHALL execute in the following order.
 4. Update:
    - `last_active_class_id`
    - `last_active_seat_id`
-6. Transition immediately into the newly created Class Boundary.
+5. Transition immediately into the newly created Class Boundary.
 
 Successful completion SHALL always leave the teacher operating within the newly created Class Boundary.
 
@@ -196,3 +203,7 @@ This FEAT guarantees:
 - every initial Student Seat belongs to the newly created Class;
 - Student Users are never provisioned by this workflow;
 - successful completion always transitions the teacher into the newly created Class Boundary.
+
+## Amendment
+
+**Ratified v0.3 · 2026-12-16 · #1972.** Serialize creation against existing teacher lifecycle decisions.

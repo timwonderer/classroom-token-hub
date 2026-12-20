@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| FEAT-IDEN-007 | 1.1 | 2026-11-23 | Prior unversioned contract | Normative |
+| FEAT-IDEN-007 | 1.2 | 2026-12-16 | 1.1 | Normative |
 
 ## Contract
 
@@ -42,10 +42,9 @@ therefore composes **domain commands**, never other FEATs:
 - account-level teardown calls the `_delete_teacher_*` commands and
   `delete_admin_account_rows` directly.
 
-One local envelope covers final principal/class destruction: a failure in local
-teardown or mandatory audit rolls back that transaction rather than leaving partial
-class destruction. Provider effects and the prior revocation of authentication are
-separate durable steps; database rollback cannot reverse external deletion.
+One local transaction covers authorization rechecks, authentication revocation,
+supersession, all class and principal destruction and mandatory audit. No
+intermediate commit, provider work or separate continuation is permitted.
 
 `FEAT-CLASS-006` is the entry point for destroying **one** class while the
 owning account survives. The two entry points are not interchangeable; a caller
@@ -68,10 +67,10 @@ assurance on the confirmation surface must not be shown.
 
 Routes own the destruction gate (30-second countdown, exact typed phrase,
 10-second press-and-hold) and the confirmation presentation. They must not
-delete identity or class rows inline. Post-destruction session teardown and the
-clearing of canonical pointers (`User.last_active_class_id` /
-`last_active_seat_id`, INV-ARC-012 §V) are route concerns for the surviving
-actor; a destroyed principal has no pointers left to clear.
+delete identity or class rows inline. Routes clear the browser session after confirmed account destruction.
+Identity clears both affected canonical pointers inside the locked transaction
+before Class and Seat cascades (INV-ARC-012 §V). A destroyed principal
+has no pointers left to clear.
 
 Authority: INV-CORE-000 §III.4, §III.5; INV-ARC-012 §V; INV-ARC-021 §V.2;
 DOM-IDEN-001.
@@ -113,37 +112,83 @@ not require a browser confirmation or sysadmin approval. Recheck after acquiring
 the same lock used by successful sign-in. One atomic account transaction performs
 all owned-class teardown, orphan handling, and principal destruction.
 
-## Credential-provider completion boundary
+## Manual step-up and exact consequence
 
-Follow DOM-IDEN-003 §VII.A and incorporated SPEC-IDEN-002. First commit revocation of
-authentication authority, generation advance and supersession of credential operations.
-Prevent new issuance. Outside any database transaction or row lock, attempt known remote
-credential/user/alias deletion and principal reconciliation with an empty expected set.
-Provider calls plus retry delays have a maximum total 15-second budget and at most three
-attempts for transient failures; this is not a required wait. Do not blindly retry a
-permanent rejection. Revalidate authority, operation stage and current local state in
-a new transaction before final atomic destruction. Scheduled retention entry points
-also recheck their governing policy at the applicable local boundary.
+In addition to CSRF, rate limits, warning, countdown, exact phrase and hold,
+require fresh local TOTP on the final manual submission. Authentication and
+deliberate confirmation are independently necessary. Scheduled retention
+keeps its locked policy check and requires neither interactive gate.
 
-The committed destruction intent is itself the durable authority for completion. Final
-revalidation checks that intent, the generation it recorded, that the principal still exists
-and that no higher-precedence operation superseded it; it does not require the already revoked
-session or credential authority. If the final local transaction fails, the intent remains
-durable and the principal is not restored to authentication. A bounded retry in the same
-request and then system reconciliation (FEAT-IDEN-108) resume only that recorded destruction,
-never a new or wider one. The manual requester was authenticated and confirmed before intent was committed.
+Use Identity's current activated TOTP verifier, SPEC-SEC-001 §V.1 seed floor
+and SPEC-TIME-001 canonical time at the locked decision. Apply the existing
+credential verification tolerance and current session expiry without extending
+either. There is no destruction-specific grace period or reusable proof grant.
 
-Bounded provider failure SHALL NOT block lawful local destruction. Delete all local
-operation state with the principal, without tombstones or historical identity references.
-System reconciliation later discovers residue from provider inventory. Local auth,
-database and mandatory audit failures are not covered by the provider exception.
+Bind the single-commit authorization to FEAT-IDEN-007, teacher, current session nonce,
+credential generation, entry path and exact confirmed consequence. Include
+the canonical owned class set, affected Seat identities and bindings, and
+where applicable the selected class and exact final roster selection.
+Bind the scope using server-authenticated evidence. Never use client-supplied
+IDs as authority or expose principal references. The direct account path
+needs no active class selection. A change of membership, ownership, selection,
+generation, session or terminal consequence invalidates the proof. Require
+new confirmation and proof rather than recomputing a wider authorization.
 
-Use DOM-OPS-002 §2.5 outcome evidence without identity-derived fields. Report exactly
-one truthful result: local destruction with verified cleanup; local destruction with
-unverified external cleanup; or local destruction incomplete. Never infer provider
-absence from a failed inventory. Late provider registration grants no local authority.
+Verify at the locked mutation boundary under SPEC-IDEN-002 §VIII. Only
+commit consumes the authorization. A duplicate after commit finds no
+principal. After rollback evaluate any new submission from scratch.
+Do not automatically resubmit or grant authority from an earlier decision.
+No proof, code, seed, raw session nonce or scope fingerprint enters audit or logs.
+
+## Atomic execution and concurrency
+
+All entry points use the same local destruction command. No credential-provider
+call is permitted at any step. Preserve the gates above. Confirmation, including
+the timed phrase and hold, does not replace fresh purpose-bound step-up.
+
+1. Lock the teacher User first and reload current state after waiting. Reject a
+   missing principal, changed role or invalid authority. For manual entry recheck
+   current session, generation, step-up and confirmed consequence. For scheduled
+   entry recheck §IX.A eligibility under the successful sign-in lock.
+2. Resolve owned classes and affected Seats through owning-domain interfaces.
+   Preserve principal-first serialization for credential work. For whole-roster
+   teardown acquire the complete affected Seat set in ascending Seat-ID order
+   before any Class lock or class-scoped effect (FEAT-LED-003 §VII.2). Scope
+   each Seat by class_id. Acquire affected Classes in stable class_id order.
+   Re-read ownership and the full membership set under lock. Abort on drift
+   instead of appending missed Seats after Class locks. Lock the complete
+   candidate student User set before any cascade per FEAT-IDEN-006. Recheck
+   surviving memberships after all planned removals. Re-evaluate current
+   authority, time and the confirmed consequence
+   after all relevant waits and before irreversible effects.
+   Final-class entry requires the selected owned class still to hold the
+   teacher's last Seat. Terminal roster entry also requires the exact selected
+   student Seats still to exhaust the roster. Changed scope aborts without
+   mutation. Never escalate a narrower request or silently change executor.
+3. Apply SPEC-IDEN-001 setup erasure under lock before destructive mutation.
+   Failure aborts. A rollback cannot restore erased volatile setup attempts.
+   Invalidate sessions, challenges and grants, advance credential generation
+   and supersede current operations within this transaction. Compose the
+   terminal teardown commands above, apply surviving-Seat checks, destroy the
+   principal and all credential state, and emit the DOM-OPS-002 §2.5 outcome.
+   No operation, secret, identity link or cleanup target survives destruction.
+4. Commit once. Report local deletion with external cleanup unverified only
+   after confirmed commit. On rollback report incomplete deletion and leave
+   the prior lawful account intact. After the confirmed rollback of an
+   authorized attempt, one separate FEAT-IDEN-007 execution records the
+   DOM-OPS-002 §2.5 failure outcome with a coarse error category only.
+   Refusals and unknown commit results record no failure. An unknown commit result authorizes
+   neither a success claim nor a blind retry. Each manual resubmission requires
+   independent current authorization under SPEC-IDEN-002 §VIII. Scheduled retries must requalify under §IX.A.
+
+Sign-in, activation and issuance must revalidate live authority after waiting.
+Class creation and roster changes must serialize with the affected scope or
+cause the stale plan to abort. Prove these properties under SPEC-IDEN-002 §IX.
+No pending state, deferred scope reservation or provider cleanup job is created.
 
 ## Amendment
+
+**Ratified v1.2 · 2026-12-16 · #1972.** Replace provider-first destruction and exclude durable continuation with atomic local execution.
 
 Increment version/date and reconcile DOM-IDEN-003/005, FEAT-IDEN-108 and SPEC-IDEN-002.
 The 2026-11-23 amendment preserves atomic local destruction while separating provider

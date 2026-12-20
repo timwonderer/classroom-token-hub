@@ -26,6 +26,16 @@
     <p class="mb-0">Clear filters or expand the date range if no records appear.</p>
 {% endcall %}
 {% endcall %}
+
+{% call help.topic('att-over-limit', 'timer', 'Over the Daily Limit') %}
+<p>A <span class="material-symbols-outlined icon-xs icon-text-bottom" aria-hidden="true">timer</span>
+    timer icon beside a record means the student's recorded time that day, counting every session,
+    went past the daily limit that was set when the session started. This can happen when a session
+    was not closed automatically on time.</p>
+<p class="mb-0">The badge shows the day's total through that session and the limit, for
+    example "1h 30m / 1h limit". The record stays as it was recorded; decide whether anything
+    needs to change.</p>
+{% endcall %}
 {% endblock %}
 
 {% block extra_head %}
@@ -220,6 +230,32 @@
         return '<span class="badge bg-secondary">' + escapedStatus + '</span>';
     }
 
+    // "4h 12m" from whole seconds
+    function formatHoursMinutes(seconds) {
+        const total = Math.max(0, Math.floor(Number(seconds) || 0));
+        const hours = Math.floor(total / 3600);
+        const minutes = Math.floor((total % 3600) / 60);
+        if (hours && minutes) return `${hours}h ${minutes}m`;
+        if (hours) return `${hours}h`;
+        return `${minutes}m`;
+    }
+
+    // Informational marker for an entry whose day ran past the daily limit in force then.
+    // The day's total and the limit are visible text, so no hover is needed to read them;
+    // screen readers get the full sentence instead of the short form.
+    function getOverLimitIcon(record) {
+        if (!record.over_daily_limit) return '';
+        const total = formatHoursMinutes(record.day_total_seconds);
+        const limit = formatHoursMinutes(record.daily_limit_seconds);
+        const label = 'Over the daily limit: ' + total
+            + ' that day by the end of this session, against a '
+            + limit + ' limit in force then';
+        return ' <span class="badge bg-warning-subtle text-warning-emphasis ms-1">'
+            + '<span class="material-symbols-outlined icon-2xs icon-text-bottom" aria-hidden="true">timer</span> '
+            + '<span aria-hidden="true">' + escapeHtml(total + ' / ' + limit + ' limit') + '</span>'
+            + '<span class="visually-hidden">' + escapeHtml(label) + '</span></span>';
+    }
+
     // Load attendance history with filters
     async function loadAttendanceHistory(page = 1) {
         currentPage = page;
@@ -287,7 +323,7 @@
             <td><span class="badge bg-primary-subtle text-primary">${escapeHtml(record.student_class_label) || '—'}</span></td>
             <td><span class="badge bg-info-subtle text-info">${escapeHtml(record.period)}</span></td>
             <td><span class="text-muted small">${escapeHtml(record.formatted_timestamp) || '—'}</span></td>
-            <td>${getStatusBadge(record.status)}</td>
+            <td>${getStatusBadge(record.status)}${getOverLimitIcon(record)}</td>
             <td class="text-muted small">${escapeHtml(record.reason) || '—'}</td>
         </tr>
     `).join('');

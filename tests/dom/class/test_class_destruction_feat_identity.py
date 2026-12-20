@@ -33,6 +33,7 @@ import pytest
 from app.extensions import db
 from app.feats.base import FEAT_REGISTRY, FEATContext, get_active_feat_name
 from app.models import ClassEconomy, Seat, StoreProduct, User
+from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.store_products import publish_store_product
@@ -206,7 +207,7 @@ def test_deleting_the_last_class_still_executes_under_teacher_destruction(client
     teacher_user_id = classroom.teacher_user.id
 
     response = admin_delete_class(
-        client, **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
+        client, **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
     )
     assert response.status_code == 200, response.get_data(as_text=True)
     assert response.get_json().get("account_deleted") is True

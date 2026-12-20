@@ -12,6 +12,7 @@ keywords: [work, attendance, payroll, hall pass]
 This section covers start and end work, hall passes, attendance history, and pay status.
 
 ## Work tracking
+
 - [Start and End Work](start-end-work.md)
 - [Hall Passes](hall-passes.md)
 - [Attendance History and Pay Status](attendance-history.md)

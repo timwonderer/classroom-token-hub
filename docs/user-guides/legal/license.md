@@ -9,7 +9,7 @@ searchable: true
 
 # PolyForm Noncommercial License 1.0.0
 
-<https://polyformproject.org/licenses/noncommercial/1.0.0>
+[Read the original license on PolyForm](https://polyformproject.org/licenses/noncommercial/1.0.0)
 
 **Copyright (c) 2025 Timothy Chang**
 

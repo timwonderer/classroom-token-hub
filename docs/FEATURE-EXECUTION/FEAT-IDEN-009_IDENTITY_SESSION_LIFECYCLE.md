@@ -2,19 +2,24 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| FEAT-IDEN-009 | 1.0 | 2026-11-24 | — | Normative | ACTIVE |
+| FEAT-IDEN-009 | 1.1 | 2026-12-16 | 1.0 | Normative | ACTIVE |
 
 ---
 
 ## I. Purpose
 
-This FEAT is the sole lawful mutation path for establishing, re-pointing and revoking a
-sign-in, for all three roles (student, teacher, sysadmin). It owns every write to the
-session-identity fields on `users`: `current_session_nonce`, `current_session_started_at`,
-`current_session_expires_at`, `last_active_class_id`, `last_active_seat_id`. One exception:
-`select_student_class_fields` is also callable under `FEAT-IDEN-005` (Authenticated Class
-Binding), for the pointer move that is the last step of binding a newly-added class — see
-§II.1.
+This FEAT exclusively governs ordinary sign-in, selection of an existing
+class and sign-out for students, teachers and sysadmins. Its session fields
+are `current_session_nonce`, `current_session_started_at`,
+`current_session_expires_at`, `last_active_class_id` and `last_active_seat_id`.
+
+The owning lifecycle FEAT retains its expressly authorized Identity effects.
+FEAT-CLASS-001 initializes pointers during provisioning. FEAT-IDEN-005 may
+compose `select_student_class_fields` as the last step of authenticated binding.
+Removal and destruction clear affected pointers under §IV.1. Credential
+supersession under SPEC-IDEN-002 and terminal destruction under FEAT-IDEN-007
+invalidate session authority independently of ordinary cookie sign-out.
+None delegates a second execution or gains general sign-in authority.
 
 **Why this is its own FEAT, not FEAT-IDEN-001.** FEAT-IDEN-001 (Unauthenticated Student Seat
 Claim) is read-only (§IV.1 of that contract) and its precondition is the *absence* of an
@@ -110,6 +115,32 @@ session), so a caller must **not** wrap it in another FEAT context.
 
 ## III. Orchestration Logic
 
+### Serialization before session writes
+
+Use current state after waits, including a fresh reload of any previously
+cached principal. Teacher sign-in or selection takes the teacher User first.
+Verify external assertions outside database transactions. Revalidate current
+local authority under lock before usage stamps, last-sign-in changes or
+session establishment. For sign-in check the exact current factor, generation,
+role and proof validity. Acquire any affected credential row after the User.
+A plain sign-in need not lock unrelated operations.
+
+When setting existing active pointers, secure the target Seat scoped by
+class_id then Class before the pointer write. For students these precede
+the student User lock, including during login and post-binding activation.
+For teachers these follow the teacher lock. Avoid autoflush of a dirty User
+before acquiring its targets. Reuse locks already acquired in the same FEAT.
+Recheck membership, claimed state where applicable, class ownership for
+teachers, role, and the current session nonce and expiry for selection.
+Reject stale targets. A bind and its associated pointer move share one
+authorized execution. No second executor is permitted in that request.
+
+Classless student sign-in locks only the student User, verifies the current
+credential and rechecks surviving eligible membership by fresh read without
+acquiring downstream Seat or Class locks. A new pointer requires the ordered
+path above. User-only logout refreshes the locked nonce before comparison.
+No missing principal, expired proof or stale credential can establish access.
+
 ### A. Establish
 
 1. Authenticate the principal (TOTP, passphrase, or passkey — owned by the calling route, not
@@ -128,8 +159,8 @@ session), so a caller must **not** wrap it in another FEAT context.
 1. Precondition: an authenticated principal (a resolved `CanonicalContext`, or for the
    student/teacher class-selector gates, a session `user_id` read via `get_current_user()`).
 2. Resolve and validate the target `Seat` for the requested `class_id` under the caller's own
-   authority checks (teacher ownership, student seat binding) — this FEAT does not re-derive
-   authorization, only performs the write once the route has established it.
+   authority checks (teacher ownership, student seat binding). Re-evaluate
+   owning-domain authority under the ordered locks before the write.
 3. Call `select_student_class_fields` / `select_teacher_class_fields`. The nonce is **not**
    rotated — this is the same sign-in, re-pointed at a different class.
 
@@ -151,6 +182,12 @@ sign out.
 ## IV. Invariants & Constraints
 
 ### 1. Explicit Domain Commands Only (MANDATORY)
+The session commands below govern session establishment, selection and logout.
+For membership teardown, FEAT-IDEN-006, FEAT-CLASS-006 and FEAT-IDEN-007
+compose the Identity domain command that clears both affected pointers under
+lock before the cascade. Principal destruction also revokes session authority
+under FEAT-IDEN-007. Neither consequence opens a separate session FEAT.
+
 No route, no `app/auth.py` function, and no CLI command writes `current_session_nonce`,
 `current_session_started_at`, `current_session_expires_at`, `last_active_class_id`, or
 `last_active_seat_id` directly. Every such write goes through one of the commands in §II.1
@@ -163,7 +200,7 @@ Re-pointing the active class (§III.B) never touches it. Only a fresh `establish
 it.
 
 ### 3. Nonce-Conditional, Locked Revocation (MANDATORY)
-Revocation never clears a session's row state without first confirming, under `FOR UPDATE`, that
+Ordinary sign-out never clears a session's row state without first confirming, under `FOR UPDATE`, that
 the nonce it was asked to void is still the row's current nonce. A copy of an old cookie, or a
 revoke request that races a newer sign-in, must leave the newer sign-in intact.
 
@@ -244,6 +281,8 @@ Before code review, verify:
 ---
 
 ## X. Amendments
+
+**Ratified v1.1 · 2026-12-16 · #1972.** Coordinate active pointers, sign-in and concurrent membership removal.
 
 Revisions to this document SHALL:
 1. Increment the version.

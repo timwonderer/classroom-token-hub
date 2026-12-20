@@ -84,7 +84,8 @@ def health_check():
 def health_status():
     """Return bounded capability and platform signals for status publication.
 
-    Executes SELECT 1 and reads the scheduler's bounded executor heartbeat.
+    Executes SELECT 1, reads the scheduler's bounded executor heartbeat and
+    reads the newest nightly audit chain verification run (never runs one).
     Capability placeholders remain UNKNOWN: executor liveness does not certify
     payroll, attendance, or any other business-domain result.
 
@@ -103,14 +104,17 @@ def health_status():
         signals.append({"key": "database", "layer": "platform", "outcome": "FAIL", "epistemic_state": "UNAVAILABLE", "diagnostic_code": "DATABASE_UNAVAILABLE", "checked_at": observed_at})
     for key in ("login", "attendance", "payroll", "roster", "classroom_economy"):
         signals.append({"key": key, "layer": "capability", "outcome": "UNKNOWN", "epistemic_state": "UNAVAILABLE", "diagnostic_code": "CHECK_NOT_REGISTERED", "checked_at": None})
+    from app.audit_verification_evidence import read_latest_run, verification_signal
     from app.scheduler_health import execution_signal, read_execution_evidence
     from status.measurements import parse_time
     evidence = read_execution_evidence()
+    verification = read_latest_run()
     observed_at = canonical_temporal_resolver(
         SYSTEM_LEVEL_EVALUATION, primitive="current_time",
     ).canonical_now_utc.isoformat()
     signals.append(execution_signal(evidence, now=parse_time(observed_at)))
-    for key in ("external_integrations", "monitoring_freshness", "invariant_verification"):
+    signals.append(verification_signal(verification, now=parse_time(observed_at)))
+    for key in ("external_integrations", "monitoring_freshness"):
         signals.append({"key": key, "layer": "platform", "outcome": "UNKNOWN", "epistemic_state": "UNAVAILABLE", "diagnostic_code": "CHECK_NOT_REGISTERED", "checked_at": None})
     return jsonify({"observed_at": observed_at, "signals": signals}), 200
 
