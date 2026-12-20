@@ -451,7 +451,7 @@ def write_timer_layer(h, epoch):
                 f"[Timer]\nOnCalendar=\nOnCalendar={oncalendar(epoch)}\n")
         f.flush()
         os.fsync(f.fileno())
-    os.chmod(tmp, 0o644)
+    os.chmod(tmp, 0o600)   # only systemd, as root, reads it
     os.replace(tmp, h.deadline_dropin)
     for args in (("daemon-reload",), ("restart", DEADLINE_TIMER)):
         if systemctl(h, *args)[0] != 0:

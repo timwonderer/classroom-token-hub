@@ -478,8 +478,7 @@ class FallbackHost:
         values = list(SECRETS.values()) + [DB_PASSWORD, DATABASE_URL]
         out = []
         for v in values:
-            out += [v, hashlib.sha256(v.encode()).hexdigest(), hashlib.sha1(v.encode()).hexdigest(),
-                    hashlib.md5(v.encode()).hexdigest()]
+            out += [v, hashlib.sha256(v.encode()).hexdigest()]   # SHA-256 is the only digest the fallback computes
         for cfg in (self.tree / ".env", self.base / "opt/classroom-economy/.env"):
             out.append(hashlib.sha256(cfg.read_bytes()).hexdigest())
         return out
