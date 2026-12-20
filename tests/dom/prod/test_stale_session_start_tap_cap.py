@@ -21,6 +21,9 @@ from __future__ import annotations
 
 from datetime import date
 
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+
 from app import db
 from app.feats.base import FEATContext
 from app.feats.prod import record_attendance_session
@@ -34,6 +37,7 @@ from tests.helpers import temporal
 from tests.helpers.classroom_initializer import initialize
 
 DAY_1 = date(2027, 3, 2)
+DAY_2 = date(2027, 3, 3)
 DAY_3 = date(2027, 3, 4)  # two class days later; the scheduler never ran in between
 ONE_HOUR = 3600
 HALF_HOUR = 1800
@@ -234,3 +238,92 @@ def test_D2__closure_is_scoped_to_the_tapping_seats_class(app, client):
 
     assert [r.status for r in _timeline(other, other_student)] == ["active"]
     assert len(_system_closures(classroom, student)) == 1
+
+
+def _held_by_another_transaction(seat_id, class_id) -> bool:
+    """Whether some open transaction holds this seat's row lock, read from a fresh one.
+
+    ``FOR UPDATE NOWAIT`` fails at once on a row another transaction has locked,
+    so a real Postgres lock answers, not a bookkeeping guess.
+    """
+    with db.engine.connect() as conn:
+        trans = conn.begin()
+        try:
+            conn.execute(
+                text("SELECT id FROM seats WHERE id=:id AND class_id=:c FOR UPDATE NOWAIT"),
+                {"id": seat_id, "c": class_id},
+            )
+            return False
+        except DBAPIError as exc:
+            if getattr(exc.orig, "pgcode", None) == "55P03":  # lock_not_available
+                return True
+            raise
+        finally:
+            trans.rollback()
+
+
+def _commit_start_from_another_transaction(classroom, student, *, at):
+    """A start committed by a concurrent request, stamped just before midnight."""
+    with db.engine.connect() as conn, conn.begin():
+        conn.execute(
+            text(
+                "INSERT INTO attendance_sessions (target_seat_id, class_id, actor_seat_id, mechanism,"
+                " status, reason_code, hall_pass_id, timestamp)"
+                " VALUES (:seat, :c, :seat, 'self', 'active', 'start_work', NULL, :ts)"
+            ),
+            {"seat": student.seat.id, "c": classroom.class_id, "ts": at},
+        )
+
+
+def test_DOM_PROD_001__start_tap_locks_seats_ascending_when_a_stale_session_lands_after_its_read(
+    client, monkeypatch,
+):
+    """DOM-PROD-001 §XV.7 and DOM-LED-001 §VII: seats are locked in ascending id order.
+
+    The start tap reads the seat's latest row unlocked to decide whether the
+    teacher seat (the closure's actor) joins its lock set. A concurrent start
+    stamped before midnight can commit after that read and before the seat
+    lock, so the locked re-read finds a prior-day session the first read did
+    not. The closure must not then take the lower teacher seat while the
+    student seat is already held: the sweep and class payroll lock the teacher
+    seat first, so that is the circular wait. Every seat lock here is checked
+    against real Postgres locks at the moment it is requested.
+    """
+    from app.services import attendance_service, attendance_writer_service
+
+    classroom = initialize("chemistry_p1", client.application)
+    student = classroom.students[0]
+    teacher_seat_id, student_seat_id = classroom.teacher_seat.id, student.seat.id
+    assert teacher_seat_id < student_seat_id  # the order the race inverts
+    _configure_daily_limit(classroom, hours=1, at=_at(classroom, DAY_1, 8))
+    stale_at = _at(classroom, DAY_1, 23, 58)
+    tap_at = _at(classroom, DAY_2, 0, 1)
+
+    real_lock = attendance_service.lock_attendance_seat
+    requested, inversions = [], []
+
+    def spy(seat_id, class_id):
+        if not requested:
+            # Lands between the unlocked read and the first seat lock.
+            _commit_start_from_another_transaction(classroom, student, at=stale_at)
+        requested.append(seat_id)
+        if not _held_by_another_transaction(seat_id, class_id):
+            held_higher = [
+                other for other in (teacher_seat_id, student_seat_id)
+                if other > seat_id and _held_by_another_transaction(other, class_id)
+            ]
+            if held_higher:
+                inversions.append((seat_id, held_higher))
+        return real_lock(seat_id, class_id)
+
+    monkeypatch.setattr(attendance_service, "lock_attendance_seat", spy)
+    monkeypatch.setattr(attendance_writer_service, "lock_attendance_seat", spy)
+
+    _tap(classroom, student, at=tap_at)
+
+    assert teacher_seat_id in requested  # the race was exercised: the closure needed the teacher
+    assert inversions == []
+    day_1_end = temporal.class_day_bounds(classroom.class_id, DAY_1)[1]
+    closures = _system_closures(classroom, student)
+    assert [(r.timestamp, r.actor_seat_id) for r in closures] == [(day_1_end, teacher_seat_id)]
+    assert [r.status for r in _timeline(classroom, student)] == ["active", "inactive", "active"]

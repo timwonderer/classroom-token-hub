@@ -179,18 +179,6 @@ def record_attendance_session_command(
     if mechanism not in {"self", "teacher", "system"}:
         raise ValueError("Attendance mechanism must be 'self', 'teacher', or 'system'.")
 
-    # A start that will close a prior day's open session appends a system row
-    # attributed to the class's canonical teacher seat (see below), so that seat
-    # joins the ascending lock set here rather than being locked out of order
-    # afterwards. Read unlocked only to decide that; it is re-read under lock.
-    system_actor_seat_id = None
-    if status == "active" and _is_prior_day_session(
-        ctx, _latest_seat_event(resolved_target_seat_id, ctx.class_id), event_time,
-    ):
-        from app.services.identity_service import resolve_teacher_seat_for_class
-
-        system_actor_seat_id = resolve_teacher_seat_for_class(ctx.class_id).id
-
     # Seat-then-class (INV-LED-015, DOM-LED-001 §VII): the row this command
     # eventually inserts carries a foreign key to actor_seat_id, so Postgres
     # takes an implicit FOR KEY SHARE lock on it at insert time even when the
@@ -199,12 +187,55 @@ def record_attendance_session_command(
     # fall -- exactly the half-open window that let a concurrent payroll run
     # (which locks its own actor and target ascending, #1640) deadlock against
     # this command (Codex review on PR #1832).
-    locked_seats = {
-        sid: lock_attendance_seat(sid, ctx.class_id)
-        for sid in sorted({resolved_actor_seat_id, resolved_target_seat_id} | (
-            {system_actor_seat_id} if system_actor_seat_id is not None else set()
-        ))
-    }
+    #
+    # A start that closes a prior day's open session also appends a system row
+    # attributed to the class's canonical teacher seat (see below), so that
+    # seat must be in the same ascending set: the sweep and class payroll lock
+    # it first whenever its id is lower, which it normally is. An unlocked read
+    # predicts the common case. It cannot be the whole answer: a concurrent
+    # start stamped before midnight can commit after it and before the seat
+    # lock. So the locks are taken inside a savepoint and the session re-read
+    # under them; if a prior-day session needs closing and the teacher seat is
+    # not held, the savepoint is rolled back, which releases every lock taken
+    # since it (PostgreSQL "Explicit Locking"), and the whole set is locked
+    # again, ascending, with the teacher seat in it. That retry happens only in
+    # that race. Locking the teacher seat on every start would instead
+    # serialize every tap-in of the class on one row (Copilot and CodeRabbit
+    # review on PR #1982).
+    lock_set = {resolved_actor_seat_id, resolved_target_seat_id}
+    system_actor_seat_id = None
+    if status == "active" and _is_prior_day_session(
+        ctx, _latest_seat_event(resolved_target_seat_id, ctx.class_id), event_time,
+    ):
+        from app.services.identity_service import resolve_teacher_seat_for_class
+
+        system_actor_seat_id = resolve_teacher_seat_for_class(ctx.class_id).id
+        lock_set.add(system_actor_seat_id)
+
+    def _lock_seats_ascending():
+        return {sid: lock_attendance_seat(sid, ctx.class_id) for sid in sorted(lock_set)}
+
+    if status == "active" and system_actor_seat_id is None:
+        savepoint = db.session.begin_nested()
+        try:
+            locked_seats = _lock_seats_ascending()
+            if _is_prior_day_session(
+                ctx, _latest_seat_event(resolved_target_seat_id, ctx.class_id), event_time,
+            ):
+                from app.services.identity_service import resolve_teacher_seat_for_class
+
+                system_actor_seat_id = resolve_teacher_seat_for_class(ctx.class_id).id
+        except BaseException:
+            savepoint.rollback()
+            raise
+        if system_actor_seat_id is not None and system_actor_seat_id not in lock_set:
+            savepoint.rollback()
+            lock_set.add(system_actor_seat_id)
+            locked_seats = _lock_seats_ascending()
+        else:
+            savepoint.commit()
+    else:
+        locked_seats = _lock_seats_ascending()
     target_seat = locked_seats[resolved_target_seat_id]
     # Attendance is paid time, so recording it against an unclaimed seat is what
     # made that seat payroll-eligible. An unclaimed seat has no activated runtime
