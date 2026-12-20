@@ -209,6 +209,14 @@ def record(h, event, result, detail=""):
         os.close(fd)
 
 
+def _record_or_say(h, event, result, detail=""):
+    """Record, but never let a failed log write (a full disk, say) block the enforcement that follows."""
+    try:
+        record(h, event, result, detail)
+    except OSError:
+        say(h, f"record: could not write event={event} result={result}; continuing")
+
+
 # ---- private files ----------------------------------------------------------------------------------------
 
 def check_private_dir(h):
@@ -460,6 +468,13 @@ def verify_timers(h, deadline, check="recorder"):
             or p.get("FragmentPath") != os.path.join(h.unit_dir, RECHECK_TIMER) or p.get("DropInPaths", "") != "" \
             or p.get("Triggers") != RECHECK_SERVICE or cals != [RECHECK_CALENDAR]:
         raise Refuse(check, "5-minute re-check timer is not armed")
+    # The timers are only as good as the services they start: a drop-in that replaces ExecStart, a masked
+    # service or a fragment elsewhere would leave both timers looking healthy while enforcing nothing.
+    for svc in (DEADLINE_SERVICE, RECHECK_SERVICE):
+        sp = show(h, svc, ["LoadState", "FragmentPath", "DropInPaths"])
+        if sp.get("LoadState") != "loaded" or sp.get("FragmentPath") != os.path.join(h.unit_dir, svc) \
+                or sp.get("DropInPaths", "") != "":
+            raise Refuse(check, f"{svc} is not the installed fragment, unmasked, with no drop-ins")
 
 
 # ---- enforcement: stop and mask, nothing else ----------------------------------------------------------------
@@ -478,8 +493,8 @@ def enforce(h, reason):
     except Refuse:
         stopped = masked = False
     ok = rc_mask == 0 and rc_stop == 0 and stopped and masked
-    record(h, "enforcement-stop", "PASS" if ok else "FAIL", f"reason={reason} stopped={stopped} masked={masked}")
-    record(h, "mask-change", "PASS" if masked else "FAIL", f"unit={UNIT} masked={masked}")
+    _record_or_say(h, "enforcement-stop", "PASS" if ok else "FAIL", f"reason={reason} stopped={stopped} masked={masked}")
+    _record_or_say(h, "mask-change", "PASS" if masked else "FAIL", f"unit={UNIT} masked={masked}")
     say(h, f"fallback enforcement: reason={reason} stopped={'yes' if stopped else 'NO'} masked={'yes' if masked else 'NO'}")
     say(h, "Access is not changed by automation. The service is unavailable because it was stopped; "
            "the operator closes Access manually.")
@@ -652,7 +667,40 @@ def interpreter_packages(h):
     pkgs = set()
     for f in sorted(files):
         pkgs |= dpkg_owner(h, f)
-    return package_lines(h, "interpreter", pkgs)
+    return package_lines(h, "interpreter", pkgs) + stdlib_entries(stdlib)
+
+
+def stdlib_entries(stdlib):
+    """Every directory, file and symlink under the interpreter's standard-library directory.
+
+    `dpkg --verify` checks only the files packages own, so a file added there (a `sitecustomize.py`, a `.pth`,
+    a rewritten `__pycache__` entry) would otherwise run in the preserved runtime without changing E1.
+    """
+    root = os.path.realpath(stdlib)
+    if root != stdlib or not os.path.isdir(root):
+        raise Refuse("E1", "the standard-library directory is missing or is reached through a symlink")
+    lines = []
+
+    def onerror(err):
+        raise Refuse("E1", "the standard-library directory could not be walked")
+
+    for cur, dirs, files in os.walk(root, onerror=onerror):
+        st = os.lstat(cur)
+        lines.append(f"SD {q(cur)} {st.st_uid}:{st.st_gid} {stat.S_IMODE(st.st_mode):04o}")
+        names = files + [d for d in dirs if os.path.islink(os.path.join(cur, d))]
+        dirs[:] = sorted(d for d in dirs if not os.path.islink(os.path.join(cur, d)))
+        for name in sorted(names):
+            path = os.path.join(cur, name)
+            st = os.lstat(path)
+            own, mode = f"{st.st_uid}:{st.st_gid}", f"{stat.S_IMODE(st.st_mode):04o}"
+            if stat.S_ISLNK(st.st_mode):
+                lines.append(f"SL {q(path)} {own} target={q(os.readlink(path))}")
+            elif stat.S_ISREG(st.st_mode):
+                size, digest = sha256_file(path)
+                lines.append(f"SF {q(path)} {own} {mode} size={size} sha256={digest}")
+            else:
+                raise Refuse("E1", f"{q(path)} is not a file, directory or symlink")
+    return sorted(lines, key=lambda ln: ln.split(" ", 2)[1])
 
 
 def gate_lines(h):
@@ -726,8 +774,9 @@ def parse_env(path, check="E3"):
         seen.add(name)
         if len(val) >= 2 and val[0] == val[-1] and val[0] in "'\"":
             quote, val = val[0], val[1:-1]
-            # python-dotenv expands escapes in both quote styles and ${VAR} inside double quotes: not certain.
-            values[name] = None if "\\" in val or (quote == '"' and "$" in val) else val
+            # python-dotenv expands escapes in both quote styles, and ${VAR} in both too (checked against the
+            # pinned 1.2.4: S='${A}' loads as A's value), so either makes the literal text uncertain.
+            values[name] = None if "\\" in val or "$" in val else val
         elif re.search(r"\s#|['\"\\$]", val):
             values[name] = None
         else:
@@ -1118,9 +1167,9 @@ def cmd_revoke(h, path):
     try:
         doc = load_signed(h, path, "revocation", "revoke")
         require(doc, "reason", TEXT_RE, "revoke")
-        record(h, "revocation", "PASS", f"incident={doc['incident']}")
+        _record_or_say(h, "revocation", "PASS", f"incident={doc['incident']}")
     except Refuse as r:
-        record(h, "revocation", "FAIL", f"check={r.check}")
+        _record_or_say(h, "revocation", "FAIL", f"check={r.check}")
         say(h, f"revoke: the revocation does not verify ({r.reason}); stopping and masking anyway")
         enforce(h, "revocation-unverified")
         return 1
@@ -1373,7 +1422,7 @@ def main(argv, h=None):
     except Exception as exc:   # a broken host must never look like a pass
         reason = exc.reason if isinstance(exc, Refuse) else type(exc).__name__
         say(h, f"{cmd}: ERR {reason}")
-        if cmd in ("check", "expire"):
+        if cmd in ("check", "expire", "revoke"):
             enforce(h, f"{cmd}-error")
         elif cmd in ("gate", "record"):
             with contextlib.suppress(Exception):

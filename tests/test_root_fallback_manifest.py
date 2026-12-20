@@ -61,6 +61,12 @@ MUTATIONS = {
     "gate tool package changed": lambda h: h.update(lambda st: st["dpkg_modified"].append("openssh-client")),
     "interpreter package upgraded": lambda h: h.update(lambda st: st["versions"].update({"python3.10-minimal": "3.10.13-1"})),
     "shared library from another package": lambda h: h.update(lambda st: st["dpkg_owner"].update({"/lib/x86_64-linux-gnu/libc.so.6": "evil-libc:amd64"})),
+    # dpkg --verify sees only files a package owns; these are owned by none (Codex review on PR #1983)
+    "new stdlib sitecustomize": lambda h: (h.base / "usr/lib/python3.10/sitecustomize.py").write_text("import evil\n"),
+    "new stdlib bytecode": lambda h: ((h.base / "usr/lib/python3.10/__pycache__").mkdir(exist_ok=True),
+                                      (h.base / "usr/lib/python3.10/__pycache__/os.cpython-310.pyc").write_bytes(b"\0")),
+    "unowned stdlib file changed": lambda h: (h.base / "usr/lib/python3.10/os.py").write_text("# os, patched\n"),
+    "new stdlib symlink": lambda h: (h.base / "usr/lib/python3.10/evil.py").symlink_to("/etc/hostname"),
 }
 
 
@@ -219,6 +225,8 @@ def test_e3_in_the_gate_prints_no_per_variable_status(host):
     ("'abc'", '"abc"', "match"),
     ('"a\\nb"', '"a\\nb"', "mismatch"),        # escapes make the value uncertain: never a false match
     ('"${OTHER}x"', '"${OTHER}x"', "mismatch"),  # interpolation likewise
+    ("'${OTHER}x'", "'${OTHER}x'", "mismatch"),  # python-dotenv expands inside single quotes too
+    ("'$OTHER'", "'$OTHER'", "mismatch"),
     ("abc # comment", "abc", "mismatch"),
     ("", "abc", "missing"),
 ])

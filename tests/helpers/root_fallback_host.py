@@ -312,6 +312,9 @@ class FallbackHost:
         timer = lambda name: {"LoadState": "loaded", "UnitFileState": "disabled", "ActiveState": "inactive",
                               "FragmentPath": str(self.units / name), "DropInPaths": "",
                               "Triggers": name.replace(".timer", ".service"), "BaseUnitFileState": "disabled"}
+        service = lambda name: {"LoadState": "loaded", "UnitFileState": "static", "ActiveState": "inactive",
+                                "FragmentPath": str(self.units / name), "DropInPaths": "",
+                                "BaseUnitFileState": "static"}
         state = {
             "calls": [], "fail": [], "etc": str(self.etc), "dropin": str(self.etc / "cth-fallback-deadline.timer.d/deadline.conf"),
             "host_fpr": HOST_FPR, "dpkg_owner": owners, "dpkg_modified": [], "versions": {"python3.10-minimal": "3.10.12-1~22.04"},
@@ -325,6 +328,7 @@ class FallbackHost:
                 fb.HARDENED: {"LoadState": "loaded", "UnitFileState": "enabled", "ActiveState": "active",
                               "BaseUnitFileState": "enabled"},
                 fb.DEADLINE_TIMER: timer(fb.DEADLINE_TIMER), fb.RECHECK_TIMER: timer(fb.RECHECK_TIMER),
+                fb.DEADLINE_SERVICE: service(fb.DEADLINE_SERVICE), fb.RECHECK_SERVICE: service(fb.RECHECK_SERVICE),
             },
         }
         self.state_path.write_text(json.dumps(state))

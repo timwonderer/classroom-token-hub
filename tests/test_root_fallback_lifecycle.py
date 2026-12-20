@@ -173,6 +173,11 @@ FAILURES = {
     "deadline timer disabled": lambda h: h.set_unit(fb.DEADLINE_TIMER, UnitFileState="disabled"),
     "recheck timer stopped": lambda h: h.set_unit(fb.RECHECK_TIMER, ActiveState="inactive"),
     "deadline drop-in removed": lambda h: (h.etc / "cth-fallback-deadline.timer.d/deadline.conf").unlink(),
+    # the timers' own services (Codex review on PR #1983)
+    "deadline service drop-in": lambda h: h.set_unit(fb.DEADLINE_SERVICE, DropInPaths=str(h.etc / "cth-fallback-deadline.service.d/override.conf")),
+    "recheck service drop-in": lambda h: h.set_unit(fb.RECHECK_SERVICE, DropInPaths=str(h.etc / "cth-fallback-recheck.service.d/override.conf")),
+    "deadline service masked": lambda h: h.set_unit(fb.DEADLINE_SERVICE, LoadState="masked"),
+    "recheck service moved": lambda h: h.set_unit(fb.RECHECK_SERVICE, FragmentPath=str(h.etc / fb.RECHECK_SERVICE)),
     "activation path added": lambda h: (h.etc / "x.socket").write_text(f"[Socket]\nService={fb.UNIT}\n"),
     "reverse dependency": lambda h: h.set_unit(fb.UNIT, WantedBy="multi-user.target"),
     "deadline reached": lambda h: h.clock.__setitem__(0, T0 + fb.DEADLINE_SECONDS),
@@ -224,6 +229,23 @@ def test_signed_revocation_stops_and_masks(running):
     mark = running.mark()
     assert running.run("revoke", str(p))[0] == 0
     stopped_and_masked(running, mark)
+
+
+@pytest.mark.parametrize("key", ["approver", "wrong"])
+def test_revocation_stops_and_masks_even_when_the_record_cannot_be_written(running, monkeypatch, key):
+    """A full disk must not keep the root runtime up after a revocation (Codex review on PR #1983)."""
+    kwargs = {} if key == "approver" else {"key": key}
+    p = running.doc("revocation", running.private / "inbox/revocation", type="revocation", version="1",
+                    incident=INCIDENT, reason="approver revoked the start", **kwargs)
+
+    def full_disk(*a, **k):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(fb, "record", full_disk)
+    mark = running.mark()
+    rc, out = running.run("revoke", str(p))
+    stopped_and_masked(running, mark)
+    assert "could not write" in out
 
 
 def test_unverified_revocation_still_stops_but_reports_failure(running):

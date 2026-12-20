@@ -30,6 +30,11 @@ These files are the reviewable source. The installed copies are what protect pro
   issued from inside `ExecStartPost=`, the `Conflicts=` stop being ordered before the gate, timers surviving a
   reboot, or `systemctl show`'s exact `TimersCalendar=` rendering. Each is confirmed only by the staging
   failure injections of `SOP-DEP-002` §VII.D.1.8, recorded as EXEC evidence.
+- **Standard-library bytecode written at run time is drift.** The root runtime can write a new `.pyc` under
+  `/usr/lib/python3.X/__pycache__` if it imports a module that was never compiled there. The next continuing
+  check then sees E1 drift and stops the runtime: this fails closed, but it would stop a healthy fallback. The
+  staging rehearsal (§VII.D.1.8) should confirm that a full fallback run writes nothing there; if it does,
+  that is an owner decision, not something to relax here.
 
 ## Layout on the host
 
@@ -83,7 +88,9 @@ paths (with the resolved file's metadata and digest when it is outside the tree)
 covers the interpreter's packages (the system `python3.X`, its standard library, and every shared library
 `ldd` reports for the interpreter, `lib-dynload` and every extension module in the tree), the gate artifacts
 (unit, timers, script, `allowed_signers`) and the gate tools' packages, each `dpkg --verify`'d with the version
-recorded. E2: `alembic_version` holds exactly one row, the cutover head recorded in the signed manifest. E3:
+recorded. Because `dpkg --verify` sees only files a package owns, it also inventories every directory, file and
+symlink under the interpreter's standard-library directory (`/usr/lib/python3.X`, `__pycache__` included), so an
+added `sitecustomize.py` or rewritten bytecode is drift. E2: `alembic_version` holds exactly one row, the cutover head recorded in the signed manifest. E3:
 each required variable (`SECRET_KEY`, `DATABASE_URL`, `FLASK_ENV`, `ENCRYPTION_KEY`, `PEPPER_KEY`,
 `AUDIT_HMAC_KEY`, `TURNSTILE_SECRET_KEY`, `TURNSTILE_SITE_KEY`) of the preserved runtime configuration is
 compared in memory with `/opt/classroom-economy/.env`; output is only *match*, *mismatch* or *missing* per
@@ -97,7 +104,8 @@ credential-derived.
 `daemon-reload`, and `enable --now` of both timers; it writes `state/armed` once that is verified. If it
 fails after the anchor, the anchor stands and the next authorized start completes the arming from the anchor.
 On every activation it verifies both timers are loaded, active, enabled, from the installed fragment, and the
-deadline timer holds exactly the recorded deadline. Last, it masks the fallback unit again, so that while the
+deadline timer holds exactly the recorded deadline, and that the two services they start are loaded from the
+installed fragment with no drop-ins (the continuing check repeats this). Last, it masks the fallback unit again, so that while the
 fallback runs both runtimes are masked and a reboot starts neither. Any failure fails the start.
 
 **Continuing check** (every 5 minutes; nothing to do while the fallback is not running). The governing
