@@ -17,6 +17,11 @@ and this project follows semantic versioning principles.
 - The handbook's sidebar and page-to-page navigation follow the tutorial order instead of last-updated dates.
 - The four maintainer staging pages left the published handbook: the Phase C plan and the staging workflow and bootstrap moved to `infra/staging/`, and the rehearsal findings to `docs/ops/audits/`.
 
+### Fixed
+- <!-- notes: fixed -->
+
+  **A tap-in on a new day closes the previous day's open session at its daily limit.** When the hourly `enforce_daily_limits` sweep had not yet run (for example after the service was stopped), a student's first tap-in of a new class day closed their still-open session from an earlier day at that day's end, with no daily-limit cap. The sweep then never saw the session again, and payroll paid the whole interval (one probe credited 12 hours against a 1-hour limit). The start tap now closes such a session through the sweep's own command (`close_due_attendance_intervals`): at the earlier of the day end and the point the daily limit is reached, as a system transition by the class's canonical teacher seat (DOM-PROD-001 §XI.1, §XV.7). A session opened earlier the same day still closes at the new tap-in. No migration. `tests/dom/prod/test_stale_session_start_tap_cap.py` covers the capped close, payroll pricing, no limit configured, work before a hall pass, class scoping, a later sweep writing nothing, and a hanging pass left to the sweep.
+
 ## [2.7.4] - 2026-12-14 — Class scope at the point of use
 
 Released as `fc63621` on 2026-12-14 at 03:31 UTC by release run [49205857714](https://github.com/timwonderer/classroom-token-hub/actions/runs/49205857714). No migration. Record: [DEPLOY_2026-12-14_fc63621.md](docs/ops/audits/DEPLOY_2026-12-14_fc63621.md).
