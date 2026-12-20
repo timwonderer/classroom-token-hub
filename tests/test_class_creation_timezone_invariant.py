@@ -5,7 +5,6 @@ A class is never born timezone-less. These tests prove:
   - the canonical create_class() service persists the confirmed zone exactly,
     canonicalizes an explicit UTC selection to 'Etc/UTC', and fails closed on a
     blank value without creating any partial Class/Seat/economic lineage;
-  - the latent FEAT-CLASS-001 constructor enforces the same invariant;
   - both live creation surfaces (signup + authenticated add-class) refuse to
     create a class when the timezone is missing.
 
@@ -25,9 +24,7 @@ from app.services.classroom_setup import (
     create_class,
     create_teacher,
 )
-from app.services.context_resolver import CanonicalContext
 from app.utils.join_code import generate_join_code
-from tests.helpers.canonical_classroom import provision_classroom
 
 
 # ---------------------------------------------------------------------------
@@ -123,76 +120,6 @@ class TestCreateClassServiceInvariant:
             assert Seat.query.count() == seats_before
             assert IdentityProfile.query.count() == profiles_before
             assert EconomicEngine.query.count() == engines_before
-
-
-# ---------------------------------------------------------------------------
-# Latent FEAT-CLASS-001 constructor (point 5)
-# ---------------------------------------------------------------------------
-
-
-class TestCreateClassBoundaryFeatInvariant:
-
-    def _teacher_ctx(self, classroom) -> CanonicalContext:
-        from flask import session
-        from tests.helpers.canonical_session import set_canonical_context
-        set_canonical_context(session, user_id=classroom.teacher_user_id, class_id=classroom.class_id,
-                              seat_id=classroom.teacher_seat_id, role="teacher")
-        return CanonicalContext(
-            user_id=classroom.teacher_user_id,
-            class_id=classroom.class_id,
-            seat_id=classroom.teacher_seat_id,
-            actor_role="teacher",
-        )
-
-    def test_blank_timezone_rejected(self, app):
-        from app.feats.class_configuration import execute_create_class_boundary
-
-        with app.app_context():
-            classroom = provision_classroom("chemistry_p1")
-            db.session.commit()
-
-            result = execute_create_class_boundary(
-                canonical_context=self._teacher_ctx(classroom),
-                class_name="Second Class",
-                timezone="",
-                idempotency_key="feat:class:create:tz-blank",
-            )
-            assert result.success is False
-            assert result.error_code == "INVALID_TIMEZONE"
-
-    def test_explicit_utc_persists_as_etc_utc(self, app):
-        from app.feats.class_configuration import execute_create_class_boundary
-
-        with app.app_context():
-            classroom = provision_classroom("chemistry_p1")
-            db.session.commit()
-
-            result = execute_create_class_boundary(
-                canonical_context=self._teacher_ctx(classroom),
-                class_name="Second Class",
-                timezone="UTC",
-                idempotency_key="feat:class:create:tz-utc",
-            )
-            assert result.success is True
-            created = db.session.get(ClassEconomy, result.class_id)
-            assert created.class_timezone == "Etc/UTC"
-
-    def test_non_utc_zone_persists_exactly(self, app):
-        from app.feats.class_configuration import execute_create_class_boundary
-
-        with app.app_context():
-            classroom = provision_classroom("chemistry_p1")
-            db.session.commit()
-
-            result = execute_create_class_boundary(
-                canonical_context=self._teacher_ctx(classroom),
-                class_name="Second Class",
-                timezone="America/Denver",
-                idempotency_key="feat:class:create:tz-denver",
-            )
-            assert result.success is True
-            created = db.session.get(ClassEconomy, result.class_id)
-            assert created.class_timezone == "America/Denver"
 
 
 # ---------------------------------------------------------------------------

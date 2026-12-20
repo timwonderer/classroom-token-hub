@@ -2,7 +2,8 @@
 Class Configuration FEATs — Phase 4 Mutation Boundary (SOP-DEV-002)
 
 These FEATs orchestrate canonical class configuration mutations per DOM-CLASS-001/002:
-- FEAT-CLASS-001: Create class boundary (immutable class + initial economic engine)
+- FEAT-CLASS-001: Create class boundary (class + its teacher seat in one transaction;
+  lives in app/services/classroom_setup.py::create_class, run under FEATContext)
 - FEAT-CLASS-002: Modify class boundary (roster modifications within existing class)
 - FEAT-CLASS-003: Insurance policy management (orchestrates FEAT-POL-001 definition writes)
 - FEAT-CLASS-004: Feature enablement/disablement (append-only class_features timeline)
@@ -18,10 +19,6 @@ All FEATs enforce:
 - INV-ARC-016 audit lineage (soft deletion)
 """
 
-from .feat_class_001_create_class_boundary import (
-    execute_create_class_boundary,
-    CreateClassBoundaryResult,
-)
 from .feat_class_002_modify_class_boundary import (
     execute_modify_student,
     execute_remove_student_seat,
@@ -50,8 +47,6 @@ from .feat_class_008_acknowledge_unpaid_work_notice import (
 )
 
 __all__ = [
-    "execute_create_class_boundary",
-    "CreateClassBoundaryResult",
     "execute_modify_student",
     "execute_remove_student_seat",
     "ModifyStudentResult",

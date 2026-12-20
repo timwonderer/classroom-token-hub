@@ -1517,8 +1517,8 @@ def _get_table_columns(table_name: str) -> set[str]:
 # as primary identity (violates INV-IDEN-001: class_id is canonical, join_code is alias),
 # created classes outside the FEAT layer (violates DOM-CLASS-001: FEAT-CLASS-001 owns
 # class creation), and allowed join_code-first class creation (inverted authority).
-# Callers replaced with FEAT-CLASS-001 execute_create_class_boundary() for creation,
-# and get_class_economy() guards for existence checks.
+# Class creation now goes through FEAT-CLASS-001 (classroom_setup.create_class()),
+# and existence checks through get_class_economy() guards.
 
 # _generate_unique_teacher_join_code: DELETED — join code generation is internal to
 # FEAT-CLASS-001; routes should not generate join codes independently.

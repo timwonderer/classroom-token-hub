@@ -2,7 +2,6 @@
 # `path::function::Model count`. Lower or delete a line when you scope a query; never raise one or add one.
 # Many are scoped some other way (a class-specific id, a lock row, a join); none has been reviewed here.
 app/feats/assess_obligation_feat.py::assess_obligation::ObligationAssessment 1
-app/feats/class_configuration/feat_class_001_create_class_boundary.py::_execute_create_class_boundary_impl::ClassEconomy 1
 app/feats/class_configuration/feat_class_004_feature_enablement.py::_withdraw_untouched_advance_rent::ObligationAssessment 1
 app/feats/direct_entitlement_grant_feat.py::_execute_direct_grant_impl::Seat 1
 app/feats/entitlement_lifecycle_feat.py::_lock_pending_action::PendingAction 1
