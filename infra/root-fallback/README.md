@@ -126,7 +126,9 @@ system-services directory names `cth-root-fallback`, other than the installed fr
    scp ~/cth-backup/fallback_approver_key.pub root@cth:/tmp/fallback_approver_key.pub
    ```
 2. **Private directory and preserved unit evidence, on the droplet, as root** (then `rm -f
-   /tmp/fallback_approver_key.pub`):
+   /tmp/fallback_approver_key.pub`). Copy the root unit before it leaves `/etc/systemd/system`: the hardened
+   unit installs under `/usr/local/lib/systemd/system` and moves the old one to `/root/cth-rollback` (#1965). If
+   it has already moved, copy it and its drop-ins from there instead:
    ```bash
    install -d -m 0700 /root/cth-fallback /root/cth-fallback/{bin,state,inbox,used,evidence}
    cp -a /etc/systemd/system/classroom-economy.service /root/cth-fallback/evidence/   # and every drop-in
