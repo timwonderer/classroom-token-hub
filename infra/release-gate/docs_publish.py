@@ -34,7 +34,7 @@ import subprocess
 import shutil
 import sys
 
-APP_DIR = Path("/root/classroom-economy")
+APP_DIR = Path("/opt/classroom-economy")
 DOCS_HOME = Path("/srv/cth-docs")
 SCOPE = "docs/user-guides/"
 SCREEN_EXEMPT = {"CHANGELOG.md"}

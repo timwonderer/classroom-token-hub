@@ -2,7 +2,7 @@
 # Forced command for `RELEASE_DEPLOY_KEY`, a key dedicated to release-v2.yml, installed BY HAND on the
 # droplet at /root/release-gate/guarded-deploy.sh (see README.md in this directory for the install
 # steps — this repository copy is the reviewable source, not the live file). Deliberately outside
-# ~/classroom-economy: that directory is reset to the release SHA on every deploy
+# /opt/classroom-economy: that directory is reset to the release SHA on every deploy
 # (`git reset --hard`, `git clean -fd docs/`), and anything inside it is something a pull request can
 # edit. This file is root-owned, 0700, and nothing under version control can create, edit or delete it.
 #
@@ -52,7 +52,7 @@ ALLOWED_SIGNERS="$RELEASE_GATE_DIR/allowed_signers"
 MAX_EVIDENCE_AGE_SECONDS=7200   # one sitting: backup, counts, restore, evidence (SOP-DEP-002 §VII.A 5-7a)
 GATE_URL=https://app.classroomtokenhub.com/static/manifest.json   # same probe as status_service/collector.py
 ACCESS_LOGIN_DOMAIN=cloudflareaccess.com
-APP_DIR=/root/classroom-economy
+APP_DIR=/opt/classroom-economy
 
 fail() { echo "guarded-deploy: $1" >&2; exit 1; }
 
@@ -129,19 +129,129 @@ do_health_check() {
   return 1
 }
 
+# One directory entry root will look up: owned by $owner, not group/world-writable, no extended ACL.
+# TRUST_ROOT bounds the walk: directories strictly above it are skipped. It defaults to / (production)
+# and is only lowered by tests. A failed stat is untrusted: an empty substitution never compares as fine.
+trusted_entry() {
+  local p="$1" owner="${TRUSTED_OWNER:-root}" stop="${TRUST_ROOT:-/}" o m
+  if [ "$p" != "$stop" ] && { [ "$p" = / ] || [ "${stop#"$p"/}" != "$stop" ]; }; then return 0; fi
+  o=$(stat -c %U "$p") && m=$(stat -c %a "$p") || return 1
+  [ "$o" = "$owner" ] && [ $(( 8#$m & 8#22 )) -eq 0 ] || return 1
+  ! has_extended_acl "$p"
+}
+
+# Resolve absolute path $1 the way the kernel does, one component at a time, and trust it only if
+# cthapp can swap nothing on the way: every directory searched is a trusted_entry, and each symlink
+# hop restarts from its own target (realpath would hide a writable intermediate link). It must end at
+# a trusted regular file, or at a directory inside $2 (venv-internal directory links).
+trusted_external() {
+  local rest="$1" inside="${2:-}" dir=/ comp next t hops=0
+  case "$rest" in (/*) ;; (*) return 1 ;; esac
+  while :; do
+    while [ "${rest#/}" != "$rest" ]; do rest=${rest#/}; done
+    [ -n "$rest" ] || break
+    comp=${rest%%/*}
+    if [ "$comp" = "$rest" ]; then rest=; else rest=${rest#*/}; fi
+    case "$comp" in (.) continue ;; (..) dir=$(dirname "$dir"); continue ;; esac
+    trusted_entry "$dir" || return 1
+    next="${dir%/}/$comp"
+    if [ -L "$next" ]; then
+      hops=$((hops + 1)); [ "$hops" -le 40 ] || return 1
+      t=$(readlink "$next") || return 1
+      case "$t" in (/*) dir=/ ;; esac
+      rest="$t${rest:+/$rest}"
+    else
+      dir=$next
+    fi
+  done
+  if [ -n "$inside" ] && [ -d "$dir" ]; then
+    case "$dir/" in ("$inside"/*) trusted_entry "$dir"; return ;; esac
+    return 1
+  fi
+  [ -f "$dir" ] && trusted_entry "$dir"
+}
+
+# An extended ACL can grant cthapp write access that mode bits and owner do not show. `getfacl -s`
+# prints only entries that have one, as "# file: <path>" headers; anything printed, or any getfacl
+# failure, counts as an ACL (fail closed). verify_trusted_tree checks the tool exists first.
+acl_paths() { sed -n 's/^# file: //p'; }
+has_extended_acl() {
+  local out
+  out=$(getfacl -s -p -- "$@" 2>/dev/null) || return 0
+  [ -n "$(printf '%s\n' "$out" | acl_paths)" ]
+}
+
+# Names of repo-config keys that make git run code or read a path of cthapp's choosing (stdin is
+# `git config --name-only --list`; names print one per line, nothing printed = clean).
+git_config_violations() {
+  grep -Eix 'core\.(hookspath|fsmonitor|sshcommand|pager|editor)|filter\..*|diff\..*\.textconv|uploadpack\..*|include\..*|includeif\..*' || true
+}
+
+hardened_git() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c protocol.file.allow=never "$@"; }
+
+# Root must never consume (source, import, exec, follow) anything cthapp can write, so this runs
+# BEFORE each privileged step, not only after; fails closed naming the first offending path.
+verify_trusted_tree() {
+  local owner="${TRUSTED_OWNER:-root}" bad link venv="$APP_DIR/venv"
+  command -v getfacl >/dev/null || fail "untrusted: acl tool missing (install the acl package)"
+  for t in find stat realpath readlink dirname; do command -v "$t" >/dev/null || fail "untrusted: required tool $t missing"; done
+  [ ! -L "$APP_DIR" ] || fail "untrusted: $APP_DIR is a symlink"
+  [ ! -L "$venv" ] && [ -d "$venv" ] || fail "untrusted: $venv is a symlink or not a directory"
+  trusted_external "$venv/bin/python" \
+    || fail "untrusted: interpreter $venv/bin/python resolves through or to a path cthapp could change (every hop must be a $owner-owned, non-writable entry)"
+  bad=$(find "$APP_DIR" -xdev ! -type l \( ! -user "$owner" -o -perm /022 \) -print -quit) || fail "untrusted: find failed on $APP_DIR"
+  [ -z "$bad" ] || fail "untrusted: $bad is not owned by $owner or is group/world-writable"
+  bad=$(getfacl -R -P -s -p "$APP_DIR" 2>&1) || fail "untrusted: getfacl failed on $APP_DIR"
+  bad=$(printf '%s\n' "$bad" | acl_paths | head -n1)
+  [ -z "$bad" ] || fail "untrusted: $bad has an extended ACL"
+  bad=$(find "$APP_DIR" -xdev -path "$venv" -prune -o -type l -print -quit) || fail "untrusted: find failed on $APP_DIR"
+  [ -z "$bad" ] || fail "untrusted: unexpected symlink $bad"
+  venv=$(realpath "$venv")
+  bad=$(find "$APP_DIR/venv" -xdev -type l -print0 | while IFS= read -r -d '' link; do
+    trusted_external "$link" "$venv" || echo "$link"
+  done; [ "${PIPESTATUS[0]}" -eq 0 ] || echo "@find-failed@")   # no early break: under pipefail a SIGPIPE to find would exit without this message
+  [ "$bad" != "@find-failed@" ] || fail "untrusted: find failed on $APP_DIR/venv"
+  [ -z "$bad" ] || fail "untrusted: venv symlink $bad resolves through or to a path not owned by $owner or writable by others"
+}
+
 do_deploy() {
   local revision="$1"   # already validated below: exactly 40 hex characters, nothing else
   set -euo pipefail
   # Shared with guarded-docs.sh (SOP-DEP-003): a release and a docs publish never interleave.
   exec 9>"$RELEASE_GATE_DIR/deploy.lock"
   flock -w 600 9 || fail "a docs publish holds $RELEASE_GATE_DIR/deploy.lock"
+  # Privileged steps run in a minimal, fixed environment, not whatever the SSH session carried.
+  umask 022
+  export PATH=/usr/sbin:/usr/bin:/sbin:/bin PIP_CONFIG_FILE=/dev/null PIP_NO_INPUT=1
+  unset PYTHONPATH PYTHONHOME PYTHONSTARTUP PIP_INDEX_URL PIP_EXTRA_INDEX_URL GIT_DIR GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM LD_PRELOAD LD_LIBRARY_PATH
+  verify_trusted_tree
+  local bad
+  bad=$(git config --file "$APP_DIR/.git/config" --name-only --list) || fail "untrusted: cannot read $APP_DIR/.git/config"
+  bad=$(printf '%s\n' "$bad" | git_config_violations)
+  [ -z "$bad" ] || fail "untrusted: $APP_DIR/.git/config sets $(printf '%s' "$bad" | tr '\n' ' ')"
   cd "$APP_DIR"
-  git fetch --no-tags origin "$revision"
-  git reset --hard "$revision"
-  git clean -fd docs/
-  source venv/bin/activate
-  pip install --requirement requirements.txt
-  flask db upgrade
+  hardened_git fetch --no-tags origin "$revision"
+  hardened_git reset --hard "$revision"
+  hardened_git clean -fd docs/
+  # -I: ignore PYTHON* and user site. Residual risk: a .pth/sitecustomize file shipped by a dependency
+  # still runs here (supply chain, not tree tampering).
+  "$APP_DIR/venv/bin/python" -I -m pip install --requirement requirements.txt
+  verify_trusted_tree   # pip just wrote the venv
+  # The app runs as cthapp: readable, never writable, by it.
+  chown -hR root:cthapp "$APP_DIR"
+  chmod -R g+rX,g-w,o-rwx "$APP_DIR"   # explicit grant: a 0600 file from umask 077 must stay readable to cthapp
+  chmod 0640 "$APP_DIR/.env"
+  verify_trusted_tree
+  # Migration context: cthapp (never root), no capabilities, read-only filesystem, private /tmp, /dev and
+  # IPC, no supplementary groups; distinct from the service unit. LOG_FILE=/dev/null: the rotating
+  # handler never rolls a non-regular file over, and the filesystem is read-only anyway. The process prints
+  # its own identity (--pipe sends it to this session, not the journal) so the staging harness can verify it.
+  systemd-run --wait --pipe --collect --quiet --unit=cth-migrate -p User=cthapp -p Group=cthapp \
+    -p WorkingDirectory="$APP_DIR" -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+    -p PrivateTmp=yes -p PrivateDevices=yes -p PrivateIPC=yes -p CapabilityBoundingSet= -p UMask=0077 \
+    -p Environment=PYTHONDONTWRITEBYTECODE=1 -p Environment=LOG_FILE=/dev/null \
+    /bin/sh -c 'echo "cth-migrate identity uid=$(id -u) gid=$(id -g) groups=$(id -G)"; exec "$0" "$@"' \
+    "$APP_DIR/venv/bin/python" -I "$APP_DIR/venv/bin/flask" db upgrade
   systemctl restart classroom-economy
   systemctl is-active --quiet classroom-economy
   echo "Released exact revision $revision"
