@@ -3,7 +3,7 @@
 Provides:
   verify_chain(chain_scope, limit=None)  — Walk a complete chain to its head and validate HMAC continuity
   verify_row_lineage(table_name, pk, m)  — Spot-check a single row's payload digest
-  run_full_invariant_check()             — Nightly sweep across all active chains
+  run_verification_dispatch()            — Nightly check: one read-only execution per chain scope
 
 These functions only READ from the DB. They never write.
 """
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from dataclasses import dataclass
 
 import sqlalchemy as sa
@@ -288,7 +289,7 @@ def verify_chain(chain_scope: str, limit: int | None = None) -> VerificationResu
         )
 
     except Exception as exc:
-        logger.exception("Chain verification failed for scope %s", chain_scope)
+        logger.exception("Chain verification failed for class %s", _scope_log_ref(chain_scope))
         return VerificationResult(
             chain_scope=chain_scope,
             state=LineageState.DEGRADED,
@@ -413,66 +414,154 @@ def verify_row_lineage(
 
 
 # ---------------------------------------------------------------------------
-# Full invariant check (called by nightly scheduled job)
+# Nightly verification: one execution per scope (DOM-OPS-001 INV-OPS-005A)
 # ---------------------------------------------------------------------------
 
-def run_full_invariant_check() -> list[VerificationResult]:
-    """Sweep all active class chains and the system chain.
+@dataclass(frozen=True)
+class ScopeOutcome:
+    """A verification result reduced before it leaves its single-scope execution.
 
-    Returns one VerificationResult per chain scope. Each walk runs to the
-    stored head, so VERIFIED means the complete chain. Callers should check
-    any result with state != VERIFIED and record the failure details.
+    It carries no chain scope or class identity, so nothing the coordinator
+    aggregates can name a class (INV-OPS-005A; DOM-OPS-001 §7).
+    """
+    state: str
+    failure_type: str | None
+    events_walked: int
+    duration_ms: int
+
+
+@dataclass(frozen=True)
+class VerificationRun:
+    """The coordinator's aggregate: counts per state, never identifiers."""
+    started_at: str
+    completed_at: str
+    scopes: int
+    verified: int
+    invalid: int
+    degraded: int
+    dispatch_failed: int
+
+
+def _scope_log_ref(chain_scope) -> str:
+    """A chain as a log line may name it: the class's public reference, or ``system``."""
+    if chain_scope == "system":
+        return "system"
+    if isinstance(chain_scope, str) and chain_scope.startswith("class:"):
+        from app.services.tlcp import class_log_ref
+        return class_log_ref(chain_scope[len("class:"):])
+    return "-"
+
+
+def list_verification_work_items() -> list[str]:
+    """Opaque work items: the ``chain_scope`` key of each Operations-owned chain head.
+
+    Owner ruling AC-7 (2026-12-20). Reads that key column only: no audit event,
+    no head contents and no domain table. Chains of deleted classes keep their
+    heads, so they stay in the nightly check.
     """
     from app.models import ChainHead
-
-    results: list[VerificationResult] = []
-
     try:
-        scopes = [row.chain_scope for row in ChainHead.query.all()]
-    except Exception as exc:
-        logger.exception("Failed to load chain scopes for invariant check")
-        return [
-            VerificationResult(
-                chain_scope="(all)",
-                state=LineageState.DEGRADED,
-                event_count=0,
-                failure_type="SCOPE_LOAD_ERROR",
-                first_bad_sequence=None,
-                last_good_hash=None,
-                detail=str(exc),
-            )
-        ]
+        return list(db.session.scalars(sa.select(ChainHead.chain_scope).order_by(ChainHead.chain_scope)))
+    finally:
+        db.session.rollback()
 
-    for scope in scopes:
-        # Complete walk to the head (no ceiling). A head that moves during the
-        # walk is ordinary traffic, so the scope is tried once more before it is
-        # reported DEGRADED.
-        result = verify_chain(scope)
+
+def _begin_read_only_execution() -> None:
+    """End any earlier transaction and begin this execution's own, read-only on Postgres.
+
+    The read-only characteristic is reset when the connection returns to the pool.
+    """
+    db.session.rollback()
+    if db.engine.dialect.name == "postgresql":
+        db.session.connection(execution_options={"postgresql_readonly": True})
+
+
+def verify_scope_execution(work_item: str) -> ScopeOutcome:
+    """One independent, read-only verification execution bound to one scope.
+
+    Walks the complete chain to its head (DOM-OPS-002 §6.3). A head that moves
+    during the walk is ordinary traffic, so the scope is walked once more before
+    it is reported. Failures are logged here by public reference; only the
+    reduced outcome leaves.
+    """
+    started = time.perf_counter()
+    try:
+        _begin_read_only_execution()
+        result = verify_chain(work_item)
         if result.failure_type == "CHAIN_CHANGED_DURING_READ":
-            result = verify_chain(scope)
-        results.append(result)
+            _begin_read_only_execution()
+            result = verify_chain(work_item)
         if result.state != LineageState.VERIFIED:
             logger.error(
-                "Audit chain %s for scope=%s: type=%s seq=%s detail=%s",
-                result.state, scope, result.failure_type, result.first_bad_sequence, result.detail,
+                "Audit chain %s for class %s: type=%s seq=%s",
+                result.state, _scope_log_ref(work_item), result.failure_type, result.first_bad_sequence,
             )
+        return ScopeOutcome(
+            state=result.state,
+            failure_type=result.failure_type,
+            events_walked=result.event_count,
+            duration_ms=int((time.perf_counter() - started) * 1000),
+        )
+    finally:
+        db.session.rollback()
 
-    return results
+
+def run_verification_dispatch(*, execute=verify_scope_execution) -> VerificationRun:
+    """Dispatch one execution per work item and aggregate redacted outcomes.
+
+    A work item whose execution raises counts as a dispatch failure, apart from
+    INVALID and DEGRADED (INV-OPS-005A). If the work items cannot be listed, the
+    run records zero scopes and one dispatch failure.
+    """
+    def now():
+        return canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
+
+    started_at = now().isoformat()
+    counts = {LineageState.VERIFIED: 0, LineageState.INVALID: 0, LineageState.DEGRADED: 0}
+    dispatch_failed = 0
+    try:
+        work_items = list_verification_work_items()
+    except Exception:
+        logger.error("Audit verification work items could not be listed")
+        return VerificationRun(started_at, now().isoformat(), 0, 0, 0, 0, 1)
+
+    for work_item in work_items:
+        try:
+            outcome = execute(work_item)
+            if outcome.state not in counts:
+                raise ValueError("Unrecognized verification outcome")
+            counts[outcome.state] += 1
+        except Exception:
+            dispatch_failed += 1
+            logger.error("Audit verification execution failed for class %s", _scope_log_ref(work_item))
+
+    return VerificationRun(
+        started_at=started_at,
+        completed_at=now().isoformat(),
+        scopes=len(work_items),
+        verified=counts[LineageState.VERIFIED],
+        invalid=counts[LineageState.INVALID],
+        degraded=counts[LineageState.DEGRADED],
+        dispatch_failed=dispatch_failed,
+    )
 
 
-# ---------------------------------------------------------------------------
-# Verifier output recorder (called by scheduled job after invariant check)
-# ---------------------------------------------------------------------------
-
-def record_integrity_verification(results: list[VerificationResult]) -> None:
-    """Record verifier output without writing to a removed status table."""
-    failed = [
-        {"scope": r.chain_scope, "type": r.failure_type, "detail": r.detail}
-        for r in results
-        if r.state != LineageState.VERIFIED
-    ]
-    if failed:
-        logger.warning("Invariant check failures: %s", json.dumps(failed))
+def record_verification_run(run: VerificationRun) -> bool:
+    """Append the run to the evidence ``/health/status`` derives its signal from."""
+    import uuid
+    from app.audit_verification_evidence import EVALUATOR_VERSION, SCHEMA_VERSION, append_run
+    return append_run({
+        "schema_version": SCHEMA_VERSION,
+        "run_id": uuid.uuid4().hex,
+        "evaluator_version": EVALUATOR_VERSION,
+        "started_at": run.started_at,
+        "completed_at": run.completed_at,
+        "scopes": run.scopes,
+        "verified": run.verified,
+        "invalid": run.invalid,
+        "degraded": run.degraded,
+        "dispatch_failed": run.dispatch_failed,
+    })
 
 
 def verify_record_creation_lineage(table, row, class_id, *, required_fields=()):

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| INV-ARC-016      | 2.3     | 2026-10-14     | 2.2        | Constitutional   |
+| INV-ARC-016      | 2.4     | 2026-12-20     | 2.3        | Constitutional   |
 
 ## I. Purpose
 
@@ -62,8 +62,8 @@ Every protected row has exactly one of four lineage states. All code that reads,
 |---|---|---|
 | `VERIFIED` | `lineage_event_id` set; current payload digest matches the linked `AuditEvent`; chain is continuous | Treat as lawful |
 | `UNVERIFIED` | `lineage_event_id` is NULL — row predates lineage rollout or sits in a table not yet covered by Phase 3b | Do not treat as `INVALID`. Log as coverage gap. Operators shall track toward zero over time. |
-| `INVALID` | Lineage present but payload mismatch, chain broken, or HMAC invalid | Reject in strict read paths. Trigger `IntegrityStatus` degraded. Treat as an incident. |
-| `DEGRADED` | Verifier infrastructure unhealthy (e.g., `ChainHead` missing, `AUDIT_HMAC_KEY` absent, DB error during chain walk) | Mark `IntegrityStatus` degraded with reason. Produce neither false `VERIFIED` nor false `INVALID` results. |
+| `INVALID` | Lineage present but payload mismatch, chain broken, or HMAC invalid | Reject in strict read paths. Report the derived integrity outcome (`invariant_verification`) as failed. Treat as an incident. |
+| `DEGRADED` | Verifier infrastructure unhealthy (e.g., `ChainHead` missing, `AUDIT_HMAC_KEY` absent, DB error during chain walk) | Report the derived integrity outcome as unavailable, with reason. Produce neither false `VERIFIED` nor false `INVALID` results. |
 
 `UNVERIFIED` is a transitional state expected for pre-rollout rows. `INVALID` is an incident. These states must never be conflated in code, logs, or operator-facing output.
 
@@ -109,7 +109,7 @@ Two boundaries on that incorporation, stated so they are not read wider than int
 Two write paths are lawful for producing `AuditEvent` chain entries:
 
 1. **Active FEAT context** — the business mutation path. `emit_audit_event()` is called inside an active FEAT via `audit_protected()` after `db.session.flush()`, before the FEAT's owning transaction commits.
-2. **`SystemAuditAuthority`** — the narrow system path for genesis bootstrap, verifier writes, and `IntegrityStatus` updates. `SystemAuditAuthority` carries no business actor fields; `actor_type` is always `"system"`. It is prohibited inside any business mutation path.
+2. **`SystemAuditAuthority`** — the narrow system path for genesis bootstrap and verifier writes. Integrity status is derived from verification evidence under `DOM-OPS-002` §2.3; no write path updates it. `SystemAuditAuthority` carries no business actor fields; `actor_type` is always `"system"`. It is prohibited inside any business mutation path.
 
 ### Economic Policy Governance Clarification
 
@@ -142,6 +142,8 @@ CI guardrails in `scripts/policy_guardrails.py` enforce this structurally.
 ## XII. Amendment
 
 ### Revision History
+
+*Revision 2.4 (2026-12-20; owner ruling AC-3): `IntegrityStatus` is the outcome derived under `DOM-OPS-002` §2.3, not a table. §VI and §IX now name the derived `invariant_verification` outcome. §X unchanged.*
 
 > [!IMPORTANT]
 > **v2.3 (2026-10-14), developer-documentation modernization pass.** Corrected a mislabeled Authority Level: this is a Tier 1 (`INV-ARC`) document and must read **Constitutional**, not Foundational -- "Foundational" is reserved for `INV-CORE` (Tier 0). No substantive rule in this document changed.
