@@ -333,3 +333,31 @@ def test_fixed_variable_in_the_configuration_is_fine_without_environment_file(ho
     env = host.tree / ".env"
     env.write_text(env.read_text() + "LOG_FILE=/root/classroom-economy/app.log\n")
     fb.fixed_env_conflicts(host.h)   # load_dotenv(override=False) never beats the unit's own Environment=
+
+
+# ---- Codex review on PR #1983, second round ------------------------------------------------------------------
+
+def test_e3_quoted_key_counts_as_a_duplicate(host):
+    """python-dotenv reads 'SECRET_KEY'=x as SECRET_KEY, so a second quoted assignment must not be skipped."""
+    env = host.tree / ".env"
+    env.write_text(env.read_text() + "'SECRET_KEY'=different\n")
+    assert fb.e3_compare(host.h)[0]["SECRET_KEY"] == "mismatch"
+
+
+def test_e3_unparseable_assignment_refuses(host):
+    env = host.tree / ".env"
+    env.write_text(env.read_text() + "SECRET-KEY=different\n")
+    with pytest.raises(fb.Refuse) as exc:
+        fb.e3_compare(host.h)
+    assert exc.value.check == "E3"
+
+
+def test_database_url_with_two_hosts_refuses():
+    with pytest.raises(fb.Refuse) as exc:
+        fb.pg_env("postgresql://cth:pw@127.0.0.1:5432/cth?host=other-db")
+    assert "host" in exc.value.reason
+
+
+def test_database_url_with_only_a_query_host_is_used():
+    env = fb.pg_env("postgresql://cth:pw@/cth?host=/var/run/postgresql")
+    assert env["PGHOST"] == "/var/run/postgresql"

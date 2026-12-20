@@ -778,8 +778,13 @@ def parse_env(path, check="E3"):
         s = re.sub(r"^export\s+", "", s)
         name, sep, val = s.partition("=")
         name, val = name.strip(), val.strip()
-        if not sep or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
-            continue
+        if not sep:
+            continue   # a bare name: load_dotenv sets nothing for it
+        if len(name) >= 2 and name[0] == name[-1] and name[0] in "'\"":
+            name = name[1:-1]   # python-dotenv accepts 'KEY'=value and "KEY"=value as KEY
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            # Skipping it could hide a second assignment of a required variable: refuse instead.
+            raise Refuse(check, "a runtime configuration line could not be parsed")
         if name in seen:
             values[name] = None
             continue
@@ -821,6 +826,9 @@ def pg_env(url):
         raise Refuse("E3", "DATABASE_URL is not a plain postgresql URL")
     env = dict(SUBPROCESS_ENV, PGPASSFILE="/dev/null", PGSERVICEFILE="/dev/null", PGSYSCONFDIR="/nonexistent",
                PGCONNECT_TIMEOUT=query.get("connect_timeout", ["10"])[0], PGDATABASE=urllib.parse.unquote(u.path[1:]))
+    if u.hostname and "host" in query:
+        # libpq (and so the application) lets ?host= override the authority host; psql would follow the other.
+        raise Refuse("E3", "DATABASE_URL names a host twice")
     try:
         host, port = u.hostname or query.get("host", [""])[0], u.port
     except ValueError:
