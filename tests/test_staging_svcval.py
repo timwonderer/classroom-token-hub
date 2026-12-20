@@ -354,3 +354,26 @@ def test_scheduler_job_lists_match_the_validator_and_the_scheduler():
     attributed = {sched.JOBS[j]["fn"] for j in sched.JOBS}
     assert sv.SCHED_JOBS == sched.ORDER
     assert sv.SCHED_SMOKE == [s.id for s in SCHEDULED_JOB_SPECS if s.func.__name__ not in attributed]
+
+
+def test_failed_rerun_supersedes_an_earlier_pass(tmp_path, monkeypatch):
+    monkeypatch.setattr(sv, "STAGE", str(tmp_path)); monkeypatch.setattr(sv, "RESULTS", str(tmp_path / "results.jsonl"))
+    R = sv.Rec("identity"); R.chk("IDN-X", "ACTUAL", "service", lambda: ("PASS", "ok")); assert R.finish() == 0
+    sv.record_exception("identity", KeyError("getpwnam(): name not found: 'cthapp'"))
+    res, exp = sv.latest_runs([json.loads(l) for l in open(sv.RESULTS)])
+    assert sv.verdict(res["identity"], exp["identity"]) == "FAIL"
+    sv.record_exception("gate-stub", RuntimeError("x"))   # not an evidence section: nothing written
+    assert "gate-stub" not in {json.loads(l)["sub"] for l in open(sv.RESULTS)}
+
+
+def test_rollback_launcher_is_judged_by_venv_directory_not_exe(tmp_path):
+    env = tmp_path / "envs/old/venv/bin"
+    env.mkdir(parents=True)
+    root = tmp_path / "classroom-economy"
+    root.mkdir()
+    (root / "venv").symlink_to(tmp_path / "envs/old/venv")      # production's venv symlink
+    (env / "python").symlink_to("/usr/bin/env")                 # exe resolves outside the venv
+    argv = [str(root / "venv/bin/python"), str(root / "venv/bin/gunicorn"), "wsgi:app"]
+    assert sv.launched_from(argv, str(tmp_path / "envs"))
+    assert not sv.launched_from(["/usr/bin/python3", "/opt/classroom-economy/venv/bin/gunicorn"], str(tmp_path / "envs"))
+    assert not sv.launched_from(["gunicorn", "wsgi:app"], str(tmp_path / "envs"))   # relative argv proves nothing

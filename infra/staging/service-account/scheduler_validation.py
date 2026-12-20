@@ -8,8 +8,12 @@ Never run in production. Every result is one JSON line
   FLASK_ENV=development (FEAT-TEST-SETUP is refused otherwise; owner decision D7).
 * ``layer1`` (kind RECONSTRUCTED) runs each job function once, then again, in the
   current process. The harness runs it under nsenter+setpriv as the service
-  account. It refuses to run unless some other session holds the scheduler's
-  advisory lock. Proof is a class-scoped query, before / after / rerun.
+  account. It refuses to run unless the scheduler's advisory lock is held by
+  the rehearsal blocker: a separate session with application_name
+  ``cth-rehearsal-blocker`` (e.g. ``PGAPPNAME=cth-rehearsal-blocker psql``
+  running ``select pg_advisory_lock(<SCHEDULER_LOCK_KEY>)`` and left open). A live
+  scheduler holding the lock would run jobs alongside the fixtures, so it does
+  not count. Proof is a class-scoped query, before / after / rerun.
 * ``layer2`` (kind ACTUAL) observes the real scheduler under gunicorn. Evidence
   counts only after a window-start marker taken at the start of each check: the
   byte offset of the log, so no clock is read here.
@@ -37,6 +41,7 @@ LOCK_SQL = (
     "select count(*)||' '||count(distinct pid) from pg_locks where locktype='advisory' "
     "and granted and objsubid=1 and ((classid::bigint<<32)|objid::bigint)={key}"
 )
+BLOCKER_APP = "cth-rehearsal-blocker"
 DEFAULT_STATE = "/run/classroom-economy/sched-validation-state.json"
 DEFAULT_HEARTBEAT = "/run/classroom-economy/scheduler-heartbeat.json"
 ERROR_RE = re.compile(r' ERROR in |"level": ?"ERROR"')
@@ -417,7 +422,10 @@ def lock_held_by_other(session):
     ex = _execute(session)
     count, pids = parse_lock_rows(ex(LOCK_SQL.format(key=int(SCHEDULER_LOCK_KEY)), {}))
     mine = int(ex(LOCK_SQL.format(key=int(SCHEDULER_LOCK_KEY)) + " and pid = pg_backend_pid()", {}).split()[0])
-    return (count, pids) == (1, 1) and mine == 0, dict(holders=count, backends=pids, self_holds=mine)
+    # Only the rehearsal blocker counts: the live scheduler also holds this lock, and it runs jobs while it does.
+    blocker = int(ex(LOCK_SQL.format(key=int(SCHEDULER_LOCK_KEY))
+                     + " and pid in (select pid from pg_stat_activity where application_name = :app)", {"app": BLOCKER_APP}).split()[0])
+    return (count, pids, blocker) == (1, 1, 1) and mine == 0, dict(holders=count, backends=pids, self_holds=mine, blocker_holds=blocker)
 
 
 def month_start_date(class_id, months_ahead):

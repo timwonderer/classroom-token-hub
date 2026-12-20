@@ -171,6 +171,7 @@ def test_layer2_two_holders_fail_and_empty_sql_err(tmp_path):
 @pytest.fixture
 def lock_held():
     conn = db.engine.connect()
+    conn.execute(text("select set_config('application_name', :a, false)"), {"a": sv.BLOCKER_APP})
     conn.execute(text("select pg_advisory_lock(:k)"), {"k": SCHEDULER_LOCK_KEY})
     yield
     conn.execute(text("select pg_advisory_unlock(:k)"), {"k": SCHEDULER_LOCK_KEY})
@@ -203,6 +204,18 @@ def test_layer1_refuses_without_the_scheduler_lock(app, tmp_path):
     state = tmp_path / "state.json"
     state.write_text("{}")
     out = sv.layer1(app, {}, log_path=tmp_path / "x.log", smoke=False)
+    assert [c["id"] for c in out] == ["layer1:lock_held"] and out[0]["verdict"] == "FAIL"
+
+
+def test_layer1_refuses_when_another_session_holds_the_lock(app, tmp_path):
+    # e.g. the live gunicorn scheduler: it holds the lock but also runs jobs, so it is not a blocker.
+    conn = db.engine.connect()
+    conn.execute(text("select pg_advisory_lock(:k)"), {"k": SCHEDULER_LOCK_KEY})
+    try:
+        out = sv.layer1(app, {}, log_path=tmp_path / "x.log", smoke=False)
+    finally:
+        conn.execute(text("select pg_advisory_unlock(:k)"), {"k": SCHEDULER_LOCK_KEY})
+        conn.close()
     assert [c["id"] for c in out] == ["layer1:lock_held"] and out[0]["verdict"] == "FAIL"
 
 
