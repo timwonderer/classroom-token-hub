@@ -88,9 +88,19 @@ def count_lines(lines, needle) -> int:
     return sum(needle in line for line in lines)
 
 
+def log_message(line: str) -> str:
+    """The record's message: the ``message`` field under LOG_FORMAT=json, else the whole text line."""
+    if line.lstrip().startswith("{"):
+        with contextlib.suppress(ValueError):
+            d = json.loads(line)
+            if isinstance(d, dict) and isinstance(d.get("message"), str):
+                return d["message"]
+    return line
+
+
 def registration_diff(lines, expected_ids):
     """(verdict, observed): the one registration line after the marker vs SCHEDULED_JOB_SPECS."""
-    hits = [m.group(1) for line in lines for m in [re.search(r"Scheduled tasks initialized: (.*)$", line)] if m]
+    hits = [m.group(1) for line in lines for m in [re.search(r"Scheduled tasks initialized: (.*)$", log_message(line))] if m]
     if not expected_ids:
         raise EvidenceError("no expected ids")
     if not hits:

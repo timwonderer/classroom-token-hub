@@ -29,6 +29,12 @@ def test_registration_pass():
     assert sv.registration_diff(["x Scheduled tasks initialized: a, b, c"], IDS)[0] == "PASS"
 
 
+def test_registration_pass_under_json_logging():
+    line = json.dumps({"timestamp": "t", "level": "INFO", "module": "scheduled_tasks", "message": "Scheduled tasks initialized: a, b, c"})
+    assert sv.registration_diff([line], IDS)[0] == "PASS"
+    assert sv.registration_diff([line.replace(", c", "")], IDS)[0] == "FAIL"
+
+
 @pytest.mark.parametrize("lines", [
     [],                                                                    # no line after the marker
     ["Scheduled tasks initialized: a, b"],                                 # missing id

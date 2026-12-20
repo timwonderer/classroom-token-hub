@@ -1,5 +1,6 @@
 """svcval's pure decision functions, mutation-tested with near-miss synthetic inputs (SOP-TEST-003 §IX.A)."""
 import importlib.util
+import json
 import re
 from pathlib import Path
 
@@ -305,8 +306,12 @@ def test_probe_and_exec_share_the_same_prefix_and_environ_parses():
     assert sv.parse_environ(b"A=1\0B=x=y\0junk\0") == {"A": "1", "B": "x=y"}
 
 
+def _sched_lines(ids):
+    return "".join(json.dumps({"id": i, "kind": "HARNESS", "scope": "", "observed": {}, "verdict": "PASS"}) + "\n" for i in ids)
+
+
 def test_scheduler_ingest_fails_closed():
-    good = '{"id":"seed:distinct_classes","kind":"HARNESS","scope":"","observed":{},"verdict":"PASS"}\n'
+    good = _sched_lines(sv.SCHED_STATIC["seed"])
     rows, ids = sv.scheduler_rows("seed", good, 1)
     assert sv.verdict(rows, ids) == "PASS"
     assert sv.verdict(*sv.scheduler_rows("layer2", good, 1)) == "FAIL"                       # layer2 ids are expected, absent
@@ -330,3 +335,22 @@ def test_migrate_identity_pass_and_mutations():
     assert _mig("no line here")                                         # missing
     assert _mig(ok, ok)                                                 # two lines
     assert _mig("cth-migrate identity uid=abc gid=989 groups=989")      # unparseable
+
+
+def test_scheduler_subset_runs_never_pass():
+    # seed/layer1 --only one job, or --no-smoke, must not read as a complete scheduler section.
+    assert sv.verdict(*sv.scheduler_rows("seed", _sched_lines(["seed:distinct_classes", "seed:expired_teacher_signups"]), 1)) == "FAIL"
+    assert sv.verdict(*sv.scheduler_rows("layer1", _sched_lines(["layer1:lock_held", "layer1:lock_still_held"]), 1)) == "FAIL"
+    no_smoke = [i for i in sv.SCHED_STATIC["layer1"] if ":smoke:" not in i]
+    assert sv.verdict(*sv.scheduler_rows("layer1", _sched_lines(no_smoke), 1)) == "FAIL"
+    assert sv.verdict(*sv.scheduler_rows("layer1", _sched_lines(sv.SCHED_STATIC["layer1"]), 1)) == "PASS"
+
+
+def test_scheduler_job_lists_match_the_validator_and_the_scheduler():
+    spec = importlib.util.spec_from_file_location("scheduler_validation", ROOT / "infra/staging/service-account/scheduler_validation.py")
+    sched = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sched)
+    from app.scheduled_tasks import SCHEDULED_JOB_SPECS
+    attributed = {sched.JOBS[j]["fn"] for j in sched.JOBS}
+    assert sv.SCHED_JOBS == sched.ORDER
+    assert sv.SCHED_SMOKE == [s.id for s in SCHEDULED_JOB_SPECS if s.func.__name__ not in attributed]

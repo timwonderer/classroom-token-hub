@@ -856,7 +856,15 @@ def latest_runs(rows):
     return res, exp
 
 
-SCHED_STATIC = {"seed": ["seed:distinct_classes"], "layer1": ["layer1:lock_held", "layer1:lock_still_held"],
+# Canonical job lists (pinned to scheduler_validation.ORDER and SCHEDULED_JOB_SPECS by a test): a --only or
+# --no-smoke run lacks some of these ids and so can never yield a passing section.
+SCHED_JOBS = ["close_prior_day_hall_pass_requests", "rent_reconciliation", "automatic_payroll", "store_item_expiry",
+              "insurance_expiry", "expired_teacher_signups", "ledger_settlement", "savings_interest_payout"]
+SCHED_SMOKE = ["expire_credential_operations", "stale_teacher_accounts", "enforce_daily_limits", "database_maintenance",
+               "audit_invariant_check", "insurance_renewal", "collective_goal_expiry"]
+SCHED_STATIC = {"seed": ["seed:distinct_classes"] + [f"seed:{j}" for j in SCHED_JOBS],
+                "layer1": ["layer1:lock_held", "layer1:lock_still_held"] + [f"layer1:{j}" for j in SCHED_JOBS]
+                + [f"layer1:smoke:{j}" for j in SCHED_SMOKE],
                 "layer2": ["layer2:heartbeat_changes", "layer2:single_lock_holder", "layer2:second_instance_no_scheduler",
                            "layer2:restart_new_pid", "layer2:registration_matches_specs", "layer2:restart_lock_holders", "layer2:heartbeat_after_restart"]}
 

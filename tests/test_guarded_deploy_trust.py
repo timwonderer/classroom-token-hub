@@ -34,11 +34,11 @@ FAKE_GETFACL = "#!/bin/sh\n{body}\n"
 
 
 def _run(tree, getfacl="exit 0", with_getfacl=True, without=()):
-    funcs = _funcs("acl_paths", "has_extended_acl", "trusted_external", "verify_trusted_tree")
+    funcs = _funcs("acl_paths", "has_extended_acl", "trusted_entry", "trusted_external", "verify_trusted_tree")
     # A PATH holding only the tools the functions use, so "getfacl missing" holds on hosts that have it.
     bindir = tree.parent / "bin"
     bindir.mkdir(exist_ok=True)
-    for tool in ("find", "stat", "sed", "head", "dirname", "realpath", "tr"):
+    for tool in ("find", "stat", "sed", "head", "dirname", "realpath", "readlink", "tr"):
         if tool not in without and not (bindir / tool).exists():
             (bindir / tool).symlink_to(os.path.abspath(shutil.which(tool)))
     if with_getfacl:
@@ -141,6 +141,51 @@ def test_external_symlink_target_in_writable_dir_fails(tree, tmp_path):
     assert r.returncode != 0 and "lib" in r.stderr
 
 
+def _hop_through_writable_dir(tmp_path):
+    """A trusted final file reached through a link in a directory cthapp could write."""
+    ok = tmp_path / "system-python"
+    ok.write_text("")
+    ok.chmod(0o755)
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "python-link").symlink_to(ok)
+    run.chmod(0o777)
+    return run / "python-link"
+
+
+def test_venv_symlink_through_writable_intermediate_link_fails(tree, tmp_path):
+    (tree / "venv/bin/sys").symlink_to(_hop_through_writable_dir(tmp_path))
+    r = _run(tree)
+    assert r.returncode != 0 and "sys" in r.stderr
+
+
+def test_interpreter_through_writable_intermediate_link_fails(tree, tmp_path):
+    (tree / "venv/bin/python").unlink()
+    (tree / "venv/bin/python").symlink_to(_hop_through_writable_dir(tmp_path))
+    r = _run(tree)
+    assert r.returncode != 0 and "untrusted: interpreter" in r.stderr
+
+
+def test_trusted_multi_hop_and_venv_directory_links_pass(tree, tmp_path):
+    ok = tmp_path / "system-python"
+    ok.write_text("")
+    ok.chmod(0o755)
+    (tmp_path / "python3").symlink_to("system-python")         # relative hop in a trusted directory
+    (tree / "venv/bin/sys").symlink_to(tmp_path / "python3")
+    (tree / "venv/lib").mkdir(mode=0o755)
+    (tree / "venv/lib64").symlink_to("lib")                     # venv-internal directory link
+    r = _run(tree)
+    assert r.returncode == 0, r.stderr
+
+
+def test_venv_directory_link_outside_venv_fails(tree, tmp_path):
+    d = tmp_path / "elsewhere"
+    d.mkdir(mode=0o755)
+    (tree / "venv/lib64").symlink_to(d)
+    r = _run(tree)
+    assert r.returncode != 0 and "lib64" in r.stderr
+
+
 def test_interpreter_resolving_to_writable_external_file_fails(tree, tmp_path):
     py = tmp_path / "python-ext"
     py.write_text("")
@@ -177,14 +222,20 @@ def test_deploy_runs_migrations_as_cthapp_after_ownership_and_pip_isolated():
 ACL_OUT = "# file: app.py\nuser::rw-\nuser:cthapp:rwx\ngroup::r--\nmask::rwx\nother::---\n"
 
 
+# These fakes answer only the recursive tree scan; the interpreter walk's per-entry calls stay clean.
 def test_acl_on_app_file_fails(tree):
-    r = _run(tree, getfacl=f"printf '%s' '{ACL_OUT}'")
+    r = _run(tree, getfacl=f"case \"$*\" in *-R*) printf '%s' '{ACL_OUT}';; esac")
     assert r.returncode != 0 and "app.py has an extended ACL" in r.stderr
 
 
 def test_getfacl_error_fails_closed(tree):
-    r = _run(tree, getfacl="echo boom >&2; exit 2")
+    r = _run(tree, getfacl='case "$*" in *-R*) echo boom >&2; exit 2;; esac')
     assert r.returncode != 0 and "getfacl failed" in r.stderr
+
+
+def test_getfacl_error_on_interpreter_walk_fails_closed(tree):
+    r = _run(tree, getfacl='case "$*" in *-R*) exit 0;; esac; exit 2')
+    assert r.returncode != 0 and "untrusted: interpreter" in r.stderr
 
 
 def test_missing_getfacl_fails(tree):
@@ -231,7 +282,7 @@ def test_git_config_clean_and_near_misses_pass():
     assert _git_violations(clean) == []
 
 
-@pytest.mark.parametrize("tool", ["find", "stat", "realpath"])
+@pytest.mark.parametrize("tool", ["find", "stat", "realpath", "readlink"])
 def test_missing_required_tool_fails_closed(tree, tool):
     r = _run(tree, without=(tool,))
     assert r.returncode != 0 and f"required tool {tool} missing" in r.stderr
@@ -258,7 +309,7 @@ def test_stat_failure_in_trusted_external_is_untrusted(tree, tmp_path):
     bindir.mkdir(exist_ok=True)
     (bindir / "stat").write_text("#!/bin/sh\nexit 1\n")
     (bindir / "stat").chmod(0o755)
-    funcs = _funcs("acl_paths", "has_extended_acl", "trusted_external")
+    funcs = _funcs("acl_paths", "has_extended_acl", "trusted_entry", "trusted_external")
     env = {**os.environ, "TRUSTED_OWNER": getpass.getuser(), "TRUST_ROOT": str(tmp_path), "PATH": str(bindir) + ":/usr/bin:/bin"}
     r = subprocess.run([shutil.which("bash"), "-c", f'{funcs}\ntrusted_external "{ext}"'], env=env)
     assert r.returncode != 0
