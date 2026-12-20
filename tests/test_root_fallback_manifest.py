@@ -456,3 +456,26 @@ def test_e1_accepts_a_pth_with_import_lines_and_paths_inside_the_tree(host):
     (site / "inside").mkdir()
     (site / "zz-ok.pth").write_text("# comment\nimport os\ninside\n../../../../app\n")
     fb.build_manifest(host.h, "0042_head")
+
+
+# ---- Codex review on PR #1983, sixth round ----------------------------------------------------------------------
+
+@pytest.mark.parametrize("value", ["true", "True", " TRUE "])
+def test_e1_refuses_a_venv_that_includes_system_site_packages(host, value):
+    cfg = host.tree / "venv/pyvenv.cfg"
+    cfg.write_text(cfg.read_text().replace("include-system-site-packages = false",
+                                           f"include-system-site-packages ={value}"))
+    with pytest.raises(fb.Refuse) as exc:
+        fb.build_manifest(host.h, "0042_head")
+    assert "system site-packages" in exc.value.reason
+
+
+def test_e1_refuses_a_venv_with_no_pyvenv_cfg(host):
+    (host.tree / "venv/pyvenv.cfg").unlink()
+    with pytest.raises(fb.Refuse) as exc:
+        fb.build_manifest(host.h, "0042_head")
+    assert "pyvenv.cfg" in exc.value.reason
+
+
+def test_e1_accepts_an_isolated_venv(host):
+    fb.build_manifest(host.h, "0042_head")
