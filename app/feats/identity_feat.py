@@ -29,10 +29,44 @@ from app.models import Seat, User, ClassEconomy, IdentityProfile
 from app.services.class_configuration_query_service import get_class_economy
 from app.services.classroom_setup import create_student_seat_with_profile, delete_seat_with_profile
 from app.services.context_resolver import CanonicalContext
+from app.services.identity_service import interactive_session_is_current, lock_principal
 from app.feats.base import requires_feat_context
 from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
 
 logger = logging.getLogger(__name__)
+
+
+def _lock_membership(ctx, *, target_id=None, names=()):
+    """Lock the complete known set once. Abort if discovery changed during the wait."""
+    if not ctx or ctx.actor_role != "teacher" or not ctx.class_id or not ctx.seat_id:
+        return {}
+    from flask import has_request_context
+    teacher = lock_principal(ctx.user_id, "teacher")
+    if (teacher is None or (has_request_context() and
+            (teacher.last_active_seat_id != ctx.seat_id or teacher.last_active_class_id != ctx.class_id))):
+        return {}
+    ids = {ctx.seat_id}
+    if target_id is not None:
+        ids.add(target_id)
+    scoped = Seat.query.filter_by(class_id=ctx.class_id)
+    if names:
+        from sqlalchemy import tuple_
+        namesakes = scoped.filter(
+            Seat.role == "student", Seat.user_id.is_(None),
+            tuple_(Seat.claim_first_name_hash, Seat.claim_last_name_hash).in_(names),
+        ).with_entities(Seat.id)
+        ids.update(row.id for row in namesakes)
+    seats = {seat.id: seat for seat in scoped.filter(Seat.id.in_(ids)).order_by(Seat.id)
+             .populate_existing().with_for_update().all()}
+    classroom = (ClassEconomy.query.filter_by(class_id=ctx.class_id)
+                 .populate_existing().with_for_update().one_or_none())
+    actor = seats.get(ctx.seat_id)
+    if (not actor or actor.role != "teacher" or actor.user_id != ctx.user_id
+            or not classroom or classroom.teacher_user_id != ctx.user_id
+            or not interactive_session_is_current(teacher)
+            or (names and any(row.id not in seats for row in namesakes))):
+        return {}
+    return seats
 
 
 @requires_feat_context("FEAT-IDEN-006")
@@ -44,11 +78,13 @@ def remove_pending_student_seat(
     idempotency_key: str,
 ) -> str:
     """Delete an unclaimed roster seat and its class-scoped identity profile."""
-    seat = db.session.get(Seat, seat_id)
+    seat = _lock_membership(canonical_context, target_id=seat_id).get(seat_id)
     if not seat or seat.class_id != canonical_context.class_id:
         return "NOT_FOUND"
     if seat.role != "student" or seat.claimed_at is not None or seat.user_id is not None:
         return "CLAIMED"
+    from app.services.student_setup import forget_owner
+    forget_owner(f"seat:{seat.id}")
     delete_seat_with_profile(seat)
     db.session.flush()
     return "REMOVED"
@@ -140,7 +176,7 @@ def execute_provision_student_seat(
     if getattr(canonical_context, "actor_role", None) != "teacher":
         return ProvisionStudentSeatResult(False, corr_id, error_code="UNAUTHORIZED", error_message="Only teachers can provision student seats")
 
-    teacher_seat = db.session.get(Seat, canonical_context.seat_id)
+    teacher_seat = _lock_membership(canonical_context).get(canonical_context.seat_id)
     if not teacher_seat or teacher_seat.class_id != class_id or teacher_seat.role != "teacher" or teacher_seat.user_id != canonical_context.user_id:
         return ProvisionStudentSeatResult(False, corr_id, error_code="TEACHER_SEAT_NOT_FOUND", error_message="Teacher seat not found or not in class scope")
     if not get_class_economy(class_id):
@@ -366,19 +402,12 @@ def activate_student_credentials(
             )
 
     else:
-        seat = db.session.get(Seat, seat_id) if seat_id is not None else None
-        if seat:
-            # Seat-then-class (INV-LED-015, DOM-LED-001 §VII): a concurrent
-            # FEAT-LED-003 settlement context (or, since #1640, a whole-roster
-            # reconciliation sweep that now locks every seat in the class,
-            # claimed or not) takes this same seat FOR UPDATE before the class
-            # row. Locking the class first here would complete the opposite
-            # cycle (#1640-adjacent).
-            seat = Seat.query.filter_by(id=seat_id).populate_existing().with_for_update().one_or_none()
-            if seat:
-                ClassEconomy.query.filter_by(class_id=seat.class_id).with_for_update().one()
-        if (not seat or seat.user_id is not None or seat.claimed_at is not None
-                or type(claim_generation) is not int or seat.claim_generation != claim_generation):
+        from app.services.identity_service import lock_claim_target
+        # FEAT-IDEN-002 §II.2. Resolve the immutable class from the onboarding
+        # reference only. The scoped locked read supplies all claim authority.
+        located = db.session.get(Seat, seat_id) if seat_id is not None else None
+        seat = lock_claim_target(seat_id, claim_generation, class_id=located.class_id) if located else None
+        if seat is None:
             return CredentialSetupResult(
                 success=False, error_code="INVALID_SEAT_STATE",
                 error_message="Invalid setup state. Please start over.",
@@ -471,7 +500,16 @@ def generate_teacher_reset_code(
     # §III.A Step 2 is enforced by the issuer, which locks and loads only a
     # users row whose role is student.
     from app.services.student_recovery import issue_student_recovery_code
-    code = issue_student_recovery_code(seat.user_id)
+    original = (seat.user_id, seat.claim_generation)
+    locked = _lock_membership(ctx, target_id=seat_id)
+    seat = locked.get(seat_id)
+    student = lock_principal(original[0], "student") if seat else None
+    if (not seat or seat.role != "student" or not seat.claimed_at
+            or original != (seat.user_id, seat.claim_generation)
+            or not interactive_session_is_current(db.session.get(User, ctx.user_id))):
+        return ResetCodeResult(False, error_code="UNAUTHORIZED",
+                               error_message="You do not have permission to recover accounts in this class.")
+    code = issue_student_recovery_code(student.id) if student else None
     if code is None:
         return ResetCodeResult(
             success=False, error_code="STUDENT_USER_NOT_FOUND",
@@ -502,7 +540,7 @@ def validate_recovery_code(
 ) -> RecoveryLookupResult:
     """Consume the code once and bind reset authority to the accepting session."""
     matches = (User.query.filter_by(reset_code=reset_code, user_role="student")
-               .populate_existing().limit(2).with_for_update().all())
+               .order_by(User.id).populate_existing().limit(2).with_for_update().all())
     user = matches[0] if len(matches) == 1 else None
     if (not reset_code or not user or not user.reset_code_expires_at
             or not canonical_temporal_resolver(
@@ -579,9 +617,12 @@ def bind_authenticated_student_to_class(
         .order_by(Seat.id.asc())
         .populate_existing().with_for_update().all()
     )
-    ClassEconomy.query.filter_by(class_id=class_id).with_for_update().one()
-    principal = User.query.filter_by(id=user_id, user_role="student").populate_existing().with_for_update().one_or_none()
-    if principal is None:
+    class_row = (ClassEconomy.query.filter_by(class_id=class_id, join_code=class_row.join_code)
+                 .populate_existing().with_for_update().one_or_none())
+    if class_row is None:
+        return ClassBindingResult(False, error_code="INVALID_JOIN_CODE", error_message="Invalid join code.")
+    principal = lock_principal(user_id, "student")
+    if not interactive_session_is_current(principal):
         return ClassBindingResult(False, error_code="INVALID_PRINCIPAL", error_message="Sign in again before joining a class.")
     # One Seat per User per Class (DOM-IDEN-005 §VIII). Checked under the class and
     # principal locks, before any write, rather than left to uq_seats_user_class at
@@ -677,7 +718,7 @@ def _ensure_distinct_claim_codes(*, class_id, first_hash, last_hash, first_name,
         Seat.query.filter(
             Seat.class_id == class_id, Seat.role == "student", Seat.user_id.is_(None),
             Seat.claim_first_name_hash == first_hash, Seat.claim_last_name_hash == last_hash,
-        ).order_by(Seat.id).populate_existing().with_for_update().all()
+        ).order_by(Seat.id).populate_existing().all()
     )
     if len(seats) < 2:
         return
@@ -766,44 +807,9 @@ def import_student_seats(*, canonical_context, rows, correlation_id, idempotency
             "last_hash": hash_claim_name(last, class_id=ctx.class_id, field="last"),
         })
 
-    # Seat(s)-then-class (INV-LED-015, DOM-LED-001 §VII): lock every
-    # pre-existing unclaimed seat this import's claim-name groups will touch
-    # (via _ensure_distinct_claim_codes below) before locking the class, not
-    # after. Locking the class first, as this used to, holds it while waiting
-    # on a seat a settlement sweep or reconciliation already holds -- the same
-    # inversion #1640/PR #1832 closed for unclaim_student_seat and the other
-    # identity-domain writers (#1835). Newly-inserted seats need no pre-lock:
-    # a row this same transaction just created cannot be held by anyone else.
-    # The discovery query above and the lock below are two statements, not
-    # one: a seat matching one of these claim-name hashes that is inserted
-    # and committed by another transaction strictly between them would be
-    # locked only later, by _ensure_distinct_claim_codes, after the class is
-    # already locked -- recreating the inversion for that one seat. Re-query
-    # after locking and lock any newly-discovered match too, until a pass
-    # finds nothing new, so no unlocked matching seat survives to the class
-    # lock below.
-    distinct_hashes = {(entry["first_hash"], entry["last_hash"]) for entry in prepared}
-    locked_seat_ids = set()
-    while True:
-        found_seat_ids = set()
-        for first_hash, last_hash in distinct_hashes:
-            found_seat_ids.update(
-                row[0] for row in db.session.query(Seat.id).filter(
-                    Seat.class_id == ctx.class_id, Seat.role == "student", Seat.user_id.is_(None),
-                    Seat.claim_first_name_hash == first_hash, Seat.claim_last_name_hash == last_hash,
-                ).all()
-            )
-        newly_found = found_seat_ids - locked_seat_ids
-        if not newly_found:
-            break
-        (
-            Seat.query.filter(Seat.id.in_(newly_found), Seat.class_id == ctx.class_id)
-            .order_by(Seat.id.asc()).with_for_update().all()
-        )
-        locked_seat_ids |= newly_found
-
-    # Serialize with claims, unclaims, and concurrent imports touching the same names.
-    ClassEconomy.query.filter_by(class_id=ctx.class_id).with_for_update().one()
+    names = {(entry["first_hash"], entry["last_hash"]) for entry in prepared}
+    if not _lock_membership(ctx, names=names):
+        raise ValueError("You cannot import students into this class.")
     for entry in prepared:
         create_roster_student_seat(
             class_id=ctx.class_id, first_name=entry["first"], last_name=entry["last"],
@@ -837,33 +843,25 @@ def unclaim_student_seat(*, canonical_context, seat_id, expected_generation,
             or len(first_name.strip()) > 100 or len(last_name.strip()) > 100):
         raise ValueError("Enter a first and last name, each at most 100 characters.")
     first, last = first_name.strip(), last_name.strip()
-    User.query.filter_by(id=ctx.user_id).with_for_update().one()
-    # Seat lock before the class lock (DOM-LED-001 §VII's multi-seat rule).
-    # Rent reconciliation (FEAT-OBL-002, #1640) now locks its whole roster —
-    # seat(s), then class — before any class-scoped insert. Locking the
-    # class here first, as this route previously did, would hold the class
-    # row while waiting on a seat reconciliation already holds, the same
-    # circular wait #1640 closed from the other direction.
-    seat = Seat.query.filter_by(
-        id=seat_id, class_id=ctx.class_id, role="student",
-    ).with_for_update().first()
-    if seat is None:
+    first_hash = hash_claim_name(first, class_id=ctx.class_id, field="first")
+    last_hash = hash_claim_name(last, class_id=ctx.class_id, field="last")
+    locked = _lock_membership(ctx, target_id=seat_id, names={(first_hash, last_hash)})
+    if not locked:
+        raise ValueError("The teacher does not own this class.")
+    seat = locked.get(seat_id)
+    if seat is None or seat.role != "student":
         raise LookupError("Student seat not found in this class.")
     old_user_id = seat.user_id
     if old_user_id is None:
         raise ValueError("This seat is already unclaimed. Refresh the roster.")
-    class_row = ClassEconomy.query.filter_by(class_id=ctx.class_id).with_for_update().one_or_none()
-    teacher = Seat.query.filter_by(id=ctx.seat_id, class_id=ctx.class_id,
-                                  user_id=ctx.user_id, role="teacher").first()
-    if not class_row or class_row.teacher_user_id != ctx.user_id or not teacher:
-        raise ValueError("The teacher does not own this class.")
-    user = User.query.filter_by(id=old_user_id).populate_existing().with_for_update().one()
+    user = lock_principal(old_user_id, "student")
+    if user is None or not interactive_session_is_current(db.session.get(User, ctx.user_id)):
+        raise ValueError("Refresh the roster before unclaiming this seat.")
     if (seat.user_id != old_user_id or type(expected_generation) is not int
             or seat.claim_generation != expected_generation):
         raise ValueError("The seat's claim has changed. Refresh the roster before unclaiming it.")
     from app.services.student_setup import forget_owner
     forget_owner(f'seat:{seat.id}')
-    first_hash, last_hash = hash_claim_name(first, class_id=ctx.class_id, field="first"), hash_claim_name(last, class_id=ctx.class_id, field="last")
     seat.user_id = None
     seat.claimed_at = None
     seat.claim_generation += 1

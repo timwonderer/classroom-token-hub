@@ -10,6 +10,7 @@ from app.models import Issue
 from app.routes.system_admin import _issue_to_view, _correlation_pack_to_view
 from app.services.support_disclosure import disclosed_snapshot, permissions_from_form
 from app.utils.opaque_refs import make_opaque_ref
+from tests.helpers.destruction import manual_proof
 from tests.dom.support.test_escalation_disclosure_and_scope import _submit_issue
 from tests.helpers.canonical_classroom import login_teacher
 from tests.helpers.support_domain import initialize_support_student, initialize_support_teacher
@@ -226,7 +227,7 @@ def test_teacher_account_deletion_removes_seat_scoped_ticket_and_pack(client):
     assert issue.actor_public_id == classroom.teacher_seat.public_id
     assert issue.correlation_pack is not None
     phrase = f'DELETE {classroom.economy.display_name}'.upper()
-    response = admin_delete_class(client, **valid_destruction_gate(phrase))
+    response = admin_delete_class(client, **manual_proof(client, "class"), **valid_destruction_gate(phrase))
     assert response.status_code == 200 and response.json.get('account_deleted') is True
     db.session.expire_all()
     assert db.session.get(User, teacher_id) is None

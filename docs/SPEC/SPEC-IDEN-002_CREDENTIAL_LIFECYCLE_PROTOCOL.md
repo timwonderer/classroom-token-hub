@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| SPEC-IDEN-002 | 1.4 | 2026-11-27 | 1.3 | Technical Specification |
+| SPEC-IDEN-002 | 1.5 | 2026-12-16 | 1.4 | Technical Specification |
 
 ## I. Purpose
 
@@ -165,7 +165,8 @@ stage and supersession in a new local transaction before recording/activating re
 No local rollback promise extends to provider effects.
 
 Serialization must coordinate registration, TOTP replacement, removal, recovery, destruction
-and both reconciliation modes. A durable reservation prevents a target from acquiring
+and both reconciliation modes. For ordinary live-principal retirement only,
+a durable reservation prevents a target from acquiring
 new local authority while its remote deletion is in flight. Recovery/destruction can
 supersede the reservation but cannot revive it. Process-local locking alone is insufficient.
 The concrete cross-worker coordination mechanism is an implementation decision to review;
@@ -219,8 +220,8 @@ preserve the association. Secret and identity-derived digests are not audit subs
 ## VII. Reconciliation and provider boundaries
 
 Both modes use the same pure classification and explicit retirement commands. Principal
-mode runs at initial/additional enrollment, removal, SATAR and
-destruction boundaries. Scheduled mode reads the configured provider tenant inventory
+mode runs at initial/additional enrollment, removal and SATAR boundaries.
+Scheduled mode reads the configured provider tenant inventory
 and compares each exact provider principal/credential against current local authority.
 It grants no access to classroom data. Provider-only records never become local authority.
 
@@ -240,40 +241,113 @@ and exact credential deletion behavior. Mock tests are not that proof.
 The provider inventory supplies the orphan-discovery set; no historical principal registry,
 post-deletion cursor/target list or local ownership archive may replace it. Interrupted
 scheduled discovery restarts from current inventory. Late credentials after local
-principal destruction remain unable to authenticate and are retired on a later successful
-sweep. Point-in-time reconciliation does not prove no future provider registration.
+principal destruction cannot authenticate. Re-evaluate them on later sweeps.
+Inventory proves present state only.
 
-## VIII. Account-destruction provider budget and reporting
+### Hourly orphan retirement eligibility
 
-The total provider-work budget is **at most 15 seconds**, including all provider calls,
-timeouts and retry delays, with **at most three attempts for transient failures** within
-that total. Fifteen seconds is a maximum, not a mandatory wait. Permanent rejection is
-not blindly retried. Do not reset the budget for each credential, call or helper. A
-large/unavailable cleanup can exhaust the budget; it is not permission to retain data.
-These are operational limits of this specification, not foundational invariants.
+FEAT-IDEN-108 may dispatch one exact provider-user removal only when **all**
+conditions hold. Unknown evidence grants no authority.
 
-Revoke authentication/supersede operations at destruction start, attempt known remote
-retirement/provider-user deletion and empty-set principal reconciliation, then revalidate
-local destruction authority and execute the existing atomic lifecycle command. No database
-transaction or row lock spans the external work. Bounded provider failure permits local
-destruction with external cleanup unverified. Local authorization, database or mandatory
-audit failure does not qualify for that exception. Ordinary credential replacement,
-removal and SATAR completion retain remote-first retirement without this exception.
+1. Real isolated integration proof covers complete tenant and per-user inventory,
+   pagination, permissions, tenant isolation, credential and alias coverage,
+   exact deletion effects, already-absent targets and uncertain responses.
+   The current configured tenant and authoritative writer are in verified scope.
+2. One authorized execution has exclusive dispatch authority. Restore, cutover
+   and overlapping workers cannot change that scope during the operation.
+   A fresh complete comparison passes the integrity checks below before any
+   dispatch. A unique external ID round-trips exactly as `user_<canonical UUID>`.
+   Current provider evidence confirms the exact user and removal scope.
+3. A complete committed read of all authoritative User IDs, across every role
+   and state including sysadmins, establishes absence. Every existing User
+   protects its whole provider record. A missing binding is insufficient.
+4. Concurrent issuance, activation and registration cannot acquire lawful
+   ownership during deletion. Prove committed principal creation before
+   issuance and UUID non-reuse across workers, or equivalent exclusion.
+   A process-local lock or an earlier snapshot alone cannot establish this.
+5. Remaining capacity covers dispatch and verification. Commit target-free
+   authorization and attempt evidence under DOM-OPS-002 §2.5. Immediately
+   before dispatch revalidate exact scope and absence on the writer. Close
+   the transaction and release row locks before I/O. Skip a now-present User.
+   Stop on uncertain authority or changed evidence.
 
-| Local outcome | Provider outcome | Required presentation |
-|---|---|---|
-| Destroyed | Cleanup verified at execution | Account deleted |
-| Destroyed | Cleanup unverified | Account deleted; external passkey cleanup could not be verified |
-| Not destroyed | Any | Account deletion did not complete |
+### Integrity, limits and outcomes
 
-Do not retain a principal, secret or target reference to later update that message.
-Scheduled provider-wide reconciliation independently discovers residue. Failed local
-completion must not be reported as successful just because external retirement succeeded.
+Validate stable, complete pagination, totals where available, unique canonical
+IDs and consistent summary, credential and alias details. Missing or malformed
+data, scope ambiguity, incomplete reads and contradictory ownership invalidate
+the comparison. An empty local registry against a populated tenant or unexplained
+loss of overlap requires independent scope confirmation and a fresh comparison.
+No partial prefix authorizes deletion. If evidence becomes unreliable after work
+begins, stop and report completed effects separately.
+
+Require positive finite elapsed-time, provider-call and removal limits sized
+from isolated measurements and provider quotas before activation. Count reads,
+verification and timeouts. Incomplete discovery grants no authority. Exhaustion
+after complete validation defers remaining work. Candidate count alone neither
+authorizes removal nor invalidates evidence. Vary selection order to avoid a
+fixed failing prefix. Attempt each target at most once per run.
+
+Verify absence of the exact user, credentials and aliases from fresh complete
+evidence. Stop on lost responses, uncertain effects or audit failure. Rediscover
+independently next hour. Alert on recurring exhaustion or lack of progress.
+Retain only aggregate operational counts and permitted non-identifying events.
+No historical principal list, tombstone, target queue or persistent cursor.
+
+## VIII. Atomic teacher destruction and reporting
+
+### Manual proof
+
+Apply the Identity-owned local TOTP verification path used for fresh credential
+maintenance, with the activated seed, SPEC-SEC-001 §V.1 and the system-level
+canonical current instant under SPEC-TIME-001. Do not duplicate verification
+parameters, create a separate validity window or accept provider step-up.
+The existing TOTP replacement protocol in §V remains distinct.
+
+A code alone does not establish purpose or scope. Require the complete
+FEAT-IDEN-007 binding. After all lock waits, verify the current principal,
+role, session nonce and expiry, credential generation, purpose, TOTP,
+confirmation and exact consequence including claim generations where applicable.
+Equal counts do not establish identity. One authorization can produce at most
+one committed destruction. Serialize on the live principal through commit.
+Waiting duplicates must fail once the principal is gone.
+
+A confirmed rollback commits no authorization or consumption. A later
+submission, even an identical one still within all existing validity bounds,
+can succeed only by independently satisfying every current check. Never
+cache an allow decision, renew proof, or automatically retry an uncertain
+commit. No separate presentation burn, destruction-specific code history,
+new validity interval or replay store is authorized. Existing credential-level
+replay rules remain intact.
+
+### Local result
+
+FEAT-IDEN-007 makes zero provider calls. Revoke authentication, supersede
+operations, destroy authorized class universes and the principal and emit
+mandatory audit in one transaction. No precommit, durable intent, asynchronous
+local completion or surviving identity reference is permitted. Ordinary
+credential retirement and SATAR retain their existing requirements.
+
+| Database result | Presentation |
+|---|---|
+| Confirmed commit | Account deleted. External passkey cleanup is unverified. |
+| Denial or confirmed rollback | Account deletion did not complete. |
+| Commit outcome unknown | Account deletion could not be confirmed. |
+
+No success claim before confirmed commit. Do not retain a target to update
+the message. After rollback the previously lawful account remains intact.
 
 ## IX. Required targeted validation
 
 ### Authentication authority
 
+- Prove fresh local TOTP and independent confirmation on every manual
+  consequence, including passkey sign-in, deferred passkey enrollment,
+  pending rotation, completed recovery and noncompliant cases. Reject
+  absent, malformed, undersized, expired or superseded proof. Test session
+  expiry during lock waits, cross-purpose and cross-scope substitution,
+  concurrent duplicates, full revalidation after rollback and equal-count scope replacement.
+  Prove scheduled policy checks are independent of interactive credentials.
 - Valid provider assertions for unknown IDs, foreign ownership, missing principals,
   pending, deleted or superseded credentials are denied on teacher/sysadmin sign-in,
   step-up and TOTP-replacement surfaces.
@@ -319,9 +393,18 @@ completion must not be reported as successful just because external retirement s
 - Fixed reconciliation continues after session expiry without renewing/creating a session.
 - Maintenance succeeds without active class selection but grants no classroom authority.
 - Signup issues no enrollment authorization; deferring enrollment preserves the signup session and leaves the principal noncompliant.
-- Principal destruction during provider work cannot restore local authority. Outage,
-  transient/permanent failure and the 15-second/three-attempt cap preserve lawful local
-  destruction, while local auth/database/audit failures prevent false completion.
+- All four teacher entry paths make zero provider calls. Verify atomic success,
+  denial, mandatory audit failure, database rollback and uncertain commit.
+  Reject late assertions and callbacks after commit. Preserve lawful access,
+  credentials and classroom state after rollback.
+- With independent PostgreSQL connections exercise both orderings of sign-in,
+  credential activation, class creation, roster mutation and final-class deletion
+  against destruction. Verify post-wait reloads, no stale grants, no widened
+  scope, no duplicate effects and no surviving orphaned local state. Demonstrate
+  sensitivity to missing locks and omitted rechecks.
+- Exercise hourly orphan evidence checks, overlapping runs, all roles, changed
+  ownership, anomalous inventories, high valid volume, budget boundaries,
+  interrupted verification and aggregate-only reporting separately.
 - No database transaction/row lock is open during provider calls or retry delays.
 - TOTP cancellation/wrong code/expiry/commit failure preserves the old secret; successful
   activation overwrites it. No fallback/backup-code path is introduced.
@@ -338,6 +421,8 @@ source/SDK evidence, fake-provider fault tests, isolated provider experiments, a
 production readiness. No destructive production experiment is implied by this contract.
 
 ## X. Amendment
+
+**Ratified v1.5 · 2026-12-16 · #1972.** Define atomic local destruction, hourly orphan eligibility and independent execution limits.
 
 Increment version/date, reconcile the owning INV/DOM and affected FEAT contracts, update
 SOP-DOC-001, and preserve the distinction between approved requirements and implementation

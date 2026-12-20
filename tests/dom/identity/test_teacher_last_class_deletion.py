@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from app import db
 from app.models import ClassEconomy, Seat, User
+from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 
@@ -30,7 +31,7 @@ def test_deleting_the_only_class_destroys_the_teacher_principal(client, app):
     teacher_user_id = classroom.teacher_user.id
 
     response = admin_delete_class(
-        client, **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
+        client, **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
     )
     assert response.status_code == 200, response.get_data(as_text=True)
     assert response.get_json().get("account_deleted") is True

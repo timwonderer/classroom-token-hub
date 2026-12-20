@@ -18,8 +18,12 @@ def _trace(seat, request_id):
 
 def test_class_destruction_deletes_traces_and_spares_sibling(client):
     from app.routes.admin import _hard_delete_class_scope
-    first = initialize("chemistry_p1", client.application)
     sibling = initialize("ap_csp_p3", client.application)
+    first = initialize("chemistry_p1", client.application)
+    from flask import session
+    from tests.helpers.canonical_session import set_canonical_context
+    set_canonical_context(session, user_id=first.teacher_user_id, class_id=first.class_id,
+                          seat_id=first.teacher_seat_id, role="admin")
     deleted_ids = [_trace(first.teacher_seat, "teacher-a"),
                    _trace(first.students[0].seat, "student-a")]
     kept_id = _trace(sibling.students[0].seat, "student-b")

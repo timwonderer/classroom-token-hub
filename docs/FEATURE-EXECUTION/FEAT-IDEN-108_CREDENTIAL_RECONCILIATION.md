@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| FEAT-IDEN-108 | 1.0 | 2026-11-23 | N/A (new) | Normative |
+| FEAT-IDEN-108 | 1.1 | 2026-12-16 | 1.0 | Normative |
 
 ## I. Purpose
 
@@ -48,9 +48,10 @@ Use exact identifiers internally, never in persistent outcome evidence.
    resulting credential from inventory. Uncertainty defers destructive classification.
 3. Coordinate with the per-principal operation boundary and revalidate local eligibility
    before destructive action. Commit any required live-principal fixed intent, release
-   the transaction/row locks, then perform exact remote deletion. Reserve the target
-   against new local activation while deletion is in flight. At the next local transaction
-   boundary recheck generation, stage and supersession before accepting the result.
+   the transaction/row locks, then perform exact remote deletion. For live-principal
+   work reserve the target against activation and recheck generation, stage and
+   supersession before accepting results. For absent principals use SPEC-IDEN-002
+   §VII exclusion and verification without creating a reservation record.
 4. Preserve active bindings. Unexpected remote absence is reported, never automatic local
    deletion/import. A fixed authorized continuation can complete its recorded local change;
    the generic scheduled inventory sweep cannot invent such authority.
@@ -58,17 +59,18 @@ Use exact identifiers internally, never in persistent outcome evidence.
    outcome evidence for attempts, failures, retries and completion. Superseded operations
    may clean up, never activate. Never repeat a completed generation/session transition.
 
-Principal mode is limited to its exact target and runs at enrollment, replacement,
-removal, SATAR and destruction boundaries. Destruction expects an empty surviving
-provider set and uses FEAT-IDEN-007's provider-failure exception, not an eternal retry hold.
+Principal mode is limited to its exact target at enrollment, replacement,
+removal and SATAR boundaries. It has no teacher destruction trigger or authority
+to resume local account destruction.
 
-Scheduled mode enumerates the configured provider tenant, then exact per-user inventory.
-It discovers late registrations and orphaned credentials without retained local identity
-history. Reuse the tenant-orphan tool's inventory integration through these commands;
-no alternate direct-delete script is authorized. Provider-user/alias removal is allowed
-only for a revalidated absent/destroying local principal, never as a shortcut to replace
-one passkey on a surviving account. Interrupted orphan discovery is restarted from
-current provider inventory, not a persisted list of destroyed principal IDs.
+The independent hourly orphan sweep enumerates the configured tenant and exact
+per-user inventory. It has no classroom authority. Apply SPEC-IDEN-002 §VII
+before removing an exact provider user and associated credentials and aliases.
+Every current CTH User is protected in this sweep, including sysadmins and
+Users with no registered credentials. Ordinary fixed credential work remains
+separate. Reuse the inventory integration through canonical Identity commands.
+No alternate direct-delete script is authorized. Restart interrupted discovery
+from current inventory without a target list or persistent cursor.
 
 ## VII. Failure, retention and enablement
 
@@ -86,8 +88,14 @@ that reconstructs deleted ownership. Use only DOM-OPS-002 §2.5 evidence.
 Before destructive scheduling is enabled, verify real integration inventory completeness,
 pagination, tenant isolation/permissions and exact deletion semantics, including already
 absent credentials and uncertain responses. Mock success does not establish readiness.
-Cadence, scheduling and retry implementation are proposed in the review record, not
-new foundational invariants. All executions remain explicit auditable FEAT commands.
+Keep destructive execution disabled until this proof and explicit operational
+limits exist. The hourly sweep is independent of local expiry and retention.
+This gate controls remote retirement only. FEAT-IDEN-007 has independent
+local acceptance criteria. Residual aliases can prevent passkey enrollment
+on reuse. Residual credentials can remain visible externally but cannot
+authenticate without a current locally owned activated binding. Neither
+outcome authorizes retaining a local principal or bypassing enrollment.
+All executions remain explicit auditable FEAT commands.
 
 ## VIII. Required validation
 
@@ -99,6 +107,8 @@ supersession, expired-session continuation, no authority reconstruction, no open
 transaction/row lock during provider I/O, and observability deletion compliance.
 
 ## IX. Amendment
+
+**Ratified v1.1 · 2026-12-16 · #1972.** Limit independent hourly orphan retirement to verified absent principals.
 
 Increment version and effective date, preserve the INV → DOM → FEAT hierarchy,
 and update SOP-DOC-001 and dependent references. This 2026-11-23 revision records
