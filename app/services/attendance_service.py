@@ -446,6 +446,8 @@ class DailyLimitExcess:
 def find_daily_limit_excess(seat_ids, class_id, *, ctx, as_of_utc=None) -> dict[int, DailyLimitExcess]:
     """Attendance rows whose class day passed the daily limit, keyed by row id. A pure read.
 
+    DOM-PROD-001 §XI.1 and §XIII.10.
+
     The daily limit is cumulative across every session of a class-timezone day.
     For each seat, the recorded intervals are grouped by the class day they
     opened on and walked in order with a running total of recorded seconds. An
