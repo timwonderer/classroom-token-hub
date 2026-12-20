@@ -32,8 +32,9 @@
     timer icon beside a record means the student's recorded time that day, counting every session,
     went past the daily limit that was set when the session started. This can happen when a session
     was not closed automatically on time.</p>
-<p class="mb-0">The record stays as it was recorded. Hover over the icon to see the day's
-    total and the limit, then decide whether anything needs to change.</p>
+<p class="mb-0">The badge shows the day's total through that session and the limit, for
+    example "1h 30m / 1h limit". The record stays as it was recorded; decide whether anything
+    needs to change.</p>
 {% endcall %}
 {% endblock %}
 
@@ -239,16 +240,20 @@
         return `${minutes}m`;
     }
 
-    // Informational marker for an entry whose day ran past the daily limit in force then
+    // Informational marker for an entry whose day ran past the daily limit in force then.
+    // The day's total and the limit are visible text, so no hover is needed to read them;
+    // screen readers get the full sentence instead of the short form.
     function getOverLimitIcon(record) {
         if (!record.over_daily_limit) return '';
-        const label = 'Over the daily limit: ' + formatHoursMinutes(record.day_total_seconds)
+        const total = formatHoursMinutes(record.day_total_seconds);
+        const limit = formatHoursMinutes(record.daily_limit_seconds);
+        const label = 'Over the daily limit: ' + total
             + ' that day by the end of this session, against a '
-            + formatHoursMinutes(record.daily_limit_seconds) + ' limit in force then';
-        const escapedLabel = escapeHtml(label);
-        return ' <span class="badge bg-warning-subtle text-warning-emphasis ms-1" title="'
-            + escapedLabel + '"><span class="material-symbols-outlined icon-2xs icon-text-bottom" aria-hidden="true">timer</span>'
-            + '<span class="visually-hidden">' + escapedLabel + '</span></span>';
+            + limit + ' limit in force then';
+        return ' <span class="badge bg-warning-subtle text-warning-emphasis ms-1">'
+            + '<span class="material-symbols-outlined icon-2xs icon-text-bottom" aria-hidden="true">timer</span> '
+            + '<span aria-hidden="true">' + escapeHtml(total + ' / ' + limit + ' limit') + '</span>'
+            + '<span class="visually-hidden">' + escapeHtml(label) + '</span></span>';
     }
 
     // Load attendance history with filters

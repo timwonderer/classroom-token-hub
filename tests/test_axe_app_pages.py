@@ -322,7 +322,8 @@ def test_no_axe_violations_across_student_feature_gated_pages(app, client, wcag_
 def test_no_axe_violations_on_the_attendance_log_with_an_over_limit_entry(app, client, wcag_live_server):
     """The over-the-daily-limit badge is drawn client-side from /api/attendance/history, so the
     no-data sweep above never renders it. Seed a day that ran past a one-hour limit, wait for the
-    badge, then audit the page (DOM-PROD-001 §XIII.10)."""
+    badge, check its total and limit are visible without hover, then audit the page
+    (DOM-PROD-001 §XIII.10)."""
     from datetime import datetime, timedelta, timezone
 
     from app import db
@@ -373,6 +374,9 @@ def test_no_axe_violations_on_the_attendance_log_with_an_over_limit_entry(app, c
     def badge_drawn(page):
         page.wait_for_selector(".visually-hidden:has-text('Over the daily limit')", state="attached",
                                timeout=15000)
+        # The total and the limit are visible text, not hover-only (INV-ARC-020 §V.4, §VII.E):
+        # 09:00 to 10:30 against the one-hour limit.
+        page.wait_for_selector(".badge:has-text('1h 30m / 1h limit')", state="visible", timeout=15000)
 
     with sync_playwright() as playwright:
         try:
