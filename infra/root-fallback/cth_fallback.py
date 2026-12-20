@@ -606,9 +606,36 @@ def tree_entries(h):
                     with open(path, "rb") as f:
                         if URL_USERINFO.search(f.read(1 << 20)):
                             raise Refuse("E1", "the preserved .git/config carries URL credentials")
+                if name.endswith(".pth"):
+                    pth_paths_within(path, tree)
                 size, digest = sha256_file(path)
                 lines.append(f"F {q(path)} {own} {mode} acl={acl} size={size} sha256={digest}")
     return sorted(lines, key=lambda ln: ln.split(" ", 2)[1])
+
+
+def pth_paths_within(path, tree):
+    """Refuse a .pth that puts a directory outside the tree on sys.path.
+
+    site.addpackage reads each line that is not a comment or an `import` line as a directory, relative to the
+    .pth's own directory, and adds it if it exists. Its file is digested, but what runs from an outside directory
+    is not: a module changed there would change what the fallback imports without changing the manifest. A path
+    that does not exist yet is refused too, since it could be created later.
+    """
+    try:
+        with open(path, "rb", opener=lambda p, f: os.open(p, f | os.O_NOFOLLOW)) as f:
+            data = f.read((1 << 20) + 1)
+        if len(data) > 1 << 20:
+            raise Refuse("E1", f"{q(path)} is larger than 1 MiB")
+        text = data.decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        raise Refuse("E1", f"{q(path)} could not be read") from None
+    base = os.path.dirname(path)
+    for ln in text.splitlines():
+        s = ln.rstrip()
+        if not s or s.startswith("#") or s.startswith(("import ", "import\t")):
+            continue
+        if not _within(os.path.realpath(os.path.join(base, s)), tree):
+            raise Refuse("E1", f"{q(path)} adds an import path outside the preserved tree")
 
 
 def ldd_libs(h, path, tree):
@@ -800,6 +827,10 @@ def parse_env(path, check="E3"):
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
             # Skipping it could hide a second assignment of a required variable: refuse instead.
             raise Refuse(check, "a runtime configuration line could not be parsed")
+        if val[:1] in ("'", '"') and val[0] not in val[1:].replace("\\" + val[0], ""):
+            # An opening quote with no closing one on its line: python-dotenv reads the value across lines, so
+            # the lines that follow are part of it, not assignments. Reading them line by line would misjudge.
+            raise Refuse(check, "a runtime configuration value spans more than one line")
         if name in seen:
             values[name] = None
             continue

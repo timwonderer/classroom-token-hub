@@ -415,3 +415,44 @@ def test_e3_refuses_an_oversized_configuration(host):
 def test_readme_command_prefix_is_quoted():
     readme = (Path(fb.__file__).parent / "README.md").read_text()
     assert "F='/usr/bin/python3 -I -B /root/cth-fallback/bin/cth_fallback.py'" in readme
+
+
+# ---- Codex review on PR #1983, fifth round ----------------------------------------------------------------------
+
+@pytest.mark.parametrize("quote", ["'", '"'])
+def test_e3_refuses_a_value_that_spans_lines(host, quote):
+    """python-dotenv reads a quoted value across lines, so required names inside it are not assignments."""
+    env = host.tree / ".env"
+    env.write_text(f"UNRELATED={quote}\n" + env.read_text() + f"{quote}\n")
+    with pytest.raises(fb.Refuse) as exc:
+        fb.e3_compare(host.h)
+    assert "more than one line" in exc.value.reason
+
+
+def test_e3_accepts_an_escaped_quote_inside_a_one_line_value(host):
+    env = host.tree / ".env"
+    env.write_text(env.read_text() + "NOTE='it\\'s fine'\n")
+    assert fb.e3_compare(host.h)[0]["SECRET_KEY"] == "match"
+
+
+def test_e1_refuses_a_pth_that_adds_an_outside_import_path(host, tmp_path):
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (outside / "helper.py").write_text("x = 1\n")
+    (host.tree / "venv/lib/python3.10/site-packages/zz-extra.pth").write_text(f"{outside}\n")
+    with pytest.raises(fb.Refuse) as exc:
+        fb.build_manifest(host.h, "0042_head")
+    assert "outside the preserved tree" in exc.value.reason
+
+
+def test_e1_refuses_a_pth_naming_an_outside_path_that_does_not_exist_yet(host, tmp_path):
+    (host.tree / "venv/lib/python3.10/site-packages/zz-extra.pth").write_text(f"{tmp_path / 'later'}\n")
+    with pytest.raises(fb.Refuse):
+        fb.build_manifest(host.h, "0042_head")
+
+
+def test_e1_accepts_a_pth_with_import_lines_and_paths_inside_the_tree(host):
+    site = host.tree / "venv/lib/python3.10/site-packages"
+    (site / "inside").mkdir()
+    (site / "zz-ok.pth").write_text("# comment\nimport os\ninside\n../../../../app\n")
+    fb.build_manifest(host.h, "0042_head")
