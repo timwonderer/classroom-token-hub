@@ -3,7 +3,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| FEAT-IDEN-004 | 1.4 | 2026-10-01 | 1.3 | Normative | ACTIVE |
+| FEAT-IDEN-004 | 1.5 | 2026-12-16 | 1.4 | Normative | ACTIVE |
 
 ---
 
@@ -84,6 +84,8 @@ at redemption. Do not derive a classroom actor from that User.
 
 #### Step 5: Lock and Revalidate the User
 
+If inspecting more than one candidate, acquire student User locks in ascending
+User-ID order and refuse ambiguity. Never acquire Seat or Class locks here.
 Lock the matching User row for update. Require exactly one match and recheck the
 code and strict expiry under the lock. Concurrent acceptance has one winner;
 subsequent attempts fail generically. Hold the lock through the following commit.
@@ -324,6 +326,8 @@ Before code review, verify:
 ---
 
 ## XII. Amendments
+
+**Ratified v1.5 · 2026-12-16 · #1972.** Order ambiguous candidate locks consistently with orphan evaluation.
 
 Revisions to this document SHALL:
 

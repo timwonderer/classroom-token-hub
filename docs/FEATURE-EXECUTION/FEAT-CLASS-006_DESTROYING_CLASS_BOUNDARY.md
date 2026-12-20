@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---| --- | --- | --- |
-| FEAT-CLASS-006 | 1.0 | 2026-09-17 | N/A (extracted from FEAT-CLASS-001) | Normative |
+| FEAT-CLASS-006 | 1.1 | 2026-12-16 | 1.0 | Normative |
 
 ---
 
@@ -94,18 +94,27 @@ never select, switch, or authorize a target.
 
 ## IV. Workflow
 
-1. Acquire the destruction locks: the owning principal's `users` row, then the
-   `classes` row, in that order.
+1. Acquire the ordered lifecycle locks in §IV.1 before class-scoped effects.
 2. Re-evaluate the authoritative state under those locks (§IV.2).
-3. Destroy the class-scoped records and the class's Seats.
-4. Clear canonical pointers to the destroyed class on the surviving principal
-   (`INV-ARC-012` §V).
+3. Clear each affected principal’s active Class and Seat pointers together
+   under lock before either foreign-key cascade (`INV-ARC-012` §V).
+4. Destroy the class-scoped records and the class's Seats in the same transaction.
 
 ### IV.1 Lock order
 
-Both this FEAT and roster deletion serialize on the same two rows and SHALL take
-them principal-first. A second order in either path would let them deadlock
-against each other.
+Preserve teacher-first ordering across class, roster and account removal.
+Lock and refresh the teacher User. Resolve the complete affected Seat set
+through scoped domain reads. Acquire those Seats in ascending Seat-ID order
+before any Class lock or class-scoped effect, including implicit foreign-key
+locks (FEAT-LED-003 §VII.2). Lock affected Classes in stable class_id order.
+Refresh and compare the complete plan under lock. On drift abort, never add
+an earlier resource while holding a later lock or skip a contended row.
+
+Before any detach, cascade, dependent deletion or active-pointer update,
+serialize all affected existing student Users in stable User-ID order under
+FEAT-IDEN-006. Include candidates even when another Seat appears to survive.
+Apply SPEC-IDEN-001 erasure under the owning locks before destruction.
+Keep all locks through commit or rollback.
 
 ### IV.2 Locked re-evaluation and fail-closed boundary
 
@@ -114,8 +123,9 @@ lock. That read selects the executor; it never authorizes the destruction.
 
 This FEAT SHALL therefore re-evaluate, inside its own transaction and under the
 locks of §IV.1, whether class destruction is still the lawful result — that is,
-whether the class still holds a Seat of its owning principal in some other
-class, so that the principal survives this teardown.
+whether the current authenticated teacher still owns this exact class and
+holds a Seat in another class. Recheck the session, role, selected class,
+confirmed consequence and surviving membership after waiting.
 
 If it no longer does, the principal's last Seat is inside the target class, and
 destroying it would leave a principal holding no Seat anywhere — which
@@ -161,8 +171,9 @@ This workflow SHALL NOT destroy the owning principal, any Seat outside the
 target class, or any other class owned by the same principal. Sibling classes
 survive.
 
-Post-destruction session teardown and the clearing of canonical pointers are
-route concerns for the surviving actor.
+Identity clears affected canonical pointers under §IV. Routes update browser
+state only after confirmed commit. The surviving principal keeps its lawful
+session and must select another class before resuming scoped work.
 
 ---
 
@@ -212,3 +223,7 @@ Normative documents therefore disagreed about what `FEAT-CLASS-001` was. That
 designation is normative debt, not precedent: `FEAT-CLASS-001` is
 class-boundary creation only, and every reference designating it for destruction
 has been retargeted here.
+
+## Amendment
+
+**Ratified v1.1 · 2026-12-16 · #1972.** Coordinate complete roster locking and surviving membership checks.

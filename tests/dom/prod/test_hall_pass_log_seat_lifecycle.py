@@ -28,6 +28,7 @@ from app.feats.identity_feat import remove_pending_student_seat
 from app.models import ClassEconomy, HallPassLog, Seat, User
 from app.services.context_resolver import CanonicalContext
 from app.services.entitlement_service import get_hall_pass_balance
+from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 
@@ -159,6 +160,10 @@ def test_INV_PROD_007__removing_a_previously_claimed_now_unclaimed_seat_succeeds
     assert db.session.get(Seat, seat_id).user_id is None
     assert _logs(requested_by_seat_id=seat_id) == 1  # unclaim keeps seat-owned history
 
+    # The direct FEAT call runs in pytest-flask's request, outside the client.
+    from flask import session
+    with client.session_transaction() as signed_in:
+        session.update(signed_in)
     outcome = remove_pending_student_seat(
         canonical_context=_teacher_ctx(classroom), seat_id=seat_id,
         correlation_id="hp-life:remove-unclaimed",
@@ -200,7 +205,8 @@ def test_INV_PROD_007__teacher_account_destruction_destroys_its_logs(client, app
     seat_ids = [s.id for s in Seat.query.filter_by(class_id=classroom.class_id, role="student")]
 
     response = client.post("/admin/students/bulk-delete",
-                           json={"student_ids": seat_ids, **valid_destruction_gate("DELETE TEACHER ACCOUNT")})
+                           json={"student_ids": seat_ids, **manual_proof(client, "roster", seat_ids),
+                                 **valid_destruction_gate("DELETE TEACHER ACCOUNT")})
     assert response.status_code == 200, response.get_data(as_text=True)
     assert response.get_json()["account_deleted"] is True
 

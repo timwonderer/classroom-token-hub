@@ -110,7 +110,23 @@ def create_class(
     Raises ValueError (fail-closed) if class_timezone is blank/missing or not a
     valid IANA name — a class is never born timezone-less.
     """
+    from app.feats.base import get_active_feat_name
+    from app.services.identity_service import interactive_session_is_current, lock_principal
+
     resolved_timezone = canonicalize_class_timezone(class_timezone)
+    teacher = lock_principal(user_id, "teacher")
+    if teacher is None:
+        raise PermissionError("Teacher authorization changed.")
+    if get_active_feat_name() == "FEAT-CLASS-001":
+        if not interactive_session_is_current(teacher):
+            raise PermissionError("Teacher authorization changed.")
+        if teacher.provisioning_expires_at is not None:
+            now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time")
+            if not canonical_temporal_resolver(
+                SYSTEM_LEVEL_EVALUATION, primitive="earlier_than",
+                candidate=now.canonical_now_utc, reference=teacher.provisioning_expires_at,
+            ).is_earlier:
+                raise PermissionError("Teacher provisioning expired.")
 
     class_id = str(uuid.uuid4())
 
@@ -144,7 +160,6 @@ def create_class(
         ))
         db.session.flush()
 
-    teacher = db.session.get(User, user_id)
     teacher.last_active_class_id = class_id
     teacher.last_active_seat_id = teacher_seat.id
     db.session.flush()
@@ -377,7 +392,7 @@ def delete_seat_with_profile(seat: Seat) -> None:
 
     # Hold the seat exclusively first: a ticket written between this cleanup and
     # the seat DELETE would have nothing left to attach to (DOM-SUP-001 §X).
-    lock_seats_for_deletion([seat.id])
+    lock_seats_for_deletion([seat.id], class_id=seat.class_id)
 
     # Support references a seat by public ID only (DOM-SUP-001 §X). An unclaimed
     # seat keeps the tickets and traces of its earlier claimant, so they go here.

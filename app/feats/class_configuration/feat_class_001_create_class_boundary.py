@@ -127,7 +127,11 @@ def _execute_create_class_boundary_impl(
         )
 
     # Validate teacher seat exists
-    teacher_seat = db.session.get(Seat, canonical_context.seat_id)
+    from app.services.identity_service import interactive_session_is_current, lock_principal
+    teacher_user = lock_principal(canonical_context.user_id, "teacher")
+    teacher_seat = Seat.query.filter_by(
+        id=canonical_context.seat_id, class_id=canonical_context.class_id, role="teacher",
+    ).populate_existing().first()
     if not teacher_seat or teacher_seat.user_id != canonical_context.user_id:
         return CreateClassBoundaryResult(
             success=False,
@@ -137,8 +141,9 @@ def _execute_create_class_boundary_impl(
         )
 
     # Validate teacher user exists
-    teacher_user = db.session.get(User, canonical_context.user_id)
-    if not teacher_user:
+    if (not interactive_session_is_current(teacher_user)
+            or not ClassEconomy.query.filter_by(class_id=canonical_context.class_id,
+                                               teacher_user_id=canonical_context.user_id).first()):
         return CreateClassBoundaryResult(
             success=False,
             correlation_id="",
