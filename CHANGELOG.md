@@ -10,6 +10,8 @@ and this project follows semantic versioning principles.
 
 ## [2.8.0] - 2026-12-21 — Late scheduler runs no longer lose time or rent
 
+Released as `3a3b7ed` on 2026-12-21 at 06:25 UTC by release run [50742688034](https://github.com/timwonderer/classroom-token-hub/actions/runs/50742688034). No migration. Record: [DEPLOY_2026-12-21_3a3b7ed.md](docs/ops/audits/DEPLOY_2026-12-21_3a3b7ed.md).
+
 ### Added
 - <!-- notes: new -->
 
