@@ -46,7 +46,7 @@ You don't need to choose a severity level. Tell us how the barrier affected you.
 
 ### How we respond
 
-After submitting a report, check **My Issues** (students) or **My Tickets** (teachers) to confirm it was received and follow its status. If a classroom task is time-sensitive, tell your teacher right away.
+If you filed your report in the app, check **My Issues** (students) or **My Tickets** (teachers) to confirm it was received and follow its status. If you reported by email, follow up in the same email thread. If a classroom task is time-sensitive, tell your teacher right away.
 
 This project has a single human being behind the scene: a full-time high school science teacher. Replies and fixes can take time, and we can't promise a response date. You can ask for a workaround by email. If you try a fix and still get stuck, tell us which step still fails.
 
