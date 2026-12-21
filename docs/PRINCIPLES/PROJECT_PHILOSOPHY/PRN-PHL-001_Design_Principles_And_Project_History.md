@@ -50,9 +50,9 @@ usually still valuable — it is often the thing that survives when the mechanis
 
 ---
 
-# Part I — What Is True Now
+## Part I — What Is True Now
 
-## Project Vision
+### Project Vision
 
 Classroom Token Hub exists to teach financial literacy and systems thinking through lived participation in a simulated classroom economy.
 
@@ -61,7 +61,7 @@ They earn it, lose it, insure against risk, misjudge trade-offs, recover from mi
 
 The system treats money not as a reward mechanism, but as a constraint system. It is a real-time experiment that exposes how incentives shape behavior over time.
 
-## Educational Philosophy
+### Educational Philosophy
 
 This project is grounded in several beliefs that are treated as non-negotiable:
 
@@ -78,7 +78,7 @@ If teachers are exempt from the system, the simulation lies.
 
 These beliefs were not theoretical. They were learned through failure.
 
-## Design Tensions We Actively Manage
+### Design Tensions We Actively Manage
 
 Classroom Token Hub does not resolve classroom tensions. It contains them.
 
@@ -87,7 +87,7 @@ Classroom Token Hub does not resolve classroom tensions. It contains them.
 - Teacher authority vs. system transparency
 - Real consequences vs. recoverability
 
-## Architectural Philosophy
+### Architectural Philosophy
 
 The architecture reflects the pedagogy.
 
@@ -125,14 +125,14 @@ already failed once.
 
 Complexity is allowed. Ambiguity is not.
 
-## Design Anti-Goals
+### Design Anti-Goals
 
 (Features We Intentionally Do Not Build or Display)
 
 The system is defined as much by what it refuses to show as by what it includes.
 The following absences are deliberate.
 
-### 1. No XP Bars, Streaks, or Level-Ups
+#### 1. No XP Bars, Streaks, or Level-Ups
 
 We do not include:
 
@@ -142,7 +142,7 @@ We do not include:
 
 Instead: earned wages, time-based pay, and explicit costs tied to decisions.
 
-### 2. No Perfect Attendance Bonuses
+#### 2. No Perfect Attendance Bonuses
 
 We do not display:
 
@@ -151,7 +151,7 @@ We do not display:
 
 Instead: insurance systems, partial pay, and recovery paths.
 
-### 3. No Invisible Teacher Overrides
+#### 3. No Invisible Teacher Overrides
 
 We do not allow:
 
@@ -161,7 +161,7 @@ We do not allow:
 
 Instead: explicit transactions, reversals, and audit trails. Teacher actions are visible to students because trust is the first step in making a system work.
 
-### 4. No Behavior Scores or Compliance Metrics
+#### 4. No Behavior Scores or Compliance Metrics
 
 We do not calculate:
 
@@ -171,7 +171,7 @@ We do not calculate:
 
 Instead: actions, outcomes, and room for human interpretation.
 
-### 5. No AI Judgments of Student Intent
+#### 5. No AI Judgments of Student Intent
 
 We do not show:
 
@@ -181,7 +181,7 @@ We do not show:
 
 Instead: neutral logs that support teacher-led conversations.
 
-### 6. No Unlimited Configuration Knobs
+#### 6. No Unlimited Configuration Knobs
 
 We do not expose:
 
@@ -191,7 +191,7 @@ We do not expose:
 
 Instead: guardrailed configuration that preserves coherence.
 
-### 7. No Frictionless Shortcuts
+#### 7. No Frictionless Shortcuts
 
 We do not provide:
 
@@ -201,7 +201,7 @@ We do not provide:
 
 Instead: deliberate processes that require acknowledgment and choice.
 
-### 8. No Leaderboards or Public Rankings
+#### 8. No Leaderboards or Public Rankings
 
 We do not display:
 
@@ -211,7 +211,7 @@ We do not display:
 
 Instead: private balances and individual decision paths.
 
-### 9. No Neutral-System Claim
+#### 9. No Neutral-System Claim
 
 We do not claim:
 
@@ -221,7 +221,7 @@ We do not claim:
 
 Instead: visible assumptions that can be discussed and critiqued.
 
-### 10. No Direct Student-to-System Support Tickets
+#### 10. No Direct Student-to-System Support Tickets
 
 We do not allow:
 
@@ -239,7 +239,7 @@ Instead:
 
 This preserves teacher authority and protects student privacy.
 
-## Security & Ethics
+### Security & Ethics
 
 Security is a prerequisite, not an enhancement.
 
@@ -251,7 +251,7 @@ Security is a prerequisite, not an enhancement.
 
 The system assumes curiosity and welcomes students pushing system assumptions.
 
-## Educational Use Only
+### Educational Use Only
 
 Classroom Token Hub is licensed under the PolyForm Noncommercial License 1.0.0.
 
@@ -259,7 +259,7 @@ This project exists to serve classrooms, not markets.
 
 ---
 
-# Part II — How It Got Here
+## Part II — How It Got Here
 
 Everything below is history. It describes decisions in the state they were made, and several of them
 no longer describe the system. Each milestone carries a status:
@@ -273,14 +273,14 @@ no longer describe the system. Each milestone carries a status:
 An entry that is not a milestone at all carries **Reference** instead of a status, and points at the
 document that holds the account.
 
-## From "Classroom Economy" to "Classroom Token Hub"
+### From "Classroom Economy" to "Classroom Token Hub"
 
 **Status: Current.**
 
 The original project behaved like an activity layered on top of class routines.
 The rename marked a shift toward a persistent, interconnected system — a hub rather than a gimmick.
 
-## Class Identity: From Join Code to `class_id`
+### Class Identity: From Join Code to `class_id`
 
 **Status: Superseded.** The join code is now an ingress alias only. `class_id` is canonical.
 
@@ -312,7 +312,7 @@ recoverable" is still true and still shapes the data model — it simply hangs o
 This is the clearest example in the project of a correct principle outliving the mechanism that first
 expressed it, and it is why this document now separates the two.
 
-## The v1 → v2 Identity Migration
+### The v1 → v2 Identity Migration
 
 **Status: Current.**
 
@@ -329,7 +329,7 @@ possible in the first place.
 The practical consequence for anyone reading the code: a variable named `student` is a `Seat`, and
 `Seat.user_id` is a `User` id and not a student id of any kind.
 
-## Classroom Wage Index (CWI)
+### Classroom Wage Index (CWI)
 
 **Status: Current.**
 
@@ -338,7 +338,7 @@ Unregulated classroom economies inflate, collapse, or become meaningless.
 CWI was introduced as a macro-level stabilizer to prevent runaway wages, distorted prices, and silent inequity.
 The system learned to regulate itself.
 
-## Insurance Systems
+### Insurance Systems
 
 **Status: Evolved.**
 
@@ -350,7 +350,7 @@ nor educational. It has since grown from a single feature into a domain of its o
 versioning, billing cycles, and claims — the governing contracts are the authority on its current
 shape, not this entry.
 
-## Visual Identity
+### Visual Identity
 
 **Reference: `REF-DES-001`.**
 
