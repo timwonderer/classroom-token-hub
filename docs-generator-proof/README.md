@@ -53,8 +53,8 @@ platform (Hugo for macOS, universal, or Linux x86-64; Hextra and FlexSearch), in
 does not match. No Node build or theme CSS compilation is required; Hugo still ships
 browser JavaScript.
 
-`build.py` owns the publication policy. Only the allowlisted roots in `GROUPS`, the two
-durable `TRACKING` files and the one listed illustration publish; `user-guides`,
+`build.py` owns the publication policy. Only the allowlisted roots in `GROUPS`, the
+domain plan template under `TRACKING` and the one listed illustration publish; `user-guides`,
 `ops`, `archive`, the rest of `TRACKING`, and anything new outside the allowlist stay
 private. Engineering notes are not authorized for publication. Each document keeps its canonical headings and source-relative links,
 gets its GitHub edit link and last-commit date, and the generated catalog and category

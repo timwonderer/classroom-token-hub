@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-000      | 3.7     | 2026-10-26     | SOP-DOC-000 v3.6 | Normative |
+| SOP-DOC-000      | 3.8     | 2026-12-21     | SOP-DOC-000 v3.7 | Normative |
 
 ---
 
@@ -193,8 +193,8 @@ application serves or indexes in its search.
 The technical site is built from `docs-generator-proof/` (Hugo + Hextra) and published at
 `classroomtokenhub.com/docs/`. It includes `docs/INVARIANT`, `docs/DOMAIN`,
 `docs/FEATURE-EXECUTION`, `docs/SPEC`, `docs/STANDARD_OPERATING_PROCEDURES`, `docs/MAP`,
-`docs/PRINCIPLES`, `docs/REFERENCE`, `docs/self-hosting`, and two durable files from
-`docs/TRACKING`: the documentation roadmap and the domain plan template.
+`docs/PRINCIPLES`, `docs/REFERENCE`, `docs/self-hosting`, and the domain plan template from
+`docs/TRACKING`.
 
 It leaves out `docs/user-guides` (owned by the application), `docs/archive`, `docs/assets` (apart
 from the illustrations a published document embeds), `docs/ops`, the rest of `docs/TRACKING`, which
@@ -252,6 +252,10 @@ The following checks enforce this; run them before merging a relocation:
 ---
 
 ## XII. Change Notes
+
+**Version 3.8 (2026-12-21):**
+- §X removes the archived documentation platform roadmap from the developer site.
+  The domain plan template remains the sole published tracking document.
 
 **Version 3.7 (2026-10-26):**
 - §X: the retired Docusaurus workspace `docs-site/` is removed. The route map of renamed
