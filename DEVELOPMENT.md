@@ -1,7 +1,7 @@
 # Classroom Token Hub - Development Priorities
 
 **Last Reviewed:** 2026-11-03 UTC
-**Latest Recorded Application Deployment:** [v2.7.4 (`fc63621`)](docs/ops/audits/DEPLOY_2026-12-14_fc63621.md), 2026-12-14 UTC. This is release-record evidence, not a live production check
+**Latest Recorded Application Deployment:** [v2.8.0 (`3a3b7ed`)](docs/ops/audits/DEPLOY_2026-12-21_3a3b7ed.md), 2026-12-21 UTC. This is release-record evidence, not a live production check
 **Engineering State:** v2 in production; post-launch hardening
 **Integration Target:** `main` (feature branches and worktrees may differ)
 
@@ -59,16 +59,19 @@ on a custom database URL.
 
 ### Released baseline
 
-The latest application deployment record is [v2.7.4](docs/ops/audits/DEPLOY_2026-12-14_fc63621.md).
-It requires class scope where seat data is read, deleted or posted ([#1945](https://github.com/timwonderer/classroom-token-hub/pull/1945)). It withholds
-Interpretation obligation figures on cycles computed inside production's affected window,
-2026-11-14 07:13:58 to 2026-12-11 12:58:34 UTC ([#1943](https://github.com/timwonderer/classroom-token-hub/pull/1943)). That window is fixed, so a self-hosted
-installation's affected cycles outside it are not withheld. v2.7.3 had already restored class scope on those reads. It also adds a required PR check that fails
-when a class-owned query loses `class_id` ([#1944](https://github.com/timwonderer/classroom-token-hub/pull/1944)). There is no migration, and head `e6f0a4b8c2d5`
-is forward-only. The supported fresh-install release is v2.7.0; the recommended release for running
-installations is v2.7.4. Every release-scoped check passed ([#1949](https://github.com/timwonderer/classroom-token-hub/issues/1949)). Its follow-ups are [#1947](https://github.com/timwonderer/classroom-token-hub/issues/1947)
-(manual payments silently merge identical submissions, found during validation) and
-[#1934](https://github.com/timwonderer/classroom-token-hub/issues/1934) (self-hosting release rehearsals).
+The latest application deployment record is [v2.8.0](docs/ops/audits/DEPLOY_2026-12-21_3a3b7ed.md).
+It fixes two problems when hourly jobs miss runs: a student's first tap-in of a new day closes an
+earlier day's open session at its daily limit ([#1982](https://github.com/timwonderer/classroom-token-hub/pull/1982)), and a late rent run assesses
+every period it catches up ([#1981](https://github.com/timwonderer/classroom-token-hub/pull/1981)). The Attendance Log flags entries whose day ran
+past the daily limit. The nightly audit chain check walks every chain to its head and reports through
+`/health/status` again ([#1980](https://github.com/timwonderer/classroom-token-hub/pull/1980), [#1984](https://github.com/timwonderer/classroom-token-hub/pull/1984)), and manual teacher account
+deletion requires a fresh authenticator code ([#1976](https://github.com/timwonderer/classroom-token-hub/pull/1976)). There is no migration, and head
+`e6f0a4b8c2d5` is forward-only. The supported fresh-install release is v2.7.0; the recommended release
+for running installations is v2.8.0. Every release-scoped check passed ([#1987](https://github.com/timwonderer/classroom-token-hub/issues/1987));
+the audit status signal stays open until the first nightly run reports `PASS`
+([#1993](https://github.com/timwonderer/classroom-token-hub/issues/1993)). Its follow-ups are [#1994](https://github.com/timwonderer/classroom-token-hub/issues/1994) (a durable
+`AUDIT_VERIFICATION_PATH` on production), [#1995](https://github.com/timwonderer/classroom-token-hub/issues/1995) (test packages left in the
+production venv) and [#1934](https://github.com/timwonderer/classroom-token-hub/issues/1934) (self-hosting release rehearsals).
 
 Recent releases also delivered Copy Configuration between classes, canonical temporal resolution,
 Hugo + Hextra developer documentation, and the host-side production release gate. The application,
