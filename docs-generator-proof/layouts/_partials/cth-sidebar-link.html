@@ -1,0 +1,2 @@
+{{- $url := .item.path | relURL -}}
+<a href="{{ $url }}"{{ if eq $url .current }} aria-current="page"{{ end }}>{{ .item.title }}</a>

@@ -45,13 +45,16 @@ params:
     enable: false
 menu:
   main:
+    - name: Browse by subject
+      identifier: browse
+      weight: 1
     - name: All documents
       pageRef: /documents
-      weight: 1
+      weight: 2
     - name: User guides ↗
       url: https://app.classroomtokenhub.com/docs/
-      weight: 2
-    - name: Search
       weight: 3
+    - name: Search
+      weight: 4
       params:
         type: search

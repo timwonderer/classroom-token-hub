@@ -1,0 +1,52 @@
+{{- $current := .page.RelPermalink -}}
+{{- $browse := .page.Params.browse -}}
+<aside class="hextra-sidebar-container hx:flex hx:flex-col hx:print:hidden hx:md:sticky hx:md:top-[var(--hextra-navbar-height)] hx:md:shrink-0 hx:md:w-64 hx:md:self-start hx:max-md:[transform:translate3d(0,-100%,0)] {{ if .mobileOnly }}hx:md:hidden{{ end }}">
+  <nav aria-label="Developer documentation" class="cth-sidebar hextra-scrollbar hx:overflow-y-auto hx:overflow-x-hidden hx:p-4 hx:grow hx:md:h-[calc(100vh-var(--hextra-navbar-height)-var(--menu-height))]">
+    <ul>
+      <li>{{ partial "cth-sidebar-link.html" (dict "item" (dict "path" "documents/" "title" "All documents") "current" $current) }}</li>
+      <li class="hx:md:hidden"><a href="https://app.classroomtokenhub.com/docs/">User guides ↗</a></li>
+    </ul>
+    {{ if .page.Params.canonicalSource }}
+      {{ with .page.Fragments.Headings }}
+        <details class="hx:xl:hidden">
+          <summary>On this page</summary>
+          {{ $.page.TableOfContents }}
+        </details>
+      {{ end }}
+    {{ end }}
+    <ul>
+      {{ range site.Data.navigation }}
+        {{ $subject := . }}
+        {{ $open := or (hasPrefix $current (.path | relURL)) (eq $browse .path) }}
+        <li>
+          <details{{ if $open }} open{{ end }}>
+            <summary>{{ .title }}</summary>
+            <ul>
+              <li><a href="{{ .path | relURL }}"{{ if eq (.path | relURL) $current }} aria-current="page"{{ end }} aria-label="{{ .title }} overview">Overview</a></li>
+              {{ range .areas }}
+                {{ $active := eq (.path | relURL) $current }}
+                {{ range .documents }}
+                  {{ if eq (.path | relURL) $current }}{{ $active = true }}{{ end }}
+                {{ end }}
+                <li>
+                  <details{{ if $active }} open{{ end }}>
+                    <summary>{{ .title }}</summary>
+                    <ul>
+                      <li><a href="{{ .path | relURL }}"{{ if eq (.path | relURL) $current }} aria-current="page"{{ end }} aria-label="{{ .title }} overview">Overview</a></li>
+                      {{ range .documents }}
+                        <li>{{ partial "cth-sidebar-link.html" (dict "item" . "current" $current) }}</li>
+                      {{ end }}
+                    </ul>
+                  </details>
+                </li>
+              {{ end }}
+              {{ range $subject.documents }}
+                <li>{{ partial "cth-sidebar-link.html" (dict "item" . "current" $current) }}</li>
+              {{ end }}
+            </ul>
+          </details>
+        </li>
+      {{ end }}
+    </ul>
+  </nav>
+</aside>

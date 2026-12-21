@@ -1,0 +1,7 @@
+{{ with . }}
+<ul class="cth-document-list">
+  {{ range . }}
+    <li><a href="{{ .path | relURL }}">{{ .title }}</a></li>
+  {{ end }}
+</ul>
+{{ end }}

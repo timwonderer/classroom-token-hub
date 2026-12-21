@@ -1,5 +1,5 @@
 <div class="hx:mx-auto hx:flex hextra-max-page-width">
-  {{ partial "sidebar.html" (dict "context" .) }}
+  {{ partial "cth-sidebar.html" (dict "page" .) }}
   {{ partial "toc.html" . }}
   <article class="hx:w-full hx:min-w-0 hx:pb-8">
     <main id="content" class="hx:w-full hx:min-w-0 hextra-max-content-width hx:px-6 hx:pt-4 hx:md:px-12">
@@ -12,7 +12,15 @@
         {{ else }}
           {{ .Content }}
         {{ end }}
+        {{ if not .Params.canonicalSource }}
+          {{ with .Description }}<p>{{ . }}</p>{{ end }}
+        {{ end }}
       </div>
+      {{ if .Params.browse }}
+        <nav class="content" aria-label="{{ .LinkTitle }} documents">
+          {{ partial "cth-section-list.html" . }}
+        </nav>
+      {{ end }}
       <div class="cth-source">
         {{ with .Params.sourceEditURL }}<a href="{{ . }}">Edit canonical source on GitHub</a>{{ end }}
         {{ with .Params.last_updated }}<p>Last updated: {{ . }}</p>{{ end }}
