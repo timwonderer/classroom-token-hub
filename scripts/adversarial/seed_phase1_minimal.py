@@ -9,6 +9,8 @@ from pathlib import Path
 
 
 def seed(app):
+    from flask import session as flask_session
+
     from app.extensions import db
     from app.feats.base import FEATContext
     from app.feats.identity_feat import import_student_seats
@@ -17,6 +19,7 @@ def seed(app):
     from app.services.ledger_command_service import create_idempotent_transaction
     from app.services.ledger_settlement_service import settle_balances
     from tests.helpers.canonical_identities import CLASSROOMS
+    from tests.helpers.canonical_session import set_canonical_context
     from tests.helpers.classroom_initializer import initialize
 
     if User.query.first() or ClassEconomy.query.first() or Seat.query.first():
@@ -28,12 +31,20 @@ def seed(app):
     a2 = classrooms["ADVA2"]
     ctx = CanonicalContext(a2.teacher_user_id, a2.class_id, a2.teacher_seat_id, "teacher")
     row = CLASSROOMS["ap_csp_p3"]["roster"][0]
-    import_student_seats(
-        canonical_context=ctx,
-        rows=[{"first_name": row["first_name"], "last_name": row["last_name"]}],
-        correlation_id="corr_adversarial_roster",
-        idempotency_key=f"feat:adv:roster:{a2.class_id}",
-    )
+    # An import is an interactive teacher command: inside a request it must come from the
+    # teacher's own current session (identity_feat._lock_membership). Give it one, signed in
+    # to ADVA2, so the seed behaves the same with or without an enclosing request.
+    with app.test_request_context("/"):
+        set_canonical_context(
+            flask_session, user_id=a2.teacher_user_id, class_id=a2.class_id,
+            seat_id=a2.teacher_seat_id, role="teacher",
+        )
+        import_student_seats(
+            canonical_context=ctx,
+            rows=[{"first_name": row["first_name"], "last_name": row["last_name"]}],
+            correlation_id="corr_adversarial_roster",
+            idempotency_key=f"feat:adv:roster:{a2.class_id}",
+        )
     a1 = classrooms["ADVA1"]
     seat = a1.students[0].seat
     with FEATContext("FEAT-LED-001", idempotency_key=f"feat:adv:credit:{a1.class_id}"):

@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import calendar
 from datetime import timedelta
 from decimal import Decimal
 from uuid import uuid4
@@ -24,6 +25,7 @@ from app.feats.base import FEATContext
 from app.models import PayrollSettings
 from app.services.payroll.settings import append_payroll_setting, payroll_setting_history
 from tests.dom.prod.test_payroll_change_governs_next_cycle import _clock, _login, _utc
+from tests.helpers import temporal
 from tests.helpers.class_domain import (
     enable_class_feature,
     update_expected_weekly_hours,
@@ -124,20 +126,24 @@ def test_economy_page_shows_the_cadence_and_the_real_period_length(client, app, 
     """Monthly anchored on Jan 1: the February period is 28 days, March's 31.
     The page never states a month as 30 days."""
     classroom = initialize_as_teacher("chemistry_p1", client, app, with_payroll_settings=False)
-    # Enable payroll under the pinned clock: class features are effective-dated,
-    # so enabling at the real time would leave payroll off at DEC_20 once the
-    # calendar passes that date.
-    with _clock(monkeypatch, DEC_20):
+    # The class and its first Economic Engine version are created at the real time, so a
+    # fixed setup date stops governing once the calendar passes it. Set up now, for the
+    # next year whose February has 28 days.
+    setup = temporal.now()
+    year = setup.year + 1
+    while calendar.isleap(year):
+        year += 1
+    with _clock(monkeypatch, setup):
         enable_class_feature(class_id=classroom.class_id, feature="payroll")
-        _login(client, classroom, DEC_20)
+        _login(client, classroom, setup)
         update_payroll_settings(
             client, settings_mode="simple", simple_pay_rate="60.00",
-            simple_frequency="monthly", simple_first_pay_date="2027-01-01",
+            simple_frequency="monthly", simple_first_pay_date=f"{year}-01-01",
         )
         update_expected_weekly_hours(client, "5")
 
     pages = {}
-    for label, instant in (("feb", FEB_15), ("mar", MAR_15)):
+    for label, instant in (("feb", _utc(year, 2, 15, 18, 0)), ("mar", _utc(year, 3, 15, 17, 0))):
         with _clock(monkeypatch, instant):
             _login(client, classroom, instant)
             response = client.get("/admin/economic-engine")

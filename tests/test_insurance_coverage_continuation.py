@@ -244,8 +244,11 @@ def test_unpaid_first_premium_gates_the_continuation(world):
 # --------------------------------------------------------------------------- #
 
 
-def _my_coverage(client, at):
+def _my_coverage(client, student, at):
+    from tests.helpers.canonical_classroom import login_student
+
     with _clock(at):
+        login_student(client, student)  # a student's sign-in lasts SESSION_TIMEOUT_MINUTES
         return client.get("/student/insurance").get_data(as_text=True)
 
 
@@ -262,7 +265,7 @@ def _logged_in(world, client):
 def test_student_sees_the_change_before_it_is_billed(world, client):
     w = _logged_in(world, client)
     _edit(w, premium="15.00", title="Cover Plus")
-    html = _my_coverage(client, local(1, 12))
+    html = _my_coverage(client, w.student, local(1, 12))
     assert "Your teacher changed this plan" in html
     assert "Cover Plus" in html and "$15.00" in html
     assert "January 14" in html  # first premium charged at the assessment point
@@ -273,7 +276,7 @@ def test_after_the_move_the_old_card_says_moving_not_cancelled(world, client):
     w = _logged_in(world, client)
     _edit(w, title="Cover Plus")
     w.renew(PREVIEW_2)
-    html = _my_coverage(client, local(1, 15))
+    html = _my_coverage(client, w.student, local(1, 15))
     assert "Moving to Cover Plus" in html
     assert "You cancelled this coverage" not in html
     assert "Starts Jan 17" in html  # the continuing coverage's own card
@@ -282,9 +285,9 @@ def test_after_the_move_the_old_card_says_moving_not_cancelled(world, client):
 def test_withdrawn_plan_says_ending(world, client):
     w = _logged_in(world, client)
     _set_state(w, w.policy_uuid, defs.HIDDEN)
-    assert "This plan is ending" in _my_coverage(client, local(1, 12))
+    assert "This plan is ending" in _my_coverage(client, w.student, local(1, 12))
     w.renew(PREVIEW_2)
-    html = _my_coverage(client, local(1, 15))
+    html = _my_coverage(client, w.student, local(1, 15))
     assert "This plan is ending" in html
     assert "You cancelled this coverage" not in html
 
@@ -293,6 +296,6 @@ def test_student_cancel_after_an_edit_still_reads_as_cancelled(world, client):
     w = _logged_in(world, client)
     _edit(w, title="Cover Plus")
     _cancel(w, local(1, 12))
-    html = _my_coverage(client, local(1, 12, 12))
+    html = _my_coverage(client, w.student, local(1, 12, 12))
     assert "You cancelled this coverage" in html
     assert "This plan is ending" not in html

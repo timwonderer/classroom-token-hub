@@ -32,6 +32,7 @@ from app.utils.canonical_temporal_resolver import (
     utc_now,
 )
 from app.services.ledger_command_service import create_idempotent_transaction
+from tests.helpers.canonical_classroom import login_student
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
 from tests.helpers.store_products import publish_store_product
@@ -179,6 +180,7 @@ def test_INV_ARC_015__claim_date_picker_allows_the_class_today(client, app, monk
     class_today = _day(CLASS_LEVEL_EVALUATION, tokyo_morning, classroom.class_id)
     assert class_today != _day(SYSTEM_LEVEL_EVALUATION, tokyo_morning)
     with _pinned_clock(monkeypatch, tokyo_morning):
+        login_student(client, student)  # up to a day on; a student's sign-in lasts SESSION_TIMEOUT_MINUTES
         page = client.get(f"/student/insurance/claim/{policy.policy_uuid}").get_data(as_text=True)
 
     assert f'max="{class_today.isoformat()}"' in page
