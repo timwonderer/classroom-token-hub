@@ -180,3 +180,31 @@ def test_withheld_install_pages_leave_only_redirects_to_the_notice():
                 assert (f'blob/main/docs/self-hosting/{stem}.md' in landing) is False, stem
     recovery = (public / 'self-hosting/recovery/index.html').read_text()
     assert 'blob/main/docs/self-hosting/' in recovery
+
+
+def test_document_layout_preserves_fenced_examples_and_moves_history_as_blocks():
+    from document_layout import arrange_document
+
+    example = '````markdown\n```\n> v1.1 (2026-09-06) Example\n## Amendment\n```\n````\n\n'
+    heading = '# Sample\n\n'
+    revision = '> [!NOTE]\n> **v1.2 (2026-10-14).** Clarification.\n'
+    purpose = '## I. Purpose\n\nPurpose text.\n\n'
+    amendment = '## II. Amendment\n\n### Revision procedure\n\nAmendment text.\n\n'
+    appendix = '## III. Appendix\n\nAppendix text.\n'
+    source = heading + example + revision + '\n' + purpose + amendment + appendix
+
+    result = arrange_document(source, 'INV-ARC-000')
+
+    assert result.startswith(heading + example + purpose)
+    assert result.index(appendix) < result.index('## II. Amendment')
+    assert result.endswith('## II. Amendment\n\n' + revision + '\n### Revision procedure\n\nAmendment text.\n')
+
+
+def test_document_ids_sort_by_number_and_then_appendix_suffix():
+    from build import document_order
+
+    ids = ['DOM-POL-010', 'DOM-POL-001A', 'DOM-POL-002', 'DOM-POL-001']
+    paths = [Path(f'DOMAIN/{ident}_Example.md') for ident in ids]
+    assert [p.name.split('_')[0] for p in sorted(paths, key=document_order)] == [
+        'DOM-POL-001', 'DOM-POL-001A', 'DOM-POL-002', 'DOM-POL-010',
+    ]

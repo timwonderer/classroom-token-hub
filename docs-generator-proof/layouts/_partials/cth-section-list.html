@@ -1,0 +1,16 @@
+{{ range site.Data.navigation }}
+  {{ if eq .path $.Params.browse }}
+    {{ with .areas }}
+      <ul class="cth-document-list">
+        {{ range . }}
+          <li><a href="{{ .path | relURL }}">{{ .title }}</a></li>
+        {{ end }}
+      </ul>
+    {{ end }}
+    {{ partial "cth-document-list.html" .documents }}
+  {{ else }}
+    {{ range where .areas "path" $.Params.browse }}
+      {{ partial "cth-document-list.html" .documents }}
+    {{ end }}
+  {{ end }}
+{{ end }}

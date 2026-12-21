@@ -14,6 +14,8 @@ import time
 import yaml
 from jinja2 import Environment, FileSystemLoader
 
+from document_layout import arrange_document
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 DOCS = ROOT / 'docs'
@@ -61,6 +63,49 @@ INSTALL_SUSPENDED = frozenset({
 })
 ID_PATTERN = re.compile(r'^((?:INV|DOM|FEAT|SPEC|SOP|MAP|REF|PRN)-[A-Z]+-\d+[A-Z]?)[_ ]')
 
+# Use the same functional area names wherever a document family appears.
+AREAS = {
+    'CORE': 'Foundations', 'ARCHITECTURE': 'Architecture', 'CLASS': 'Classroom setup',
+    'DB': 'Database', 'DEP': 'Deployment', 'DES': 'Design and accessibility',
+    'DEVOPS': 'Developer workflows', 'DISPLAY': 'Display names', 'DOC': 'Documentation',
+    'ECON': 'Economic policy', 'IDEN': 'Accounts and identity', 'INV': 'Architecture checks',
+    'ITR': 'Reports and interpretation', 'LED': 'Ledger and balances',
+    'OBL': 'Bills and insurance', 'OPERATIONS': 'Operations', 'OPS': 'Operations',
+    'POL': 'Policies', 'STORE': 'Store and entitlements', 'PROD': 'Attendance, hall passes, and payroll',
+    'PROJECT_PHILOSOPHY': 'Project philosophy', 'SEC': 'Security',
+    'SECURITY_AND_PRIVACY': 'Security and privacy', 'STOR': 'Store and entitlements',
+    'SUP': 'Support', 'TERM': 'Glossaries', 'TEST': 'Testing', 'TIME': 'Class time',
+    'UI': 'Page rendering', 'ADV': 'Evidence and review', 'API': 'HTTP API',
+    'DATABASE': 'Database', 'DEPLOYMENT': 'Deployment', 'SECURITY': 'Security',
+    'TESTING': 'Testing',
+}
+
+
+def family(relative):
+    match = ID_PATTERN.match(relative.name)
+    return match[1].split('-')[1] if match else ''
+
+
+def document_order(relative):
+    if relative.parts[0] == 'self-hosting':
+        return (0, SELF_HOSTING_ORDER.index(relative.stem), '', relative.name)
+    match = ID_PATTERN.match(relative.name)
+    if not match:
+        return (1, 0, '', relative.name)
+    number = match[1].rsplit('-', 1)[1]
+    digits = number.rstrip('ABCDEFGHIJKLMNOPQRSTUVWXYZ')
+    return (0, int(digits), number[len(digits):], relative.name)
+
+
+def navigation_group(relative):
+    if len(relative.parts) > 2:
+        return relative.parent.as_posix(), AREAS.get(relative.parent.name, relative.parent.name.replace('_', ' ').title())
+    code = family(relative)
+    if code:
+        folder = 'STORE' if code == 'STOR' else code
+        return f'{relative.parts[0]}/{folder}', AREAS.get(code, code.title())
+    return '', ''
+
 
 def published_documents(docs: Path, suspended=INSTALL_SUSPENDED) -> list[Path]:
     """Allowlisted trees only; new working records and source assets stay private to the repo."""
@@ -86,6 +131,10 @@ def frontmatter(text):
 def h1(text):
     match = re.search(r'^# (.+)$', text, re.M)
     return match and match.group(1)
+
+
+def area_order(path, title):
+    return (Path(path).name != 'CORE', title)
 
 
 def catalog_label(relative: Path, title: str) -> str:
@@ -116,17 +165,19 @@ def route(relative: Path) -> str:
 def stage_documents(published):
     changed = set(subprocess.check_output(['git', 'diff', 'HEAD', '--name-only', '--', 'docs'], cwd=ROOT, text=True).split())
     titles = {}
-    for relative in published:
+    def page_order(relative):
+        return (*area_order(*navigation_group(relative)), *document_order(relative))
+
+    for weight, relative in enumerate(sorted(published, key=page_order), 1):
         metadata, body = frontmatter((DOCS / relative).read_text())
         title = h1(body) or relative.stem.replace('_', ' ')
         titles[relative] = title
         repo_path = f'docs/{relative.as_posix()}'
         updated = subprocess.check_output(['git', 'log', '-1', '--format=%cs', '--', repo_path], cwd=ROOT, text=True).strip()
-        metadata.update(title=title, type='docs', canonicalSource=relative.as_posix(), source_h1=bool(h1(body)),
+        metadata.update(title=title, type='docs', weight=weight, canonicalSource=relative.as_posix(), source_h1=bool(h1(body)),
                         url=route(relative), sourceEditURL=EDIT_URL + relative.as_posix(),
                         last_updated='Uncommitted changes' if repo_path in changed or not updated else updated)
         if relative.parts[0] == 'self-hosting':
-            metadata['weight'] = SELF_HOSTING_ORDER.index(relative.stem) + 1  # an unlisted page fails the build
             if INSTALL_SUSPENDED and relative.stem == 'README':
                 metadata.update(
                     installSuspended=True,
@@ -138,43 +189,65 @@ def stage_documents(published):
         # Raw HTML bypasses Hugo render hooks; resolve explicitly published illustrations.
         for asset in PUBLISHABLE_ASSETS:
             body = body.replace(f'src="{os.path.relpath(DOCS / asset, (DOCS / relative).parent)}"', f'src="/docs/{asset}"')
+        match = ID_PATTERN.match(relative.name)
+        if match:
+            body = arrange_document(body, match[1])
         write_page(relative, metadata, body)
     return titles
 
 
+def stage_landing(group, weight):
+    section = Path(group['path']) / '_index.md'
+    target = SITE / 'content' / section
+    metadata, body = frontmatter(target.read_text()) if target.exists() else ({}, '')
+    write_page(section,
+               {'title': group['title'], 'description': group.get('description', ''), **metadata,
+                'linkTitle': group['title'], 'weight': weight, 'type': 'docs', 'browse': group['path']}, body)
+
+
 def stage_navigation(published, titles):
-    """Home, the full catalog and one page per category; the hero owns the h1 on home and catalog."""
-    generated = {'type': 'docs', 'source_h1': True, 'sourceEditURL': ''}
+    """Share one ordered tree between the sidebar, catalog and section landing pages."""
     write_page(Path('index.md'), {'title': 'Developer documentation', 'type': 'home', 'url': '/',
                                   'description': 'See how and why Classroom Token Hub was built this way.'}, '')
-    catalog = [f'{len(published)} documents, generated from the published source set. '
-               'This catalog is navigation; SOP-DOC-001 is the canonical index of record.\n']
-    for prefix, title, description in GROUPS:
-        paths = [p for p in published if p.parts[0] == prefix]
-        slug = title.lower().replace(' ', '-')
-        lines = [f'# {title}\n', description + '\n']
-        lines += [f'- [{catalog_label(p, titles[p])}](../{p.as_posix()})' for p in paths]
-        write_page(Path('category') / f'{slug}.md',
-                   {**generated, 'title': title, 'canonicalSource': f'category/{slug}.md', 'url': f'/category/{slug}/'},
-                   '\n'.join(lines) + '\n')
-        catalog += [f'\n## {title}\n', description + '\n']
-        catalog += [f'- [{catalog_label(p, titles[p])}]({p.as_posix()})' for p in paths]
-    write_page(Path('documents.md'), {**generated, 'title': 'All documents', 'canonicalSource': 'documents.md',
-                                      'url': '/documents/', 'layout': 'catalog'}, '\n'.join(catalog) + '\n')
+    tree = []
     for weight, (prefix, title, description) in enumerate(GROUPS, 1):
-        section = SITE / 'content' / prefix / '_index.md'
-        if section.exists():
-            metadata, body = frontmatter(section.read_text())
-            section.write_text('---\n' + yaml.safe_dump({**metadata, 'weight': weight, 'linkTitle': title}, sort_keys=False) + '---\n\n' + body)
-        else:
-            write_page(Path(prefix) / '_index.md', {'title': title, 'weight': weight, 'type': 'docs'}, description + '\n')
-    # Explicit nested sections keep all documents reachable in the native sidebar.
-    for directory in sorted((SITE / 'content').rglob('*')):
-        if directory.is_dir() and not (directory / '_index.md').exists():
-            metadata = {'title': directory.name.replace('_', ' ').title(), 'type': 'docs'}
-            if directory.name == 'category':
-                metadata['sidebar'] = {'exclude': True}
-            (directory / '_index.md').write_text('---\n' + yaml.safe_dump(metadata, sort_keys=False) + '---\n\n')
+        subject = {'title': title, 'path': prefix + '/', 'description': description, 'areas': [], 'documents': []}
+        areas = {}
+        paths = sorted((p for p in published if p.parts[0] == prefix), key=document_order)
+        for relative in paths:
+            document = {'title': catalog_label(relative, titles[relative]), 'path': route(relative).lstrip('/')}
+            area_path, label = navigation_group(relative)
+            if area_path:
+                area = areas.setdefault(area_path, {'title': label, 'path': area_path + '/', 'documents': []})
+                if document['path'] != area['path']:
+                    area['documents'].append(document)
+            elif document['path'] != subject['path']:
+                subject['documents'].append(document)
+
+        subject['areas'] = sorted(areas.values(), key=lambda area: area_order(area['path'], area['title']))
+        tree.append(subject)
+
+        for area_weight, area in enumerate(subject['areas'], 1):
+            stage_landing(area, area_weight)
+
+        slug = title.lower().replace(' ', '-')
+        write_page(Path('category') / f'{slug}.md',
+                   {'title': title, 'type': 'docs', 'browse': subject['path'], 'description': description}, '')
+
+        stage_landing(subject, weight)
+
+    write_page(Path('documents.md'), {'title': 'All documents', 'type': 'docs',
+                                      'url': '/documents/', 'layout': 'catalog'}, '')
+    write_page(Path('category/_index.md'), {'title': 'Documentation categories', 'type': 'docs', 'layout': 'catalog'}, '')
+    (SITE / 'data/navigation.yaml').write_text(yaml.safe_dump(tree, sort_keys=False))
+    config = SITE / 'hugo.yaml'
+    settings = yaml.safe_load(config.read_text())
+    settings['menu']['main'] += [
+        {'name': subject['title'], 'pageRef': '/' + subject['path'].rstrip('/'),
+         'parent': 'browse', 'weight': weight}
+        for weight, subject in enumerate(tree, 1)
+    ]
+    config.write_text(yaml.safe_dump(settings, sort_keys=False))
 
 
 def stage_theme():

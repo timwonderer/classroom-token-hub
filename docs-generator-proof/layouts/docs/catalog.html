@@ -1,7 +1,32 @@
 {{ define "main" }}
-{{ partial "sidebar.html" (dict "context" . "disableSidebar" true) }}
+{{ partial "cth-sidebar.html" (dict "page" . "mobileOnly" true) }}
 <main id="content">
   <div id="all-documents">{{ partial "cth-catalog-hero.html" . }}</div>
-  <div class="cth-catalog content">{{ .Content }}</div>
+  <div class="cth-catalog content">
+    <nav aria-label="Jump to a subject">
+      <ul class="cth-subject-links">
+        {{ range site.Data.navigation }}
+          <li><a href="#{{ .title | anchorize }}">{{ .title }}</a></li>
+        {{ end }}
+      </ul>
+    </nav>
+    {{ range site.Data.navigation }}
+      <section>
+        <h2 id="{{ .title | anchorize }}"><a href="{{ .path | relURL }}">{{ .title }}</a></h2>
+        <p>{{ .description }}</p>
+        {{ partial "cth-document-list.html" .documents }}
+        {{ with .areas }}
+          <div class="cth-area-grid">
+            {{ range . }}
+              <section>
+                <h3><a href="{{ .path | relURL }}">{{ .title }}</a></h3>
+                {{ partial "cth-document-list.html" .documents }}
+              </section>
+            {{ end }}
+          </div>
+        {{ end }}
+      </section>
+    {{ end }}
+  </div>
 </main>
 {{ end }}
