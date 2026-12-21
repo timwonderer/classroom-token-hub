@@ -251,11 +251,14 @@ def _my_coverage(client, at):
 
 def _logged_in(world, client):
     from tests.helpers.canonical_classroom import login_student
+    from tests.helpers.canonical_session import hold_session_open
 
     w = world()
     w.fund(PURCHASE - timedelta(hours=1), Decimal("40.00"))
     w.buy()
     login_student(client, w.student)
+    # The views below run over weeks of class time; the sign-in window is not what they test.
+    hold_session_open(client, w.student.user.id, until=PURCHASE + timedelta(days=400))
     return w
 
 

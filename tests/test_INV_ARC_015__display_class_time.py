@@ -24,6 +24,7 @@ from app.feats.purchase_insurance_feat import execute_purchase_insurance
 from app.models import Announcement
 from app.services.announcement_service import create_class_announcement
 from app.services.context_resolver import CanonicalContext
+from tests.helpers.canonical_session import hold_session_open
 from tests.helpers.temporal import class_day_bounds
 from app.utils.canonical_temporal_resolver import (
     CLASS_LEVEL_EVALUATION,
@@ -178,6 +179,8 @@ def test_INV_ARC_015__claim_date_picker_allows_the_class_today(client, app, monk
     tokyo_morning = _next_utc_2300(utc_now())
     class_today = _day(CLASS_LEVEL_EVALUATION, tokyo_morning, classroom.class_id)
     assert class_today != _day(SYSTEM_LEVEL_EVALUATION, tokyo_morning)
+    # Up to a day from now: keep the sign-in open that long, since its window is not what this tests.
+    hold_session_open(client, student.user.id, until=_next_utc_2300(tokyo_morning))
     with _pinned_clock(monkeypatch, tokyo_morning):
         page = client.get(f"/student/insurance/claim/{policy.policy_uuid}").get_data(as_text=True)
 

@@ -72,3 +72,22 @@ def set_canonical_context(
             db.session.flush()
 
     return resolved_nonce
+
+
+def hold_session_open(client, user_id: int, *, until) -> None:
+    """Keep an established session valid until ``until``, for tests that move the clock across days.
+
+    Sign-in opens a fixed window (SESSION_TIMEOUT_MINUTES for a student, DOM-IDEN-003 for a
+    teacher). A test about something that spans days, such as an item's expiry, would otherwise
+    have to sign in again at every pinned instant; this moves the window's end instead and
+    changes nothing else, so the session stays the one ``login_*`` established.
+    """
+    from app.session_lifetime import SESSION_EXPIRES_AT_KEY
+
+    key = f"hold-session:{user_id}:{until.isoformat()}"
+    with client.session_transaction() as sess, FEATContext("FEAT-IDEN-001", idempotency_key=key):
+        user = db.session.get(User, user_id)
+        user.current_session_expires_at = until
+        sess[SESSION_EXPIRES_AT_KEY] = until.isoformat()
+        db.session.flush()
+    db.session.commit()

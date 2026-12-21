@@ -10,7 +10,7 @@ keywords: [legal, license, privacy, terms, terms of service, privacy policy, att
 
 ## Using Classroom Token Hub
 
-Read the [Privacy & Data Handling Policy](/privacy) and [Terms of Service](/terms) on the public website.
+Read the [Privacy & Data Handling Policy](https://classroomtokenhub.com/privacy) and [Terms of Service](https://classroomtokenhub.com/terms) on the public website.
 
 ## Using the software
 

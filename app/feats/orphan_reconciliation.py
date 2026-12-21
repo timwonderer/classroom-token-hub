@@ -113,19 +113,19 @@ def exercise_orphan_sweep(simulator, *, tenant, calls, removals, seconds):
             or type(seconds) not in (float, int) or not isfinite(seconds) or seconds <= 0):
         raise PermissionError
     result = Counts()
-    deadline = monotonic() + seconds
+    budget_end = monotonic() + seconds  # a monotonic reading, not an instant (SPEC-TIME-001 exempts monotonic)
 
     def check():
         if simulator.exclusive(tenant) is not True or db.session().in_transaction():
             raise PermissionError
-        if monotonic() >= deadline or result.calls >= calls:
+        if monotonic() >= budget_end or result.calls >= calls:
             raise TimeoutError
 
     def inventory():
         check()
         result.calls += 1
-        snapshot = simulator.snapshot(deadline)
-        if monotonic() >= deadline:
+        snapshot = simulator.snapshot(budget_end)
+        if monotonic() >= budget_end:
             raise TimeoutError
         return _index(snapshot, tenant)
 
@@ -161,7 +161,7 @@ def exercise_orphan_sweep(simulator, *, tenant, calls, removals, seconds):
             result.calls += 1
             result.attempted += 1
             dispatched = True
-            if simulator.remove_exact(current[uid], deadline) is not True:
+            if simulator.remove_exact(current[uid], budget_end) is not True:
                 raise ValueError
             del current[uid]
             if inventory() != current or simulator.exclusive(tenant) is not True:

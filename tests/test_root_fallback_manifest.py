@@ -73,6 +73,8 @@ MUTATIONS = {
 
 @pytest.mark.parametrize("name", sorted(MUTATIONS))
 def test_e1_detects(host, name):
+    if name == "file owner" and os.geteuid() != 0:
+        pytest.skip("changing a file's owner needs root; the CI runner is not root")
     MUTATIONS[name](host)
     e1_fails(host)
 

@@ -22,6 +22,7 @@ from app.services.entitlement_read_service import (
 from tests.dom.entitlement.helpers import purchase_entitlement_item, use_entitlement_item
 from tests.helpers import temporal
 from tests.helpers.class_domain import enable_class_feature
+from tests.helpers.canonical_session import hold_session_open
 from tests.helpers.classroom_initializer import initialize_as_student
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 from tests.helpers.store_products import publish_store_product
@@ -69,6 +70,8 @@ def shop(client, app):
             )
         product = _publish(classroom, "Expiring pass", auto_expiry_days=3)
         db.session.commit()
+    # These tests run over days of class time; the student's sign-in window is not what they test.
+    hold_session_open(client, student.user.id, until=temporal.calendar_days_later(_BOUGHT_AT, 500))
     return classroom, student, product
 
 
