@@ -22,7 +22,7 @@ from app.services.entitlement_read_service import (
 from tests.dom.entitlement.helpers import purchase_entitlement_item, use_entitlement_item
 from tests.helpers import temporal
 from tests.helpers.class_domain import enable_class_feature
-from tests.helpers.canonical_session import hold_session_open
+from tests.helpers.canonical_classroom import login_student
 from tests.helpers.classroom_initializer import initialize_as_student
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 from tests.helpers.store_products import publish_store_product
@@ -70,13 +70,12 @@ def shop(client, app):
             )
         product = _publish(classroom, "Expiring pass", auto_expiry_days=3)
         db.session.commit()
-    # These tests run over days of class time; the student's sign-in window is not what they test.
-    hold_session_open(client, student.user.id, until=temporal.calendar_days_later(_BOUGHT_AT, 500))
     return classroom, student, product
 
 
 def _buy(client, student, product):
     with temporal.pinned_clock(_BOUGHT_AT):
+        login_student(client, student)  # a student's sign-in lasts SESSION_TIMEOUT_MINUTES
         response = purchase_entitlement_item(
             client, policy_uuid=product.policy_uuid, passphrase=student.passphrase,
         )
@@ -112,6 +111,7 @@ def test_expired_item_cannot_be_redeemed(client, app, shop):
         expires_at = temporal.calendar_days_later(_BOUGHT_AT, 3, class_id=classroom.class_id)
 
     with temporal.pinned_clock(temporal.shifted(expires_at, hours=1)):
+        login_student(client, student)
         response = use_entitlement_item(
             client, entitlement_id=entitlement_id, passphrase=student.passphrase,
         )
@@ -147,6 +147,7 @@ def test_request_made_before_expiry_is_left_to_the_teacher(client, app, shop):
         expires_at = temporal.calendar_days_later(_BOUGHT_AT, 3, class_id=classroom.class_id)
 
     with temporal.pinned_clock(temporal.shifted(expires_at, hours=-1)):
+        login_student(client, student)
         response = use_entitlement_item(client, entitlement_id=entitlement_id, passphrase=student.passphrase)
     assert response.get_json()["status"] == "success", response.get_json()
 
@@ -182,6 +183,7 @@ def test_my_items_lists_only_items_still_in_hand_once_each(client, app, shop):
         expires_at = temporal.calendar_days_later(_BOUGHT_AT, 3, class_id=classroom.class_id)
 
     with temporal.pinned_clock(temporal.shifted(expires_at, hours=1)):
+        login_student(client, student)
         items = _my_items(client)
 
     assert items.count("Keeper pass") >= 1
@@ -221,6 +223,7 @@ def test_expiry_refuses_an_item_whose_request_landed_after_the_sweep_read(client
     with app.app_context():
         expires_at = temporal.calendar_days_later(_BOUGHT_AT, 3, class_id=classroom.class_id)
     with temporal.pinned_clock(temporal.shifted(expires_at, hours=-1)):
+        login_student(client, student)
         response = use_entitlement_item(client, entitlement_id=entitlement_id, passphrase=student.passphrase)
     assert response.get_json()["status"] == "success", response.get_json()
 
