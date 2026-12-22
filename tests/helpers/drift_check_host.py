@@ -96,7 +96,7 @@ class DriftHost:
                          getgrall=lambda: list(self.groups.values()),
                          user_name=lambda u: "root" if u == self.uid else "other",
                          group_name=lambda g: "root" if g == self.gid else "other",
-                         signers_uid=self.uid)
+                         signers_uid=self.uid, trusted_uid=self.uid)
         self.checkout = self.path(self.h.app_dir)
         self.checkout.mkdir(parents=True)
         self.git("init", "-q")

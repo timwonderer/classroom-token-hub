@@ -224,14 +224,15 @@ do_deploy() {
   umask 022
   export PATH=/usr/sbin:/usr/bin:/sbin:/bin PIP_CONFIG_FILE=/dev/null PIP_NO_INPUT=1
   unset PYTHONPATH PYTHONHOME PYTHONSTARTUP PIP_INDEX_URL PIP_EXTRA_INDEX_URL GIT_DIR GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM LD_PRELOAD LD_LIBRARY_PATH
-  # SPEC-OPS-008 B8 and B10 (SOP-DEP-002 VII.A step 3): static state, before any root step. Any failure stops here.
-  /usr/bin/python3 -I -B "$RELEASE_GATE_DIR/drift_check.py" preflight "$revision" \
-    || fail "drift preflight did not pass; nothing was changed (SOP-DEP-002 VII.D.5.5)"
   verify_trusted_tree
   local bad
   bad=$(git config --file "$APP_DIR/.git/config" --name-only --list) || fail "untrusted: cannot read $APP_DIR/.git/config"
   bad=$(printf '%s\n' "$bad" | git_config_violations)
   [ -z "$bad" ] || fail "untrusted: $APP_DIR/.git/config sets $(printf '%s' "$bad" | tr '\n' ' ')"
+  # SPEC-OPS-008 B8 and B10 (SOP-DEP-002 VII.A step 3): static state, before any root step, and only after the
+  # trust checks above, because it reads the checkout with git. Any failure stops here.
+  /usr/bin/python3 -I -B "$RELEASE_GATE_DIR/drift_check.py" preflight "$revision" \
+    || fail "drift preflight did not pass; nothing was changed (SOP-DEP-002 VII.D.5.5)"
   cd "$APP_DIR"
   hardened_git fetch --no-tags origin "$revision"
   hardened_git reset --hard "$revision"

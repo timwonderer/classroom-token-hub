@@ -242,7 +242,10 @@ cutover. `guarded-deploy.sh` runs it twice on every release, and a failure stops
   from exactly `/usr/local/lib/systemd/system/classroom-economy.service`, with no drop-in loaded or waiting on disk
   and nothing newer on disk than what systemd loaded. B10: every hand-installed artifact matches the owner-signed
   artifact manifest (digest, owner, mode, no extended ACL, no symlink) and the repository copy at the deployed
-  revision. It also names any artifact that `<SHA>` changes, when `<SHA>` is already in the checkout.
+  revision, or an approved transition (below). Before git reads the checkout as root, `.git` must be root-owned,
+  unwritable by others, free of symlinks, and its config must set nothing that runs a program or fetches (B9);
+  git runs with every transport and lazy fetching disabled. It also names any artifact that `<SHA>` changes, when
+  `<SHA>` is already in the checkout. `guarded-deploy.sh` runs it after its own trust checks.
 - **`postflight <SHA>`**, after the restart (step 10). The checkout is at `<SHA>`; B8; B10 against `<SHA>`'s
   repository copies; the `cthapp` account (B1); the effective properties `systemctl show` reports (B1–B3, B5); and
   the identity, groups, capabilities and `NoNewPrivs` of every process in the service's cgroup (B4). A failure
@@ -311,6 +314,11 @@ fallback file) goes through these steps. A release that changes one fails its po
    ```
 
 5. **Check:** `drift_check.py preflight <SHA>` passes.
+
+When the artifacts change with a release, do steps 1–4 before that release, at its SHA. The deployed checkout
+is still at the previous release, so the preflight accepts an artifact that differs from it only when the release
+is exactly the signed manifest's revision, and names it as an approved transition. The postflight then checks it
+against the released SHA.
 
 Any production configuration change made outside a release or this procedure is drift (§VII.D.4). It is recorded
 and corrected before the next release.

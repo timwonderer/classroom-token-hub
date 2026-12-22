@@ -12,8 +12,11 @@ path with a fixed, minimal environment.
 Commands:
 
   preflight SHA        on the host, before any root step of the release of SHA. Static state only: the
-                       application may be running or stopped. B8, then B10 (installed artifacts match the signed
-                       manifest and the deployed checkout's repository copies). Reports, without failing, which
+                       application may be running or stopped. B8, then B10: installed artifacts match the signed
+                       manifest and the deployed checkout's repository copies, or, for an artifact the owner updated
+                       ahead of this release (VII.D.4), the release is exactly the manifest's signed revision. Before
+                       git reads the checkout as root, .git must be root-owned, unwritable by others and its config
+                       must set nothing that runs a program or fetches (B9). Reports, without failing, which
                        artifacts SHA changes when SHA is already present in the checkout.
   postflight SHA       on the host, after the release of SHA restarted the service. The checkout is at SHA; B8;
                        B10 against SHA's repository copies; B1-B3 effective properties; B4 for every process in
@@ -48,7 +51,14 @@ NAMESPACE = "cth-artifacts"
 PRINCIPAL = "cth-artifact-approver"
 MANIFEST_HEADER = "cth-artifact-manifest v1"
 SUBPROCESS_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C", "LC_ALL": "C", "HOME": "/nonexistent",
-                  "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
+                  "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_NO_LAZY_FETCH": "1",
+                  "GIT_TERMINAL_PROMPT": "0"}
+# Repository-config keys that make git run a program, read a path of the checkout's choosing, or fetch (a promisor
+# remote fetches missing objects lazily, through core.sshCommand or a remote helper). Any of them refuses.
+GIT_CONFIG_VIOLATION = re.compile(
+    r"core\.(hookspath|fsmonitor|sshcommand|gitproxy|pager|editor|askpass|alternaterefscommand)|filter\..*|diff\..*\.textconv"
+    r"|uploadpack\..*|include\..*|includeif\..*|extensions\..*|remote\..*\.(promisor|partialclonefilter|uploadpack|vcs)"
+    r"|url\..*|protocol\..*|credential\..*|http\..*|gpg\..*", re.IGNORECASE)
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 HEX64_RE = re.compile(r"[0-9a-f]{64}")
 PATH_RE = re.compile(r"/[A-Za-z0-9._/@+-]*")
@@ -91,6 +101,8 @@ ARTIFACTS = (
              "root", "root", 0o644, False),
 )
 
+ARTIFACTS_BY_PATH = {a.installed: a for a in ARTIFACTS}
+
 # SPEC-OPS-008 §VI B1-B3 and B5, as `systemctl show` reports them. Hardcoded, not read from the unit file, so a
 # repository change to the unit cannot weaken what this check requires (weakening is a SPEC amendment, §X).
 EFFECTIVE = {
@@ -132,6 +144,7 @@ class Host:
     user_name: object = lambda uid: pwd.getpwuid(uid).pw_name
     group_name: object = lambda gid: grp.getgrgid(gid).gr_name
     signers_uid: int = 0
+    trusted_uid: int = 0
     stdout: object = None
 
     def p(self, path):
@@ -169,7 +182,7 @@ def run(h, name, *args, stdin=b"", cwd="/"):
 def git(h, *args):
     """Read-only git in the deployed checkout. Hooks, fsmonitor, filters and textconv never run for these reads."""
     rc, out = run(h, "git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
-                  "-c", "protocol.file.allow=never", "-c", f"safe.directory={h.p(h.app_dir)}", "-C", h.p(h.app_dir), *args)
+                  "-c", "protocol.allow=never", "-c", "core.sshCommand=/bin/false", "-c", f"safe.directory={h.p(h.app_dir)}", "-C", h.p(h.app_dir), *args)
     return rc, out
 
 
@@ -331,6 +344,36 @@ def repo_blob_digest(h, revision, repo_path):
     return sha256_bytes(out)
 
 
+def check_checkout(h):
+    """Before git reads the checkout as root: .git is root-owned, not writable by anyone else, holds no symlink, and
+    its config sets nothing that runs a program or fetches (SPEC-OPS-008 B9). Runs before any other git call."""
+    top = h.p(h.app_dir + "/.git")
+    try:
+        st = os.lstat(top)
+    except OSError:
+        raise Fail("B9", "the deployed checkout has no .git directory") from None
+    if not stat.S_ISDIR(st.st_mode):
+        raise Fail("B9", "the deployed checkout's .git is not a directory")
+
+    def onerror(err):
+        raise Fail("B9", "the deployed checkout's .git cannot be read")
+    entries = [top]
+    for dirpath, dirs, files in os.walk(top, onerror=onerror):
+        entries += [os.path.join(dirpath, x) for x in dirs + files]
+    for path in entries:
+        s = os.lstat(path)
+        if stat.S_ISLNK(s.st_mode):
+            raise Fail("B9", f"{path[len(h.root):]} is a symlink")
+        if s.st_uid != h.trusted_uid or stat.S_IMODE(s.st_mode) & 0o022:
+            raise Fail("B9", f"{path[len(h.root):]} is not owned by root or is group- or world-writable")
+    rc, out = run(h, "git", "config", "--file", top + "/config", "--name-only", "--list")
+    if rc != 0:
+        raise Fail("B9", "the deployed checkout's git config cannot be read")
+    bad = sorted(n for n in out.decode("utf-8", "replace").split() if GIT_CONFIG_VIOLATION.fullmatch(n))
+    if bad:
+        raise Fail("B9", "the deployed checkout's git config sets " + " ".join(bad))
+
+
 def deployed_head(h):
     rc, out = git(h, "rev-parse", "--verify", "HEAD^{commit}")
     head = out.decode("ascii", "replace").strip()
@@ -339,13 +382,22 @@ def deployed_head(h):
     return head
 
 
-def check_b10_repo(h, entries, revision):
-    """After a release, every repository-backed artifact matches that release's repository copy."""
+def check_b10_repo(h, entries, revision, approved=None, candidate=None):
+    """Every repository-backed artifact matches the repository copy at `revision`.
+
+    At preflight, `revision` is the deployed revision. An artifact that differs from it is accepted only as an
+    approved transition: the owner installed it from the signed manifest's revision `approved` and verified it
+    there off-host (VII.D.4), and the release being made is exactly that revision. Returns the transitioning paths.
+    """
+    pending = []
     for a in ARTIFACTS:
-        if (a.installed in entries and a.repo != "-"
-                and entries[a.installed]["sha256"] != repo_blob_digest(h, revision, a.repo)):
-            raise Fail("B10", f"{a.installed} differs from {a.repo} at {revision}; "
-                              "install it through the artifact-update procedure (SOP-DEP-002 VII.D.4)")
+        if a.installed in entries and a.repo != "-" and entries[a.installed]["sha256"] != repo_blob_digest(h, revision, a.repo):
+            pending.append(a.installed)
+    if pending and (approved is None or candidate != approved):
+        raise Fail("B10", f"{pending[0]} differs from {ARTIFACTS_BY_PATH[pending[0]].repo} at {revision}"
+                          + (f", and the release is not the manifest's approved revision {approved}" if approved else "")
+                          + "; install it through the artifact-update procedure (SOP-DEP-002 VII.D.4)")
+    return pending
 
 
 def candidate_changes(h, entries, sha):
@@ -477,10 +529,14 @@ def cmd_preflight(h, sha):
     sha = _sha(sha)
     check_b8(h)
     say(h, "drift-check: preflight B8 PASS")
-    _, entries = check_b10_manifest(h)
+    revision, entries = check_b10_manifest(h)
+    check_checkout(h)
     head = deployed_head(h)
-    check_b10_repo(h, entries, head)
+    pending = check_b10_repo(h, entries, head, approved=revision, candidate=sha)
     say(h, f"drift-check: preflight B10 PASS (installed artifacts match the signed manifest and the checkout at {head})")
+    if pending:
+        say(h, "drift-check: preflight note: approved artifact transition to " + sha + ": " + " ".join(pending)
+            + " installed from the signed manifest's revision ahead of the release; the postflight checks them against it")
     changed = candidate_changes(h, entries, sha)
     if changed is None:
         say(h, f"drift-check: preflight note: {sha} is not in the checkout yet; its artifact changes were not checked")
@@ -494,6 +550,7 @@ def cmd_preflight(h, sha):
 
 def cmd_postflight(h, sha):
     sha = _sha(sha)
+    check_checkout(h)
     head = deployed_head(h)
     if head != sha:
         raise Fail("release", f"the checkout is at {head}, not {sha}")
