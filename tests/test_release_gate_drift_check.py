@@ -230,23 +230,93 @@ def test_b10_a_listed_fallback_artifact_must_stay_installed(host):
 
 def test_b10_an_artifact_the_deployed_release_changed_fails_until_installed(host):
     (host.checkout / "infra/production/classroom-economy.service").write_text("the unit, changed\n")
-    host.commit("unit change")   # deployed without the artifact-update procedure
-    out = fails(host, "preflight", "B10")
+    deployed = host.commit("unit change")   # deployed without the artifact-update procedure
+    out = fails(host, "preflight", "B10", sha=deployed)
     assert "artifact-update procedure" in out
 
 
-def test_b10_the_artifact_update_procedure_clears_it(host):
+def _update_unit_ahead_of_release(host):
+    """VII.D.4 before the release: the owner installs the new unit from the merged SHA and signs a manifest at it.
+    The deployed checkout is still at the previous release."""
     (host.checkout / "infra/production/classroom-economy.service").write_text("the unit, changed\n")
     new = host.commit("unit change")
     host.install(host.artifact(UNIT))
+    host.git("checkout", "-q", host.sha)
     host.sign_manifest(host.manifest_bytes(new))
+    return new
+
+
+def test_b10_an_approved_transition_passes_preflight_for_exactly_that_revision(host):
+    new = _update_unit_ahead_of_release(host)
     rc, out = host.run("preflight", new)
     assert rc == 0, out
+    assert f"approved artifact transition to {new}: {UNIT}" in out
+
+
+def test_b10_an_approved_transition_refuses_any_other_release(host):
+    _update_unit_ahead_of_release(host)
+    out = fails(host, "preflight", "B10", sha="b" * 40)
+    assert "is not the manifest's approved revision" in out
+
+
+def test_b10_an_approved_transition_passes_postflight_once_released(host):
+    new = _update_unit_ahead_of_release(host)
+    host.git("checkout", "-q", new)
+    rc, out = host.run("postflight", new)
+    assert rc == 0, out
+
+
+def test_b10_an_unapproved_installed_change_is_not_a_transition(host):
+    (host.checkout / "infra/production/classroom-economy.service").write_text("the unit, changed\n")
+    new = host.commit("unit change")
+    host.git("checkout", "-q", host.sha)
+    host.install(host.artifact(UNIT), "the unit, changed\n")   # installed, but the manifest still names the old revision and old digest
+    rc, out = host.run("preflight", new)
+    assert rc == 1 and "does not match the signed manifest" in out
 
 
 def test_b10_an_unreadable_checkout_fails_closed(host):
     shutil.rmtree(host.checkout / ".git")
-    fails(host, "preflight", "B10")
+    fails(host, "preflight", "B9")
+
+
+# ---- B9: the checkout is trusted before git reads it as root -------------------------------------------------
+
+@pytest.mark.parametrize("key,value", [
+    ("core.sshCommand", "/tmp/x"), ("core.hooksPath", "/tmp"), ("core.fsmonitor", "/tmp/x"),
+    ("extensions.partialClone", "origin"), ("remote.origin.promisor", "true"), ("include.path", "/tmp/c"),
+    ("filter.lfs.smudge", "x"), ("url.ssh://evil/.insteadOf", "https://"), ("credential.helper", "x"),
+])
+def test_b9_a_checkout_config_that_runs_or_fetches_refuses(host, key, value):
+    host.git("config", key, value)
+    out = fails(host, "preflight", "B9")
+    assert "git config sets" in out
+    assert value not in out
+
+
+def test_b9_a_group_writable_git_entry_refuses(host):
+    (host.checkout / ".git/config").chmod(0o664)
+    out = fails(host, "preflight", "B9")
+    assert ".git/config" in out
+
+
+def test_b9_a_symlink_in_git_refuses(host):
+    (host.checkout / ".git/hooks/pre-commit").symlink_to("/tmp/x")
+    fails(host, "preflight", "B9")
+
+
+def test_b9_runs_before_any_other_git_call(host, monkeypatch):
+    host.git("config", "core.sshCommand", "/tmp/x")
+    calls = []
+    real = dc.run
+    monkeypatch.setattr(dc, "run", lambda h, name, *a, **k: (calls.append((name, a[:1])), real(h, name, *a, **k))[1])
+    fails(host, "postflight", "B9")
+    assert [c for c in calls if c[0] == "git"] == [("git", ("config",))]
+
+
+def test_b9_git_reads_cannot_reach_a_transport():
+    assert "protocol.allow=never" in Path(dc.__file__).read_text()
+    assert dc.SUBPROCESS_ENV["GIT_NO_LAZY_FETCH"] == "1"
 
 
 # ---- postflight ----------------------------------------------------------------------------------------------
@@ -410,11 +480,11 @@ def test_output_never_carries_artifact_content(host):
 
 # ---- the release path ---------------------------------------------------------------------------------------
 
-def test_guarded_deploy_runs_preflight_before_any_root_step_and_postflight_after_restart():
+def test_guarded_deploy_runs_preflight_after_the_trust_checks_before_any_root_step_and_postflight_after_restart():
     text = (Path(dc.__file__).parent / "guarded-deploy.sh").read_text()
     body = text[text.index("do_deploy() {"):]
     order = [m.start() for m in (re.search(p, body) for p in (
-        r"drift_check\.py\" preflight", r"\n  verify_trusted_tree", r"hardened_git fetch",
+        r"\n  verify_trusted_tree", r"git_config_violations", r"drift_check\.py\" preflight", r"hardened_git fetch",
         r"systemctl restart classroom-economy", r"drift_check\.py\" postflight", r"echo \"Released exact"))]
     assert order == sorted(order)
 
