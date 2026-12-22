@@ -11,6 +11,7 @@ ship tracker had done its job.
 
 ## Why these were archived
 
+- [`DOCS_PLATFORM_ROADMAP.md`](DOCS_PLATFORM_ROADMAP.md) — the documentation platform transition plan, archived 2026-12-21. SOP-DOC-000 §X describes the current publication model.
 - `POST_LAUNCH_TRACKER_2026.md` — the post-launch tracker, archived 2026-10-22. It called itself canonical but was last brought up to date for v2.1.1, while releases ran on to v2.3.0 and their follow-ups landed in each release record instead. Its open items were re-verified against `main` and filed as issues #1635–#1659 (two folded into #1505 and #1507). The backlog now lives in GitHub Issues and the CTH Backlog project.
 - `DOMAIN_PROGRESS_MATRIX_2026.md` — the previous canonical tracker. Last updated 2026-08-20 and
   materially wrong by 2026-09-03: it listed Interpretation, Operations, and Support as NOT STARTED
