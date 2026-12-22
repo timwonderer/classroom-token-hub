@@ -266,6 +266,31 @@ def test_b10_an_approved_transition_passes_postflight_once_released(host):
     assert rc == 0, out
 
 
+def test_b10_an_artifact_new_in_the_release_passes_as_an_approved_transition(host):
+    """The first release that carries drift_check.py: the deployed revision does not have the file yet."""
+    path = host.checkout / "infra/release-gate/drift_check.py"
+    path.unlink()
+    old = host.commit("before the checker existed")
+    path.write_text("reviewed copy of infra/release-gate/drift_check.py\n")
+    new = host.commit("add the checker")
+    host.git("checkout", "-q", old)
+    host.sign_manifest(host.manifest_bytes(new))
+    rc, out = host.run("preflight", new)
+    assert rc == 0, out
+    assert "/root/release-gate/drift_check.py" in out.split("approved artifact transition", 1)[1]
+    out = fails(host, "preflight", "B10", sha="c" * 40)   # any other release is refused
+    host.git("checkout", "-q", new)
+    rc, out = host.run("postflight", new)
+    assert rc == 0, out
+
+
+def test_b10_an_artifact_missing_at_the_released_revision_fails_postflight(host):
+    (host.checkout / "infra/release-gate/drift_check.py").unlink()
+    gone = host.commit("checker removed")
+    out = fails(host, "postflight", "B10", sha=gone)
+    assert "is not in the checkout at" in out
+
+
 def test_b10_an_unapproved_installed_change_is_not_a_transition(host):
     (host.checkout / "infra/production/classroom-economy.service").write_text("the unit, changed\n")
     new = host.commit("unit change")

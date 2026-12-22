@@ -337,9 +337,12 @@ def check_b10_manifest(h):
     return revision, entries
 
 
-def repo_blob_digest(h, revision, repo_path):
+def repo_blob_digest(h, revision, repo_path, missing_ok=False):
+    """sha256 of a file at a revision of the checkout. None when it is not there and `missing_ok`."""
     rc, out = git(h, "cat-file", "blob", f"{revision}:{repo_path}")
     if rc != 0:
+        if missing_ok:
+            return None
         raise Fail("B10", f"{repo_path} is not in the checkout at {revision}")
     return sha256_bytes(out)
 
@@ -391,7 +394,10 @@ def check_b10_repo(h, entries, revision, approved=None, candidate=None):
     """
     pending = []
     for a in ARTIFACTS:
-        if a.installed in entries and a.repo != "-" and entries[a.installed]["sha256"] != repo_blob_digest(h, revision, a.repo):
+        # An artifact the deployed revision does not have yet (a new one) differs from it, so it too can only pass
+        # as an approved transition.
+        if (a.installed in entries and a.repo != "-"
+                and entries[a.installed]["sha256"] != repo_blob_digest(h, revision, a.repo, missing_ok=approved is not None)):
             pending.append(a.installed)
     if pending and (approved is None or candidate != approved):
         raise Fail("B10", f"{pending[0]} differs from {ARTIFACTS_BY_PATH[pending[0]].repo} at {revision}"
