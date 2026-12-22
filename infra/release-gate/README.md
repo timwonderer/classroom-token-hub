@@ -233,10 +233,93 @@ that lock.
 
 To stop using the artifact, remove the drop-in and restart. The service then serves the guides in its checkout.
 
+## Drift check (SPEC-OPS-008 B8 and B10)
+
+`drift_check.py` checks the hand-installed state that the release path depends on, after the service-account
+cutover. `guarded-deploy.sh` runs it twice on every release, and a failure stops the release:
+
+- **`preflight <SHA>`**, before any root step (SOP-DEP-002 §VII.A step 3). B8: `classroom-economy.service` loads
+  from exactly `/usr/local/lib/systemd/system/classroom-economy.service`, with no drop-in loaded or waiting on disk
+  and nothing newer on disk than what systemd loaded. B10: every hand-installed artifact matches the owner-signed
+  artifact manifest (digest, owner, mode, no extended ACL, no symlink) and the repository copy at the deployed
+  revision. It also names any artifact that `<SHA>` changes, when `<SHA>` is already in the checkout.
+- **`postflight <SHA>`**, after the restart (step 10). The checkout is at `<SHA>`; B8; B10 against `<SHA>`'s
+  repository copies; the `cthapp` account (B1); the effective properties `systemctl show` reports (B1–B3, B5); and
+  the identity, groups, capabilities and `NoNewPrivs` of every process in the service's cgroup (B4). A failure
+  fails the release run, and Access stays closed.
+
+The operator also runs the preflight by hand at step 3, before closing the gate:
+`/usr/bin/python3 -I -B /root/release-gate/drift_check.py preflight <SHA>`.
+
+Its output names paths, checks and results only. It never prints file content, an environment value or a
+credential-derived digest. The artifact digests it prints are of reviewed repository files and units.
+
+**Limits.** It runs on the same host, as root, as what it checks, and it establishes state only when it runs. The
+systemd values it reads are confirmed by the staging rehearsal, not by the repository tests.
+
+### One-time install, at the cutover
+
+1. **Approver key, on the Mac mini.** A key used only to sign artifact manifests:
+
+   ```bash
+   ssh-keygen -t ed25519 -f ~/cth-backup/artifact_approver_key -C cth-artifact-approver -N ''
+   scp ~/cth-backup/artifact_approver_key.pub root@cth:/tmp/artifact_approver_key.pub
+   ```
+
+   Droplet, as root:
+
+   ```bash
+   printf 'cth-artifact-approver namespaces="cth-artifacts" %s\n' "$(cut -d' ' -f1-2 < /tmp/artifact_approver_key.pub)" \
+     > /root/release-gate/artifact_signers
+   chmod 600 /root/release-gate/artifact_signers
+   rm -f /tmp/artifact_approver_key.pub
+   ```
+
+2. **Install `drift_check.py`** with the other gate scripts (step 3 above), root-owned 0700:
+   `install -m 0700 -o root -g root /tmp/drift_check.py /root/release-gate/drift_check.py`.
+
+3. **Sign the first manifest** through the artifact-update procedure below, once every artifact is installed.
+
+### Artifact-update procedure (SOP-DEP-002 §VII.D.4)
+
+Every change to a hand-installed artifact (the production unit, a gate script, `drift_check.py` itself, or a root
+fallback file) goes through these steps. A release that changes one fails its postflight until they are done.
+
+1. **Install** each changed artifact from the repository at the merged SHA, with the owner and mode
+   `drift_check.py` lists for it.
+2. **Write the new manifest on the droplet:**
+   `/usr/bin/python3 -I -B /root/release-gate/drift_check.py manifest <SHA>`. It writes
+   `/root/release-gate/artifacts.manifest.new` and prints it.
+3. **Verify off-host.** Copy the `.new` file to the Mac mini. In a clean checkout of this repository at `<SHA>`:
+   `python3 -I -B infra/release-gate/drift_check.py verify-manifest --repo . artifacts.manifest.new`. Every
+   repository-backed artifact must match. The rendered fallback unit is not in the repository: compare its digest
+   with the file `cth_fallback.py render-unit` produced. For a change to `drift_check.py` or a gate script itself,
+   this off-host check is the verification for that change, and the record says so.
+4. **Sign off-host and install:**
+
+   ```bash
+   ssh-keygen -Y sign -f ~/cth-backup/artifact_approver_key -n cth-artifacts artifacts.manifest.new
+   scp artifacts.manifest.new artifacts.manifest.new.sig root@cth:/tmp/
+   ```
+
+   Droplet, as root:
+
+   ```bash
+   install -m 0600 /tmp/artifacts.manifest.new /root/release-gate/artifacts.manifest
+   install -m 0600 /tmp/artifacts.manifest.new.sig /root/release-gate/artifacts.manifest.sig
+   rm -f /tmp/artifacts.manifest.new /tmp/artifacts.manifest.new.sig /root/release-gate/artifacts.manifest.new
+   ```
+
+5. **Check:** `drift_check.py preflight <SHA>` passes.
+
+Any production configuration change made outside a release or this procedure is drift (§VII.D.4). It is recorded
+and corrected before the next release.
+
 ## What's deliberately not in this repository
 
 `/root/release-gate/guarded-deploy.sh` and `/root/release-gate/guarded-ci.sh` (the installed copies),
-`/root/release-gate/allowed_signers`, `~/cth-backup/evidence_signing_key` on the Mac mini, and
+`/root/release-gate/allowed_signers`, `/root/release-gate/artifact_signers`, the signed artifact manifest,
+`~/cth-backup/evidence_signing_key` and `~/cth-backup/artifact_approver_key` on the Mac mini, and
 `~/cth-backup/release_deploy_key` (private half) on the Mac mini never appear in git — nor does the
 `RELEASE_DEPLOY_KEY` secret value, which only GitHub and the Mac mini ever hold. The files in this repo
 are the reviewable source for step 3 above, kept in sync by hand. If either drifts from what's actually

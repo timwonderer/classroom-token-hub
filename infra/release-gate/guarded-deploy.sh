@@ -224,6 +224,9 @@ do_deploy() {
   umask 022
   export PATH=/usr/sbin:/usr/bin:/sbin:/bin PIP_CONFIG_FILE=/dev/null PIP_NO_INPUT=1
   unset PYTHONPATH PYTHONHOME PYTHONSTARTUP PIP_INDEX_URL PIP_EXTRA_INDEX_URL GIT_DIR GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM LD_PRELOAD LD_LIBRARY_PATH
+  # SPEC-OPS-008 B8 and B10 (SOP-DEP-002 VII.A step 3): static state, before any root step. Any failure stops here.
+  /usr/bin/python3 -I -B "$RELEASE_GATE_DIR/drift_check.py" preflight "$revision" \
+    || fail "drift preflight did not pass; nothing was changed (SOP-DEP-002 VII.D.5.5)"
   verify_trusted_tree
   local bad
   bad=$(git config --file "$APP_DIR/.git/config" --name-only --list) || fail "untrusted: cannot read $APP_DIR/.git/config"
@@ -254,6 +257,10 @@ do_deploy() {
     "$APP_DIR/venv/bin/python" -I "$APP_DIR/venv/bin/flask" db upgrade
   systemctl restart classroom-economy
   systemctl is-active --quiet classroom-economy
+  # Postflight (SOP-DEP-002 VII.A step 10): B8, B10 against this release, B1-B5 effective properties, B4 for
+  # every service process. A failure fails the release run, and Access stays closed.
+  /usr/bin/python3 -I -B "$RELEASE_GATE_DIR/drift_check.py" postflight "$revision" \
+    || fail "drift postflight did not pass; keep Access closed (SOP-DEP-002 VII.D.3)"
   echo "Released exact revision $revision"
 }
 
