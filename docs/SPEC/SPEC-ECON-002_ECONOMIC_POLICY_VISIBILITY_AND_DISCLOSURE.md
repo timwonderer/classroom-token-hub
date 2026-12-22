@@ -4,7 +4,7 @@
 |---|---|---|---|---|
 | SPEC-ECON-002 | 2.2 | 2026-09-30 | 2.1 | Constitutional |
 
-# I. Purpose
+## I. Purpose
 
 This specification defines constitutional visibility and disclosure requirements for economic policy state within Classroom Token Hub (CTH).
 
@@ -19,7 +19,7 @@ Economic policy visibility is treated as constitutional economic legitimacy infr
 
 ---
 
-# II. Scope
+## II. Scope
 
 This specification governs:
 - active policy visibility,
@@ -40,7 +40,7 @@ This specification applies to:
 
 ---
 
-# III. Governing Authority
+## III. Governing Authority
 
 This specification is subordinate to:
 - INV-CORE-000
@@ -64,9 +64,9 @@ its currency amount is not sufficient disclosure.
 
 ---
 
-# IV. Constitutional Visibility Principles
+## IV. Constitutional Visibility Principles
 
-## ECON-VIS-001 — Future Economic Law Must Be Visible
+### ECON-VIS-001 — Future Economic Law Must Be Visible
 
 Pending economic policy versions are considered publicly announced future economic law.
 
@@ -79,7 +79,7 @@ Hidden future economic obligations are constitutionally prohibited.
 
 ---
 
-## ECON-VIS-002 — Economic Systems Must Be Explainable
+### ECON-VIS-002 — Economic Systems Must Be Explainable
 
 Students and teachers MUST be able to determine:
 - current economic law,
@@ -92,7 +92,7 @@ Economic governance MUST remain operationally understandable.
 
 ---
 
-## ECON-VIS-003 — Operational Domains Must Surface Relevant Future Policy
+### ECON-VIS-003 — Operational Domains Must Surface Relevant Future Policy
 
 Operational domains consuming economic policy MUST expose relevant pending future economic state.
 
@@ -105,7 +105,7 @@ Operational domains MUST NOT conceal pending policy changes relevant to affected
 
 ---
 
-## ECON-VIS-004 — Visibility Must Be Contextual
+### ECON-VIS-004 — Visibility Must Be Contextual
 
 Future economic state SHOULD appear through:
 - relevant operational surfaces,
@@ -117,7 +117,7 @@ Visibility MUST remain contextually discoverable.
 
 ---
 
-# V. Teacher Visibility Requirements
+## V. Teacher Visibility Requirements
 
 Teachers MUST be able to view:
 - current policy state,
@@ -134,7 +134,7 @@ Teachers MUST be able to:
 
 ---
 
-# VI. Student Visibility Requirements
+## VI. Student Visibility Requirements
 
 Affected students MUST be able to view:
 - future recurring obligations,
@@ -147,7 +147,7 @@ Students MUST NOT experience hidden future economic changes without prior visibi
 
 ---
 
-# VII. Pending Policy Disclosure Requirements
+## VII. Pending Policy Disclosure Requirements
 
 Pending policy versions MUST display:
 
@@ -161,9 +161,9 @@ Pending policy versions MUST display:
 
 ---
 
-# VIII. Operational Domain Requirements
+## VIII. Operational Domain Requirements
 
-## 1. Rent Domain
+### 1. Rent Domain
 
 Pending rent policy changes MUST appear:
 - above rent overview surfaces,
@@ -185,7 +185,7 @@ Pending Next-Cycle Rent: $1,200  (Effective: next rent cycle)
 
 ---
 
-## 2. Insurance Domain
+### 2. Insurance Domain
 
 Pending insurance policy changes MUST appear:
 - beside active policy listings,
@@ -207,7 +207,7 @@ Pending Renewal Premium:  $180  (Effective: next renewal boundary)
 
 ---
 
-## 3. Banking Domain
+### 3. Banking Domain
 
 Pending banking policy changes MUST appear:
 - within savings/APY informational surfaces,
@@ -220,7 +220,7 @@ Displayed information MUST include:
 
 ---
 
-## 4. Payroll Domain
+### 4. Payroll Domain
 
 Payroll-governing changes (e.g., hourly pay rate) made during an open economic cycle are `payroll_settings` rows whose `effective_date` is the class's next payroll date (`DOM-CLASS-003` §VII, `DOM-POL-001` §VI.2). They are pending until that date and in force from it; nothing activates them. *(2.2, operator ruling 2026-09-30: the earlier text described them as pending policy transitions, a mechanism that was never authorized and is retired.)*
 
@@ -244,7 +244,7 @@ Pending Next-Cycle Hourly Pay: $14.00  (Applies next payroll cycle)
 
 ---
 
-# IX. Policy State Visibility
+## IX. Policy State Visibility
 
 Teachers MUST be able to distinguish:
 - pending policy versions,
@@ -257,7 +257,7 @@ Superseded and cancelled policy changes MUST remain historically visible.
 
 ---
 
-# X. Disclosure Constraints
+## X. Disclosure Constraints
 
 The system SHALL NOT:
 - conceal pending economic obligations,
@@ -268,7 +268,7 @@ The system SHALL NOT:
 
 ---
 
-# XI. Relationship to DOM-ITR
+## XI. Relationship to DOM-ITR
 
 DOM-ITR governs:
 - interpretive presentation,
@@ -282,7 +282,7 @@ This specification governs:
 
 ---
 
-# XII. Relationship to FEAT Layer
+## XII. Relationship to FEAT Layer
 
 FEAT layer:
 - orchestrates execution,
@@ -295,7 +295,7 @@ This specification governs:
 
 ---
 
-# XIII. Relationship to Operational Domains
+## XIII. Relationship to Operational Domains
 
 Operational domains:
 - consume active policy,
@@ -308,7 +308,7 @@ Operational domains MUST NOT:
 
 ---
 
-# XIV. Architectural Outcome
+## XIV. Architectural Outcome
 
 This specification establishes:
 - visible future economic law,

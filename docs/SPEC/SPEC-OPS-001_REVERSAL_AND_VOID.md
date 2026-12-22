@@ -316,7 +316,7 @@ Obligation provenance is terminal and overrides ordinary Store/Entitlement corre
 
 ## VII. Obligation Provenance — Absolute Finality
 
-# OBLIGATION-RELATED = NO REVERSAL, NO VOID
+### OBLIGATION-RELATED = NO REVERSAL, NO VOID
 
 This rule is absolute.
 

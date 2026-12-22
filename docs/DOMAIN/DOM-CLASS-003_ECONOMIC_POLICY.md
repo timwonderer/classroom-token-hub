@@ -4,7 +4,7 @@
 |---|---|---|---|---|
 | DOM-CLASS-003 | 2.7 | 2026-10-25 | 2.6 | Constitutional |
 
-# I. Purpose
+## I. Purpose
 
 This specification defines the constitutional governance model for class economics within Classroom Token Hub (CTH).
 
@@ -21,7 +21,7 @@ This specification establishes:
 
 ---
 
-# II. Scope
+## II. Scope
 
 This specification governs:
 - how economic policy evolves in its owning tables,
@@ -40,7 +40,7 @@ This specification applies to the creation of domain-specific rows due to rebala
 
 ---
 
-# III. Authority Hierarchy
+## III. Authority Hierarchy
 
 This specification is subordinate to:
 - INV-CORE-000
@@ -69,7 +69,7 @@ This specification does NOT define:
 
 `SPEC-ECON-001` and `SPEC-ECON-002` remain authoritative for savings interest behavior and policy visibility behavior, respectively.
 
-## Related Documents
+### Related Documents
 
 - `docs/DOMAIN/DOM-CLASS-002_CLASS_ECONOMY_GOVERNANCE.md` — class economy facts and supported modes
 - `docs/SPEC/SPEC-ECON-001_SAVINGS_INTEREST_ACCRUAL_AND_DISBURSEMENT_SPECIFICATION.md` — savings interest accrual and disbursement behavior
@@ -80,9 +80,9 @@ This specification does NOT define:
 
 ---
 
-# IV. Constitutional Principles
+## IV. Constitutional Principles
 
-## ECON-CONST-001 — Economic Policy Evolution Is Append-Only
+### ECON-CONST-001 — Economic Policy Evolution Is Append-Only
 
 Class economics MUST evolve by appending rows to the owning domain's table (§V), each carrying the instant from which it governs (§VII).
 
@@ -98,7 +98,7 @@ This includes:
 
 ---
 
-## ECON-CONST-002 — Economic Policy Versions Are Immutable
+### ECON-CONST-002 — Economic Policy Versions Are Immutable
 
 Economics policy versions represent constitutional class-economy truth.
 
@@ -113,7 +113,7 @@ Previously active policy versions MUST NOT be modified after replacement.
 
 ---
 
-## ECON-CONST-003 — Future Economic Law Must Be Visible
+### ECON-CONST-003 — Future Economic Law Must Be Visible
 
 Pending policy versions are considered publicly announced future economic law.
 
@@ -126,7 +126,7 @@ Hidden future economic state is prohibited.
 
 ---
 
-## ECON-CONST-004 — Operational Domains Own Boundary Legality
+### ECON-CONST-004 — Operational Domains Own Boundary Legality
 
 Economics policy governance MUST NOT interpret operational timing legality.
 
@@ -144,7 +144,7 @@ Examples:
 
 ---
 
-## ECON-CONST-005 — Policy Governance Owns Policy Lineage
+### ECON-CONST-005 — Policy Governance Owns Policy Lineage
 
 Class economics governance remains sole authority over:
 - the rule that selects the row in force at an instant (§VII),
@@ -155,7 +155,7 @@ The lineage itself is the owning domain's append-only table (§V). No domain rew
 
 ---
 
-## ECON-CONST-006 — Economic Law Must Be Deterministic
+### ECON-CONST-006 — Economic Law Must Be Deterministic
 
 Future economic transitions MUST produce deterministic outcomes.
 
@@ -167,7 +167,7 @@ Policy activation behavior MUST NOT depend on:
 
 ---
 
-# V. Canonical Objects
+## V. Canonical Objects
 
 Economic policy lineage is held in the owning domain's own table. Each row is immutable once written; a change is a new row; the row's own identity (`policy_uuid`, or `economic_version_id` for the Economic Engine) is its version (`DOM-POL-001` §VI.0).
 
@@ -185,7 +185,7 @@ The class-wide tables `policy_versions` and `policy_transitions` were retired by
 
 ---
 
-# VI. Policy States
+## VI. Policy States
 
 A recorded row is in exactly one of these states, determined by time alone:
 
@@ -199,7 +199,7 @@ There is no `applied`, `cancelled` or `failed` state and no transition row carry
 
 ---
 
-# VII. Activation Intent
+## VII. Activation Intent
 
 A change is recorded with the instant from which it governs:
 
@@ -222,7 +222,7 @@ Each owning domain states its boundary:
 - **Economic Engine** — no operational boundary is defined; a change governs from the `effective_at` it is saved with, immediate unless a later instant is given. Which version is in force is answered by one resolver only, the version with the greatest `effective_at` at or before the instant (owner ruling 2026-09-30). A `class_features` row records whether a feature is on; it is not a second answer to which engine version governs.
 - **Store prices** and **insurance definitions** — no later boundary; a new row governs new purchases at once, and every bill cycle or entitlement already created keeps the `policy_uuid` it froze.
 
-## Pending Next-Cycle Payroll-Governing Changes
+### Pending Next-Cycle Payroll-Governing Changes
 
 *Restated by operator ruling 2026-09-30 (v2.3). The earlier text recorded a payroll change as a pending transition row with `activation_mode = next_boundary`. That mechanism was never authorized and is retired (§V).*
 
@@ -241,7 +241,7 @@ Pending settings MUST be visible (§X): the teacher's payroll surface shows the 
 
 ---
 
-# VIII. Policy Supersession
+## VIII. Policy Supersession
 
 Supersession is expressed by recording, never by rewriting. When two rows of the same owning table and `class_id` claim the same effective instant, the one recorded later governs, and the tie-breaker when timestamps are equal is the table's documented total order (for `payroll_settings` and `economic_engine`: `effective_date`/`effective_at`, then `created_at`, then the row identity). Exactly one row governs each `class_id` at each instant.
 
@@ -249,7 +249,7 @@ Superseded rows remain as history and MUST NOT be deleted while any fact froze t
 
 ---
 
-# IX. Rebalance Governance
+## IX. Rebalance Governance
 
 A teacher-visible rebalance groups several economic changes into one review. It writes nothing of its own:
 
@@ -268,7 +268,7 @@ The teacher does not choose when a rebalanced change takes effect; its owning do
 
 ---
 
-# X. Visibility Requirements
+## X. Visibility Requirements
 
 Pending policy versions MUST remain visible through relevant operational surfaces.
 
@@ -286,26 +286,26 @@ Affected students MUST be able to view future policy changes affecting:
 
 ---
 
-# XI. Prohibited Architectural Patterns
+## XI. Prohibited Architectural Patterns
 
 The following patterns are constitutionally prohibited.
 
 ---
 
-## 1. Hidden Deferred Mutation
+### 1. Hidden Deferred Mutation
 
 Future economic state MUST NOT exist exclusively inside hidden delayed payloads or
 undocumented serialized fields.
 
 ---
 
-## 2. Direct Active Policy Mutation
+### 2. Direct Active Policy Mutation
 
 Active policy versions MUST NOT be mutated directly.
 
 ---
 
-## 3. Centralized Operational Timing Interpretation
+### 3. Centralized Operational Timing Interpretation
 
 Economics governance MUST NOT determine:
 - rent-cycle legality,
@@ -314,7 +314,7 @@ Economics governance MUST NOT determine:
 
 ---
 
-## 4. Mutable Singleton Policy Truth
+### 4. Mutable Singleton Policy Truth
 
 Economics governance MUST NOT rely on:
 - singleton mutable settings blobs,
@@ -324,7 +324,7 @@ Economics governance MUST NOT rely on:
 
 ---
 
-# XII. Relationship to Operational Domains
+## XII. Relationship to Operational Domains
 
 Operational domains:
 - consume the row in force, and freeze its identity on the facts they create,
@@ -338,7 +338,7 @@ Operational domains do NOT:
 
 ---
 
-# XIII. Relationship to FEAT Layer
+## XIII. Relationship to FEAT Layer
 
 FEAT layer:
 - orchestrates execution,
@@ -353,7 +353,7 @@ FEAT layer does NOT:
 
 ---
 
-# XIV. Relationship to DOM-OPS
+## XIV. Relationship to DOM-OPS
 
 DOM-OPS owns:
 - execution evidence,
@@ -366,7 +366,7 @@ DOM-OPS does NOT own economic policy truth.
 
 ---
 
-# XV. Architectural Outcome
+## XV. Architectural Outcome
 
 This model establishes:
 - append-only economic governance in the owning tables,
