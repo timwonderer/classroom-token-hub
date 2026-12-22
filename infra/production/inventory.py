@@ -167,7 +167,7 @@ def _name(fn, ident, attr):
 PROP_CHECKS = {
     "FragmentPath": PATH_RE, "WorkingDirectory": re.compile(r"(/[A-Za-z0-9._/@+-]*|~)?"), "ControlGroup": PATH_RE,
     "User": re.compile(NAME_RE.pattern + "|"), "Group": re.compile(NAME_RE.pattern + "|"),
-    "SupplementaryGroups": NAMELIST_RE, "RuntimeDirectory": NAMELIST_RE, "LogsDirectory": NAMELIST_RE,
+    "SupplementaryGroups": NAMELIST_RE, "RuntimeDirectory": NAMELIST_RE, "LogsDirectory": NAMELIST_RE, "StateDirectory": NAMELIST_RE,
     "ActiveState": ENUM["ActiveState"], "SubState": ENUM["SubState"], "UnitFileState": ENUM["UnitFileState"],
     "NoNewPrivileges": ENUM["yesno"], "PrivateTmp": ENUM["yesno"], "PrivateDevices": ENUM["yesno"], "PrivateIPC": ENUM["yesno"],
     "ProtectSystem": ENUM["ProtectSystem"], "ProtectHome": ENUM["ProtectHome"], "Restart": ENUM["Restart"],
@@ -412,7 +412,7 @@ def collect(out):
         emit_dists(out, a, *read_dists(venv))
     emit_authorized_keys(out, read_text("/root/.ssh/authorized_keys"))
     for p in ("/root/.ssh", "/root/.ssh/authorized_keys", GATE, "/srv/cth-docs", "/srv/cth-docs/current", "/srv/cth-docs/releases",
-              "/run/cth-student-setup", "/run/cth-student-setup/redis.sock", "/run/classroom-economy", "/var/log/classroom-economy",
+              "/run/cth-student-setup", "/run/cth-student-setup/redis.sock", "/run/classroom-economy", "/var/log/classroom-economy", "/var/lib/classroom-economy",
               "/etc/cth-student-setup/redis.conf", "/etc/systemd/system/cth-student-setup.service",
               "/etc/systemd/system/classroom-economy.service", "/usr/local/lib/systemd/system/classroom-economy.service",
               "/etc/systemd/system/classroom-economy.service.d"):

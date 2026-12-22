@@ -97,7 +97,7 @@ EFFECTIVE = {
     "User": "cthapp", "Group": "cthapp", "SupplementaryGroups": "cth-student-setup",
     "NoNewPrivileges": "yes", "ProtectSystem": "strict", "ProtectHome": "yes", "PrivateTmp": "yes",
     "PrivateDevices": "yes", "PrivateIPC": "yes", "UMask": "0077", "LimitCORE": "0", "CapabilityBoundingSet": "",
-    "StateDirectory": "", "ReadWritePaths": "",
+    "StateDirectory": "classroom-economy", "StateDirectoryMode": "0700", "ReadWritePaths": "",
 }
 
 
@@ -387,7 +387,7 @@ def check_properties(h):
         raise Fail("B3", f"{SERVICE} is {got['ActiveState'] or 'not reported'}, not active")
     for k, want in EFFECTIVE.items():
         if got[k].strip() != want:
-            raise Fail("B5" if k in ("StateDirectory", "ReadWritePaths") else "B3",
+            raise Fail("B5" if k in ("StateDirectory", "StateDirectoryMode", "ReadWritePaths") else "B3",
                        f"{k} is {got[k].strip() or 'empty'}, required {want or 'empty'}")
 
 
