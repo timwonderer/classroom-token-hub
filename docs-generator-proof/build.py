@@ -35,11 +35,10 @@ GROUPS = (
     ('REFERENCE', 'Reference', 'Developer vocabulary is normative; other references are informative.'),
     ('PRINCIPLES', 'Principles', 'Informative rationale for design decisions.'),
     ('self-hosting', 'Self-Hosting', 'Informative guidance for running an instance.'),
-    ('TRACKING', 'Tracking', 'Informative roadmap and domain plan template.'),
+    ('TRACKING', 'Tracking', 'Reusable domain implementation plan template.'),
 )
-# docs/TRACKING is working state; only these two durable files publish.
+# docs/TRACKING is working state; only the domain plan template publishes.
 PUBLISHABLE_TRACKING = frozenset({
-    'TRACKING/DOCS_PLATFORM_ROADMAP.md',
     'TRACKING/DOMAIN_IMPLEMENTATION_PLAN_TEMPLATE.md',
 })
 PUBLIC_ROOTS = frozenset(prefix for prefix, _, _ in GROUPS if prefix != 'TRACKING')

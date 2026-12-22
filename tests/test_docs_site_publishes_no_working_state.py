@@ -30,7 +30,6 @@ GOVERNED_PREFIXES = ("ops", "TRACKING")
 # The deliberate exceptions: durable enough for an outside developer to read.
 # Adding to this list is a decision about the public site, not a formality.
 PUBLISHABLE = {
-    "TRACKING/DOCS_PLATFORM_ROADMAP.md",
     "TRACKING/DOMAIN_IMPLEMENTATION_PLAN_TEMPLATE.md",
 }
 
@@ -99,11 +98,13 @@ def test_new_working_state_defaults_to_unpublished(tmp_path):
         "ops/audits/NEW_DEPLOYMENT_2026-10-01.md",
         "ops/evidence/run/pytest_full_summary.md",
         "TRACKING/DOCS_PLATFORM_ROADMAP.md",
+        "archive/v2-tracking-2026/DOCS_PLATFORM_ROADMAP.md",
+        "TRACKING/DOMAIN_IMPLEMENTATION_PLAN_TEMPLATE.md",
     ):
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("# Fixture")
     assert {p.as_posix() for p in BUILD.published_documents(tmp_path)} == {
         "INVARIANT/CORE/example.md",
-        "TRACKING/DOCS_PLATFORM_ROADMAP.md",
+        "TRACKING/DOMAIN_IMPLEMENTATION_PLAN_TEMPLATE.md",
     }

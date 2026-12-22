@@ -108,12 +108,13 @@ def test_missing_self_hosted_font_is_rejected(tmp_path):
 def test_publication_policy_excludes_new_working_state_and_user_guides(tmp_path):
     for name in ('INVARIANT/CORE/example.md', 'user-guides/help.md', 'ops/new.md',
                  'TRACKING/new.md', 'archive/old.md', 'unknown/new.md',
-                 'TRACKING/DOCS_PLATFORM_ROADMAP.md'):
+                 'TRACKING/DOCS_PLATFORM_ROADMAP.md',
+                 'TRACKING/DOMAIN_IMPLEMENTATION_PLAN_TEMPLATE.md'):
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('# Fixture')
     assert {p.as_posix() for p in published_documents(tmp_path)} == {
-        'INVARIANT/CORE/example.md', 'TRACKING/DOCS_PLATFORM_ROADMAP.md'}
+        'INVARIANT/CORE/example.md', 'TRACKING/DOMAIN_IMPLEMENTATION_PLAN_TEMPLATE.md'}
 
 
 def test_symlinked_source_outside_the_tree_is_rejected(tmp_path):
