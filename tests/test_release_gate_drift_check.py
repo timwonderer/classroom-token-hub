@@ -363,7 +363,8 @@ def test_postflight_refuses_a_checkout_at_another_revision(host):
     ("NoNewPrivileges", "no", "B3"), ("ProtectSystem", "full", "B3"), ("ProtectHome", "read-only", "B3"),
     ("PrivateTmp", "no", "B3"), ("PrivateDevices", "no", "B3"), ("PrivateIPC", "no", "B3"), ("UMask", "0022", "B3"),
     ("LimitCORE", "infinity", "B3"), ("CapabilityBoundingSet", "cap_net_bind_service", "B3"),
-    ("StateDirectory", "classroom-economy", "B5"), ("ReadWritePaths", "/opt/classroom-economy", "B5"),
+    ("StateDirectory", "", "B5"), ("StateDirectory", "classroom-economy other", "B5"), ("StateDirectoryMode", "0755", "B5"),
+    ("ReadWritePaths", "/opt/classroom-economy", "B5"),
     ("ActiveState", "failed", "B3"),
 ])
 def test_postflight_effective_properties(host, prop, value, check):

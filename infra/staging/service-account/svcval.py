@@ -76,9 +76,9 @@ def check_identity(text, uid, gid, extra_gid):
 
 _BOOLS = {"NoNewPrivileges", "ProtectHome", "PrivateTmp", "PrivateDevices", "PrivateIPC"}
 _KEYS = ["User", "Group", "SupplementaryGroups", "WorkingDirectory", "ProtectSystem", "UMask", "LimitCORE",
-         "RuntimeDirectory", "RuntimeDirectoryMode", "LogsDirectory", "LogsDirectoryMode", "Restart",
+         "RuntimeDirectory", "RuntimeDirectoryMode", "LogsDirectory", "LogsDirectoryMode", "StateDirectory", "StateDirectoryMode", "Restart",
          "CapabilityBoundingSet"] + sorted(_BOOLS)
-_EMPTY = ["StateDirectory", "ReadWritePaths", "ReadOnlyPaths", "InaccessiblePaths"]
+_EMPTY = ["StateDirectory", "ReadWritePaths", "ReadOnlyPaths", "InaccessiblePaths"]   # empty unless the unit sets it
 
 
 def unit_expected(text):
@@ -508,6 +508,7 @@ def matrix(a, ctx, rw):
          ("K8", "WRITABLE", "write-dir", "/var/tmp", "svc"), ("K9", "WRITABLE", "write-dir", rw, "cthapp_host"),
          ("K10", "READABLE", "read", "/proc/1/environ", "host"), ("K11", "READABLE", "list", "/srv/cth-docs/current/docs", "svc"),
          ("K12", "CONNECTED", "connect", "/run/cth-student-setup/redis.sock", "svc"), ("K13", "READABLE", "read", "/var/log/classroom-economy/app.log", "svc"),
+         ("K14", "WRITABLE", "write-dir", "/var/lib/classroom-economy", "svc"),
          ("N1", "DENIED|ABSENT", "read", C, "svc"), ("N2", "ABSENT", "read", C, "svc_rootns"),
          ("N3", "DENIED|ABSENT", "read", f"{a.gate_dir}/guarded-deploy.sh", "svc"), ("N4", "DENIED|ABSENT", "list", "/root", "svc"),
          ("N5", "DENIED|ABSENT", "read", f"{a.old_root}/.env", "svc"), ("N6", "DENIED|ABSENT", "read", "/root/cth-rollback/SHA256SUMS", "svc"),
@@ -575,7 +576,7 @@ def sub_isolation(a):
         def wr():
             rc, out, _ = sh(wrapper("svc", ctx) + ["/usr/bin/find", "/", "(", "-path", "/proc", "-o", "-path", "/sys", ")", "-prune", "-o", "-type", "d", "-writable", "-print"], timeout=300)
             if rc not in (0, 1): raise RuntimeError(f"find rc={rc}")
-            ok = re.compile(r"^(/run/classroom-economy|/var/log/classroom-economy|/tmp|/var/tmp|/var/lib/cth-stage-rwprobe|/dev/shm|/dev/mqueue)(/|$)")   # /dev/* privacy is V1/V2
+            ok = re.compile(r"^(/run/classroom-economy|/var/log/classroom-economy|/var/lib/classroom-economy|/tmp|/var/tmp|/var/lib/cth-stage-rwprobe|/dev/shm|/dev/mqueue)(/|$)")   # /dev/* privacy is V1/V2
             extra = sorted(l for l in out.splitlines() if l and not ok.match(l))
             return yn(not extra, f"{len(extra)} unexpected writable dirs: {extra[:8]}")
         R.chk("R2", "RECONSTRUCTED", "service", wr)
@@ -624,7 +625,7 @@ def sub_rootpath(a):
         return yn(n == 0, f"{n} cthapp-owned/service-group-writable/world-writable entries under deploy trees")
     R.chk("R3", "ACTUAL", "host", tree)
     def scan():
-        allow = re.compile("|".join(["^/run/classroom-economy", "^/var/log/classroom-economy", "^/run/cth-student-setup", r"^/(var/)?tmp/systemd-private-[^/]*-classroom-economy\.service-", "^/var/lib/cth-stage-rwprobe"] + a.allow))
+        allow = re.compile("|".join(["^/run/classroom-economy", "^/var/log/classroom-economy", "^/var/lib/classroom-economy", "^/run/cth-student-setup", r"^/(var/)?tmp/systemd-private-[^/]*-classroom-economy\.service-", "^/var/lib/cth-stage-rwprobe"] + a.allow))
         un, errs = [], 0
         def onerr(e):
             nonlocal errs; errs += 0 if getattr(e, "errno", 0) == 2 else 1

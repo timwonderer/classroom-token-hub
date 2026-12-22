@@ -289,7 +289,9 @@ Every change to a hand-installed artifact (the production unit, a gate script, `
 fallback file) goes through these steps. A release that changes one fails its postflight until they are done.
 
 1. **Install** each changed artifact from the repository at the merged SHA, with the owner and mode
-   `drift_check.py` lists for it.
+   `drift_check.py` lists for it. If a unit file changed, run `systemctl daemon-reload` afterwards: B8 refuses a
+   unit whose file on disk is newer than what systemd loaded (`NeedDaemonReload=yes`). The running service keeps
+   its old settings until the release restarts it.
 2. **Write the new manifest on the droplet:**
    `/usr/bin/python3 -I -B /root/release-gate/drift_check.py manifest <SHA>`. It writes
    `/root/release-gate/artifacts.manifest.new` and prints it.

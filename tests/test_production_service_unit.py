@@ -20,6 +20,8 @@ EXPECTED = {
     "CapabilityBoundingSet": "",   # empty: no capability in any service process
     "UMask": "0077",
     "LimitCORE": "0",
+    "StateDirectory": "classroom-economy",   # SPEC-OPS-008 amendment A1: the nightly audit result only
+    "StateDirectoryMode": "0700",
 }
 
 
@@ -66,6 +68,8 @@ def test_unit_violations_catches_near_misses():
         "PrivateDevices": good.replace("PrivateDevices=true\n", ""),
         "PrivateIPC off": good.replace("PrivateIPC=true", "PrivateIPC=false"),
         "groups": good.replace("SupplementaryGroups=cth-student-setup\n", ""),
+        "state folder dropped": good.replace("StateDirectory=classroom-economy\n", ""),
+        "state folder widened": good.replace("StateDirectoryMode=0700", "StateDirectoryMode=0755"),
     }
     for name, text in mutations.items():
         assert unit_violations(text), name
