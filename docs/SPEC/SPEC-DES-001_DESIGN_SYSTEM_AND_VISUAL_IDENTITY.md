@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-DES-001 | 2.7 | 2026-12-09 | 2.6 | Normative |
+| SPEC-DES-001 | 2.8 | 2026-12-22 | 2.7 | Normative |
 
 > Supersedes `docs/archive/v1-docs/FEATURES/DESIGN/FEAT-DES-001_Design_System.md` (archived, non-normative). That document described the v1 token set and carries values that no longer match the implementation; it governs nothing and is retained as history only.
 
@@ -320,6 +320,10 @@ Inside `.auth-body` the surface is `var(--surface)`, so **no text may use `--sec
 
 HTTP error page anatomy, components and layout are governed by `SPEC-DES-002`. The tokens and alert levels in this specification apply to error pages unchanged. No token or alert level is added for error pages.
 
+### Operational notices
+
+The sign-in page notices of `DOM-OPS-001` §In-Application Operational Notices are each one shared `alert_card`, at the level and with the icon and visible label that section fixes. The general notice's `h2` heading carries the label and title in `--font-display` bold; its description is body text in `--font-family`. The maintenance notice keeps its guardian gray header and border. A Reminder takes the existing role-agnostic `--steward-blue` for its header fill and border, with `--text-inverse` heading text (8.25:1), so it is not mistaken for an Update's info header; the color is applied by a modifier class on the card, never inline. No token or alert level is added.
+
 ---
 
 ## X. Anti-Patterns
@@ -462,4 +466,4 @@ Revisions MUST:
 3. Preserve or strengthen `INV-ARC-020` obligations; a revision MUST NOT weaken them.
 4. Update §VI.4 when a canonical brand value changes, and state what the prior value was.
 
-**Revision history.** v2.7 (2026-12-09): §IX names `SPEC-DES-002` as the governing presentation contract for HTTP error pages. No token, role or alert level changed.
+**Revision history.** v2.8 (2026-12-22): §IX adds Operational notices, presenting `DOM-OPS-001`'s sign-in page notices with the shared `alert_card`; a Reminder uses the existing `--steward-blue`. No token, role or alert level changed. v2.7 (2026-12-09): §IX names `SPEC-DES-002` as the governing presentation contract for HTTP error pages. No token, role or alert level changed.

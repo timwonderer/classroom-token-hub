@@ -4,7 +4,7 @@ Blocks `release-v2.yml`'s SSH calls to production unless the Cloudflare Access g
 closed and a real, fresh, signed backup/restore evidence file exists — enforced by `sshd` itself, not
 by anything in this repository. Background and rationale: `guarded-deploy.sh`'s header comment, and
 `SOP-DEP-002` §VII.A. A second script, `guarded-ci.sh`, restricts the other production SSH key
-(`DO_DEPLOY_KEY`) to the two unrelated operations it's actually used for — see its own header comment
+(`DO_DEPLOY_KEY`) to the three unrelated operations it's actually used for — see its own header comment
 and step 5 below for why that's part of the same gate, not a separate concern.
 
 This exists because nothing on the GitHub side can be a real gate here: the repository has one
@@ -29,7 +29,8 @@ uses it, and deploy with no gate at all — restricting only `RELEASE_DEPLOY_KEY
 wide open. Before `DO_DEPLOY_KEY` had any forced command, this was already true of it in general: it
 had unrestricted root access, not just access to the two things the workflows that use it actually
 need. Step 6 below closes this by giving `DO_DEPLOY_KEY` its own forced command,
-`guarded-ci.sh`, restricted to exactly the smoke test and the login-notice write/clear — a deploy
+`guarded-ci.sh`, restricted to exactly the smoke test, the login-notice write/clear and the
+operational-notice write/clear — a deploy
 attempt sent over this key is refused there regardless of which workflow sent it.
 
 ## One-time install, on the droplet, as root
@@ -133,7 +134,8 @@ attempt sent over this key is refused there regardless of which workflow sent it
 
 5. **Restrict the existing `DO_DEPLOY_KEY` line too, on the droplet, as root.** This is not optional —
    see "Restricting the new key is not enough on its own" above. Find `DO_DEPLOY_KEY`'s line in
-   `/root/.ssh/authorized_keys` (the one key `login-notice.yml` and `tailscale-ssh-smoke-test.yml` use;
+   `/root/.ssh/authorized_keys` (the one key `login-notice.yml`, `operational-notice.yml` and
+   `tailscale-ssh-smoke-test.yml` use;
    back the file up first, e.g. `cp /root/.ssh/authorized_keys /root/.ssh/authorized_keys.bak`) and
    prefix that line with:
 
@@ -159,6 +161,35 @@ attempt sent over this key is refused there regardless of which workflow sent it
      does not match a known CI operation`, proving the loophole this closes is actually closed.
 
    Confirm all of this before the next scheduled release, not during one.
+
+## Installing the operational-notice change to `guarded-ci.sh`
+
+`guarded-ci.sh` gained a third operation for `operational-notice.yml` (`DOM-OPS-001` §In-Application
+Operational Notices, `SOP-DEP-002` v1.32). Until the new copy is installed, the droplet refuses that
+workflow's command shape (`guarded-ci: command does not match a known CI operation`) and nothing is written;
+the maintenance notice and the smoke test keep working on the installed copy. Do not dispatch
+`operational-notice.yml` until the install below is done.
+
+The drift check compares the installed script with the copy at the **deployed** revision, so installing it
+between releases would be drift. Install it with the first release whose SHA contains this change:
+
+- **Drift check installed** (after the service-account cutover): the artifact-update procedure below, steps
+  1–5, at that release's SHA and before that release runs. The preflight names `guarded-ci.sh` as an approved
+  transition; the postflight then checks it against the released SHA.
+- **Drift check not yet installed:** step 3 above, from a checkout at that release's SHA, before the release.
+  The cutover's first signed manifest then records it like any other artifact.
+
+Then verify over `DO_DEPLOY_KEY`, in addition to step 6:
+
+- `operational-notice.yml` with `post` writes the notice, which shows on both login pages beside any
+  maintenance notice, and `clear` removes it;
+- a post the contract refuses (for example a title of 121 characters, sent by hand over the key as
+  `OPERATIONAL_NOTICE_PAYLOAD='<base64>' bash -s`) fails with `guarded-ci: operational notice ...` and leaves the
+  current file untouched;
+- `login-notice.yml` and `tailscale-ssh-smoke-test.yml` still work exactly as before.
+
+`tests/test_guarded_ci_operational_notice.py` runs this script itself against these cases in CI. It does not
+prove what is installed on the droplet; only the drift check and the checks above do.
 
 ## Documentation publication (SOP-DEP-003)
 

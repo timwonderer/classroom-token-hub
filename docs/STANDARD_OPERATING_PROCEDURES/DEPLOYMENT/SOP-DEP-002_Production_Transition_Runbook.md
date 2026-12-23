@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DEP-002 | 1.31 | 2026-12-06 | 1.30 | Normative |
+| SOP-DEP-002 | 1.32 | 2026-12-22 | 1.31 | Normative |
 
 ## I. Purpose
 
@@ -70,8 +70,10 @@ Current branch verification references:
   independent of anything in this repository's own CI config. `guarded-deploy.sh`, on its own
   dedicated key (`RELEASE_DEPLOY_KEY`), refuses every one of `release-v2.yml`'s calls to production
   unless the Access gate is closed and step 7a's evidence is fresh and valid. `guarded-ci.sh`, on the
-  shared `DO_DEPLOY_KEY`, restricts `login-notice.yml` and `tailscale-ssh-smoke-test.yml` to exactly
-  those two operations, so that repository secret cannot be used for an ungated deploy.
+  shared `DO_DEPLOY_KEY`, restricts `login-notice.yml`, `operational-notice.yml` and
+  `tailscale-ssh-smoke-test.yml` to exactly those three operations, so that repository secret cannot be
+  used for an ungated deploy. For the general operational notice it enforces the whole payload contract
+  of `DOM-OPS-001` §In-Application Operational Notices itself, independent of the workflow.
 
 The production release lineage is configured as the protected environment
 variable `V2_RELEASE_LINEAGE_REF`. A release request MUST provide a full
@@ -487,6 +489,12 @@ Record:
 > **v1.11 (2026-10-14), documentation modernization.** §VIII and §X's verification checklist cited verification routes by `join_code`: `/admin/export-students?join_code=<owned-join-code>` and `POST /student/switch-class/<join_code>`. Checked against the live routes — `/admin/export-students` takes no query parameter at all (the class comes from the admin's session/sidebar context via `_resolve_admin_class_context`), and `/student/switch-class/<class_id>` takes `class_id` as its path parameter, not `join_code`. Corrected both to match, bringing this document in line with `SOP-DEP-001` §XI, which already states the canonical route takes `class_id` and that `join_code` there is the retired alias form.
 
 Revisions to this document require incrementing the version number, updating the Effective Date, and populating the Supersedes field. Subordinate to CORE changes.
+
+**Version 1.32 (2026-12-22):** §VI: `guarded-ci.sh` gains a third fixed operation, writing or clearing the
+general operational notice (`operational-notice.yml`, `DOM-OPS-001` v2.20), and validates that payload's complete
+contract on the host. Like any gate script change it takes effect only once installed by hand through the
+release-gate procedure (`infra/release-gate/README.md`); until then the droplet refuses the new command shape
+and the maintenance notice and smoke test are unaffected. Owner approval 2026-12-22.
 
 **Version 1.31 (2026-12-06):** §VII.B separates the three assurances (software release, upstream production
 deployment, supported self-hosting) and five self-hosting facts (latest stable release, support lifecycle, supported

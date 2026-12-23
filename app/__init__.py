@@ -710,8 +710,9 @@ def create_app():
 
     # Called only by the login templates, so the notice file is read only
     # when a login page renders.
-    from app.utils.login_notice import get_login_notice
+    from app.utils.login_notice import get_login_notice, get_operational_notice
     app.jinja_env.globals['get_login_notice'] = get_login_notice
+    app.jinja_env.globals['get_operational_notice'] = get_operational_notice
 
     @app.context_processor
     def inject_static_url():

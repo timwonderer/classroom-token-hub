@@ -1,0 +1,235 @@
+"""guarded-ci.sh, DO_DEPLOY_KEY's forced command: the real script, run as sshd would run it.
+
+Only APP_DIR is pointed at a temporary directory; every command shape and payload goes through the
+script's own matching and validation. The host contract table is also run through the application's
+reader, so the two copies of the operational notice contract (DOM-OPS-001 §In-Application
+Operational Notices) cannot drift apart unnoticed.
+"""
+
+import base64
+import json
+import shutil
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from app.utils.login_notice import parse_operational_notice
+
+SCRIPT = Path(__file__).resolve().parent.parent / "infra/release-gate/guarded-ci.sh"
+FAR_FUTURE = "2099-01-01T00:00:00Z"
+POSTED = "2026-12-22T00:00:00Z"
+# A fixed instant for the application reader; the host script reads its own clock, so its fixtures
+# use far-future and long-past timestamps instead.
+READER_NOW = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)
+
+pytestmark = pytest.mark.skipif(
+    not (shutil.which("bash") and shutil.which("python3") and shutil.which("base64")),
+    reason="needs bash, python3 and base64",
+)
+
+
+def _notice(**overrides):
+    notice = {
+        "level": "heads_up",
+        "title": "Gradebook sync paused",
+        "description": "Grades entered today will appear tomorrow morning.",
+        "expires_at": FAR_FUTURE,
+        "posted_at": POSTED,
+    }
+    notice.update(overrides)
+    return {k: v for k, v in notice.items() if v is not _DROP}
+
+
+_DROP = object()
+
+
+def _b64(raw):
+    return base64.b64encode(raw if isinstance(raw, bytes) else raw.encode()).decode()
+
+
+@pytest.fixture
+def gate(tmp_path):
+    app_dir = tmp_path / "app"
+    app_dir.mkdir()
+    text = SCRIPT.read_text()
+    original = "APP_DIR=/opt/classroom-economy\n"
+    assert text.count(original) == 1, "guarded-ci.sh no longer sets APP_DIR on one line; update this fixture"
+    script = tmp_path / "guarded-ci.sh"
+    script.write_text(text.replace(original, f"APP_DIR={app_dir}\n"))
+
+    def run(command):
+        env = {"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"}
+        if command is not None:
+            env["SSH_ORIGINAL_COMMAND"] = command
+        return subprocess.run(
+            [shutil.which("bash"), str(script)], env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+        )
+
+    run.instance = app_dir / "instance"
+    return run
+
+
+def _post(gate, raw):
+    return gate(f"OPERATIONAL_NOTICE_PAYLOAD='{_b64(raw)}' bash -s")
+
+
+# --- Accepted operations --------------------------------------------------------------------------
+
+@pytest.mark.parametrize("level", ["update", "reminder", "heads_up", "urgent"])
+def test_guarded_ci_posts_each_valid_level(gate, level):
+    raw = json.dumps(_notice(level=level))
+    result = _post(gate, raw)
+    assert result.returncode == 0, result.stderr
+    written = gate.instance / "operational_notice.json"
+    assert written.read_text() == raw
+    assert oct(written.stat().st_mode & 0o777) == "0o644"
+    assert not list(gate.instance.glob(".operational_notice.*")), "temp file left behind"
+
+
+def test_guarded_ci_clears_operational_notice(gate):
+    assert _post(gate, json.dumps(_notice())).returncode == 0
+    result = gate("OPERATIONAL_NOTICE_PAYLOAD='' bash -s")
+    assert result.returncode == 0, result.stderr
+    assert not (gate.instance / "operational_notice.json").exists()
+
+
+def test_guarded_ci_operational_notice_leaves_maintenance_notice_alone(gate):
+    maintenance = json.dumps({"message": "Down Saturday 8-10 PM.", "expires_at": FAR_FUTURE, "posted_at": POSTED})
+    assert gate(f"NOTICE_PAYLOAD='{_b64(maintenance)}' bash -s").returncode == 0
+    assert _post(gate, json.dumps(_notice())).returncode == 0
+    assert gate("OPERATIONAL_NOTICE_PAYLOAD='' bash -s").returncode == 0
+    assert (gate.instance / "login_notice.json").read_text() == maintenance
+
+
+def test_guarded_ci_maintenance_notice_and_smoke_test_still_work(gate):
+    maintenance = json.dumps({"message": "Down Saturday 8-10 PM.", "expires_at": FAR_FUTURE, "posted_at": POSTED})
+    posted = gate(f"NOTICE_PAYLOAD='{_b64(maintenance)}' bash -s")
+    assert posted.returncode == 0 and "Login notice posted." in posted.stdout
+    assert gate("NOTICE_PAYLOAD='' bash -s").returncode == 0
+    assert not (gate.instance / "login_notice.json").exists()
+    smoke = gate('set -e; echo "Connected as $(whoami) on $(hostname)"; test -d ~/classroom-economy')
+    assert smoke.returncode == 0 and "Connected as" in smoke.stdout
+
+
+def test_guarded_ci_rejected_post_keeps_the_current_notice(gate):
+    good = json.dumps(_notice())
+    assert _post(gate, good).returncode == 0
+    assert _post(gate, json.dumps(_notice(level="loud"))).returncode != 0
+    assert (gate.instance / "operational_notice.json").read_text() == good
+    assert not list(gate.instance.glob(".operational_notice.*"))
+
+
+# --- Refused command shapes -----------------------------------------------------------------------
+
+VALID_B64 = _b64(json.dumps(_notice()))
+
+
+@pytest.mark.parametrize("command", [
+    None,                                                          # interactive shell
+    "",
+    "bash",
+    "RELEASE_REVISION='" + "a" * 40 + "' bash -s",                 # a deploy shape
+    f"OPERATIONAL_NOTICE_PAYLOAD='{VALID_B64}' bash -s; id",       # trailing command
+    f"OPERATIONAL_NOTICE_PAYLOAD='{VALID_B64}' bash -s\nid",       # trailing line
+    f"OPERATIONAL_NOTICE_PAYLOAD='{VALID_B64}' bash",              # wrong verb
+    f" OPERATIONAL_NOTICE_PAYLOAD='{VALID_B64}' bash -s",          # leading space
+    f'OPERATIONAL_NOTICE_PAYLOAD="{VALID_B64}" bash -s',           # double quotes
+    "OPERATIONAL_NOTICE_PAYLOAD='$(id)' bash -s",                  # substitution
+    "OPERATIONAL_NOTICE_PAYLOAD='abc'\\''; id; '\\'' bash -s",     # quote breakout
+    "OPERATIONAL_NOTICE_PAYLOAD='a b' bash -s",                    # outside the base64 alphabet
+    f"OPERATIONAL_NOTICE_PAYLOAD='{VALID_B64}' NOTICE_PAYLOAD='' bash -s",
+    f"X_OPERATIONAL_NOTICE_PAYLOAD='{VALID_B64}' bash -s",
+], ids=lambda c: "none" if c is None else repr(c)[:40])
+def test_guarded_ci_refuses_unknown_command_shapes(gate, command):
+    result = gate(command)
+    assert result.returncode != 0
+    assert result.stderr.startswith("guarded-ci: ")
+    assert not (gate.instance / "operational_notice.json").exists()
+    assert not (gate.instance / "login_notice.json").exists()
+
+
+def test_guarded_ci_refuses_oversized_operational_payload_before_decoding(gate):
+    result = gate("OPERATIONAL_NOTICE_PAYLOAD='" + "A" * 21852 + "' bash -s")
+    assert result.returncode != 0 and "exceeds 21848 base64 characters" in result.stderr
+    assert not gate.instance.exists()
+
+
+def test_guarded_ci_refuses_invalid_base64(gate):
+    # GNU base64 rejects a lone "A"; BSD base64 decodes it to nothing, which the contract then refuses.
+    result = gate("OPERATIONAL_NOTICE_PAYLOAD='A' bash -s")
+    assert result.returncode != 0 and result.stderr.startswith("guarded-ci: ")
+    assert not list(gate.instance.glob("*")) and not list(gate.instance.glob(".*"))
+
+
+# --- The payload contract, enforced by the host AND by the reader ---------------------------------
+
+def _raw(notice):
+    return json.dumps(notice)
+
+
+CONTRACT_VIOLATIONS = {
+    "not json": "{not json",
+    "array": "[]",
+    "not utf-8": b'{"level": "caf\xe9"}',
+    "missing field": _raw(_notice(posted_at=_DROP)),
+    "extra field": _raw({**_notice(), "icon": "bolt"}),
+    "extra style field": _raw({**_notice(), "color": "#ff0000"}),
+    "level not in set": _raw(_notice(level="critical")),
+    "level display name": _raw(_notice(level="Heads Up")),
+    "level not a string": _raw(_notice(level=3)),
+    "title not a string": _raw(_notice(title=["x"])),
+    "description null": _raw(_notice(description=None)),
+    "blank title": _raw(_notice(title="   ")),
+    "padded title": _raw(_notice(title=" Title")),
+    "title too long": _raw(_notice(title="x" * 121)),
+    "description too long": _raw(_notice(description="x" * 1001)),
+    "newline in title": _raw(_notice(title="one\ntwo")),
+    "control character": _raw(_notice(description="bell\u0007")),
+    "bidi override": _raw(_notice(title="‮evil")),
+    "line separator": _raw(_notice(description="a b")),
+    "lone surrogate": '{"level": "update", "title": "\\ud800", "description": "d", '
+                      f'"expires_at": "{FAR_FUTURE}", "posted_at": "{POSTED}"}}',
+    "naive expiry": _raw(_notice(expires_at="2099-01-01T00:00:00")),
+    "offset expiry": _raw(_notice(expires_at="2099-01-01T00:00:00+00:00")),
+    "date-only expiry": _raw(_notice(expires_at="2099-01-01")),
+    "expired": _raw(_notice(expires_at="2000-01-01T00:00:00Z", posted_at="1999-01-01T00:00:00Z")),
+    "posted after expiry": _raw(_notice(posted_at="2099-06-01T00:00:00Z")),
+    "bad posted_at": _raw(_notice(posted_at="yesterday")),
+}
+
+
+@pytest.mark.parametrize("name", sorted(CONTRACT_VIOLATIONS))
+def test_guarded_ci_refuses_contract_violation(gate, name):
+    result = _post(gate, CONTRACT_VIOLATIONS[name])
+    assert result.returncode != 0, f"host accepted: {name}"
+    assert "guarded-ci: operational notice" in result.stderr
+    assert not (gate.instance / "operational_notice.json").exists()
+
+
+@pytest.mark.parametrize("name", sorted(CONTRACT_VIOLATIONS))
+def test_reader_refuses_contract_violation(name):
+    raw = CONTRACT_VIOLATIONS[name]
+    if isinstance(raw, bytes):
+        pytest.skip("the reader opens the file as UTF-8; undecodable bytes never reach the parser")
+    assert parse_operational_notice(raw, now=READER_NOW) is None
+
+
+def test_guarded_ci_refuses_decoded_payload_over_size_limit(gate):
+    # Valid base64 within the base64 bound, but 16 KiB + 1 bytes once decoded.
+    raw = _raw(_notice()) + " " * (16 * 1024 + 1 - len(_raw(_notice())))
+    assert len(_b64(raw)) <= 21848
+    result = _post(gate, raw)
+    assert result.returncode != 0 and "exceeds 16384 bytes" in result.stderr
+
+
+def test_guarded_ci_and_reader_accept_limits_exactly():
+    raw = _raw(_notice(title="t" * 120, description="d" * 1000))
+    assert parse_operational_notice(raw, now=READER_NOW) == {
+        "level": "heads_up", "title": "t" * 120, "description": "d" * 1000,
+    }
+
+
+def test_guarded_ci_accepts_limits_exactly(gate):
+    assert _post(gate, _raw(_notice(title="t" * 120, description="d" * 1000))).returncode == 0

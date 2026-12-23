@@ -389,3 +389,44 @@ def test_no_axe_violations_on_the_attendance_log_with_an_over_limit_entry(app, c
             violations = axe_violations(page, f"{wcag_live_server}/admin/attendance-log", before_axe=badge_drawn)
             page.context.close()
             assert_no_violations({"/admin/attendance-log (over-limit entry)": violations} if violations else {})
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright Python package is unavailable")
+@pytest.mark.parametrize("level", ["update", "reminder", "heads_up", "urgent"])
+def test_no_axe_violations_on_login_pages_with_both_notices(app, wcag_live_server, tmp_path, monkeypatch, level):
+    """Both login pages, with the maintenance notice and a general operational
+    notice of each level posted (DOM-OPS-001 §In-Application Operational
+    Notices): contrast of every level's header, heading order, unique IDs."""
+    import json
+
+    maintenance = tmp_path / "login_notice.json"
+    maintenance.write_text(json.dumps({
+        "message": "Down for maintenance Saturday 8-10 PM.", "expires_at": "2099-01-01T00:00:00Z",
+    }))
+    operational = tmp_path / "operational_notice.json"
+    operational.write_text(json.dumps({
+        "level": level, "title": "Gradebook sync paused",
+        "description": "Grades entered today will appear tomorrow morning.",
+        "expires_at": "2099-01-01T00:00:00Z", "posted_at": "2026-12-22T00:00:00Z",
+    }))
+    monkeypatch.setitem(app.config, "LOGIN_NOTICE_PATH", str(maintenance))
+    monkeypatch.setitem(app.config, "OPERATIONAL_NOTICE_PATH", str(operational))
+
+    with sync_playwright() as playwright:
+        try:
+            browser = launch_chromium(playwright)
+        except Exception as exc:  # pragma: no cover - browser installation varies
+            skip_or_fail_without_browser(exc)
+
+        with browser:
+            failures: dict[str, list] = {}
+            for path in ("/student/login", "/admin/login"):
+                page = authenticated_page(browser, wcag_live_server, None)
+                page.goto(f"{wcag_live_server}{path}")
+                assert page.locator("#operationalNotice").count() == 1, path
+                violations = axe_violations(page, f"{wcag_live_server}{path}")
+                if violations:
+                    failures[path] = violations
+                page.context.close()
+
+            assert_no_violations(failures)

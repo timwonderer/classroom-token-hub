@@ -553,6 +553,13 @@ a:hover {
 .alert-card.login-notice.border-info { border-color: var(--guardian-gray) !important; }
 .alert-card.login-notice > .card-header { background-color: var(--guardian-gray) !important; }
 
+/* General operational notice, Reminder level (DOM-OPS-001, SPEC-DES-001 §IX):
+ * steward blue, so it is not mistaken for an Update's info blue. White on
+ * #2F4F7F is 8.25:1. Other levels keep their alert_card fill. */
+.alert-card.operational-notice--reminder,
+.alert-card.operational-notice--reminder.border-info { border-color: var(--steward-blue) !important; }
+.alert-card.operational-notice--reminder > .card-header { background-color: var(--steward-blue) !important; }
+
 /* The body holds explanatory prose; trim the trailing margin so a lone
  * paragraph or list sits flush with the card padding. */
 .alert-card > .card-body > :last-child {
