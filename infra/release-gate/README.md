@@ -29,7 +29,7 @@ uses it, and deploy with no gate at all — restricting only `RELEASE_DEPLOY_KEY
 wide open. Before `DO_DEPLOY_KEY` had any forced command, this was already true of it in general: it
 had unrestricted root access, not just access to the two things the workflows that use it actually
 need. Step 6 below closes this by giving `DO_DEPLOY_KEY` its own forced command,
-`guarded-ci.sh`, restricted to exactly the smoke test and the login-notice write/clear — a deploy
+`guarded-ci.sh`, restricted to exactly the smoke test and the login-notice writes/clears — a deploy
 attempt sent over this key is refused there regardless of which workflow sent it.
 
 ## One-time install, on the droplet, as root
@@ -159,6 +159,65 @@ attempt sent over this key is refused there regardless of which workflow sent it
      does not match a known CI operation`, proving the loophole this closes is actually closed.
 
    Confirm all of this before the next scheduled release, not during one.
+
+## Moving to the login notice with levels
+
+The new login notice (`DOM-OPS-001` §Login Page Notice) is put in place beside the old one, confirmed there,
+and only then cut over to. The two share nothing on the host:
+
+| | Previous notice | Notice with levels |
+|---|---|---|
+| Workflow | `login-notice.yml` | `login-page-notice.yml` |
+| Command | `NOTICE_PAYLOAD='<base64>' bash -s` | `LOGIN_NOTICE_PAYLOAD='<base64>' bash -s` |
+| File in `instance/` | `login_notice.json` | `login_page_notice.json` |
+| Shown by | releases up to v2.8.0 | later releases |
+
+This does not wait for the service-account cutover. `guarded-ci.sh` asks systemd which directory
+`classroom-economy` runs from and accepts only `/root/classroom-economy` or `/opt/classroom-economy`.
+
+**1. Put it in place.** Merge the change. Production is unaffected: the old workflow, the installed script and
+the running release are all still the old ones.
+
+**2. Run the new gate beside the old.** Install `guarded-ci.sh` **alone**. Do not follow step 3 of the one-time
+install: it also installs the repository's `guarded-deploy.sh`, which is the post-service-account copy and would
+refuse every release. On the droplet, as root:
+
+```bash
+systemctl show -p WorkingDirectory --value classroom-economy
+cp -p /root/release-gate/guarded-ci.sh /root/release-gate/guarded-ci.sh.bak
+```
+
+If the first command prints neither directory above, stop. Otherwise copy `infra/release-gate/guarded-ci.sh` up
+from a checkout of merged `main` and install it:
+
+```bash
+install -m 0700 -o root -g root /tmp/guarded-ci.sh /root/release-gate/guarded-ci.sh && rm -f /tmp/guarded-ci.sh
+sha256sum /root/release-gate/guarded-ci.sh
+```
+
+The digest must equal `shasum -a 256 infra/release-gate/guarded-ci.sh` in that checkout.
+
+**3. Confirm, before any release.** The running release does not read the new file, so nobody sees these posts:
+
+- `tailscale-ssh-smoke-test.yml` works, and `login-notice.yml` still posts and clears (a post is visible to users);
+- `login-page-notice.yml` with `post` writes `login_page_notice.json` with the text given, and `clear` removes it;
+- a post the contract refuses (for example a 121-character title, sent by hand over the key) fails with
+  `guarded-ci: login notice ...` and leaves the current file untouched;
+- a deploy-shaped command over this key is still refused (step 6).
+
+If anything fails, reinstall the `.bak` copy. The old notice then works as it did before.
+
+**4. Cut over.** Release a revision that contains the change. The login pages now read the new file, and an old
+notice stops showing, so post its replacement with `login-page-notice.yml` before the release. Confirm it shows on
+both login pages and clears. Rolling back to v2.8.0 brings the old notice back with no change to the gate.
+
+**5. Retire the old notice.** Only once step 4 is confirmed, and in its own change: delete `login-notice.yml`,
+remove the `NOTICE_PAYLOAD` operation from `guarded-ci.sh`, reinstall the script, and delete
+`instance/login_notice.json`. After the service-account cutover, a change to the script follows the
+artifact-update procedure below.
+
+`tests/test_guarded_ci_login_notice.py` runs this script itself in CI. It does not prove what is installed on the
+droplet; only the digest and step 3 do.
 
 ## Documentation publication (SOP-DEP-003)
 

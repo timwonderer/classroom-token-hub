@@ -2,10 +2,17 @@
 Operator notice shown on the student and teacher login pages.
 
 The notice is a small JSON file written onto the production host by the
-``Login page notice`` GitHub Action (``.github/workflows/login-notice.yml``),
+``Login page notice (levels)`` GitHub Action (``.github/workflows/login-page-notice.yml``),
 so posting or clearing it needs no deploy, no restart and no database write:
 
-    {"message": "...", "expires_at": "2026-10-10T05:00:00Z", "posted_at": "..."}
+    {"level": "heads_up", "title": "...", "description": "...",
+     "expires_at": "2026-10-10T05:00:00Z", "posted_at": "..."}
+
+DOM-OPS-001 §Login Page Notice defines the contract. The production key's
+forced command (``infra/release-gate/guarded-ci.sh``) enforces it before the
+file is written; this reader checks it again and fails closed if it ever
+differs. The notice is advisory: a reader who never opens a login page never
+sees it.
 
 It lives in Flask's instance folder by default (``instance/`` is gitignored and
 untouched by the release workflow's ``git reset --hard`` / ``git clean -fd docs/``),
@@ -18,6 +25,8 @@ never break sign-in.
 
 import json
 import os
+import re
+import unicodedata
 from datetime import datetime
 
 from flask import current_app
@@ -27,8 +36,13 @@ from app.utils.canonical_temporal_resolver import (
     canonical_temporal_resolver,
 )
 
-LOGIN_NOTICE_FILENAME = "login_notice.json"
-MAX_MESSAGE_LENGTH = 1000
+LOGIN_NOTICE_FILENAME = "login_page_notice.json"
+MAX_NOTICE_FILE_BYTES = 16 * 1024
+NOTICE_FIELDS = frozenset({"level", "title", "description", "expires_at", "posted_at"})
+NOTICE_LEVELS = frozenset({"update", "reminder", "heads_up", "urgent"})
+NOTICE_TEXT_LIMITS = {"title": 120, "description": 1000}
+_BIDI_CONTROLS = frozenset("‪‫‬‭‮⁦⁧⁨⁩")
+_UTC_STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", re.ASCII)
 
 
 def login_notice_path():
@@ -38,58 +52,63 @@ def login_notice_path():
     return os.path.join(current_app.instance_path, LOGIN_NOTICE_FILENAME)
 
 
-def parse_login_notice(raw, now=None):
-    """Return the notice message from raw JSON text, or None if it should not show.
+def _utc_stamp(value):
+    if not isinstance(value, str) or not _UTC_STAMP.fullmatch(value):
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
 
-    ``expires_at`` must be an ISO 8601 timestamp carrying a UTC offset; a naive
-    timestamp is refused rather than guessed at.
+
+def _later(candidate, reference):
+    # A notice's expiry is platform time, not any class's calendar: SLE.
+    reference = reference or canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="current_time",
+    ).canonical_now_utc
+    return canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=candidate, reference=reference,
+    ).is_later
+
+
+def parse_login_notice(raw, now=None):
+    """Return ``{"level", "title", "description"}`` from raw JSON text, or None.
+
+    Anything outside the contract means "no notice", never a guess.
     """
     try:
         data = json.loads(raw)
     except (TypeError, ValueError):
         return None
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or set(data) != NOTICE_FIELDS:
         return None
-
-    message = data.get("message")
-    if not isinstance(message, str) or not message.strip():
+    if not all(isinstance(data[key], str) for key in NOTICE_FIELDS):
         return None
-
-    expires_raw = data.get("expires_at")
-    if not isinstance(expires_raw, str):
+    if data["level"] not in NOTICE_LEVELS:
         return None
-    try:
-        expires_at = datetime.fromisoformat(expires_raw.replace("Z", "+00:00"))
-    except ValueError:
+    for key, limit in NOTICE_TEXT_LIMITS.items():
+        text = data[key]
+        if not text.strip() or text != text.strip() or len(text) > limit:
+            return None
+        if any(unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp") or c in _BIDI_CONTROLS for c in text):
+            return None
+    expires_at = _utc_stamp(data["expires_at"])
+    posted_at = _utc_stamp(data["posted_at"])
+    if expires_at is None or posted_at is None:
         return None
-    if expires_at.tzinfo is None:
+    if not _later(expires_at, posted_at) or not _later(expires_at, now):
         return None
-
-    # The notice's expiry is platform time, not any class's calendar: SLE.
-    now = now or canonical_temporal_resolver(
-        SYSTEM_LEVEL_EVALUATION, primitive="current_time",
-    ).canonical_now_utc
-    still_open = canonical_temporal_resolver(
-        SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=expires_at, reference=now,
-    ).is_later
-    if not still_open:
-        return None
-    message = message.strip()[:MAX_MESSAGE_LENGTH]
-    try:
-        # JSON can carry lone surrogates ("\ud800"), which would fail when
-        # the page is encoded.
-        message.encode("utf-8")
-    except UnicodeEncodeError:
-        return None
-    return message
+    return {"level": data["level"], "title": data["title"], "description": data["description"]}
 
 
 def get_login_notice():
-    """Return the active login notice message, or None."""
-    path = login_notice_path()
+    """Return the active login notice, or None."""
     try:
-        with open(path, encoding="utf-8") as handle:
-            raw = handle.read(16 * 1024)
+        with open(login_notice_path(), "rb") as handle:
+            raw = handle.read(MAX_NOTICE_FILE_BYTES + 1)
+        if len(raw) > MAX_NOTICE_FILE_BYTES:
+            return None
+        raw = raw.decode("utf-8")
     except FileNotFoundError:
         return None
     except (OSError, UnicodeError):

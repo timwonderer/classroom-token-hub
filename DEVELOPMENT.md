@@ -1,7 +1,7 @@
 # Classroom Token Hub - Development Priorities
 
 **Last Reviewed:** 2026-11-03 UTC
-**Latest Recorded Application Deployment:** [v2.8.0 (`3a3b7ed`)](docs/ops/audits/DEPLOY_2026-12-21_3a3b7ed.md), 2026-12-21 UTC. This is release-record evidence, not a live production check
+**Latest Recorded Application Deployment:** [v2.8.1 (`2dccf8c`)](docs/ops/audits/DEPLOY_2026-12-23_2dccf8c.md), 2026-12-23 UTC. This is release-record evidence, not a live production check
 **Engineering State:** v2 in production; post-launch hardening
 **Integration Target:** `main` (feature branches and worktrees may differ)
 
@@ -59,19 +59,16 @@ on a custom database URL.
 
 ### Released baseline
 
-The latest application deployment record is [v2.8.0](docs/ops/audits/DEPLOY_2026-12-21_3a3b7ed.md).
-It fixes two problems when hourly jobs miss runs: a student's first tap-in of a new day closes an
-earlier day's open session at its daily limit ([#1982](https://github.com/timwonderer/classroom-token-hub/pull/1982)), and a late rent run assesses
-every period it catches up ([#1981](https://github.com/timwonderer/classroom-token-hub/pull/1981)). The Attendance Log flags entries whose day ran
-past the daily limit. The nightly audit chain check walks every chain to its head and reports through
-`/health/status` again ([#1980](https://github.com/timwonderer/classroom-token-hub/pull/1980), [#1984](https://github.com/timwonderer/classroom-token-hub/pull/1984)), and manual teacher account
-deletion requires a fresh authenticator code ([#1976](https://github.com/timwonderer/classroom-token-hub/pull/1976)). There is no migration, and head
-`e6f0a4b8c2d5` is forward-only. The supported fresh-install release is v2.7.0; the recommended release
-for running installations is v2.8.0. Every release-scoped check passed ([#1987](https://github.com/timwonderer/classroom-token-hub/issues/1987));
-the audit status signal stays open until the first nightly run reports `PASS`
-([#1993](https://github.com/timwonderer/classroom-token-hub/issues/1993)). Its follow-ups are [#1994](https://github.com/timwonderer/classroom-token-hub/issues/1994) (a durable
-`AUDIT_VERIFICATION_PATH` on production), [#1995](https://github.com/timwonderer/classroom-token-hub/issues/1995) (test packages left in the
-production venv) and [#1934](https://github.com/timwonderer/classroom-token-hub/issues/1934) (self-hosting release rehearsals).
+The latest application deployment record is [v2.8.1](docs/ops/audits/DEPLOY_2026-12-23_2dccf8c.md).
+It gives the login page notice four levels, a title, a description and a required expiry
+([#2005](https://github.com/timwonderer/classroom-token-hub/pull/2005)). There is no migration, and head `e6f0a4b8c2d5` is forward-only. The supported
+fresh-install release is v2.7.0; the recommended release for running installations stays v2.8.0,
+which fixed two problems when hourly jobs miss runs ([record](docs/ops/audits/DEPLOY_2026-12-21_3a3b7ed.md)).
+One release-scoped check is partial: the student login page has not been viewed in a browser with a
+notice posted ([#2008](https://github.com/timwonderer/classroom-token-hub/issues/2008), parent [#2007](https://github.com/timwonderer/classroom-token-hub/issues/2007)).
+Its follow-ups are [#2011](https://github.com/timwonderer/classroom-token-hub/issues/2011) (retire the previous notice once the owner authorizes it),
+[#1994](https://github.com/timwonderer/classroom-token-hub/issues/1994) (a durable `AUDIT_VERIFICATION_PATH` on production) and
+[#1995](https://github.com/timwonderer/classroom-token-hub/issues/1995) (test packages left in the production venv).
 
 Recent releases also delivered Copy Configuration between classes, canonical temporal resolution,
 Hugo + Hextra developer documentation, and the host-side production release gate. The application,
