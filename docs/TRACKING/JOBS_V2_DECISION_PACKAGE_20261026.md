@@ -1,15 +1,18 @@
 # CTH v2 Jobs: decision package
 
 Date: October 25–26, 2026 (America/Los_Angeles). Consolidated December 22, 2026.
-Status: **Design approved by the owner; no implementation, migration or normative amendment authorized.**
+Reconciled with `main` at `228dfb0e5` on December 22, 2026 (§11); implementation plan in §12.
+Status: **Design approved by the owner; no implementation, migration or normative amendment authorized.
+Building starts after the passkey work ships.**
 
 This is an informative tracking document under SOP-DOC-000 §V–VI. It records owner rulings and
 the architecture review that produced them. It is not a DOM, FEAT or SPEC and grants no
 authority. When implementation is authorized, the rulings here must be written into the
 governing documents listed in §8, and those documents then govern.
 
-File and line citations were taken against `main` at `138dc0975` (2026-10-25). Re-verify every
-citation before relying on it; the code has moved since.
+§1–§10 were written against `main` at `138dc0975` (2026-10-25). §11 records what changed by
+`228dfb0e5` (2026-12-22) and overrides any earlier citation it corrects. Re-verify citations
+again before implementation; prefer function names to line numbers in large files.
 
 ---
 
@@ -403,3 +406,157 @@ REF-TERM-002. User guides: teacher Jobs setup and postings; student contracts.
   the code keeps a timeline; FEAT-CLASS-004 and FEAT-CLASS-005 both write `class_features`;
   Store's CWI flags are absent from DOM-POL-001A; `income_origin.py` classifies on `feat_code`
   contrary to SPEC-ITR-001 v1.4.
+
+---
+
+## 11. Reconciliation with `main` (December 22, 2026)
+
+`main` moved 760 commits between `138dc0975` and `228dfb0e5`. Nothing on `main` mentions Jobs. The
+design in §2–§3 still holds. The corrections and new facts below override §1–§10 where they
+differ.
+
+### 11.1 Corrections to earlier sections
+
+| Item | Status on `228dfb0e5` | Correction |
+|---|---|---|
+| K1 Ledger types | Still true. INV-LED-017 is v2.19 (`bug_reward` removed, `penalty` added by FEAT-LED-006). `refund` still has no writer. The only one-per-original index is `uq_ledger_exact_reversal_origin … WHERE type='REVERSAL'`. | Jobs needs its **own** partial unique index for one `refund` per deposit. An existing `refund` does not block a later REVERSAL of the same deposit, so the void guard in §5 is mandatory. Widen the type CHECK the way `a0faf8b2a35d_add_penalty_to_ledger_type_vocabulary.py` does (re-create NOT VALID, skip if applied, guarded downgrade). |
+| K2 | Still true; SPEC-ITR-001 is now v1.7 with six categories in §10.2. | Cite v1.7. |
+| K3 PII in free text | **Weaker.** INV-ARC-018 v1.7 adds a note that the policy "SHALL NOT govern what the user MAY enter into a persistent free-text field". FEAT-LED-006 stores a teacher's penalty reason in plaintext. | Now an owner decision (§13 D1), not a settled conflict. |
+| K4, K5, K7, K8, K9 | Still true. SPEC-ECON-003 is v2.5; DOM-CLASS-003 v2.7 added a next-boundary rule for imported payroll settings only; DOM-OPS-002 v1.16. | Ledger v3 signs 19 fields; `original_transaction_id` and `compensation_subtype` are not among them, so the deposit↔return link is not audit-protected. Note it in the DOM-JOB-001 audit section. |
+| K6 / §9.1 | Still true, **moved**. The FEAT file is now a wrapper; the logic is in `app/services/economic_configuration_commands.py` (`_CARRY_FORWARD_FIELDS`, replay check, empty `feature_list` refusal). | Fix it there. Configuration portability (`app/feats/configuration_portability.py`, import path) is a **new immediate writer** of `economic_engine`: a pending allowance row would undo an import, and an import into a class with no enabled features fails on the empty list. Both belong in the fix and its tests. |
+| §3.4 locks | `allocate_creation_posting_sequence` (`app/services/ledger_posting_service.py`) locks **seat then ClassEconomy** on every Ledger write. | Restate as "every Ledger write locks seat then ClassEconomy". |
+| §5 void guard | Still true. FEAT-LED-002 refuses only reversal records and obligation-related rows. | The Reverse button is hidden through `_STUDENT_DETAIL_UNREVERSIBLE_TYPES` in `app/routes/admin.py`; Jobs types go there too. `tests/test_insurance_claim_obligation_provenance.py` asserts only `purchase` is insurable across the whole vocabulary, so adding Jobs types forces the insurance deny-list update. |
+| §9.2 opt-out | Still needed. `_is_bypassed_economy_warning` is still in `app/routes/admin.py` (health summary only); `app/utils/economy_rebalance.py` ignores both flags; `is_long_term_goal` is honoured only in `app/utils/economy_balance.py`. | Fix the path (`app/utils/`, not `app/services/`). |
+| §3.1 version pointer | DOM-POL-001 still prohibits one, but DOM-POL-001A gives insurance `supersedes_policy_uuid` because holders move to the successor. | Jobs needs no pointer: contracts never move to a successor version. State this in DOM-JOB-001. |
+| §10 findings | All still present: collective-goal refund mechanism copied as SELF; `inventory_total` unenforced; delayed-use free text in JSON (possibly lawful under the K3 note); insurance renewal has no claimed-seat filter. | Unchanged. |
+
+### 11.2 New facts that shape implementation
+
+1. **Migration lineage restarted.** The supported lineage begins at the launch baseline
+   `d7a3e9b1c5f2` (SOP-DB-001 §V.C); pre-launch revisions are archived. Current head is
+   `e6f0a4b8c2d5`. Forward-only revisions are listed in `migrations/forward_only_register.txt`.
+   Each PR carries one SOP-DB-003 classification; table creation is EXPAND.
+2. **The passkey branch adds a migration.** `codex/local-webauthn` adds forward-only
+   `fa23d9ce07a1` on top of `e6f0a4b8c2d5`. Jobs migrations chain after whatever head exists
+   when they merge, and ship in a different release.
+3. **Scheduled work** is still in-process APScheduler under a PostgreSQL advisory-lock owner,
+   declared as `ScheduledJobSpec` entries in `SCHEDULED_JOB_SPECS` (`app/scheduled_tasks.py`).
+   Hourly jobs must use distinct minutes (`tests/test_scheduled_job_stagger.py`). Free minutes:
+   21, 27, 33, 39, 45, 51, 57. Ledger settlement runs at :42. The staging scheduler harness lists
+   jobs in `infra/staging/service-account/scheduler_validation.py`.
+4. **Whole-roster lock rule.** FEAT-LED-003 v1.0 §2: a FEAT that batches a roster locks every
+   seat in ascending order before any class-scoped work. FK inserts take an implicit
+   `FOR KEY SHARE` on the class row. Insurance renewal now locks `{target, teacher seat}`
+   ascending. This binds the Jobs sweep and every teacher-actor transition.
+5. **Configuration portability** (FEAT-CLASS-009/010/011, SPEC-CLASS-001) exports a closed
+   field schema (`app/services/configuration_fields.py`). Jobs needs a ruling on whether postings
+   and the allowance are portable (§13 D2).
+6. **Actor seats** must resolve in the class at flush; Jobs Ledger writes need a valid
+   `actor_seat_id`.
+7. **Reconciliation units not landed.** U1 (#1499, money through FEAT-LED-000), U3 (#1498,
+   one Policies read/write surface), U4 (#1497, one CWI derivation with as-of), U7 (#1505), U9
+   (#1506) and U13 (#1496) are all open. CWI is still derived by
+   `EconomyBalanceChecker.calculate_cwi` and `resolve_base(class_id)` without as-of.
+8. **Lock-order issues on the claim path.** #1837 (unclaim re-locks seats after ClassEconomy)
+   and #1836 (destruction locks class before seats) sit in the code Jobs relies on for
+   "settle after re-claim" and seat-scoped cascades.
+9. **Releases.** v2.8.1 (#2006) is docs-only; the passkey release is planned as v2.9.0. CI runs
+   PostgreSQL 16; production runs 14 (#1773). Python 3.10 → 3.13/3.14 is #1774.
+
+---
+
+## 12. Implementation plan
+
+Building starts after the passkey work ships. Every phase is its own PR (or small set of PRs)
+with tests, and Jobs stays **unreachable** until the last slice: the `jobs` capability is not
+enable-able until §12.4 slice 6 lands, so earlier slices can merge to `main` dark.
+
+### 12.1 Gate: passkeys done
+
+- Local WebAuthn (`codex/local-webauthn`) reviewed, merged and deployed alone as v2.9.0
+  (forward-only migration, every teacher and sysadmin re-enrolls).
+- Whatever else the owner counts as "passkeys done" (#1961 sign-up, #1968 CI registration,
+  #1637 page epoch). #1637 touches student claim pages, which Jobs depends on.
+
+### 12.2 Prerequisites (each a separate small release or bundled with others)
+
+| # | Work | Why Jobs needs it |
+|---|---|---|
+| P1 | #1837 + #1836: one lock protocol for claim, unclaim, import, binding and destruction | Jobs settles after re-claim and cascades with seats; it must inherit a correct seat-before-class order |
+| P2 | FEAT-CLASS-005 future-dating fix in `economic_configuration_commands.py`, including the portability caller (rebased successor rows; replay keyed on idempotency key and values; allowance-only updates) | The allowance is the first future-dated engine write |
+| P3 | U4 (#1497) one CWI derivation with as-of, bundled with the common CWI opt-out rule (§2.9) and its SPEC-ECON-003 §4.8 / FEAT-ECON-001 sentences | Jobs guidance and the opt-out must not add a second CWI path (SPEC-ECON-003 §7.3) |
+| P4 | U1 (#1499) credit plans through FEAT-LED-000 | `job_payout` and `refund` credits must use the single monetary path, not a new alternate poster |
+
+Align with, but do not block on: U3 (#1498) — Jobs authors postings through FEAT-POL-001 and adds
+a `get_job_terms(policy_uuid, class_id)` reader in the target shape; U7 (#1505) — new student
+routes resolve context once per request; U9 (#1506) — Jobs view models live in
+`app/services/jobs/builders.py`; U13 (#1496) — sequence the doc PRs with §12.3.
+
+### 12.3 Normative documents (one docs PR, registered as DRAFT, then ratified)
+
+- New DOM-JOB-001 (DOM-CORE-000 §V sections) and FEAT-JOB-001.
+- Amendments from §4 and §8, updated by §11.1: DOM-LED-001 (types, `refund` definition, Jobs
+  refund index), SPEC-ITR-001 v1.7 §10.2, INV-ARC-015 §VIII.2, DOM-CLASS-001/002/003
+  (allowance fact and boundary, `jobs` capability, CWI-dependent list), SPEC-ECON-003 v2.5
+  (§2, §4.8, §4.9, new §4.10, §8, §9), FEAT-ECON-001, DOM-POL-001/001A and FEAT-POL-001
+  (posting family; no version pointer and why), FEAT-LED-002 (refuse Jobs rows), DOM-OPS-002
+  §5.4, INV-ARC-018 per D1, SPEC-CLASS-001 / FEAT-CLASS-010 per D2, FEAT-LED-003 (sweep lock
+  rule), DOM-CORE-001/002, MAP-CORE-001, SOP-DOC-001, REF-TERM-001/002.
+- REF-TERM-001 must separate the Jobs domain from background jobs and `job_events`. Name the
+  sweep `job_contract_settlement`.
+
+### 12.4 Build slices
+
+1. **Schema (EXPAND).** One migration: `job_postings`, `job_contracts`, `job_contract_events`
+   (terminal partial unique index; `UNIQUE(class_id, seat_id, family, deadline_at)`); two
+   allowance columns on `economic_engine`; widen the `ledger_transaction.type` CHECK
+   (`job_deposit`, `job_payout`) and `class_features` CHECK (`jobs`) per the `a0faf8b2a35d`
+   pattern; one-refund-per-deposit partial unique index. Register in DOM-CORE-002. Rebase onto
+   the current head immediately before merge.
+2. **Posting authoring and setup.** Posting family through FEAT-POL-001 with hard-gate
+   validation; allowance setup on the Economic Engine (P2 in place); teacher pages with the CWI
+   Helper, recommended payout, cooldown recommendation and deposit warning from the single CWI
+   derivation (P3); `app/services/jobs/builders.py`.
+3. **Acceptance.** FEAT-JOB-001 accept: seat → ClassEconomy locks before gates (explicit for $0
+   deposits); spots, once-per-cycle, quota, cooldown, allowance, eligibility, affordability,
+   claimed seat; post-cutoff acknowledgment enforced server-side; deposit debit through
+   FEAT-LED-000 (P4). Student pages.
+4. **Submission, review, release.** Submit / resubmit (markdown via `render_markdown`); accept
+   full / reduced, reject, return; release request, withdraw, adjudication; teacher release and
+   teacher refund; every money effect with a deterministic key and the one-return rule.
+5. **Deadline settlement.** `job_contract_settlement` `ScheduledJobSpec` at :39 (before ledger
+   settlement at :42), per-class loop with rollback, ascending seat locks per FEAT-LED-003,
+   skip unclaimed seats and settle them after re-claim; outcome fixed at the deadline; staging
+   harness entry.
+6. **Integrations and switch-on.** Insurance deny-list and `compensation_subtype` on refunds;
+   FEAT-LED-002 guard and `_STUDENT_DETAIL_UNREVERSIBLE_TYPES`; SPEC-ITR Jobs income category in
+   `income_origin.py`; review-only rows in the rebalance review; portability per D2; finally
+   add `jobs` to `KNOWN_FEATURES` and `CWI_DEPENDENT_FEATURES`.
+7. **Release.** User guides (teacher setup and postings, student contracts) published under
+   SOP-DEP-003; CHANGELOG; full suite; SOP-DEP-001B rows for Jobs and connected features
+   (Ledger, Economic Engine, payroll, class features, insurance, analytics). Target v2.10.0 or
+   later. Not in the same release as the PostgreSQL upgrade (#1773), the Python bump (#1774) or
+   service-account activation (#2003/#2004/#1658).
+
+### 12.5 Testing notes
+
+- Race tests (§6 concurrency) run in the suite as threaded tests on real PostgreSQL, following
+  `tests/dom/prod/test_hall_pass_approval_lock_order_1640.py`. The staging harness proves only
+  that the sweep runs and reruns idempotently.
+- CI runs PostgreSQL 16 and production runs 14: rehearse the Jobs migration against a
+  14 production clone (SOP-DB-003).
+- Templates and routes trigger the accessibility gate (SOP-TEST-002). New structural guards
+  ship with mutation proofs (SOP-TEST-003 §IX.A).
+
+---
+
+## 13. Decisions needed before §12.3
+
+- **D1 — Jobs free text (K3).** Submission text and teacher explanations: encrypted, governed
+  columns (the October plan), or plaintext like FEAT-LED-006's penalty reason under the
+  INV-ARC-018 v1.7 note?
+- **D2 — Configuration portability.** Are Jobs postings and the class allowance part of the
+  exported configuration, or excluded?
+- **D3 — Prerequisite strictness.** Do P3 (U4) and P4 (U1) block Jobs, or may Jobs ship first
+  and migrate onto them later? The plan assumes they block, because building first adds the
+  alternate CWI and money paths those units exist to remove.
