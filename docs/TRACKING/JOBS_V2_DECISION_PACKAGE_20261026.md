@@ -421,7 +421,7 @@ differ.
 |---|---|---|
 | K1 Ledger types | Still true. INV-LED-017 is v2.19 (`bug_reward` removed, `penalty` added by FEAT-LED-006). `refund` still has no writer. The only one-per-original index is `uq_ledger_exact_reversal_origin … WHERE type='REVERSAL'`. | Jobs needs its **own** partial unique index for one `refund` per deposit. An existing `refund` does not block a later REVERSAL of the same deposit, so the void guard in §5 is mandatory. Widen the type CHECK the way `a0faf8b2a35d_add_penalty_to_ledger_type_vocabulary.py` does (re-create NOT VALID, skip if applied, guarded downgrade). |
 | K2 | Still true; SPEC-ITR-001 is now v1.7 with six categories in §10.2. | Cite v1.7. |
-| K3 PII in free text | **Weaker.** INV-ARC-018 v1.7 adds a note that the policy "SHALL NOT govern what the user MAY enter into a persistent free-text field". FEAT-LED-006 stores a teacher's penalty reason in plaintext. | Now an owner decision (§13 D1), not a settled conflict. |
+| K3 PII in free text | **Resolved by owner ruling 2026-12-23** (§13 D1). INV-ARC-018 v1.7 now notes that the policy "SHALL NOT govern what the user MAY enter into a persistent free-text field". | Jobs free-text columns are **encrypted at rest by default**, but encryption does not classify them as PII. No INV-ARC-018 amendment; DOM-JOB-001 states the rule. |
 | K4, K5, K7, K8, K9 | Still true. SPEC-ECON-003 is v2.5; DOM-CLASS-003 v2.7 added a next-boundary rule for imported payroll settings only; DOM-OPS-002 v1.16. | Ledger v3 signs 19 fields; `original_transaction_id` and `compensation_subtype` are not among them, so the deposit↔return link is not audit-protected. Note it in the DOM-JOB-001 audit section. |
 | K6 / §9.1 | Still true, **moved**. The FEAT file is now a wrapper; the logic is in `app/services/economic_configuration_commands.py` (`_CARRY_FORWARD_FIELDS`, replay check, empty `feature_list` refusal). | Fix it there. Configuration portability (`app/feats/configuration_portability.py`, import path) is a **new immediate writer** of `economic_engine`: a pending allowance row would undo an import, and an import into a class with no enabled features fails on the empty list. Both belong in the fix and its tests. |
 | §3.4 locks | `allocate_creation_posting_sequence` (`app/services/ledger_posting_service.py`) locks **seat then ClassEconomy** on every Ledger write. | Restate as "every Ledger write locks seat then ClassEconomy". |
@@ -449,8 +449,9 @@ differ.
    `FOR KEY SHARE` on the class row. Insurance renewal now locks `{target, teacher seat}`
    ascending. This binds the Jobs sweep and every teacher-actor transition.
 5. **Configuration portability** (FEAT-CLASS-009/010/011, SPEC-CLASS-001) exports a closed
-   field schema (`app/services/configuration_fields.py`). Jobs needs a ruling on whether postings
-   and the allowance are portable (§13 D2).
+   field schema (`app/services/configuration_fields.py`). Owner ruling 2026-12-23 (§13 D2):
+   postings and the allowance are portable, and once imported they are evaluated against the
+   destination's CWI.
 6. **Actor seats** must resolve in the class at flush; Jobs Ledger writes need a valid
    `actor_seat_id`.
 7. **Reconciliation units not landed.** U1 (#1499, money through FEAT-LED-000), U3 (#1498,
@@ -500,8 +501,7 @@ routes resolve context once per request; U9 (#1506) — Jobs view models live in
   (allowance fact and boundary, `jobs` capability, CWI-dependent list), SPEC-ECON-003 v2.5
   (§2, §4.8, §4.9, new §4.10, §8, §9), FEAT-ECON-001, DOM-POL-001/001A and FEAT-POL-001
   (posting family; no version pointer and why), FEAT-LED-002 (refuse Jobs rows), DOM-OPS-002
-  §5.4, INV-ARC-018 per D1, SPEC-CLASS-001 / FEAT-CLASS-010 per D2, FEAT-LED-003 (sweep lock
-  rule), DOM-CORE-001/002, MAP-CORE-001, SOP-DOC-001, REF-TERM-001/002.
+  §5.4, SPEC-CLASS-001 / FEAT-CLASS-010 per D2, FEAT-LED-003 (sweep lock rule), DOM-CORE-001/002, MAP-CORE-001, SOP-DOC-001, REF-TERM-001/002.
 - REF-TERM-001 must separate the Jobs domain from background jobs and `job_events`. Name the
   sweep `job_contract_settlement`.
 
@@ -530,7 +530,7 @@ routes resolve context once per request; U9 (#1506) — Jobs view models live in
    harness entry.
 6. **Integrations and switch-on.** Insurance deny-list and `compensation_subtype` on refunds;
    FEAT-LED-002 guard and `_STUDENT_DETAIL_UNREVERSIBLE_TYPES`; SPEC-ITR Jobs income category in
-   `income_origin.py`; review-only rows in the rebalance review; portability per D2; finally
+   `income_origin.py`; review-only rows in the rebalance review; portability per D2 (§13); finally
    add `jobs` to `KNOWN_FEATURES` and `CWI_DEPENDENT_FEATURES`.
 7. **Release.** User guides (teacher setup and postings, student contracts) published under
    SOP-DEP-003; CHANGELOG; full suite; SOP-DEP-001B rows for Jobs and connected features
@@ -550,13 +550,30 @@ routes resolve context once per request; U9 (#1506) — Jobs view models live in
 
 ---
 
-## 13. Decisions needed before §12.3
+## 13. Decisions
 
-- **D1 — Jobs free text (K3).** Submission text and teacher explanations: encrypted, governed
-  columns (the October plan), or plaintext like FEAT-LED-006's penalty reason under the
-  INV-ARC-018 v1.7 note?
-- **D2 — Configuration portability.** Are Jobs postings and the class allowance part of the
-  exported configuration, or excluded?
+### Ruled (2026-12-23)
+
+- **D1 — Free text.** Free-text fields (submission text, teacher explanations and
+  justifications) are **encrypted at rest by default**. Encryption does not make them PII and
+  does not add them to the INV-ARC-018 PII inventory. Reuse the existing Fernet column type in
+  `app/utils/encryption.py`; do not add a second encryption mechanism.
+- **D2 — Portability.** Job postings and the class allowance are portable under SPEC-CLASS-001.
+  Once transferred, they are balanced against the **destination** class's CWI: guidance,
+  warnings, rebalance findings and the allowance calculation all use the local CWI, and nothing
+  carries the source class's CWI. Import follows the existing rules: new `policy_uuid`s and
+  family ids with no link to the source; skipped (never enabled) when Jobs is disabled at the
+  destination; one-time deadlines are exported calendar dates and times interpreted in the
+  destination timezone, or teacher entry (SPEC-CLASS-001 §VII); an imported allowance follows
+  the destination's first-setting-immediate / later-at-next-payroll-boundary rule.
+
+### Open
+
 - **D3 — Prerequisite strictness.** Do P3 (U4) and P4 (U1) block Jobs, or may Jobs ship first
   and migrate onto them later? The plan assumes they block, because building first adds the
   alternate CWI and money paths those units exist to remove.
+- **D4 — Opt-out on import.** Does a posting's "Ignore CWI warning" flag transfer, or does
+  every imported posting start included in the destination's CWI review?
+- **D5 — Scope of D1.** Does "encrypt free text by default" apply only to Jobs, or to every
+  free-text field? Existing plaintext free text includes FEAT-LED-006 penalty reasons
+  (Ledger `description`) and delayed-use redemption payloads.
