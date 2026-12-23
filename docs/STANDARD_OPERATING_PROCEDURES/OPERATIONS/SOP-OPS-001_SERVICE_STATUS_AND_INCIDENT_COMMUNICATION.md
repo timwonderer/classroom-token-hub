@@ -66,7 +66,7 @@ For each scheduled or manually initiated observation:
 
 The sign-in page notice of `DOM-OPS-001` §Login Page Notice reaches only people who open a sign-in page. Use it for advisory messages to people signing in, including advance notice of scheduled maintenance (as a Heads up). It is never the only channel for incident communication, never the maintenance gate itself (the Cloudflare Access gate is), and never a record: it keeps no history.
 
-1. Post or clear it with the **Login page notice** workflow (`docs/ops/LOGIN_NOTICE.md`). Choose the level that matches the message; the level fixes the label, icon and color.
+1. Post or clear it with the login page notice workflow (`docs/ops/LOGIN_NOTICE.md`). Choose the level that matches the message; the level fixes the label, icon and color.
 2. Write plain language: what is affected, what to do, and until when. Do not include personal, class, financial or secret information, links, or instructions to enter a credential anywhere.
 3. Set the expiry to when the message stops being true. Clear the notice early when it does.
 4. When the same condition is investigated user impact, publish it through an operator notice on the status site as well (§VII); the login page notice does not replace it.

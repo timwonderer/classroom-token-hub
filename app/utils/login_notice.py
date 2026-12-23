@@ -2,7 +2,7 @@
 Operator notice shown on the student and teacher login pages.
 
 The notice is a small JSON file written onto the production host by the
-``Login page notice`` GitHub Action (``.github/workflows/login-notice.yml``),
+``Login page notice (levels)`` GitHub Action (``.github/workflows/login-page-notice.yml``),
 so posting or clearing it needs no deploy, no restart and no database write:
 
     {"level": "heads_up", "title": "...", "description": "...",
@@ -36,7 +36,7 @@ from app.utils.canonical_temporal_resolver import (
     canonical_temporal_resolver,
 )
 
-LOGIN_NOTICE_FILENAME = "login_notice.json"
+LOGIN_NOTICE_FILENAME = "login_page_notice.json"
 MAX_NOTICE_FILE_BYTES = 16 * 1024
 NOTICE_FIELDS = frozenset({"level", "title", "description", "expires_at", "posted_at"})
 NOTICE_LEVELS = frozenset({"update", "reminder", "heads_up", "urgent"})

@@ -16,10 +16,10 @@
 # droplet has to be forced-command-restricted for the gate to mean anything; this is DO_DEPLOY_KEY's.
 #
 # Same rule as guarded-deploy.sh: $SSH_ORIGINAL_COMMAND and stdin are NEVER executed as given. This
-# script classifies the request into one of two fixed, hardcoded operations — the exact two things
-# login-notice.yml and tailscale-ssh-smoke-test.yml need — and, for the one that takes an argument,
-# re-validates that argument itself rather than trusting whatever a workflow claims it already checked.
-# A command that doesn't match either shape refuses, rather than guessing. This necessarily includes
+# script classifies the request into one of three fixed, hardcoded operations — exactly what
+# login-page-notice.yml, login-notice.yml and tailscale-ssh-smoke-test.yml need — and, for those that
+# take an argument, re-validates that argument itself rather than trusting whatever a workflow claims it already checked.
+# A command that doesn't match one of those shapes refuses, rather than guessing. This necessarily includes
 # every one of guarded-deploy.sh's three shapes: a deploy attempt sent over this key is refused here,
 # gate and evidence aside, because this script has no deploy operation at all.
 #
@@ -27,14 +27,18 @@
 # payload contract here — exact fields, string types, the closed level set, text limits, forbidden
 # characters, timestamp format, expiry in the future and decoded size — before anything reaches disk.
 # DOM-OPS-001 §Login Page Notice; app/utils/login_notice.py reads the same contract and fails closed.
-# The command shape is LOGIN_NOTICE_PAYLOAD, not the retired NOTICE_PAYLOAD, so a copy of this script
-# from before the contract existed refuses the new workflow instead of writing an unchecked notice.
+#
+# The notice it replaces keeps working beside it until the cutover is confirmed: login-notice.yml still
+# sends NOTICE_PAYLOAD, which still writes login_notice.json, the file releases up to v2.8.0 read. The
+# new notice has its own command shape and its own file, so neither can disturb the other. Remove
+# do_previous_login_notice and its shape when login-notice.yml is retired (README.md).
 set -euo pipefail
 
 APP_DIR=/opt/classroom-economy
 PRE_CUTOVER_APP_DIR=/root/classroom-economy   # remove once the service-account cutover is final
 MAX_NOTICE_BYTES=16384     # the application reads at most 16 KiB of the notice file
 MAX_NOTICE_B64_LEN=21848   # base64 length of MAX_NOTICE_BYTES
+MAX_PREVIOUS_NOTICE_B64_LEN=8000   # generous relative to login-notice.yml's 1000-character message cap
 
 fail() { echo "guarded-ci: $1" >&2; exit 1; }
 
@@ -122,7 +126,7 @@ do_login_notice() {
   local payload_b64="$1"   # already shape-validated below: base64 alphabet, bounded length
   resolve_app_dir
   local dir="$APP_DIR/instance"
-  local path="$dir/login_notice.json"
+  local path="$dir/login_page_notice.json"
 
   if [ -z "$payload_b64" ]; then
     rm -f "$path"
@@ -132,7 +136,7 @@ do_login_notice() {
 
   mkdir -p "$dir"
   local tmp
-  tmp="$(mktemp "$dir/.login_notice.XXXXXX")"
+  tmp="$(mktemp "$dir/.login_page_notice.XXXXXX")"
   # Decoded straight to the temp file, never through a shell variable, then validated from that file:
   # what is checked is byte-for-byte what gets renamed into place.
   if ! printf '%s' "$payload_b64" | base64 -d > "$tmp" 2>/dev/null; then
@@ -148,6 +152,33 @@ do_login_notice() {
   echo "Login notice posted."
 }
 
+do_previous_login_notice() {
+  local payload_b64="$1"   # already shape-validated below: base64 alphabet, bounded length
+  resolve_app_dir
+  local dir="$APP_DIR/instance"
+  local path="$dir/login_notice.json"
+
+  if [ -z "$payload_b64" ]; then
+    rm -f "$path"
+    echo "Login notice cleared."
+    return 0
+  fi
+
+  local decoded
+  decoded=$(printf '%s' "$payload_b64" | base64 -d 2>/dev/null) \
+    || fail "notice payload is not valid base64"
+  printf '%s' "$decoded" | python3 -I -c 'import json,sys; obj=json.load(sys.stdin); assert isinstance(obj, dict)' 2>/dev/null \
+    || fail "notice payload does not decode to a JSON object"
+
+  mkdir -p "$dir"
+  local tmp
+  tmp="$(mktemp "$dir/.login_notice.XXXXXX")"
+  printf '%s' "$decoded" > "$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$path"
+  echo "Login notice posted."
+}
+
 if [ "$SSH_ORIGINAL_COMMAND" = 'set -e; echo "Connected as $(whoami) on $(hostname)"; test -d ~/classroom-economy' ]; then
   do_smoke_test
 
@@ -155,6 +186,11 @@ elif [[ "$SSH_ORIGINAL_COMMAND" =~ ^LOGIN_NOTICE_PAYLOAD=\'([A-Za-z0-9+/]*={0,2}
   PAYLOAD="${BASH_REMATCH[1]}"
   [ "${#PAYLOAD}" -le "$MAX_NOTICE_B64_LEN" ] || fail "notice payload exceeds ${MAX_NOTICE_B64_LEN} base64 characters"
   do_login_notice "$PAYLOAD" </dev/null   # stdin is never read
+
+elif [[ "$SSH_ORIGINAL_COMMAND" =~ ^NOTICE_PAYLOAD=\'([A-Za-z0-9+/]*={0,2})\'\ bash\ -s$ ]]; then
+  PAYLOAD="${BASH_REMATCH[1]}"
+  [ "${#PAYLOAD}" -le "$MAX_PREVIOUS_NOTICE_B64_LEN" ] || fail "notice payload exceeds ${MAX_PREVIOUS_NOTICE_B64_LEN} base64 characters"
+  do_previous_login_notice "$PAYLOAD" </dev/null   # the heredoc stdin login-notice.yml sends is never read
 
 else
   fail "command does not match a known CI operation"

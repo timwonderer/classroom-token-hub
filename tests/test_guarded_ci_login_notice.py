@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from app.utils.login_notice import parse_login_notice
+from app.utils.login_notice import login_notice_path, parse_login_notice
 
 SCRIPT = Path(__file__).resolve().parent.parent / "infra/release-gate/guarded-ci.sh"
 FAR_FUTURE = "2099-01-01T00:00:00Z"
@@ -99,17 +99,17 @@ def test_guarded_ci_posts_each_valid_level(gate, level):
     raw = json.dumps(_notice(level=level))
     result = _post(gate, raw)
     assert result.returncode == 0, result.stderr
-    written = gate.instance / "login_notice.json"
+    written = gate.instance / "login_page_notice.json"
     assert written.read_text() == raw
     assert oct(written.stat().st_mode & 0o777) == "0o644"
-    assert not list(gate.instance.glob(".login_notice.*")), "temp file left behind"
+    assert not list(gate.instance.glob(".login_page_notice.*")), "temp file left behind"
 
 
 def test_guarded_ci_clears_login_notice(gate):
     assert _post(gate, json.dumps(_notice())).returncode == 0
     result = gate("LOGIN_NOTICE_PAYLOAD='' bash -s")
     assert result.returncode == 0, result.stderr
-    assert not (gate.instance / "login_notice.json").exists()
+    assert not (gate.instance / "login_page_notice.json").exists()
 
 
 def test_guarded_ci_follows_the_live_service_before_the_cutover(gate):
@@ -117,10 +117,10 @@ def test_guarded_ci_follows_the_live_service_before_the_cutover(gate):
     gate.serve_from(gate.pre_cutover)
     raw = json.dumps(_notice())
     assert _post(gate, raw).returncode == 0
-    assert (gate.pre_cutover / "instance/login_notice.json").read_text() == raw
+    assert (gate.pre_cutover / "instance/login_page_notice.json").read_text() == raw
     assert not gate.instance.exists()
     assert gate("LOGIN_NOTICE_PAYLOAD='' bash -s").returncode == 0
-    assert not (gate.pre_cutover / "instance/login_notice.json").exists()
+    assert not (gate.pre_cutover / "instance/login_page_notice.json").exists()
 
 
 @pytest.mark.parametrize("where", ["", "~", "/tmp/elsewhere"])
@@ -143,20 +143,44 @@ def test_guarded_ci_smoke_test_still_works(gate):
     assert smoke.returncode == 0 and "Connected as" in smoke.stdout
 
 
-def test_guarded_ci_refuses_the_retired_unchecked_notice_shape(gate):
-    # The pre-contract login-notice.yml sent NOTICE_PAYLOAD; nothing may write a notice that way now.
-    retired = json.dumps({"message": "Down Saturday.", "expires_at": FAR_FUTURE, "posted_at": POSTED})
-    result = gate(f"NOTICE_PAYLOAD='{_b64(retired)}' bash -s")
-    assert result.returncode != 0 and "does not match a known CI operation" in result.stderr
+PREVIOUS = json.dumps({"message": "Down Saturday.", "expires_at": FAR_FUTURE, "posted_at": POSTED})
+
+
+def test_guarded_ci_runs_the_previous_notice_beside_the_new_one(gate):
+    # Until login-notice.yml is retired, each workflow posts and clears its own file only.
+    gate.serve_from(gate.pre_cutover)
+    old = gate.pre_cutover / "instance/login_notice.json"
+    new = gate.pre_cutover / "instance/login_page_notice.json"
+    raw = json.dumps(_notice())
+    assert gate(f"NOTICE_PAYLOAD='{_b64(PREVIOUS)}' bash -s").returncode == 0
+    assert old.read_text() == PREVIOUS and not new.exists()
+    assert _post(gate, raw).returncode == 0
+    assert old.read_text() == PREVIOUS and new.read_text() == raw
+    assert gate("LOGIN_NOTICE_PAYLOAD='' bash -s").returncode == 0
+    assert old.read_text() == PREVIOUS and not new.exists()
+    assert _post(gate, raw).returncode == 0
+    assert gate("NOTICE_PAYLOAD='' bash -s").returncode == 0
+    assert not old.exists() and new.read_text() == raw
+
+
+@pytest.mark.parametrize("payload", [_b64("[]"), _b64("{not json"), "A" * 8004])
+def test_guarded_ci_previous_notice_keeps_its_own_checks(gate, payload):
+    result = gate(f"NOTICE_PAYLOAD='{payload}' bash -s")
+    assert result.returncode != 0 and result.stderr.startswith("guarded-ci: notice payload")
     assert not gate.instance.exists()
+
+
+def test_reader_ignores_the_previous_notice_file(app):
+    with app.app_context():
+        assert Path(login_notice_path()).name == "login_page_notice.json"
 
 
 def test_guarded_ci_rejected_post_keeps_the_current_notice(gate):
     good = json.dumps(_notice())
     assert _post(gate, good).returncode == 0
     assert _post(gate, json.dumps(_notice(level="loud"))).returncode != 0
-    assert (gate.instance / "login_notice.json").read_text() == good
-    assert not list(gate.instance.glob(".login_notice.*"))
+    assert (gate.instance / "login_page_notice.json").read_text() == good
+    assert not list(gate.instance.glob(".login_page_notice.*"))
 
 
 # --- Refused command shapes -----------------------------------------------------------------------
@@ -179,12 +203,13 @@ VALID_B64 = _b64(json.dumps(_notice()))
     "LOGIN_NOTICE_PAYLOAD='a b' bash -s",                    # outside the base64 alphabet
     f"LOGIN_NOTICE_PAYLOAD='{VALID_B64}' NOTICE_PAYLOAD='' bash -s",
     f"X_LOGIN_NOTICE_PAYLOAD='{VALID_B64}' bash -s",
+    f"NOTICE_PAYLOAD='{VALID_B64}' bash -s; id",
 ], ids=lambda c: "none" if c is None else repr(c)[:40])
 def test_guarded_ci_refuses_unknown_command_shapes(gate, command):
     result = gate(command)
     assert result.returncode != 0
     assert result.stderr.startswith("guarded-ci: ")
-    assert not (gate.instance / "login_notice.json").exists()
+    assert not (gate.instance / "login_page_notice.json").exists()
     assert not (gate.instance / "login_notice.json").exists()
 
 
@@ -243,7 +268,7 @@ def test_guarded_ci_refuses_contract_violation(gate, name):
     result = _post(gate, CONTRACT_VIOLATIONS[name])
     assert result.returncode != 0, f"host accepted: {name}"
     assert "guarded-ci: login notice" in result.stderr
-    assert not (gate.instance / "login_notice.json").exists()
+    assert not (gate.instance / "login_page_notice.json").exists()
 
 
 @pytest.mark.parametrize("name", sorted(CONTRACT_VIOLATIONS))

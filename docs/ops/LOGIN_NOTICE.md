@@ -11,7 +11,7 @@ Notice; when to use it: `SOP-OPS-001` §VI.
 
 ## Post a notice
 
-1. GitHub → **Actions** → **Login page notice** → **Run workflow** (branch `main`).
+1. GitHub → **Actions** → **Login page notice (levels)** → **Run workflow** (branch `main`).
 2. Set **action** to `post`.
 3. **level**: the level fixes the label, icon and color; you choose nothing else.
 
@@ -44,10 +44,10 @@ Run the same workflow with **action** set to `clear`.
 
 ## How it works
 
-- `.github/workflows/login-notice.yml` (production environment) connects over
+- `.github/workflows/login-page-notice.yml` (production environment) connects over
   Tailscale like the release workflow and sends the notice to the forced command
   on `DO_DEPLOY_KEY` (`infra/release-gate/guarded-ci.sh`), which validates it and
-  writes `instance/login_notice.json` atomically:
+  writes `instance/login_page_notice.json` atomically:
   `{"level": "...", "title": "...", "description": "...", "expires_at": "<UTC>", "posted_at": "<UTC>"}`.
 - `instance/` is gitignored and untouched by a release (`git reset --hard`,
   `git clean -fd docs/`), so a notice survives deploys.
@@ -56,7 +56,9 @@ Run the same workflow with **action** set to `clear`.
   out-of-contract file shows nothing; it never breaks sign-in.
   `LOGIN_NOTICE_PATH` overrides the path.
 - The text is rendered escaped, as plain text.
-- This version needs the `guarded-ci.sh` that knows the `LOGIN_NOTICE_PAYLOAD`
-  command, installed by hand after the release that carries it
-  (`infra/release-gate/README.md`). Until then the run fails at **Write notice on
-  production** and nothing changes.
+
+## While the previous notice is still in place
+
+The older **Login page notice** workflow (`login-notice.yml`) stays until this one is confirmed in
+production, and each has its own command and file. Releases up to v2.8.0 show only the
+older notice; later releases show only this one. The rollout steps are in `infra/release-gate/README.md`.
