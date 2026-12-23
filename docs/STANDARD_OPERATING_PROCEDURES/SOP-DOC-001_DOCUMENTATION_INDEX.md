@@ -293,7 +293,7 @@ Their surviving content lives at:
 ## VIII. Change Notes
 
 **Version 3.86 (2026-12-22):**
-- Register owner approval 2026-12-22 (general operational notice on the sign-in pages): DOM-OPS-001 v2.20 (§In-Application Operational Notices: one general notice beside the maintenance notice, closed levels, fixed presentation, host-enforced payload contract, no history or delivery guarantee), SPEC-DES-001 v2.8 (§IX Operational notices; Reminder uses the existing `--steward-blue`), SOP-DEP-002 v1.32 (`guarded-ci.sh` gains the third fixed operation) and SOP-OPS-001 v1.3 (when and how to publish them).
+- Register owner approval 2026-12-22 (one login page notice with levels): DOM-OPS-001 v2.20 (§Login Page Notice: closed levels, fixed presentation, host-enforced payload contract, no history or delivery guarantee; replaces the single-message maintenance notice), SPEC-DES-001 v2.8 (§IX Login page notice; Reminder uses the existing `--steward-blue`) and SOP-OPS-001 v1.3 (when and how to publish it).
 
 **Version 3.85 (2026-12-20):**
 - Register INV-ARC-016 v2.4 and DOM-OPS-002 v1.16: integrity status is the derived `invariant_verification` outcome, produced by one read-only execution per chain scope and read by `/health/status` (D-3c, owner rulings AC-3, AC-4, AC-7).

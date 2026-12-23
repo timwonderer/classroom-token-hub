@@ -393,24 +393,19 @@ def test_no_axe_violations_on_the_attendance_log_with_an_over_limit_entry(app, c
 
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright Python package is unavailable")
 @pytest.mark.parametrize("level", ["update", "reminder", "heads_up", "urgent"])
-def test_no_axe_violations_on_login_pages_with_both_notices(app, wcag_live_server, tmp_path, monkeypatch, level):
-    """Both login pages, with the maintenance notice and a general operational
-    notice of each level posted (DOM-OPS-001 §In-Application Operational
-    Notices): contrast of every level's header, heading order, unique IDs."""
+def test_no_axe_violations_on_login_pages_with_a_notice(app, wcag_live_server, tmp_path, monkeypatch, level):
+    """Both login pages with a login notice of each level posted (DOM-OPS-001
+    §Login Page Notice): contrast of every level's header, heading order,
+    unique IDs."""
     import json
 
-    maintenance = tmp_path / "login_notice.json"
-    maintenance.write_text(json.dumps({
-        "message": "Down for maintenance Saturday 8-10 PM.", "expires_at": "2099-01-01T00:00:00Z",
-    }))
-    operational = tmp_path / "operational_notice.json"
-    operational.write_text(json.dumps({
-        "level": level, "title": "Gradebook sync paused",
-        "description": "Grades entered today will appear tomorrow morning.",
+    notice = tmp_path / "login_notice.json"
+    notice.write_text(json.dumps({
+        "level": level, "title": "Scheduled maintenance Saturday",
+        "description": "Classroom Token Hub is down Saturday 8-10 PM.",
         "expires_at": "2099-01-01T00:00:00Z", "posted_at": "2026-12-22T00:00:00Z",
     }))
-    monkeypatch.setitem(app.config, "LOGIN_NOTICE_PATH", str(maintenance))
-    monkeypatch.setitem(app.config, "OPERATIONAL_NOTICE_PATH", str(operational))
+    monkeypatch.setitem(app.config, "LOGIN_NOTICE_PATH", str(notice))
 
     with sync_playwright() as playwright:
         try:
@@ -423,7 +418,7 @@ def test_no_axe_violations_on_login_pages_with_both_notices(app, wcag_live_serve
             for path in ("/student/login", "/admin/login"):
                 page = authenticated_page(browser, wcag_live_server, None)
                 page.goto(f"{wcag_live_server}{path}")
-                assert page.locator("#operationalNotice").count() == 1, path
+                assert page.locator("#loginNotice").count() == 1, path
                 violations = axe_violations(page, f"{wcag_live_server}{path}")
                 if violations:
                     failures[path] = violations

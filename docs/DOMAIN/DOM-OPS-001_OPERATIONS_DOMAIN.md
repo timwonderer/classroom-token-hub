@@ -34,7 +34,7 @@ The Operations domain is the single authority over the **Operational Truth** of 
 *   **Correlation / Trace Identity**: The generation and propagation of workflow identifiers.
 *   **HTTP Error Communication**: What the application tells a recipient when a request cannot proceed, governed by `SPEC-OPS-007`.
 *   **Alert State**: The lifecycle of notifications triggered by operational events.
-*   **In-Application Operational Notices**: Advisory operator notices on the sign-in pages (§In-Application Operational Notices).
+*   **Login Page Notice**: The advisory operator notice on the sign-in pages (§Login Page Notice).
 *   **Status Page Publication State**: The public-facing representation of system health and incidents.
 *   **Retention Policy State**: The rules governing the lifespan of operational data.
 
@@ -52,20 +52,21 @@ An `ExternalStatusNotice` is a communication artifact, not Operational Truth and
 
 An operator notice records its investigation evidence note or reference; links to automated snapshots are optional. This channel preserves useful independent public communication without creating a second Operations authority.
 
-### In-Application Operational Notices
+### Login Page Notice
 
-The application MAY show two operator-published notices on its student and teacher sign-in pages, each independent of the other: the **maintenance notice** and one **general operational notice**. Posting, replacing, clearing or expiry of one never changes the other. Both are advisory communication. An in-application operational notice:
+The application MAY show one operator-published notice on its student and teacher sign-in pages. It is advisory communication. The login page notice:
 
+*   is not the Application Availability Gate (below): it blocks nothing and is visible only while the gate is open. Scheduled maintenance is announced through it in advance, as a Heads up;
 *   is not an `ExternalStatusNotice`, not Operational Truth, not an incident and not Alert State; it does not qualify `SPEC-OPS-006` status and is not a "current operator notice" there;
 *   is not guaranteed delivery: a person who does not open a sign-in page does not see it, and the application records no view, read receipt or acknowledgement;
 *   is plain text, rendered escaped. The operator chooses no markup, link, styling, icon or color;
-*   is at most one current notice of each kind. Posting replaces it and clearing removes it. The application keeps no notice history, schema or table for it; the publishing workflow run is the record of who posted what and when;
+*   is at most one current notice. Posting replaces it and clearing removes it. The application keeps no notice history, schema or table for it; the publishing workflow run is the record of who posted what and when;
 *   expires at an operator-given instant and is not shown at or after it;
 *   is not shown when it is missing, unreadable, expired or outside its contract, and never prevents or delays sign-in;
 *   reads no class-scoped data and is addressed to everyone who opens a sign-in page. Operators MUST NOT include personal, class, financial or secret information;
-*   is written to the host only by the forced command on the production key (`SOP-DEP-002`). That command enforces the complete payload contract below itself; checks made by the publishing workflow are a convenience, not a security boundary. The application re-checks the same contract when reading and fails closed.
+*   is written to the host only by the forced command on the production key (`SOP-DEP-002` §VI). That command enforces the complete contract below itself; checks made by the publishing workflow are a convenience, not a security boundary. The application re-checks the same contract when reading and fails closed.
 
-**General operational notice contract.** A JSON object with exactly the fields `level`, `title`, `description`, `expires_at` and `posted_at`, every one a string, at most 16 KiB encoded:
+**Contract.** A JSON object with exactly the fields `level`, `title`, `description`, `expires_at` and `posted_at`, every one a string, at most 16 KiB encoded:
 
 *   `level` is one of `update`, `reminder`, `heads_up`, `urgent`;
 *   `title` is 1–120 characters and `description` 1–1000 characters, neither with leading or trailing whitespace, and neither containing a control character, a line or paragraph separator, or a bidirectional embedding, override or isolate character;
@@ -76,11 +77,9 @@ The application MAY show two operator-published notices on its student and teach
 | Level | Visible label | Material Symbol | Presentation (`SPEC-DES-001`) |
 | :--- | :--- | :--- | :--- |
 | `update` | Update | `info` | info alert |
-| `reminder` | Reminder | `notifications` | steward blue (§IX, Operational notices) |
+| `reminder` | Reminder | `notifications` | steward blue (§IX, Login page notice) |
 | `heads_up` | Heads up | `warning` | warning alert |
 | `urgent` | Urgent | `error` | danger alert |
-
-The maintenance notice keeps its existing contract (a message and an expiry) and its presentation: guardian gray, headed "Scheduled maintenance". It is shown before the general notice.
 
 ### Operations Explicitly DOES NOT Own:
 *   **Business Domain Truth**: It does not define what a balance is, whether a student is present, or if an item is purchased.
@@ -195,7 +194,7 @@ and MUST NOT initiate queries, samplers, verifiers or mutations.
 | **Incident Summary** | Cache | Projection derived from incident events for fast current-state lookup. |
 | **Status Page State** | Derived State | Separately presents automated request measurements, measured-window history and operator communication. |
 | **External Status Notice** | Non-authoritative Communication Artifact | Bounded public communication based on independent external observation; never a canonical incident. |
-| **In-Application Operational Notice** | Non-authoritative Communication Artifact | Advisory sign-in page text; current state only, replaced or cleared by its publisher, no history, never Operational Truth. |
+| **Login Page Notice** | Non-authoritative Communication Artifact | Advisory sign-in page text; current state only, replaced or cleared by its publisher, no history, never Operational Truth. |
 | **Retention Policy State**| Authoritative Directive State | Defines the legal/technical lifespan of operational records. |
 
 ---
@@ -462,7 +461,7 @@ Operational jobs that consume policy (payroll, rent reconciliation, interest) re
 
 ### Revision History
 
-> **v2.20 (2026-12-22), owner approval 2026-12-22.** Adds §In-Application Operational Notices: one general operational notice beside the existing maintenance notice on the sign-in pages, with a closed level set, fixed presentation, a payload contract enforced by the host forced command, and no history or delivery guarantee. Names it in §1 and §2, distinct from `ExternalStatusNotice`, and adds `INV-ARC-020` and `SPEC-DES-001` to §0 Dependencies. No existing rule changed.
+> **v2.20 (2026-12-22), owner approval 2026-12-22.** Adds §Login Page Notice: the one advisory notice on the sign-in pages, with a closed level set (Update, Reminder, Heads up, Urgent), fixed presentation, a payload contract enforced by the host forced command, and no history or delivery guarantee. It replaces the earlier single-message "Scheduled maintenance" notice, which no document governed; maintenance is announced as a Heads up. Names it in §1 and §2, distinct from `ExternalStatusNotice` and from the Application Availability Gate, and adds `INV-ARC-020` and `SPEC-DES-001` to §0 Dependencies. No existing rule changed.
 
 > **v2.19 (2026-12-09), incorporation.** Names HTTP Error Communication in §1 and adds `SPEC-OPS-007` and `SPEC-OPS-003` to §0 Dependencies, so the error-response contract has an incorporating clause. No existing rule changed.
 

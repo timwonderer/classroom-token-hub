@@ -4,8 +4,7 @@
 # repository copy is the reviewable source, not the live file). Root-owned, 0700, outside
 # /opt/classroom-economy, same as guarded-deploy.sh.
 #
-# Why this exists: DO_DEPLOY_KEY authenticates login-notice.yml, operational-notice.yml and
-# tailscale-ssh-smoke-test.yml, and
+# Why this exists: DO_DEPLOY_KEY authenticates login-notice.yml and tailscale-ssh-smoke-test.yml, and
 # until this script existed, DO_DEPLOY_KEY's authorized_keys line carried no forced command at all —
 # any session able to use this key (which is any session able to edit a workflow in this repository,
 # since it is a repository secret) could send ANY command over it and get an unrestricted root shell.
@@ -17,31 +16,30 @@
 # droplet has to be forced-command-restricted for the gate to mean anything; this is DO_DEPLOY_KEY's.
 #
 # Same rule as guarded-deploy.sh: $SSH_ORIGINAL_COMMAND and stdin are NEVER executed as given. This
-# script classifies the request into one of three fixed, hardcoded operations — the exact three things
-# login-notice.yml, operational-notice.yml and tailscale-ssh-smoke-test.yml need — and, for the two
-# that take an argument, re-validates that argument itself rather than trusting whatever a workflow
-# claims it already checked. A command that doesn't match one of those shapes refuses, rather than
-# guessing. This necessarily includes
+# script classifies the request into one of two fixed, hardcoded operations — the exact two things
+# login-notice.yml and tailscale-ssh-smoke-test.yml need — and, for the one that takes an argument,
+# re-validates that argument itself rather than trusting whatever a workflow claims it already checked.
+# A command that doesn't match either shape refuses, rather than guessing. This necessarily includes
 # every one of guarded-deploy.sh's three shapes: a deploy attempt sent over this key is refused here,
 # gate and evidence aside, because this script has no deploy operation at all.
 #
-# The third operation, the general operational notice (operational-notice.yml), does not trust the
-# workflow at all: validate_operational_notice below enforces its whole payload contract here — exact
-# fields, string types, the closed level set, text limits, forbidden characters, timestamp format,
-# expiry in the future and decoded size — before anything reaches disk. DOM-OPS-001 §In-Application
-# Operational Notices; app/utils/login_notice.py reads the same contract and fails closed.
+# The login notice does not trust the workflow at all: LOGIN_NOTICE_CONTRACT below enforces its whole
+# payload contract here — exact fields, string types, the closed level set, text limits, forbidden
+# characters, timestamp format, expiry in the future and decoded size — before anything reaches disk.
+# DOM-OPS-001 §Login Page Notice; app/utils/login_notice.py reads the same contract and fails closed.
+# The command shape is LOGIN_NOTICE_PAYLOAD, not the retired NOTICE_PAYLOAD, so a copy of this script
+# from before the contract existed refuses the new workflow instead of writing an unchecked notice.
 set -euo pipefail
 
 APP_DIR=/opt/classroom-economy
-MAX_NOTICE_B64_LEN=8000   # generous relative to login-notice.yml's 1000-character message cap
-MAX_OPERATIONAL_NOTICE_BYTES=16384     # the application reads at most 16 KiB of a notice file
-MAX_OPERATIONAL_NOTICE_B64_LEN=21848   # base64 length of MAX_OPERATIONAL_NOTICE_BYTES
+MAX_NOTICE_BYTES=16384     # the application reads at most 16 KiB of the notice file
+MAX_NOTICE_B64_LEN=21848   # base64 length of MAX_NOTICE_BYTES
 
 fail() { echo "guarded-ci: $1" >&2; exit 1; }
 
 # Reads decoded JSON on stdin; exits nonzero with a reason on stderr unless it is exactly a valid
-# operational notice. Run with -I so nothing in the environment or working directory is imported.
-read -r -d '' OPERATIONAL_NOTICE_CONTRACT <<'PY' || true
+# login notice. Run with -I so nothing in the environment or working directory is imported.
+read -r -d '' LOGIN_NOTICE_CONTRACT <<'PY' || true
 import json
 import sys
 import unicodedata
@@ -56,7 +54,7 @@ STAMP = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def bad(reason):
-    print(f"guarded-ci: operational notice {reason}", file=sys.stderr)
+    print(f"guarded-ci: login notice {reason}", file=sys.stderr)
     sys.exit(1)
 
 
@@ -116,65 +114,31 @@ do_login_notice() {
     return 0
   fi
 
-  local decoded
-  decoded=$(printf '%s' "$payload_b64" | base64 -d 2>/dev/null) \
-    || fail "notice payload is not valid base64"
-  # Belt-and-braces: confirm it is at least a JSON object before it ever reaches disk, independent of
-  # whatever login-notice.yml's own build step claims to have validated upstream.
-  printf '%s' "$decoded" | python3 -c 'import json,sys; obj=json.load(sys.stdin); assert isinstance(obj, dict)' 2>/dev/null \
-    || fail "notice payload does not decode to a JSON object"
-
   mkdir -p "$dir"
   local tmp
   tmp="$(mktemp "$dir/.login_notice.XXXXXX")"
-  printf '%s' "$decoded" > "$tmp"
-  chmod 644 "$tmp"
-  mv -f "$tmp" "$path"
-  echo "Login notice posted."
-}
-
-do_operational_notice() {
-  local payload_b64="$1"   # already shape-validated below: base64 alphabet, bounded length
-  local dir="$APP_DIR/instance"
-  local path="$dir/operational_notice.json"
-
-  if [ -z "$payload_b64" ]; then
-    rm -f "$path"
-    echo "Operational notice cleared."
-    return 0
-  fi
-
-  mkdir -p "$dir"
-  local tmp
-  tmp="$(mktemp "$dir/.operational_notice.XXXXXX")"
   # Decoded straight to the temp file, never through a shell variable, then validated from that file:
   # what is checked is byte-for-byte what gets renamed into place.
   if ! printf '%s' "$payload_b64" | base64 -d > "$tmp" 2>/dev/null; then
     rm -f "$tmp"
-    fail "operational notice payload is not valid base64"
+    fail "notice payload is not valid base64"
   fi
-  if ! python3 -I -c "$OPERATIONAL_NOTICE_CONTRACT" "$MAX_OPERATIONAL_NOTICE_BYTES" < "$tmp"; then
+  if ! python3 -I -c "$LOGIN_NOTICE_CONTRACT" "$MAX_NOTICE_BYTES" < "$tmp"; then
     rm -f "$tmp"
     exit 1
   fi
   chmod 644 "$tmp"
   mv -f "$tmp" "$path"
-  echo "Operational notice posted."
+  echo "Login notice posted."
 }
 
 if [ "$SSH_ORIGINAL_COMMAND" = 'set -e; echo "Connected as $(whoami) on $(hostname)"; test -d ~/classroom-economy' ]; then
   do_smoke_test
 
-elif [[ "$SSH_ORIGINAL_COMMAND" =~ ^NOTICE_PAYLOAD=\'([A-Za-z0-9+/]*={0,2})\'\ bash\ -s$ ]]; then
+elif [[ "$SSH_ORIGINAL_COMMAND" =~ ^LOGIN_NOTICE_PAYLOAD=\'([A-Za-z0-9+/]*={0,2})\'\ bash\ -s$ ]]; then
   PAYLOAD="${BASH_REMATCH[1]}"
   [ "${#PAYLOAD}" -le "$MAX_NOTICE_B64_LEN" ] || fail "notice payload exceeds ${MAX_NOTICE_B64_LEN} base64 characters"
-  do_login_notice "$PAYLOAD" </dev/null   # the heredoc stdin login-notice.yml sends is never read
-
-elif [[ "$SSH_ORIGINAL_COMMAND" =~ ^OPERATIONAL_NOTICE_PAYLOAD=\'([A-Za-z0-9+/]*={0,2})\'\ bash\ -s$ ]]; then
-  PAYLOAD="${BASH_REMATCH[1]}"
-  [ "${#PAYLOAD}" -le "$MAX_OPERATIONAL_NOTICE_B64_LEN" ] \
-    || fail "operational notice payload exceeds ${MAX_OPERATIONAL_NOTICE_B64_LEN} base64 characters"
-  do_operational_notice "$PAYLOAD" </dev/null
+  do_login_notice "$PAYLOAD" </dev/null   # stdin is never read
 
 else
   fail "command does not match a known CI operation"

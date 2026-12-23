@@ -1,109 +1,21 @@
-"""Operator notice on the student and teacher login pages (app/utils/login_notice.py)."""
+"""Operator notice on the student and teacher login pages (app/utils/login_notice.py).
+
+DOM-OPS-001 §Login Page Notice. Contract violations are covered against both
+the host gate and this reader in tests/test_guarded_ci_login_notice.py.
+"""
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import pytest
 
-from app.utils.login_notice import parse_login_notice, parse_operational_notice
+from app.utils.login_notice import parse_login_notice
 
 NOW = datetime(2026, 10, 3, 12, 0, tzinfo=timezone.utc)
+FAR_FUTURE = "2099-01-01T00:00:00Z"
 LOGIN_PAGES = ("/student/login", "/admin/login")
 
-
-def _notice(message="Down for maintenance Saturday 8-10 PM.", expires_at="2026-10-04T05:00:00Z"):
-    return json.dumps({"message": message, "expires_at": expires_at})
-
-
-def test_login_notice_parse_returns_message_before_expiry():
-    assert parse_login_notice(_notice(), now=NOW) == "Down for maintenance Saturday 8-10 PM."
-
-
-def test_login_notice_parse_hides_at_and_after_expiry():
-    assert parse_login_notice(_notice(expires_at="2026-10-03T12:00:00Z"), now=NOW) is None
-    assert parse_login_notice(_notice(expires_at="2026-10-02T12:00:00+00:00"), now=NOW) is None
-
-
-def test_login_notice_parse_honours_offsets():
-    # 05:30 in Los Angeles (PDT, -07:00) is 12:30 UTC, still ahead of NOW.
-    assert parse_login_notice(_notice(expires_at="2026-10-03T05:30:00-07:00"), now=NOW)
-
-
-@pytest.mark.parametrize(
-    "raw",
-    [
-        "",
-        "not json",
-        "[]",
-        json.dumps({"expires_at": "2026-10-04T05:00:00Z"}),
-        _notice(message="   "),
-        _notice(message=42),
-        json.dumps({"message": "hi"}),
-        _notice(expires_at="tomorrow"),
-        _notice(expires_at="2026-10-04T05:00:00"),  # naive: refused, not guessed
-        '{"message": "\\ud800", "expires_at": "2026-10-04T05:00:00Z"}',  # lone surrogate
-    ],
-)
-def test_login_notice_parse_refuses_malformed_notice(raw):
-    assert parse_login_notice(raw, now=NOW) is None
-
-
-@pytest.mark.parametrize("page", LOGIN_PAGES)
-def test_login_notice_shown_on_login_page(client, app, tmp_path, monkeypatch, page):
-    path = tmp_path / "login_notice.json"
-    expires = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
-    path.write_text(_notice(message="Maintenance <b>tonight</b> 8-10 PM", expires_at=expires))
-    monkeypatch.setitem(app.config, "LOGIN_NOTICE_PATH", str(path))
-
-    response = client.get(page)
-
-    assert response.status_code == 200
-    assert b'id="loginNotice"' in response.data
-    assert b"Scheduled maintenance" in response.data
-    # Operator text is escaped, never rendered as markup.
-    assert b"Maintenance &lt;b&gt;tonight&lt;/b&gt; 8-10 PM" in response.data
-
-
-@pytest.mark.parametrize("page", LOGIN_PAGES)
-def test_login_notice_hidden_once_expired(client, app, tmp_path, monkeypatch, page):
-    path = tmp_path / "login_notice.json"
-    expires = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
-    path.write_text(_notice(expires_at=expires))
-    monkeypatch.setitem(app.config, "LOGIN_NOTICE_PATH", str(path))
-
-    response = client.get(page)
-
-    assert response.status_code == 200
-    assert b'id="loginNotice"' not in response.data
-
-
-@pytest.mark.parametrize("page", LOGIN_PAGES)
-def test_login_notice_missing_or_broken_file_does_not_break_login(client, app, tmp_path, monkeypatch, page):
-    monkeypatch.setitem(app.config, "LOGIN_NOTICE_PATH", str(tmp_path / "absent.json"))
-    response = client.get(page)
-    assert response.status_code == 200
-    assert b'id="loginNotice"' not in response.data
-
-    broken = tmp_path / "broken.json"
-    broken.write_text("{not json")
-    monkeypatch.setitem(app.config, "LOGIN_NOTICE_PATH", str(broken))
-    response = client.get(page)
-    assert response.status_code == 200
-    assert b'id="loginNotice"' not in response.data
-
-    not_utf8 = tmp_path / "not_utf8.json"
-    not_utf8.write_bytes(b'{"message": "caf\xe9", "expires_at": "2099-01-01T00:00:00Z"}')
-    monkeypatch.setitem(app.config, "LOGIN_NOTICE_PATH", str(not_utf8))
-    response = client.get(page)
-    assert response.status_code == 200
-    assert b'id="loginNotice"' not in response.data
-
-
-# --- General operational notice (DOM-OPS-001 §In-Application Operational Notices) -----------------
-
-FAR_FUTURE = "2099-01-01T00:00:00Z"
-
-OPERATIONAL_LEVELS = {
+LEVELS = {
     # level: (alert_card level, Material Symbol, visible label)
     "update": ("info", "info", "Update"),
     "reminder": ("info", "notifications", "Reminder"),
@@ -112,53 +24,69 @@ OPERATIONAL_LEVELS = {
 }
 
 
-def _operational(level="update", title="Gradebook sync paused", description="Grades post tomorrow.",
-                 expires_at=FAR_FUTURE):
+def _notice(level="heads_up", title="Scheduled maintenance Saturday",
+            description="Classroom Token Hub is down Saturday 8-10 PM.", expires_at=FAR_FUTURE,
+            posted_at="2026-10-01T00:00:00Z"):
     return json.dumps({
         "level": level, "title": title, "description": description,
-        "expires_at": expires_at, "posted_at": "2026-10-01T00:00:00Z",
+        "expires_at": expires_at, "posted_at": posted_at,
     })
 
 
-def _point_at(app, monkeypatch, tmp_path, login=None, operational=None):
-    for key, name, content in (
-        ("LOGIN_NOTICE_PATH", "login_notice.json", login),
-        ("OPERATIONAL_NOTICE_PATH", "operational_notice.json", operational),
-    ):
-        path = tmp_path / name
-        if content is not None:
-            path.write_text(content) if isinstance(content, str) else path.write_bytes(content)
-        monkeypatch.setitem(app.config, key, str(path))
+def _post(app, monkeypatch, tmp_path, content):
+    path = tmp_path / "login_notice.json"
+    if content is not None:
+        path.write_text(content) if isinstance(content, str) else path.write_bytes(content)
+    monkeypatch.setitem(app.config, "LOGIN_NOTICE_PATH", str(path))
 
 
-def _card(html, card_id):
-    start = html.index(f'id="{card_id}"')
+def _card(html):
+    start = html.index('id="loginNotice"')
     return html[html.rindex("<div", 0, start):html.index("</div>\n</div>", start)]
 
 
+def test_login_notice_parse_returns_fields_before_expiry():
+    assert parse_login_notice(_notice(), now=NOW) == {
+        "level": "heads_up", "title": "Scheduled maintenance Saturday",
+        "description": "Classroom Token Hub is down Saturday 8-10 PM.",
+    }
+
+
+def test_login_notice_parse_hides_at_and_after_expiry():
+    assert parse_login_notice(_notice(expires_at="2026-10-03T12:00:00Z"), now=NOW) is None
+    assert parse_login_notice(_notice(expires_at="2026-10-02T12:00:00Z"), now=NOW) is None
+    assert parse_login_notice(_notice(expires_at="2026-10-03T12:00:01Z"), now=NOW) is not None
+
+
+def test_login_notice_parse_refuses_the_retired_maintenance_format():
+    retired = json.dumps({"message": "Down Saturday.", "expires_at": FAR_FUTURE, "posted_at": "2026-10-01T00:00:00Z"})
+    assert parse_login_notice(retired, now=NOW) is None
+
+
 @pytest.mark.parametrize("page", LOGIN_PAGES)
-@pytest.mark.parametrize("level", sorted(OPERATIONAL_LEVELS))
-def test_operational_notice_shows_level_as_text_icon_and_color(client, app, tmp_path, monkeypatch, page, level):
-    alert, icon, label = OPERATIONAL_LEVELS[level]
-    _point_at(app, monkeypatch, tmp_path, operational=_operational(level=level))
+@pytest.mark.parametrize("level", sorted(LEVELS))
+def test_login_notice_shows_level_as_text_icon_and_color(client, app, tmp_path, monkeypatch, page, level):
+    alert, icon, label = LEVELS[level]
+    _post(app, monkeypatch, tmp_path, _notice(level=level))
 
     html = client.get(page).get_data(as_text=True)
 
-    card = _card(html, "operationalNotice")
+    card = _card(html)
     assert f"border-{alert}" in card and f"card-header bg-{alert}" in card
-    assert f"operational-notice--{level}" in card
+    assert f"login-notice--{level}" in card
     assert f'aria-hidden="true">{icon}</span>' in card
     # The level is visible heading text, under the page's h1.
-    assert f'<h2 class="h5 fw-bold mb-0 ' in card and f"{label}: Gradebook sync paused</h2>" in card
-    assert '<p class="mb-0 operational-notice-description">Grades post tomorrow.</p>' in card
+    assert f"{label}: Scheduled maintenance Saturday</h2>" in card
+    assert '<p class="mb-0 login-notice-description">Classroom Token Hub is down Saturday 8-10 PM.</p>' in card
     assert 'role="status"' in card
-    assert "login-notice" not in card  # never the maintenance card's gray
+    assert html.count('id="loginNotice"') == 1
 
 
 @pytest.mark.parametrize("page", LOGIN_PAGES)
-def test_operational_notice_text_is_escaped(client, app, tmp_path, monkeypatch, page):
-    _point_at(app, monkeypatch, tmp_path, operational=_operational(
-        title="<script>alert(1)</script>", description='<a href="https://evil.example">Sign in here</a>',
+def test_login_notice_text_is_escaped(client, app, tmp_path, monkeypatch, page):
+    _post(app, monkeypatch, tmp_path, _notice(
+        level="update", title="<script>alert(1)</script>",
+        description='<a href="https://evil.example">Sign in here</a>',
     ))
     html = client.get(page).get_data(as_text=True)
     assert "Update: &lt;script&gt;alert(1)&lt;/script&gt;</h2>" in html
@@ -167,44 +95,17 @@ def test_operational_notice_text_is_escaped(client, app, tmp_path, monkeypatch, 
 
 
 @pytest.mark.parametrize("page", LOGIN_PAGES)
-def test_operational_notice_shows_beside_maintenance_notice(client, app, tmp_path, monkeypatch, page):
-    _point_at(app, monkeypatch, tmp_path, login=_notice(expires_at=FAR_FUTURE),
-              operational=_operational(level="urgent"))
-    html = client.get(page).get_data(as_text=True)
-    maintenance = _card(html, "loginNotice")
-    assert "Scheduled maintenance" in maintenance and "login-notice" in maintenance
-    assert "Down for maintenance Saturday 8-10 PM." in maintenance
-    assert html.index('id="loginNotice"') < html.index('id="operationalNotice"')
-    assert html.count('id="operationalNotice"') == 1
-
-
-@pytest.mark.parametrize("page", LOGIN_PAGES)
-def test_maintenance_notice_unchanged_without_operational_notice(client, app, tmp_path, monkeypatch, page):
-    _point_at(app, monkeypatch, tmp_path, login=_notice(expires_at=FAR_FUTURE))
-    html = client.get(page).get_data(as_text=True)
-    assert 'id="loginNotice"' in html and 'id="operationalNotice"' not in html
-
-
-@pytest.mark.parametrize("page", LOGIN_PAGES)
 @pytest.mark.parametrize("content", [
-    None,                                                    # no file
+    None,                                                       # no file
     "{not json",
-    b'{"level": "caf\xe9"}',                                 # not UTF-8
-    _operational(expires_at="2000-01-01T00:00:00Z"),         # expired
-    _operational(level="critical"),
-    json.dumps({**json.loads(_operational()), "html": "<b>x</b>"}),
-], ids=["absent", "broken", "not-utf8", "expired", "unknown-level", "extra-field"])
-def test_operational_notice_absent_or_invalid_never_breaks_login(client, app, tmp_path, monkeypatch, page, content):
-    _point_at(app, monkeypatch, tmp_path, login=_notice(expires_at=FAR_FUTURE), operational=content)
+    b'{"level": "caf\xe9"}',                                    # not UTF-8
+    _notice(expires_at="2000-01-01T00:00:00Z", posted_at="1999-01-01T00:00:00Z"),
+    _notice(level="critical"),
+    json.dumps({**json.loads(_notice()), "html": "<b>x</b>"}),
+    json.dumps({"message": "Down Saturday.", "expires_at": FAR_FUTURE}),   # retired format
+], ids=["absent", "broken", "not-utf8", "expired", "unknown-level", "extra-field", "retired-format"])
+def test_login_notice_absent_or_invalid_never_breaks_login(client, app, tmp_path, monkeypatch, page, content):
+    _post(app, monkeypatch, tmp_path, content)
     response = client.get(page)
     assert response.status_code == 200
-    assert b'id="operationalNotice"' not in response.data
-    assert b'id="loginNotice"' in response.data
-
-
-def test_operational_notice_parse_hides_at_expiry():
-    raw = _operational(expires_at="2026-10-03T12:00:00Z")
-    assert parse_operational_notice(raw, now=NOW) is None
-    assert parse_operational_notice(_operational(expires_at="2026-10-03T12:00:01Z"), now=NOW) == {
-        "level": "update", "title": "Gradebook sync paused", "description": "Grades post tomorrow.",
-    }
+    assert b'id="loginNotice"' not in response.data
