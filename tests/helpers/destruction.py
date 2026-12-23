@@ -36,7 +36,7 @@ def destruction_outcomes():
     for mode in EXECUTION_MODES:
         envelopes[("success", mode, None)] = {
             "action": "ACT-IDEN-007", "execution_mode": mode, "stage_before": "active",
-            "stage_after": "destroyed", "outcome": "local_destroyed_external_unverified",
+            "stage_after": "destroyed", "outcome": "local_destroyed",
         }
         for category in FAILURE_CATEGORIES:
             envelopes[("failure", mode, category)] = failure_fields(mode, category)

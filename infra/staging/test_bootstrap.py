@@ -50,7 +50,6 @@ class GuestTests(unittest.TestCase):
             STAGING_HOSTNAME="app.staging.invalid",
             STAGING_ADMISSION_HOSTNAME="gate.staging.invalid",
             STAGING_MARKETING_URL="https://marketing.staging.invalid",
-            STAGING_PASSWORDLESS_URL="https://api.staging.invalid",
             STAGING_SSH_PRIVATE_KEY="synthetic-private-key",
             STAGING_ORIGIN_CERT="synthetic-cert",
             STAGING_ORIGIN_KEY="synthetic-key",
@@ -165,14 +164,16 @@ class GuestTests(unittest.TestCase):
             self.assertFalse(statuses)
             self.assertFalse(uploads)
 
-    def test_optional_hook_and_provider_url_defaults(self):
+    def test_optional_hook_and_marketing_url_default(self):
         statuses, _, uploads = self.simulate()
         self.assertNotIn("acceptance", statuses)
         self.assertFalse(any("acceptance" in p for p in uploads))
+        _, custom_raw = bootstrap.checked_runtime(self.args, "2" * 32, self.env)
+        assert ("MARKETING_SITE_URL=" + self.env["STAGING_MARKETING_URL"] + "\n").encode() in custom_raw
         self.env["STAGING_MARKETING_URL"] = "https://www.classroomtokenhub.com"
-        bootstrap.checked_runtime(self.args, "2" * 32, self.env)
+        _, explicit_raw = bootstrap.checked_runtime(self.args, "2" * 32, self.env)
+        self.assertIn(b"MARKETING_SITE_URL=https://www.classroomtokenhub.com\n", explicit_raw)
         del self.env["STAGING_MARKETING_URL"]
-        del self.env["STAGING_PASSWORDLESS_URL"]
         _, raw = bootstrap.checked_runtime(self.args, "2" * 32, self.env)
         self.assertNotIn(b"MARKETING_SITE_URL", raw)
         self.assertNotIn(b"PASSWORDLESS_API_URL", raw)

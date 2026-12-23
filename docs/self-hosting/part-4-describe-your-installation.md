@@ -104,7 +104,7 @@ stat -c '%a %U %G' /etc/cth/installation.json
 ## 4.3 Write the runtime file
 
 **What you're doing.** Creating `/etc/cth/runtime.env`, the private settings
-CTH reads when it starts: five secret keys generated on the server, your four
+CTH reads when it starts: five secret keys generated on the server, your two
 provider keys, and five fixed settings.
 
 **Why.** The keys protect sessions, encrypt student names and authenticator
@@ -129,8 +129,6 @@ set -o noclobber
 test ! -e /etc/cth/runtime.env
 read -rsp 'Turnstile site key: ' turnstile_site; echo
 read -rsp 'Turnstile secret key: ' turnstile_secret; echo
-read -rsp 'Passwordless public key: ' passwordless_public; echo
-read -rsp 'Passwordless private secret: ' passwordless_secret; echo
 hex() { python3 -c 'import secrets; print(secrets.token_hex(32))'; }
 fernet() { python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())'; }
 {
@@ -146,10 +144,8 @@ fernet() { python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.uran
   printf '%s\n' "ENCRYPTION_KEY=$(fernet)"
   printf '%s\n' "TURNSTILE_SITE_KEY=$turnstile_site"
   printf '%s\n' "TURNSTILE_SECRET_KEY=$turnstile_secret"
-  printf '%s\n' "PASSWORDLESS_API_PUBLIC=$passwordless_public"
-  printf '%s\n' "PASSWORDLESS_API_KEY=$passwordless_secret"
 } > /etc/cth/runtime.env
-unset turnstile_site turnstile_secret passwordless_public passwordless_secret
+unset turnstile_site turnstile_secret
 stat -c '%a %U %G' /etc/cth/runtime.env
 cut -d= -f1 /etc/cth/runtime.env
 CTH_RUNTIME_SCRIPT
@@ -161,7 +157,7 @@ When the terminal prompt returns, run **this command by itself**:
 bash /root/cth-write-runtime.sh
 ```
 
-It asks for four keys, one at a time. Paste only the key named by the prompt,
+It asks for two keys, one at a time. Paste only the key named by the prompt,
 then press Enter before entering the next one. Nothing appears while you
 paste; that is deliberate. Don't paste another command while a key prompt is
 waiting. The script stops if a command fails and refuses to replace an
@@ -175,13 +171,12 @@ print those settings on your screen because the block redirects them into
 The database name in `DATABASE_URL` must match `"database"` in the manifest.
 Both use `cth_reference`.
 
-**What you should see.** `600 root root`, then the fourteen setting names
+**What you should see.** `600 root root`, then the twelve setting names
 (names only, no values):
 `FLASK_ENV`, `DATABASE_URL`, `STUDENT_SETUP_REDIS_URL`,
 `RATELIMIT_STORAGE_URI`, `LOG_FILE`, `SECRET_KEY`, `PEPPER_KEY`,
 `AUDIT_HMAC_KEY`, `CONFIGURATION_EXPORT_KEY`, `ENCRYPTION_KEY`,
-`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `PASSWORDLESS_API_PUBLIC`,
-`PASSWORDLESS_API_KEY`.
+`TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
 
 > [!IMPORTANT]
 > This file holds the keys to your data. Without `ENCRYPTION_KEY` and

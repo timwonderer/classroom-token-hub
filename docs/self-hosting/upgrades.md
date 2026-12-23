@@ -23,6 +23,35 @@ to make each change small enough that you know what happened and can check it.
 > fictional data first and record the results. Successful project-hosted
 > upgrades do not establish that this particular sequence has passed.
 
+## Upgrading from Passwordless.dev to local passkeys
+
+Use a maintenance window and verify that teachers and system administrators can sign
+in with their committed authenticator codes. This release invalidates existing passkeys.
+After upgrading, sign in with the authenticator code and enroll a passkey on the
+Security page. Use the same HTTPS hostname and `PASSKEY_EXPECTED_ORIGIN`. Remove
+`PASSWORDLESS_API_KEY`, `PASSWORDLESS_API_PUBLIC`, and `PASSWORDLESS_API_URL` from
+the runtime configuration before the reference installer validates it.
+
+Use the authorized backup and restore procedure. Full restores require passkey
+re-enrollment. Ordinary restarts and upgrades after this cutover preserve the
+current credential registry. The credential reset cannot be undone by starting the
+old application against the migrated database.
+
+The migration role alters the existing credential tables and clears the retired
+authority while services are stopped. The runtime role uses the existing schema,
+table, and sequence grants. No new runtime ownership or DDL grant is needed.
+The self-hosted `cthowner` and `cthapp` split can use the existing migration and
+runtime entry points. Install the updated backup helper and its restore SQL
+together. Refresh the installed scheduled backup copy before its first
+post-cutover backup. The PostgreSQL major upgrade remains a separate change
+([#1773](https://github.com/timwonderer/classroom-token-hub/issues/1773)).
+
+This cutover follows the upgrade path for existing installations. The current
+[guided fresh-install suspension](before-you-begin.md) remains in force. The
+reference installer still requires a fresh bundle matching a separately
+qualified release. Verify teacher and sysadmin enrollment at the configured
+HTTPS origin before reopening access.
+
 ## Know which path you are taking
 
 This page covers an installation made with Parts 1–5: Ubuntu 22.04, Python
@@ -274,10 +303,11 @@ Before you start:
   replacement target ([replacement-server recovery](recovery.md)) or upgrading
   to a reviewed fixed release.
 - **Configure passkeys.** Add `PASSKEY_EXPECTED_ORIGIN=https://<your hostname>`
-  to the candidate unit in step 7, as step 2 describes. In your Passwordless.dev
-  application, create a `totp-replace` authentication configuration with user
-  verification required and a token lifetime of 120 seconds or less. Existing
-  passkeys must have been registered under that same hostname.
+  to the candidate unit in step 7, as step 2 describes. If the target release
+  still uses Passwordless.dev, create a `totp-replace` authentication configuration
+  in that application with user verification required and a token lifetime of
+  120 seconds or less. Existing provider passkeys must match the hostname. For
+  a target with local WebAuthn, follow the [local passkey cutover](#upgrading-from-passwordlessdev-to-local-passkeys).
 - **Grant the new table** in step 6. v2.7.0 adds `credential_operations`, which
   has a UUID primary key and no sequence:
 

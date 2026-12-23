@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-IDEN-003 | 2.17 | 2026-12-16 | 2.16 | Constitutional |
+| DOM-IDEN-003 | 2.18 | 2026-12-22 | 2.17 | Constitutional |
 
 ---
 
@@ -91,11 +91,12 @@ field/erasure inventory incorporated from SPEC-IDEN-002. It is not an identity a
 
 - `recovery_requests`: At most one `status = 'pending'` row per user at any time. `expires_at` is a hard TTL (5 days). Rows past `expires_at` are inert regardless of status. `partial_codes` and `resume_new_username` must be cleared when `status` transitions to `verified` or `expired`.
 - `student_recovery_codes`: One row per selected student seat per recovery request. `code_hash` is `HMAC(6-digit-code, b'')`. Plaintext code is never stored. `code_hash` is set to NULL and `verified_at` is cleared on any failed submission (all-or-nothing invalidation per §IX invariant 6). Rows become inert when the parent `recovery_request.expires_at` passes.
-- `passkey_credentials`: Passwordless external IDs use `user_<users.id>`, where `users.id` is a UUID (INV-ARC-019 §VI). An external ID that does not name a current UUID principal names no principal; this includes the integer forms issued before 2026-09-28 and legacy forms such as `admin_<id>`. Passkey metadata does not authorize class access, seat access, recovery, or economic actions.
-  - **Credential binding.** Every row carries the passwordless.dev `credential_id`, NOT NULL and UNIQUE. It is recorded only from a registration token verified server-side, of type `passkey_register`, naming the registering principal.
-  - **Sign-in.** A passkey authenticates a principal only when the verified token is a successful `passkey_signin` token whose `credential_id` is recorded for the `users.id` the token names, and that principal holds the expected role. When sign-in began from a username, the principal must be the one that username resolves to. A token proves that some credential in the tenant was used; the recorded binding is what makes it this principal's.
-  - **Removal.** Ordinary replacement/removal deletes the exact credential remotely before its local binding. Provider failure leaves it incomplete. Teacher account destruction is entirely local (§VII.A).
-  - **Activation and assertions.** A verified provider token is insufficient. INV-ARC-019 §VI requires an existing principal and exact, owned, lawfully activated local credential, plus purpose, expiry and generation checks on every assertion surface. Validation has no local mutations; usage bookkeeping follows through a command.
+- `passkey_credentials`: Each active credential ID is unique and belongs to its exact
+  canonical principal. The credential includes the verified COSE public key and
+  signature counter. The WebAuthn handle is the 16 bytes of `users.id`, derived at
+  the boundary and not stored separately. Credential metadata authorizes no class,
+  Seat, recovery or economic operation. SPEC-IDEN-002 governs all assertion paths.
+
 - `teacher_signup_attempts`: Temporary state only. It references no `users`, `classes` or `seats` row and grants no identity, lookup or classroom authority. The plaintext nonce is never stored. A row past `expires_at` is inert and is removed by cleanup; a restart deletes the previous attempt; successful provisioning deletes the attempt in the same transaction that creates the `User`, `Class`, `Seat` and `IdentityProfile`, so a replay cannot provision a second account.
 
 ### Derived / Cross-Domain Rules
@@ -124,7 +125,7 @@ Teacher-specific fields:
 
 > [!IMPORTANT]
 >
-> Every teacher principal holds at least one activated passkey (mandatory dual enrollment, §VII.A). Passkey-related metadata is stored on the unified `passkey_credentials` table with the following fields: `id`, `user_id` (FK to `users.id`), `credential_id`, `authenticator_name`, `created_at`, `last_used`. Actual field requirements should consult Bitwarden Passwordless SDK requirements.
+> Every teacher principal holds at least one activated passkey (mandatory dual enrollment, §VII.A). The shared `passkey_credentials` table stores the active credential ID, its COSE public key and signature counter, the FK to `users.id`, and management metadata. DOM-CORE-002 defines the schema.
 
 Student-specific fields (`pin_hash`, `passphrase_hash`, `money_action_cooldown_until`) SHALL be `NULL` for teacher rows.
 
@@ -159,8 +160,10 @@ Defined by DOM-IDEN-001. No teacher-specific delta. Teacher display names are st
 1. Teacher submits username.
 2. Backend computes username_lookup_hash and finds the users row.
 3. Backend verifies user_role == 'teacher'.
-4. If passkey is enrolled and the client supports it → passkey challenge (preferred).
-5. Otherwise → TOTP challenge using totp_secret_encrypted.
+4. For a requested passkey ceremony, issue uniform discoverable options without
+   revealing account existence or the enrolled credential set.
+5. Verify exact credential and canonical user handle, or validate the separately
+   selected TOTP login against totp_secret_encrypted.
 6. On success: write current_session_started_at, current_session_expires_at,
    current_session_nonce.
 ```
@@ -226,23 +229,14 @@ Step-up authentication is a constitutional requirement. The specific mechanism, 
 
 ### Authority and execution
 
-The provider verifies cryptographic proof. CTH establishes authentication authority.
-Reconciliation maintains consistency between the two. INV-ARC-019 governs all
-assertion consumers, including sysadmin sign-in. This section owns teacher lifecycle
-policy and Identity's shared provider-reconciliation policy; it incorporates
-[SPEC-IDEN-002](../SPEC/SPEC-IDEN-002_CREDENTIAL_LIFECYCLE_PROTOCOL.md) for the protocol,
-state inventory, operational bounds and required validation.
-
-Credential maintenance uses explicit principal context without requiring an active
-class or Seat. It confers no classroom capability. Identity exposes pure capability
-checks and explicit mutation commands; FEAT orchestrates them. No route, GET, query
-or validator may mutate credentials, reconcile inventory or issue authorization.
-
-Mandatory dual enrollment applies (below); multiple passkeys may coexist. Existing
-teachers prove fresh TOTP for passkey enrollment and removal. TOTP replacement requires dedicated provider step-up evidence from an activated, locally
-owned passkey, consumed as SPEC-IDEN-002 §V ("TOTP replacement step-up evidence") specifies; an ordinary sign-in assertion never suffices. Missing proof does not authorize a weaker maintenance path: SATAR
-remains independent recovery. No contact information, backup codes, administrative
-overrides, physical-device separation or synchronization restrictions are introduced.
+CTH owns passkey verification and credential authority. INV-ARC-019 §VI governs
+activation, consumption and generation. Routes submit typed ceremony and command
+inputs. Identity validates them without side effects before the authorized FEAT
+accepts them against current locked state. Existing teacher and sysadmin
+principals prove fresh TOTP for passkey enrollment and removal. TOTP replacement
+requires a dedicated assertion by an active owned passkey. An ordinary sign-in
+assertion or a session alone grants no such authorization. Missing proof creates no
+weaker maintenance path. SATAR remains independent recovery.
 
 ### Mandatory dual enrollment
 
@@ -270,7 +264,7 @@ FEAT-IDEN-007 with its own confirmation and authorization, until it complies.
 The gate permits reaching direct deletion. It grants no exemption from step-up.
 A missing passkey alone does not prevent destruction with lawful TOTP.
 Missing, unusable or below-minimum TOTP grants no destruction authority.
-No pending seed, prior login, provider assertion or confirmation substitutes.
+No pending seed, prior login, ordinary passkey assertion or confirmation substitutes.
 Compliance is evaluated from current credential state on every request; no completion
 flag is stored. Rendering the gate mutates nothing (INV-ARC-007).
 
@@ -289,7 +283,7 @@ The first signup activation initializes the generation with no prior session; it
 subsequent passkey activation invalidates the signup session.
 All consuming commands recheck generation and applicable session binding against
 current state. Already-completed retries and cleanup do not advance it again or
-invalidate a later sign-in. An old provider response grants no authority.
+invalidate a later sign-in. A stale ceremony response grants no authority.
 
 ### Signup and first enrollment
 
@@ -302,81 +296,35 @@ completed signup.
 
 ### Distinct lifetimes and concurrency
 
-Interactive authority expires at its fixed deadline (at most ten minutes)
-or session invalidation. Pending secrets/credentials do not authenticate.
-Expiry prevents further discretionary mutations, but does not cancel a durably
-committed exact remote-retirement intent. Reconciliation can complete only its
-recorded credential operation, or retire material superseded by recovery; it cannot
-register, substitute a target, extend a session or restore authority.
-
-Serialize credential work per principal and combine it with generation/stage checks.
-Persist intent before external calls; hold no database transaction or database row
-lock throughout provider calls or retry delays. Revalidate current state at the next
-local transaction boundary. Pure validation never updates `last_used`; explicit
-post-validation commands own challenge consumption, session writes and bookkeeping.
+Interactive authority expires at its fixed deadline of at most ten minutes, or
+sooner on applicable session invalidation. Each challenge is single-use and
+expires in at most 120 seconds. Serialize credential acceptance and management
+on the principal and recheck current binding, operation, expiry and generation
+after waiting. Validation performs no state change. The accepting command
+consumes the challenge and commits usage/counter or lifecycle effects.
 
 ### Routine replacement and removal
 
-TOTP replacement stages an encrypted new secret and displays QR/manual-entry material.
-Only a valid new code permits the single atomic transaction to overwrite the old
-secret, consume authorization, advance generation, revoke sessions and emit audit.
-Failure/cancellation before that commit preserves the old TOTP. No old-secret fallback
-or backup code is retained. A secret is not activated merely by being displayed.
+TOTP replacement stages an encrypted candidate after a purpose-bound passkey
+assertion. A valid code from the candidate authorizes atomic replacement,
+generation advance, session and grant invalidation, erasure and audit. Failure
+or cancellation preserves the committed seed.
 
-Passkey removal records the exact credential ID, commits retirement intent before deleting
-the credential remotely, and after confirmed remote retirement and required reconciliation
-atomically hard-deletes the binding and applies generation/session/audit effects.
-Preserve unrelated passkeys. There is no in-place passkey replacement: a passkey is changed
-by enrolling a new one and then revoking the old one.
-
-Provider failure leaves routine removal incomplete. An uncertain response
-requires verification/retry, not assumed success. A crash after remote deletion cannot
-restore the old credential; this is a durable, recoverable workflow, not a distributed
-atomic transaction. Before retirement intent, cancellation preserves the old credential
-and retires abandoned new remote material. After intent, complete the fixed operation
-unless superseded; do not promise rollback. TOTP remains available for sign-in.
+Passkey removal checks the exact owned credential and another active passkey
+under the principal lock, then deletes the selected binding and applies generation,
+session and audit effects in one transaction. To replace a selected passkey,
+enroll another and revoke the selected one in separately atomic commands.
+Preserve unrelated passkeys.
 
 ### SATAR supersession
 
-Precedence is destruction, then proven SATAR recovery, then routine maintenance.
-Recovery initiation alone does not revoke functioning credentials or sessions.
-Successful aggregate proof advances credential generation, invalidates existing
-sessions/challenges and routine-management authorizations, and establishes recovery
-setup authority. Routine maintenance cannot proceed while that authority is active.
-Repeating the same aggregate success does not repeat invalidation. Expiry/resume/failure
-never revives superseded management authority.
-
-Before retirement intent, supersession cancels activation and erases pending secrets.
-After intent, reconciliation may retire the recorded old/new provider material but
-SHALL NOT activate the superseded replacement. SATAR completion activates only its
-recovered credential set and invokes principal reconciliation. Pending credentials
-from older generations never become recovery credentials. No recovery changes Seats,
-class ownership or economic state.
-
-### Reconciliation authority
-
-Identity owns one canonical reconciliation implementation, invoked at initial/additional
-passkey enrollment, removal and SATAR boundaries, and independently under
-scheduled system authority through FEAT-IDEN-108. Initiating
-FEATs compose shared domain commands; no FEAT-to-FEAT execution is introduced.
-System reconciliation may read only minimal Identity/provider state needed to evaluate
-credential correspondence. It confers no classroom-data or classroom-mutation access.
-
-Compare exact provider principal/credential IDs with activated bindings, lawful pending
-registrations and authorized retirement. Protect live registrations whose final ID is
-unknown: defer ambiguous orphan classification for that principal until the bounded
-operation identifies the credential, expires or is superseded. Inventory is never proof
-of activation. Unexpected absence of a lawful local credential is a discrepancy, not
-permission to delete or recreate that binding. A provider credential without lawful
-local correspondence is retired only after revalidation against current state and
-coordination with registration/replacement. Failed/incomplete inventory proves nothing.
-
-Provider-wide reconciliation discovers late registrations and orphaned credentials
-from current provider inventory, including absent local principals. It does not use
-historical ownership records. Destructive scheduled reconciliation cannot be enabled
-until inventory completeness/pagination, tenant permissions and exact deletion behavior
-have been verified for the integration. Mock tests alone do not prove that readiness.
-Authentication-time local validation remains effective while reconciliation is unavailable.
+Destruction takes precedence over proven SATAR recovery, and proven SATAR recovery
+takes precedence over routine maintenance. Initiation preserves functioning
+credentials and sessions. Proof success advances generation once, invalidates
+sessions and routine grants, and establishes recovery setup authority. Completion
+commits the new TOTP, removes superseded passkeys and grants, and leaves the
+principal subject to first-passkey enrollment. Expiry or reattempt cannot revive
+superseded authority.
 
 ### Atomic teacher account destruction
 
@@ -387,24 +335,22 @@ sessions, challenges and grants, supersede credential operations, destroy all
 owned class universes and dependent associations, resolve orphaned Users, erase
 the principal and its credentials, secrets and operations, and emit mandatory audit.
 No intermediate revocation, intent, retry authority or completion receipt persists.
-No external provider call, signal or reconciliation trigger is part of this action.
+No separate credential-retirement task is part of this action.
 
 A rollback preserves the prior lawful account and its authentication state.
 SPEC-IDEN-001 still requires erasure of volatile setup attempts before
 destructive mutation. A rollback does not restore those attempts.
 A new manual attempt must satisfy current authorization and confirmation.
 Scheduled attempts independently recheck eligibility. Only confirmed commit
-establishes local deletion. External cleanup remains unverified. No late assertion,
-registration or callback may recreate authority after commit.
+establishes deletion. No late assertion or registration or callback may recreate authority after commit.
 
-FEAT-IDEN-108 independently discovers provider orphans hourly under SPEC-IDEN-002
-§VII once its integration gate is met. Protect every existing User in this sweep.
-A live principal's ordinary credential operations retain their own rules.
+FEAT-IDEN-108 may erase expired operation rows. It does not continue
+destruction or exercise credential ownership authority.
 
 ### Audit, secrecy and retention
 
 Use DOM-OPS-002 §2.5's non-identifying-by-construction outcome envelope. No principal,
-provider-user or credential identifier, username, credential label, secret, identity-derived
+WebAuthn user handle or credential identifier, username, credential label, secret, identity-derived
 hash/digest or recoverable ownership association may survive in audit, logs, correlation
 packs, exports or secondary indexes. Independent event/correlation IDs must not enable
 reconstruction of deleted ownership. This is not a guarantee of absolute anonymity.
@@ -547,13 +493,11 @@ Successful full-set verification grants one server-bound setup nonce and applies
 verifier, encrypted pending TOTP seed and encrypted pending username on the attempt;
 the signed cookie holds only nonces and references. Verify the new TOTP against
 server-held state, pending status, original expiry and complete current proof set.
-Use the recoverable provider-retirement and reconciliation workflow in §VII.A before
-completion. In one local transaction replace canonical username/TOTP credentials,
-remove superseded local passkey bindings, advance generation, revoke login sessions,
-mark verified/completed_at, emit audit and erase temporary authorization/resume data.
-External provider deletion does not participate in the database transaction.
-Recovery completion never changes participation or class state. Require fresh login.
-
+Commit new credentials and remove superseded passkeys in the same local
+transaction as recovery completion. Advance generation, revoke sessions and
+grants, clear pending secrets and emit the authorized outcome under FEAT-IDEN-106.
+The existing principal and classroom authority survive. First-passkey enrollment
+then uses the committed recovery TOTP.
 
 ## IX.A. Account Retention and Automatic Destruction
 
@@ -617,6 +561,8 @@ removes this state. SPEC-CLASS-001 is incorporated for artifact and execution bi
 
 ## XII. Amendment
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Use CTH-owned WebAuthn operations and atomic retirement with existing TOTP, SATAR and enrollment requirements.
 **Ratified v2.17 · 2026-12-16 · #1972.** Apply atomic destruction to all teacher entry points and preserve independent provider cleanup.
 
 Revisions to this document SHALL:

@@ -16,7 +16,6 @@ The following projects provide software and assets for Classroom Token Hub. Each
 
 ## Services and assets
 
-- [Bitwarden Passwordless.dev](https://github.com/bitwarden/passwordless-server) — passwordless authentication. MIT License.
 - [Google Material Symbols](https://fonts.google.com/icons) — interface icons. Apache License 2.0.
 - [Bootstrap Icons](https://icons.getbootstrap.com/) — icon library. MIT License.
 
@@ -24,6 +23,7 @@ The following projects provide software and assets for Classroom Token Hub. Each
 
 See [requirements.txt](https://github.com/timwonderer/classroom-token-hub/blob/main/requirements.txt) for the packages and versions installed with the app.
 
+- **Duo Labs py_webauthn** - WebAuthn verification (BSD-3-Clause)
 - **Flask** - Web framework (BSD-3-Clause)
 - **SQLAlchemy** - ORM and database toolkit (MIT)
 - **Alembic** - Database migrations (MIT)

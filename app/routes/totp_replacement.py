@@ -6,7 +6,7 @@ Nothing here touches the database: every mutation is a FEAT in
 ``app.feats.credential_operations_feat``. The wrappers own authentication, CSRF (the global
 ``CSRFProtect``) and rate limits.
 
-The browser supplies only the step-up token, the challenge it was issued and the new code.
+The browser supplies a WebAuthn assertion and the new authenticator code.
 The pending seed is held on the server operation and is shown once, in the response to
 ``start``; it is never in a cookie, URL or log.
 """
@@ -17,20 +17,17 @@ import io
 
 import qrcode
 from flask import current_app, flash, jsonify, request, session, url_for
+from werkzeug.exceptions import HTTPException
 
 from app.feats import credential_operations_feat as feat
 from app.services import credential_lifecycle as lifecycle
 from app.services import passkey_service
-from app.utils.passwordless_client import get_public_api_key
-from app.utils.user_ids import passkey_external_id
 
 SUCCESS_MESSAGE = "Authenticator replaced. Sign in again with your new authenticator."
 
 _PROOF_REFUSED = (403, "That passkey was not accepted.")
 _REFUSALS = {
     "challenge_invalid": _PROOF_REFUSED,
-    "step_up_replayed": _PROOF_REFUSED,
-    "step_up_unavailable": (503, "Authenticator replacement is unavailable right now. Nothing was changed; try again later."),
     "operation_already_open": (409, "Another credential change is already in progress. Cancel it or wait for it to expire."),
     "binding_mismatch": (409, "That replacement is no longer the one in progress. Reload the page."),
     "operation_not_found": (404, "There is no authenticator replacement in progress."),
@@ -47,6 +44,7 @@ _REFUSALS = {
 
 
 def _body() -> dict:
+    request.max_content_length = 64 * 1024
     data = request.get_json(silent=True)
     return data if isinstance(data, dict) else {}
 
@@ -64,17 +62,14 @@ def _guarded(action):
             status, message = _PROOF_REFUSED
             code = "proof_rejected"
         return jsonify({"error": message, "code": code}), status
-    except passkey_service.PasskeyServiceUnavailable:
-        current_app.logger.error("Passkey provider did not confirm the request")
-        return jsonify({"error": "The passkey service is unavailable. Try again shortly.", "code": "provider_unavailable"}), 503
-    except passkey_service.PasskeyError as exc:
-        current_app.logger.warning("Authenticator replacement refused: %s", exc)
+    except passkey_service.PasskeyOriginNotConfigured:
+        return jsonify({"error": "Passkeys are not configured.", "code": "not_configured"}), 503
+    except passkey_service.PasskeyError:
         return jsonify({"error": _PROOF_REFUSED[1], "code": "proof_rejected"}), _PROOF_REFUSED[0]
-    except ValueError as exc:
-        current_app.logger.error("Passwordless.dev configuration error: %s", exc)
-        return jsonify({"error": "Passkey service not configured", "code": "not_configured"}), 503
+    except HTTPException:
+        raise
     except Exception:
-        current_app.logger.exception("Unexpected failure in an authenticator replacement")
+        current_app.logger.error("Unexpected failure in an authenticator replacement")
         return jsonify({"error": "That replacement could not be completed.", "code": "failed"}), 500
 
 
@@ -84,16 +79,13 @@ def _qr_data_uri(uri: str) -> str:
     return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
-def challenge(*, user_id: str, alias: str):
-    """Store the single-use challenge for the principal's step-up ceremony; return it with what the browser needs."""
+def challenge(*, user_id: str):
+    """Issue the options for an operation-bound passkey assertion."""
     def action():
-        api_key = get_public_api_key()
-        value = feat.issue_totp_replacement_challenge(
+        options, binding = feat.issue_totp_replacement_challenge(
             user_id=user_id, session_nonce=session.get("current_session_nonce"),
         )
-        return jsonify({
-            "challenge": value, "apiKey": api_key, "alias": alias, "userId": passkey_external_id(user_id),
-        }), 200
+        return jsonify({"publicKey": options, "binding": binding}), 200
     return _guarded(action)
 
 
@@ -101,10 +93,9 @@ def start(*, user_id: str, account_name: str):
     """Consume the step-up evidence, stage the pending seed, and show its setup material once."""
     def action():
         data = _body()
-        token, answered = data.get("token"), data.get("challenge")
         secret, uri, binding = feat.begin_totp_replacement(
             user_id=user_id, session_nonce=session.get("current_session_nonce"),
-            token=token if isinstance(token, str) else "", challenge=answered if isinstance(answered, str) else "",
+            credential=data.get("credential"), binding=data.get("binding"),
             account_name=account_name,
         )
         return jsonify({"secret": secret, "qr": _qr_data_uri(uri), "binding": binding}), 200
@@ -114,10 +105,11 @@ def start(*, user_id: str, account_name: str):
 def confirm(*, user_id: str, login_endpoint: str):
     """Activate the new authenticator when its code proves the pending seed; success ends the sign-in."""
     def action():
-        code = _body().get("code")
+        data = _body()
+        code = data.get("code")
         accepted = feat.confirm_totp_replacement(
             user_id=user_id, session_nonce=session.get("current_session_nonce"),
-            code=code if isinstance(code, str) else "",
+            code=code if isinstance(code, str) else "", binding=data.get("binding"),
         )
         if not accepted:
             return jsonify({"error": "That authenticator code was not accepted.", "code": "code_rejected"}), 400

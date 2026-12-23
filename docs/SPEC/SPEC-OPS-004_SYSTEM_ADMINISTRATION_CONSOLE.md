@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-OPS-004 | 1.9 | 2026-12-09 | 1.8 | Normative |
+| SPEC-OPS-004 | 1.10 | 2026-12-22 | 1.9 | Normative |
 
 > [!NOTE]
 > Renumbered from `SPEC-OPS-003` on 2026-09-06. This document and
@@ -64,11 +64,10 @@ role's capabilities.
 
 Every sysadmin passkey assertion uses INV-ARC-019 §VI and SPEC-SEC-001 §V.6: current
 principal, expected role, exact owned activated local credential, purpose, validity and
-applicable generation. Pending or provider-only credentials never authenticate, even if
-reconciliation is unavailable. Pure validation performs no usage/session/challenge writes;
+applicable generation. Pending, absent and retired credentials never authenticate. Pure validation performs no usage/session/challenge writes;
 explicit commands own those effects. Successful credential activation/removal applies the
-same generation/session invalidation rule. Provider-wide reconciliation is Identity's
-FEAT-IDEN-108 system authority, not an additional sysadmin power or classroom access.
+same generation/session invalidation rule. FEAT-IDEN-108 owns system expiration
+of transient credential operations.
 This amendment grants no cross-operator credential maintenance or new recovery surface.
 
 
@@ -188,6 +187,8 @@ The prior guides at `docs/user-guides/features/sysadmin/` and `docs/user-guides/
 
 ## X. Change Notes
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Apply the shared local assertion contract to sysadmins.
 **Version 1.9 (2026-12-09):**
 - §6.6: the probe set's target is every dedicated error status in `SPEC-OPS-007` §V.1 (owner decision, error-page contract). Implementation of the probes for 405, 418, 429, 502 and 504 is pending.
 

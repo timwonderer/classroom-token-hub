@@ -1,7 +1,7 @@
 # DOM-IDEN-005: Identity Binding and Lifecycle
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-IDEN-005 | 2.5 | 2026-12-16 | 2.4 | Constitutional |
+| DOM-IDEN-005 | 2.6 | 2026-12-22 | 2.5 | Constitutional |
 
 ---
 ## I. Purpose
@@ -88,9 +88,8 @@ Under DOM-IDEN-003 §VII.A, FEAT-IDEN-007 commits authentication revocation,
 credential-operation supersession, all authorized class and Seat teardown,
 orphan handling, principal destruction and mandatory audit together. Failure
 rolls back the entire action. No intermediate lifecycle state exists.
-The action makes zero external credential-provider calls. FEAT-IDEN-108
-independently compares provider inventory with current local existence.
-Provider residue has no membership or authentication authority.
+The action has no external effects or later continuation. All local credential
+authority ends at confirmed commit.
 
 ---
 
@@ -212,6 +211,8 @@ Provisioning workflows SHALL terminate in the canonical identity model before ru
 
 ## XI. Amendment
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Preserve atomic teacher destruction under local custody.
 **Ratified v2.5 · 2026-12-16 · #1972.** Preserve membership by existence through a single teacher destruction transaction.
 
 Revisions to this document SHALL:

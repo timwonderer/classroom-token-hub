@@ -30,7 +30,6 @@ from app.feats.base import FEATContext
 from app.models import User
 from app.services.credential_lifecycle import CredentialCompliance, credential_compliance
 from app.utils.auth_username import build_hashed_username_fields
-from tests.dom.identity.test_passkey_lifecycle import _new_credential
 from tests.dom.identity.test_teacher_recovery_completion import finish, recovery, setup  # noqa: F401
 from tests.dom.identity.test_totp_replacement_routes import _confirm, _start
 from tests.helpers import temporal
@@ -38,11 +37,13 @@ from tests.helpers.canonical_classroom import TEACHERS, _teacher_key_for
 from tests.helpers.canonical_session import set_canonical_context
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
 from tests.helpers.operation_routes import seed_sysadmin_session
-from tests.helpers.passkey import (  # noqa: F401  (fake_passwordless is a fixture)
+from tests.helpers.passkey import (
     HELD_SEED,
     SHORT_SEED,
     ensure_credential_compliance,
-    fake_passwordless,
+    TestAuthenticator,
+    finish_sign_in,
+    start_sign_in,
     finish_registration,
     give_totp_seed,
     make_passkey_missing,
@@ -289,7 +290,7 @@ def test_DOM_IDEN_003__sign_out_is_not_gated(client, app, role, state):
 
 def test_DOM_IDEN_003__the_allowlists_are_exactly_credential_maintenance_and_account_destruction():
     maintenance = {"passkey_settings", "passkey_register_start", "passkey_register_finish", "passkey_delete",
-                   "passkey_resume", "passkey_cancel", "totp_replace_challenge", "totp_replace_start",
+                   "passkey_cancel", "totp_replace_challenge", "totp_replace_start",
                    "totp_replace_confirm", "totp_replace_cancel"}
     assert {e.split(".", 1)[1] for e in SYSADMIN_ALLOWED} == maintenance
     assert {e.split(".", 1)[1] for e in SYSADMIN_ALLOWED if not e.startswith("sysadmin.")} == set()
@@ -364,7 +365,7 @@ def test_DOM_IDEN_003__every_request_the_security_page_makes_is_allowlisted(clie
     _principal(role, client, app, "passkey_missing")
     html = client.get(f"{PREFIX[role]}/passkey/settings").get_data(as_text=True)
     script = _security_page_script(html)
-    assert len(_script_paths(script)) >= 10, _script_paths(script)
+    assert len(_script_paths(script)) >= 9, _script_paths(script)
     adapter = app.url_map.bind("localhost")
     allowed = {"teacher": ADMIN_ALLOWED, "sysadmin": SYSADMIN_ALLOWED}[role]
     undecorated_sign_in = {f"{PREFIX[role].strip('/')}.login"}
@@ -493,11 +494,11 @@ def test_DOM_IDEN_003__a_classless_noncompliant_teacher_goes_to_security_not_onb
     assert client.get("/admin/passkey/settings").status_code == 200
 
 
-def test_DOM_IDEN_003__onboarding_does_not_obstruct_remediation_for_a_classless_teacher(client, app, fake_passwordless):
+def test_DOM_IDEN_003__onboarding_does_not_obstruct_remediation_for_a_classless_teacher(client, app):
     """Neither the gate nor the classless-teacher onboarding redirect stands between the teacher and remediation."""
     _, user_id = _teacher(client, app)
     make_passkey_missing(user_id)
-    record_passkey(user_id, "cred-a", fake_passwordless)
+    authenticator = record_passkey(user_id)
     give_totp_seed(user_id, SHORT_SEED)
     _classless(user_id)
 
@@ -507,7 +508,7 @@ def test_DOM_IDEN_003__onboarding_does_not_obstruct_remediation_for_a_classless_
         assert not _is_gate_refusal(response), endpoint
         assert "onboarding" not in (response.location or ""), endpoint
     # The challenge is actually issued, and a replacement actually completes, with no class.
-    started = _start(client, fake_passwordless, "cred-a")
+    started = _start(client, authenticator)
     assert started.status_code == 200
     secret = started.get_json()["secret"]
     done = _confirm(client, pyotp.TOTP(secret).at(temporal.now()))
@@ -522,7 +523,7 @@ def test_DOM_IDEN_003__a_classless_compliant_teacher_still_goes_to_onboarding(cl
 
 
 # ---------------------------------------------------------------------------
-# remediation end to end, with the fake provider
+# remediation end to end with local verification
 # ---------------------------------------------------------------------------
 
 def _sign_in(client, role, monkeypatch, username, seed):
@@ -544,11 +545,11 @@ def _principal_with_username(role, client, app):
 
 
 @pytest.mark.parametrize("role", ROLES)
-def test_DOM_IDEN_003__a_short_seed_cannot_establish_operational_authority(client, app, fake_passwordless, monkeypatch, role):
+def test_DOM_IDEN_003__a_short_seed_cannot_establish_operational_authority(client, app, monkeypatch, role):
     """Even if an authenticator library accepts a short seed, CTH grants no operational access."""
     user_id, username = _principal_with_username(role, client, app)
     make_passkey_missing(user_id)
-    record_passkey(user_id, "cred-a", fake_passwordless)
+    authenticator = record_passkey(user_id)
     give_totp_seed(user_id, SHORT_SEED)
     prefix = PREFIX[role]
     assert credential_compliance(db.session.get(User, user_id)) is CredentialCompliance.TOTP_NONCOMPLIANT
@@ -583,7 +584,7 @@ def test_DOM_IDEN_003__a_short_seed_cannot_establish_operational_authority(clien
 
 
 @pytest.mark.parametrize("role", ROLES)
-def test_DOM_IDEN_003__a_principal_with_no_passkey_remediates_end_to_end(client, app, fake_passwordless, monkeypatch, role):
+def test_DOM_IDEN_003__a_principal_with_no_passkey_remediates_end_to_end(client, app, monkeypatch, role):
     """No passkey -> gated to the Passkeys tab -> enrol (the sign-in ends) -> sign in with the authenticator -> dashboard."""
     user_id, username = _principal_with_username(role, client, app)
     make_passkey_missing(user_id)
@@ -594,8 +595,7 @@ def test_DOM_IDEN_003__a_principal_with_no_passkey_remediates_end_to_end(client,
         assert client.get(_home(role)).location.endswith(_security_location(role, "passkey_missing"))
         started = start_registration(client, prefix=prefix, code=pyotp.TOTP(HELD_SEED).at(start))
         assert started.status_code == 200, started.get_json()
-        token, _ = _new_credential(fake_passwordless, user_id)
-        finished = finish_registration(client, token, prefix=prefix, name="First key")
+        finished = finish_registration(client, TestAuthenticator(user_id), started, prefix=prefix, name="First key")
         assert finished.status_code == 200, finished.get_json()
         # enrolment ends the sign-in
         assert client.get(_home(role)).location.split("?")[0].endswith(f"{prefix}/login")
@@ -607,26 +607,26 @@ def test_DOM_IDEN_003__a_principal_with_no_passkey_remediates_end_to_end(client,
 
 
 @pytest.mark.parametrize("role", ROLES)
-def test_DOM_IDEN_003__a_principal_with_a_short_seed_remediates_end_to_end(client, app, fake_passwordless, monkeypatch, role):
+def test_DOM_IDEN_003__a_principal_with_a_short_seed_remediates_end_to_end(client, app, monkeypatch, role):
     """Authenticate by passkey with a noncompliant stored seed: gated to the Authenticator tab ->
     step-up replace (the sign-in ends) -> sign in with the new authenticator -> dashboard."""
     user_id, username = _principal_with_username(role, client, app)
     make_passkey_missing(user_id)
-    record_passkey(user_id, "cred-a", fake_passwordless)
+    authenticator = record_passkey(user_id)
     give_totp_seed(user_id, SHORT_SEED)
     prefix = PREFIX[role]
     start = temporal.now()
 
     with temporal.pinned_clock(start):
         client.post(f"{prefix}/logout")
-        signed_in = client.post(f"{prefix}/passkey/auth/finish", json={"token": fake_passwordless.sign_in_token("cred-a")})
+        signed_in = finish_sign_in(client, authenticator, start_sign_in(client, username, prefix=prefix), prefix=prefix)
         assert signed_in.status_code == 200, signed_in.get_json()
         assert credential_compliance(db.session.get(User, user_id)) is CredentialCompliance.TOTP_NONCOMPLIANT
         gated = client.get(_home(role))
         assert gated.location.endswith(_security_location(role, "totp_noncompliant"))
         assert client.get(gated.location).status_code == 200
 
-        staged = _start(client, fake_passwordless, "cred-a", prefix)
+        staged = _start(client, authenticator, prefix, count=2)
         assert staged.status_code == 200, staged.get_json()
         new_seed = staged.get_json()["secret"]
         assert len(new_seed) == 32  # SPEC-SEC-001 §V.1 item 7

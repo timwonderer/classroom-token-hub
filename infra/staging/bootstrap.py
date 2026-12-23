@@ -100,10 +100,8 @@ def checked_runtime(args, machine_id, env):
         STUDENT_SETUP_REDIS_URL="unix://" + runtime.SETUP_SOCKET,
         LOG_FILE="/var/log/cth-web/app.log",
     )
-    for setting, variable in (("STAGING_MARKETING_URL", "MARKETING_SITE_URL"),
-                              ("STAGING_PASSWORDLESS_URL", "PASSWORDLESS_API_URL")):
-        if env.get(setting):
-            values[variable] = env[setting]
+    if env.get("STAGING_MARKETING_URL"):
+        values["MARKETING_SITE_URL"] = env["STAGING_MARKETING_URL"]
     raw = "".join(k + "=" + v + "\n" for k, v in values.items())
     require(runtime.parse_env(raw, cfg) == values)
     return cfg, raw.encode()

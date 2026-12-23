@@ -112,11 +112,11 @@ DNS name can later point at someone else's server.
 
 - **Retiring without a replacement:** delete the CTH hostname's Cloudflare
   `A` record, unused `_acme-challenge` TXT records, the CTH Access application
-  if present, the Turnstile widget and the Passwordless.dev application.
+  if present, and the Turnstile widget.
   Confirm each item belongs only to the installation you're closing.
 - **Retiring the old server after a move:** keep the hostname's `A` record
   pointing at the verified replacement. Keep the Turnstile widget,
-  Passwordless.dev application, domain and any Access policy used by the
+  domain and any Access policy used by the
   replacement. Remove only resources dedicated to the old server. Check the
   replacement's sign-in page and provider flows before finishing cleanup.
 

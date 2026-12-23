@@ -11,12 +11,16 @@ credential, a label or a principal.
 """
 from __future__ import annotations
 
-from flask import current_app, flash, jsonify, request, session, url_for
+import secrets
 
+from flask import current_app, flash, jsonify, request, session, url_for
+from werkzeug.exceptions import HTTPException
+
+from app.auth import find_canonical_user_by_auth_username
 from app.feats import passkey_lifecycle_feat as feat
 from app.services import credential_lifecycle as lifecycle
 from app.services import passkey_service
-from app.utils.passwordless_client import get_public_api_key
+from app.utils.auth_username import normalize_auth_username
 
 SUCCESS_MESSAGES = {
     "activated": "Passkey added. Sign in again to continue.",
@@ -35,7 +39,6 @@ _REFUSALS = {
     "operation_expired": (409, "That passkey change timed out. Start again."),
     "stale_generation": (409, "Your credentials changed. Start again."),
     "operation_not_open": (409, "That passkey change is not in a state that can continue. Start again."),
-    "retirement_committed": (409, "That change is already being finished and cannot be cancelled."),
     "binding_mismatch": (409, "That passkey registration belongs to an earlier attempt. Start again."),
     "registration_interrupted": (409, "That registration was interrupted. Cancel it and start again."),
     "registration_rejected": (400, "That passkey could not be registered. Start again."),
@@ -43,6 +46,7 @@ _REFUSALS = {
 
 
 def _body() -> dict:
+    request.max_content_length = 64 * 1024
     data = request.get_json(silent=True)
     return data if isinstance(data, dict) else {}
 
@@ -59,32 +63,66 @@ def _guarded(action):
     except lifecycle.CredentialOperationRefused as exc:
         current_app.logger.warning("Passkey change refused: %s", exc.category)
         return _refusal(exc)
-    except passkey_service.PasskeyAliasConflict as exc:
-        current_app.logger.warning("Passkey registration refused: %s", exc)
-        return jsonify({"error": exc.public_message, "code": "alias_conflict"}), 409
-    except passkey_service.PasskeyServiceUnavailable as exc:
-        current_app.logger.error("Passkey provider did not confirm the request")
-        return jsonify({"error": exc.public_message, "code": "provider_unavailable"}), 503
-    except passkey_service.PasskeyError as exc:
-        current_app.logger.warning("Passkey registration refused: %s", exc)
-        return jsonify({"error": exc.public_message, "code": "registration_rejected"}), 400
-    except ValueError as exc:
-        current_app.logger.error("Passwordless.dev configuration error: %s", exc)
-        return jsonify({"error": "Passkey service not configured", "code": "not_configured"}), 503
+    except passkey_service.PasskeyOriginNotConfigured:
+        return jsonify({"error": "Passkeys are not configured.", "code": "not_configured"}), 503
+    except passkey_service.PasskeyError:
+        return jsonify({"error": "That passkey could not be registered. Start again.", "code": "registration_rejected"}), 400
+    except HTTPException:
+        raise
     except Exception:
-        current_app.logger.exception("Unexpected failure in a passkey change")
+        current_app.logger.error("Unexpected failure in a passkey change")
         return jsonify({"error": "That passkey change could not be completed.", "code": "failed"}), 500
 
 
-def _signed_out_success(result, login_endpoint: str):
-    """A completed credential change voids the sign-in: say so, and send the user to sign in.
+def start_sign_in(*, role):
+    raw = _body().get("username")
+    if not isinstance(raw, str) or not 0 < len(raw) <= 255:
+        return jsonify({"error": "Authentication failed"}), 400
+    username = normalize_auth_username(raw)
+    nonce = secrets.token_urlsafe(32)
+    try:
+        principal = find_canonical_user_by_auth_username(username, expected_role=role)
+        options, binding = feat.start_sign_in(
+            expected_role=role, expected_user_id=principal.id if principal else None, session_nonce=nonce,
+        )
+    except (passkey_service.PasskeyError, lifecycle.CredentialOperationRefused):
+        return jsonify({"error": "Authentication failed"}), 401
+    except Exception:
+        current_app.logger.error("Could not start passkey authentication")
+        return jsonify({"error": "Authentication failed"}), 500
+    session["passkey_attempt"] = {"role": role, "nonce": nonce, "username": username, "binding": binding}
+    return jsonify({"publicKey": options, "binding": binding})
 
-    A replayed result (the change already completed; the retained receipt answered) is the
-    same bounded success, and touches nothing.
-    """
-    outcome, replayed = result
-    if not replayed:
-        session.clear()
+
+def finish_sign_in(*, role, establish_session):
+    data = _body()
+    attempt = session.get("passkey_attempt")
+    if (
+        not isinstance(attempt, dict)
+        or attempt.get("role") != role
+        or attempt.get("binding") != data.get("binding")
+    ):
+        return jsonify({"error": "Authentication failed"}), 401
+    session.pop("passkey_attempt")
+    previous_session = dict(session)
+    try:
+        return feat.finish_sign_in(
+            expected_role=role, session_nonce=attempt["nonce"], binding=data.get("binding"),
+            credential=data.get("credential"),
+            establish_session=lambda user: establish_session(user, attempt["username"]),
+        )
+    except (passkey_service.PasskeyError, lifecycle.CredentialOperationRefused):
+        pass
+    except Exception:
+        current_app.logger.error("Could not finish passkey authentication")
+    session.clear()
+    session.update(previous_session)
+    return jsonify({"error": "Authentication failed"}), 401
+
+
+def _signed_out_success(outcome, login_endpoint: str):
+    """Successful local activation or revocation ends the current sign-in."""
+    session.clear()
     flash(SUCCESS_MESSAGES[outcome], "success")
     return jsonify({
         "success": True,
@@ -99,13 +137,11 @@ def register_start(*, user_id: str, alias: str, display_name: str):
         data = _body()
         code = data.get("totp_code")
         proof = lifecycle.TotpCode(code if isinstance(code, str) else "")
-        # Read before any operation row exists: a missing public key must leave nothing pending.
-        api_key = get_public_api_key()
-        token, binding = feat.start_registration(
+        options, binding = feat.start_registration(
             user_id=user_id, session_nonce=session.get("current_session_nonce"), proof=proof,
             alias=alias, display_name=display_name,
         )
-        return jsonify({"token": token, "binding": binding, "apiKey": api_key}), 200
+        return jsonify({"publicKey": options, "binding": binding}), 200
     return _guarded(action)
 
 
@@ -113,11 +149,10 @@ def register_finish(*, user_id: str, login_endpoint: str):
     """Finish the registration the browser completed; success ends the sign-in."""
     def action():
         data = _body()
-        token = data.get("token")
         name = data.get("authenticatorName")
         result = feat.finish_registration(
             user_id=user_id, session_nonce=session.get("current_session_nonce"),
-            token=token if isinstance(token, str) else "",
+            credential=data.get("credential"),
             binding=data.get("binding"),
             authenticator_name=name if isinstance(name, str) else "",
         )
@@ -133,14 +168,6 @@ def revoke(*, user_id: str, passkey_id: int, login_endpoint: str):
             user_id=user_id, session_nonce=session.get("current_session_nonce"),
             totp_code=code if isinstance(code, str) else "", passkey_id=passkey_id,
         )
-        return _signed_out_success(result, login_endpoint)
-    return _guarded(action)
-
-
-def resume(*, user_id: str, login_endpoint: str):
-    """Finish the principal's committed retirement; success ends the sign-in."""
-    def action():
-        result = feat.resume_retirement(user_id=user_id, binding=_body().get("binding"))
         return _signed_out_success(result, login_endpoint)
     return _guarded(action)
 

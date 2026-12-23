@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| FEAT-IDEN-102 | 1.4 | 2026-11-27 | 1.3 | Normative |
+| FEAT-IDEN-102 | 1.5 | 2026-12-22 | 1.4 | Normative |
 
 ## I. Purpose
 
@@ -28,62 +28,34 @@ and DOM-IDEN-003/005. No implementation behavior overrides that authority.
 
 ## V. Authorization and registration
 
-Resolve the authenticated teacher or sysadmin principal at the request boundary. TOTP must already
-be activated. Every principal proves fresh TOTP bound to the requested operation for
-initial or additional enrollment and revocation. A login session alone is
-insufficient.
-
-In a short transaction, validate current generation/session/expiry and reserve one
-operation with database-enforced uniqueness. Persist pending registration before
-issuing a provider token, so reconciliation protects unknown-ID registrations. Perform
-provider calls outside database transactions/row locks. Verify registration server-side:
-successful registration type, expected principal, exact unique credential ID, intended
-challenge/purpose, expiry, origin and RP ID. Provider ceremony verification does not
-substitute for local ownership/activation. Do not import metadata from inventory.
-
-Preserve the existing ceremony-integrity obligations through the provider adapter;
-prove challenge/origin/RP binding in that integration, not by trusting browser fields.
-No raw assertion/token, public-key archive, hardware identifier or device-separation
-policy is introduced. Credential IDs are unique; multiple credentials and credentials
-from the same physical/synchronized authenticator are permitted. Escape display labels;
-labels are never authority or audit fields.
+Resolve the authenticated teacher or sysadmin. Fresh purpose-bound TOTP is
+required for first and additional enrollment. Under lock, reserve one
+principal-scoped operation with a short-lived challenge. The request excludes
+all owned active passkeys. Verify registration according to SPEC-IDEN-002.
 
 ## VI. Completion workflows
 
-For enrollment, durably record the verified credential as pending, invoke the canonical
-principal reconciliation commands with that pending credential protected, then revalidate
-current authority in a local transaction. Activate once, consume the operation, advance
-generation, invalidate sessions/challenges/management grants and emit ACT-IDEN-102.
-
-Each local step is one FEAT transaction through Identity commands. A later autonomous
-continuation uses FEAT-IDEN-108, never a nested FEAT call. Generation/stage checks refuse
-stale responses and SATAR/destruction-superseded activation. Authorization expiry before
-retirement intent prevents completion; after intent only the fixed operation may finish.
+Recheck principal, session, generation, operation, challenge and expiry.
+Insert the verified credential as active, consume the operation, advance
+generation, revoke sessions/grants and emit ACT-IDEN-102 in one transaction.
+Require fresh sign-in after confirmed completion.
 
 ## VII. Failure, idempotency and presentation
 
-Cancellation/expiry before activation preserves every existing credential and makes
-abandoned remote registration cleanup-only. Enrollment has no retirement step; the
-recoverable remote-first retirement workflow belongs to revocation (FEAT-IDEN-107).
-
-Use a random operation identity and unique local transition/receipt, not an audit
-identity archive or read-then-act existence check. A duplicate completion never activates
-a second credential, emits a second mutation outcome or invalidates a later session.
-After bounded receipt expiry, old requests fail closed rather than reconstructing work.
-
-Success requires fresh sign-in. Signup completion says credential setup is complete and sign-in is required. Use only
-DOM-OPS-002 §2.5 outcome fields; never log credential labels or identity-derived hashes.
+Cancellation or expiration clears transient authority. Failed/bypassed proof
+does not grant activation. Consumed operation replay fails closed. No signature,
+key, identifier or label enters operational evidence.
 
 ## VIII. Required validation
 
-Cover all SPEC-IDEN-002 scenarios, including wrong principal/type/challenge, pending
-assertions, multiple passkeys A/B/C with a fourth enrolled and then only B revoked, unknown-ID pending
-protection, failed inventory, provider response loss, commit failure after deletion,
-expiry, supersession, duplicate completion, session invalidation, no active classroom,
-CSRF/rate limits, accessible manual/error flows and GHSA credential-ownership guards.
+Cover fresh proof, account and session mismatch, replay, concurrent completion,
+supersession, duplicate enrollment, last-passkey retention, accessible success
+and refusal. Apply SPEC-IDEN-002 §IX.
 
 ## IX. Amendment
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Activate local passkeys atomically.
 Increment version and effective date, preserve the INV → DOM → FEAT hierarchy,
 and update SOP-DOC-001 and dependent references. The 2026-11-27 revision (v1.4; Owner ruling 2026-11-27: passkey replacement removed; replacement is enrollment followed by revocation) removes selected-passkey replacement: the replacement operation, its purpose and its stages are gone, and the rule that a principal must always hold at least one activated passkey is unchanged (revoking the last one is refused, FEAT-IDEN-107). The earlier 2026-11-27 revision (owner authorization 2026-11-27) removes the signup-derived enrollment capability: fresh TOTP authorizes every enrollment, and enrollment is no longer authorized by the signup ceremony; cancellation, expiry and stale-operation protections are unchanged. The 2026-11-26 revision makes the enrolled passkey required (DOM-IDEN-003 §VII.A) and widens scope to sysadmin principals. The 2026-11-23 revision records
 the approved lifecycle contract; it does not claim implemented or deployed behavior.

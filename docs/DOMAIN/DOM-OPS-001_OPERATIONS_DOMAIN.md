@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-OPS-001      | 2.20    | 2026-12-22     | 2.19       | Constitutional  |
+| DOM-OPS-001      | 2.21    | 2026-12-22     | 2.20       | Constitutional  |
 
 ## 0. Authority Level and Dependencies
 
@@ -270,7 +270,7 @@ and MUST NOT initiate queries, samplers, verifiers or mutations.
 ### INV-OPS-011: No Hidden Remediation
 *   **Statement**: Any automatic remediation MUST be explicit, logged, and separately classified from detection.
 *   **Constraints**:
-    *   Credential-lifecycle provider cleanup is the sole exception to record-level logging: it is logged only as the non-identifying outcome envelope of DOM-OPS-002 §2.5, because retaining the exact orphan-deletion targets would preserve the identity association that the credential lifecycle forbids. The cleanup remains explicit, separately classified from detection, and rationale-bearing.
+    *   Credential-operation expiration is the sole exception to record-level logging: it is logged only as the non-identifying outcome envelope of DOM-OPS-002 §2.5, because retaining exact expired-operation targets would preserve the identity association that the credential lifecycle forbids. The cleanup remains explicit, separately classified from detection, and rationale-bearing.
 *   **Prohibited Action**: A background job "cleaning up" data without logging the specific records changed and the rationale, except as the Constraint above provides.
 
 ### INV-OPS-012: Class/Seat/User Trace Boundaries
@@ -460,6 +460,8 @@ Operational jobs that consume policy (payroll, rent reconciliation, interest) re
 ## 9. Amendment
 
 ### Revision History
+
+> **v2.21 (2026-12-22), owner-approved local WebAuthn cutover.** Apply Identity non-identifying outcomes to transient operation expiry.
 
 > **v2.20 (2026-12-22), owner approval 2026-12-22.** Adds §Login Page Notice: the one advisory notice on the sign-in pages, with a closed level set (Update, Reminder, Heads up, Urgent), fixed presentation, a payload contract enforced by the host forced command, and no history or delivery guarantee. It replaces the earlier single-message "Scheduled maintenance" notice, which no document governed; maintenance is announced as a Heads up. Names it in §1 and §2, distinct from `ExternalStatusNotice` and from the Application Availability Gate, and adds `INV-ARC-020` and `SPEC-DES-001` to §0 Dependencies. No existing rule changed.
 

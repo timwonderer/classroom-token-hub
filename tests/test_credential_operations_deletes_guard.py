@@ -1,9 +1,4 @@
-"""SPEC-IDEN-002 §V: a ``credential_operations`` row is deleted only by the sweep or principal destruction.
-
-A spent step-up row is the receipt that refuses a replayed provider token until its retention time
-has passed. The detector is ``tests/guards/credential_operation_deletes.py``; the mutation proofs
-below feed it the spellings a future change would really use (SOP-TEST-003 §IX.A).
-"""
+"""SPEC-IDEN-002: Identity consumes or erases authority inside its own FEAT."""
 
 from pathlib import Path
 
@@ -17,15 +12,15 @@ REPO = Path(__file__).resolve().parent.parent
 def test_every_credential_operation_delete_is_the_sweep_or_principal_destruction():
     hits, parsed = scan_repository(REPO)
     assert parsed >= 150, f"scanned only {parsed} files: the guard is not looking at app/"
-    assert not hits, "Only expire_stale_operations may delete credential_operations rows:\n" + "\n".join(
+    assert not hits, "Only the specified Identity commands may delete credential_operations rows:\n" + "\n".join(
         f"{h.path}:{h.line} in {h.function}: {h.rule}" for h in hits)
 
 
-def test_the_detector_sees_the_one_lawful_deleter():
-    """If this stops finding the sweep's delete, the detector has stopped detecting."""
-    (path, function), = ALLOWED
+def test_the_detector_sees_the_local_sweep():
+    path = "app/services/credential_lifecycle.py"
     found = find_deletes((REPO / path).read_text(encoding="utf-8"), path)
-    assert [h.function for h in found] == [function]
+    assert any(hit.function == "expire_stale_operations" for hit in found)
+    assert all((hit.path, hit.function) in ALLOWED for hit in found)
 
 
 def test_principal_destruction_is_the_cascade_not_an_application_delete():

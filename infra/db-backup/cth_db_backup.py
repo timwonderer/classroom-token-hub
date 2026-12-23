@@ -62,6 +62,9 @@ IDENTITY_QUERIES = {
     "users": "SELECT id::text FROM public.users",
 }
 
+REQUIRED_EXCLUDED_TABLE_DATA = ("teacher_signup_attempts", "passkey_credentials", "credential_operations")
+RESTORE_ADMISSION_SQL = Path(__file__).resolve().with_name("prepare-restored-credentials.sql")
+
 POINT_RE = re.compile(r"^cth-db-(\d{8}T\d{6}Z)-(scheduled|baseline|manual)\.(dump\.age|manifest\.json)$")
 CHUNK = 1024 * 1024
 
@@ -86,9 +89,8 @@ class Config:
         self.keep_remote = int(env.get("CTH_BACKUP_KEEP_REMOTE", "14"))
         self.keep_local = int(env.get("CTH_BACKUP_KEEP_LOCAL", "2"))
         self.max_age_hours = float(env.get("CTH_BACKUP_MAX_AGE_HOURS", "26"))
-        self.exclude_table_data = [
-            t.strip() for t in env.get("CTH_BACKUP_EXCLUDE_TABLE_DATA", "teacher_signup_attempts").split(",") if t.strip()
-        ]
+        extra_exclusions = (t.strip() for t in env.get("CTH_BACKUP_EXCLUDE_TABLE_DATA", "").split(","))
+        self.exclude_table_data = list(dict.fromkeys((*REQUIRED_EXCLUDED_TABLE_DATA, *(t for t in extra_exclusions if t))))
         self.lock_wait_timeout = env.get("CTH_BACKUP_LOCK_WAIT_TIMEOUT", "60s")
 
     # Required only by the commands that use them.
@@ -734,6 +736,17 @@ def cmd_restore(cfg, artifact, manifest_path, identity, target_url, live_url, li
     else:
         log("UNVERIFIED: the live database is gone, so this point was not checked for destroyed identities. "
             "Nothing available here can prove it holds none; cutover is the owner's decision (plan F6)")
+    # The target remains quarantined. Archive verification precedes sanitization so
+    # counts still detect discrepancies, even for archives from before the exclusion.
+    conn = psycopg2.connect(target_url)
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute(RESTORE_ADMISSION_SQL.read_text())
+    except (OSError, psycopg2.Error):
+        raise SystemExit("REFUSE CUTOVER: restored credential admission failed. Keep the target offline.") from None
+    finally:
+        conn.close()
+    log("restore target carries no passkey authority, pending credential operation, or staff session")
     return 0
 
 

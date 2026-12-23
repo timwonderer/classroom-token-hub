@@ -28,7 +28,9 @@ MODEL = "CredentialOperation"
 _RAW_SQL = re.compile(r"\b(delete\s+from|truncate(\s+table)?)\s+(only\s+)?\"?credential_operations\b", re.IGNORECASE)
 
 #: The one lawful deleter: (path, function).
-ALLOWED = {("app/services/credential_lifecycle.py", "expire_stale_operations")}
+ALLOWED = {("app/services/credential_lifecycle.py", name) for name in (
+    "expire_stale_operations", "_erase_operations", "cancel_operation", "_reserve_management_slot", "issue_replacement_challenge",
+)}
 
 
 @dataclass(frozen=True)

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DEP-001A     | 1.3     | 2026-11-11     | 1.2 | Normative |
+| SOP-DEP-001A     | 1.4     | 2026-12-22     | 1.3 | Normative |
 
 ## I. Purpose
 
@@ -54,7 +54,7 @@ Normative (SOP Tier). Subordinate to INV-CORE-000. Used with `SOP-DEP-001` (the 
 1. `/admin/login` renders and submits.
 2. `/student/login` renders and submits.
 3. `/docs` renders.
-4. Passwordless enrollment and authentication with deployment credentials.
+4. Local WebAuthn enrollment and authentication at the configured HTTPS origin.
 5. Turnstile renders on every configured route and real verification succeeds.
 6. Teacher creates or accesses a class boundary.
 7. Student seat claim, then a student session.
@@ -103,6 +103,8 @@ The deployment record under `docs/ops/audits/` carries one row per item, in §VI
 
 ## IX. Amendment
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Use local WebAuthn browser acceptance.
 Revisions require incrementing the version, updating the effective date, and populating the Supersedes field.
 A claim about codebase behaviour in this document must be verifiable against the release artifact at the time of
 revision; where they disagree, the code wins and this document is corrected.

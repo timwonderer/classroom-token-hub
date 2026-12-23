@@ -8,6 +8,16 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Changed
+- <!-- notes: security-reliability -->
+
+  **Passkeys move to CTH-owned WebAuthn.** Teachers and system administrators
+  sign in with their current authenticator code after the one-time passkey reset,
+  then enroll a new passkey. Recovery backups retain the schema and omit passkey
+  and transient credential-operation rows. Full database restore requires
+  re-enrollment through existing TOTP or authorized recovery. Normal restarts and
+  deployments preserve locally enrolled passkeys.
+
 ## [2.8.1] - 2026-12-23 — Login page notices with levels
 
 Released as `2dccf8c` on 2026-12-23 at 07:49 UTC by release run [51279714037](https://github.com/timwonderer/classroom-token-hub/actions/runs/51279714037). No migration. Record: [DEPLOY_2026-12-23_2dccf8c.md](docs/ops/audits/DEPLOY_2026-12-23_2dccf8c.md).

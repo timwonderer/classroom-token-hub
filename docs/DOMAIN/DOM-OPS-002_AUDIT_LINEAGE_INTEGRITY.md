@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |:---|:---|:---|:---|:---|
-| DOM-OPS-002 | 1.16 | 2026-12-20 | 1.15 | Constitutional |
+| DOM-OPS-002 | 1.17 | 2026-12-22 | 1.16 | Constitutional |
 
 ---
 
@@ -128,11 +128,11 @@ protected-row snapshots or fabricate an ownership/lineage proof.
 |---|---|
 | Event identifier | Independently generated random identifier; never derived from a principal, credential or request payload |
 | FEAT/action | Fixed contract/action identifiers (ACT-IDEN-101/102/105/106/107/108 and the destruction outcome) |
-| Execution mode | Interactive principal operation, system retention or system reconciliation. No principal identifier |
+| Execution mode | Interactive principal operation, system retention or system expiry. No principal identifier |
 | Stage transition/outcome | Closed before/after stage values and outcome category; no arbitrary metadata |
 | Timestamp | Canonical UTC occurrence time |
 | Correlation/request/idempotency identifiers | Independently generated opaque identifiers only; no identity-derived values or surviving ownership map |
-| Error category | Coarse allowlisted category, never raw provider response or exception |
+| Error category | Coarse allowlisted category, never a raw assertion, response or exception |
 
 For the `audit_events` representation, register the event category
 `credential_lifecycle_outcome`: `table_name` is that category, `row_pk` is the independent
@@ -145,42 +145,26 @@ non-identifying values is permitted; hashing prohibited identity data is not.
 This new category is an outcome event, not a new protected-row registry entry in §5.4.
 Existing financial protected-row fields, signature formats and lineage rules are unchanged.
 
-No principal identifier, provider-user identifier, credential identifier, username,
+No principal identifier, WebAuthn user handle, credential identifier, username,
 credential label, authentication secret, verifier, identity-derived hash/digest or
 persistent recoverable ownership association is permitted anywhere in the envelope.
 An independent correlation ID is permitted only when it cannot independently reconstruct
 principal ownership. A temporary association exists only in live Identity-owned operation
-state, which is erased with that state/principal. No audit reader may use provider
-inventory to reconstruct local authentication authority.
+state, which is erased with that state/principal.
 
 Audit rows remain append-only in the existing system chain. Principal deletion leaves
 no identifying field or recoverable mapping in that chain, so preserving it does not
 preserve an identity archive. Correlation packs, application/access logs, exports,
 secondary indexes and other observability storage SHALL NOT defeat that boundary by
-retaining token-bearing URLs, identity mappings or prohibited digests. Record coarse
-provider failures/retries without persisting exact external deletion targets. Identity
-uses exact targets only in its live operation state or transient orphan-discovery execution.
+retaining token-bearing URLs, identity mappings or prohibited digests.
 
-Successful local activation/removal and its outcome emit commit atomically. Duplicate
-completion does not emit another mutation event; separate retry-attempt outcomes may
-record actual work without renewing authority. If local failure rolls back its success
-event, record failure only through a separate lawful failure-audit execution, never by
-committing a partially failed mutation. External provider calls occur outside database
-transactions: persist authorized intent before the call and emit its bounded result
-in the next local step. Uncertain results are not recorded as confirmed cleanup.
-FEAT-IDEN-007 commits its local destruction outcome in the same transaction
-as teardown. External cleanup is unverified. A rollback leaves no success event.
-Apply the separate failure-audit rule above. No destruction intent is recorded.
-
-For FEAT-IDEN-108 orphan discovery, commit target-free system authorization
-before inventory I/O and an independent attempt event before each removal.
-Revalidate absence after that commit. Record skipped, failed, uncertain or
-verified outcomes at the next local boundary. An unmatched attempt never
-establishes success or retry authority. Stop dispatch if mandatory audit fails.
-Use only the closed envelope above. Report aggregate examined, eligible,
-attempted, verified, deferred, uncertain and failed counts outside its protected
-payload under SPEC-OPS-003. Distinguish invalid evidence from exhausted capacity.
-No per-target history, identifier-derived key or provider payload is permitted.
+Successful activation, revocation and destruction commit their outcomes
+atomically. Duplicate completion emits no additional mutation outcome. After an
+authorized action rolls back, a separate lawful failure-audit execution may
+record the permitted failure class. FEAT-IDEN-007 requires this separate
+execution after an authorized confirmed rollback. No partial mutation or surviving cleanup
+target is authorized. Existing immutable historical outcomes stay as issued.
+FEAT-IDEN-108 may report non-identifying aggregate expiry results.
 
 ---
 
@@ -508,6 +492,8 @@ This taxonomy is defined as canonical in `INV-ARC-016`. The operational semantic
 
 ## 9. Amendment
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Keep the current outcome envelope and retire external provider dispatch audit requirements.
 Version 1.16 (2026-12-20; owner rulings AC-3, AC-4, AC-7) restores the status signal for the §6.3 scheduled walk: one read-only execution per `chain_heads` scope under DOM-OPS-001 INV-OPS-005A, an append-only aggregate run record without identifiers, and the derived `invariant_verification` outcome read by `/health/status`. Supersedes 1.15's "no status signal consumes them". Public status page presentation is unchanged.
 
 Version 1.15 (2026-12-20) makes the §6.3 scheduled walk complete: it runs to the stored head and reports `VERIFIED` only for the complete chain, matching §7 and INV-ARC-016 §VI. Supersedes the 1,000-event bounded walk, which labelled a verified prefix `VERIFIED` and could not see a removed tail. Status-signal publication and INV-OPS-005A single-scope dispatch are unchanged and tracked separately.

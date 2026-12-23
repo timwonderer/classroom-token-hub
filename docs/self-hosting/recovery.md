@@ -169,7 +169,7 @@ its paths and release requirements before adapting these commands.
 
 Keep the Cloudflare `A` record pointing at the old server for now. You will
 change it after the replacement passes its local checks. Continue using the
-same CTH hostname, so your Turnstile and Passwordless registrations still
+same CTH hostname, so your Turnstile registration and WebAuthn origin still
 refer to the intended web address.
 
 Create a **new** installation manifest with [Part 4.2](part-4-describe-your-installation.md#42-write-the-installation-manifest). It must contain the
@@ -433,6 +433,32 @@ The ledger spot-check may cover zero rows in the ordinary path too.
 A missing or unverified baseline keeps audit completeness unresolved; leave the
 service private while recovering that evidence.
 
+**Admit the restored credentials before starting services.** Keep the restored
+target private. Use the reviewed WebAuthn release's restore script against the
+confirmed replacement database after the checks above pass. This applies to older
+archives that contain passkey rows as well as new archives that exclude them.
+For an older schema, apply the approved upgrade to the restored target while
+services are stopped and keep the old application release offline. Record the
+release SHA and Alembic revision verified by that upgrade. For the admission
+script and the continuation in step 9, use a root-controlled
+`/root/cth-installer` checkout at that SHA and the replacement target's
+`/etc/cth/installation.json` manifest with the same `release_sha`. Confirm the
+checkout, manifest, and restored database revision against the upgrade record
+before running the script. If they differ, keep the target offline.
+
+```bash
+cd /root/cth-installer
+runuser -u cthowner -- psql -X -h /var/run/postgresql -p 5432 \
+  -d cth_reference -v ON_ERROR_STOP=1 --single-transaction -f - \
+  < infra/db-backup/prepare-restored-credentials.sql
+```
+
+Continue only on success. This gate clears and checks passkeys, credential
+operations, and restored teacher and sysadmin sessions. It preserves committed
+authenticator credentials and completed recovery outcomes. Full restoration
+requires first-passkey enrollment again. Do not run this command for a normal
+upgrade, restart or relocation that preserves the live database.
+
 ## 9. Start and check the replacement using a manual continuation
 
 **Before starting:** confirm again that both old services are disabled and
@@ -476,6 +502,17 @@ assert Path('/etc/machine-id').read_text().strip() == cfg['machine_id'], 'wrong 
 action, stage = sys.argv[1:]
 assert (action, stage) in {('apply', 'services'), ('check', 'scheduler'), ('apply', 'ingress'), ('check', 'readiness')}
 os.umask(0o077)
+if stage == 'services':
+    credential_empty = host.sql('cthowner', cfg['database'], '''
+        SELECT NOT EXISTS (SELECT 1 FROM public.passkey_credentials)
+           AND NOT EXISTS (SELECT 1 FROM public.credential_operations)
+           AND NOT EXISTS (
+               SELECT 1 FROM public.users WHERE user_role IN ('teacher', 'sysadmin')
+                 AND (current_session_nonce IS NOT NULL OR current_session_started_at IS NOT NULL
+                      OR current_session_expires_at IS NOT NULL)
+           )
+    ''')
+    host.require(credential_empty == 't', 'restore target failed credential-empty admission')
 runtime.run(action, stage, cfg)
 print('recovery runtime check passed:', stage)
 PY
@@ -534,7 +571,8 @@ using the accounts and classes you expect from the restored backup. Confirm:
 
 - You can sign in, read the correct class and see names correctly. This checks
   the original lookup and encryption keys in addition to database connectivity.
-- Teacher TOTP and any passkey you intend to use work at the unchanged hostname.
+- Teacher TOTP works at the unchanged hostname. The first-passkey gate prompts
+  enrollment and the newly enrolled passkey works after signing in again.
 - A fictional student can sign in, and a separate fictional roster seat can
   complete account setup if you are testing that workflow.
 - Balances and history agree with your backup record. Scheduled work since
