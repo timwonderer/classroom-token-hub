@@ -39,7 +39,8 @@ profile for the student.
 
 1. Install an authenticator app on your phone if you haven't
    ([Before you begin](before-you-begin.md#required-by-the-current-release)).
-2. Use your normal browser window as the **teacher**.
+2. Use your normal browser window as the **teacher**. For passkeys, use Chrome
+   or Edge 129+, Firefox 119+, or Safari 18.4 or later.
 3. Use a private window, or a different browser, as the **student**.
 
 **What you should see.** Both windows open `https://classroom.example.org/admin/login`.
@@ -113,10 +114,7 @@ in again.
 **What you should see.** Your device asks for your fingerprint, face or PIN, and
 CTH signs you out. After you sign in again, it shows your dashboard.
 
-**If something looks wrong.** A passkey error usually means the
-Passwordless.dev application's origin doesn't match `https://` + your CTH
-hostname ([Part 1, 1.4](part-1-accounts-and-domain.md#14-create-the-passwordlessdev-keys)).
-You can still sign in with your username and code, and try again.
+**If something looks wrong.** Open CTH at the HTTPS hostname you entered in the installer manifest. Check whether your browser and authenticator support passkeys. You can still sign in with your username and authenticator code and try again.
 
 ## 6.5 Add a test student
 

@@ -47,17 +47,15 @@ from app.forms import SystemAdminLoginForm
 from app.utils.helpers import is_safe_url
 from app.utils.encryption import decrypt_totp
 from app.hash_utils import hash_username_lookup
-from app.utils.passwordless_client import get_public_api_key
 from app.utils.auth_username import normalize_auth_username
 from app.utils.ip_handler import get_real_ip
 from app.utils.turnstile import verify_turnstile_token
 from app.utils.opaque_refs import make_opaque_ref, resolve_opaque_ref
 from app.services.admin_identity_service import (
-    admin_has_passkeys,
     list_admin_credentials,
 )
 from app.routes import passkey_management, totp_replacement
-from app.services import credential_lifecycle, passkey_service
+from app.services import credential_lifecycle
 from app.services.identity.builders import build_passkey_credential_rows
 from app.services.support.builders import (
     build_correlation_pack_view,
@@ -218,20 +216,20 @@ def logout():
     return redirect(url_for("sysadmin.login"))
 
 
-# -------------------- PASSKEY AUTHENTICATION (Official SDK Implementation) --------------------
+# -------------------- PASSKEY AUTHENTICATION --------------------
 
 @sysadmin_bp.route('/passkey/register/start', methods=['POST'])
 @system_admin_required
 @limiter.limit("10 per minute")
 def passkey_register_start():
-    """FEAT-IDEN-102: authorize with a fresh TOTP code, issue a registration token."""
+    """FEAT-IDEN-102: authorize with a fresh TOTP code, issue registration options."""
     ctx = g.canonical_context
     user = get_current_user()
     if not user or ctx.actor_role != 'sysadmin':
         abort(404)
-    username = session.get("sysadmin_auth_username") or user.auth_username or f"sysadmin_{user.id}"
+    username = session.get("sysadmin_auth_username") or "System administrator"
     return passkey_management.register_start(
-        user_id=user.id, alias=username, display_name=f"System administrator: {username}",
+        user_id=user.id, alias=username, display_name=username,
     )
 
 
@@ -248,121 +246,40 @@ def passkey_register_finish():
 @sysadmin_bp.route('/passkey/auth/start', methods=['POST'])
 @limiter.limit("20 per minute")
 def passkey_auth_start():
-    """
-    Start passkey authentication - Return public API key.
-
-    Official SDK Pattern: Frontend needs public API key to initiate signin
-    """
-    try:
-        data = request.get_json()
-        session.pop("passkey_sysadmin_auth_username", None)
-        session.pop("passkey_sysadmin_auth_user_id", None)
-
-        if not data or 'username' not in data:
-            return jsonify({"error": "Missing username"}), 400
-
-        username = normalize_auth_username(data['username'])
-
-        user = find_canonical_user_by_auth_username(username, expected_role="sysadmin")
-        if not user:
-            return jsonify({"error": "Invalid credentials"}), 401
-
-        # Check if user has passkeys
-        has_passkeys = admin_has_passkeys(user.id)
-        if not has_passkeys:
-            return jsonify({"error": "Invalid credentials"}), 401
-
-        session["passkey_sysadmin_auth_username"] = username
-        session["passkey_sysadmin_auth_user_id"] = user.id
-
-        return jsonify({
-            "apiKey": get_public_api_key()
-        }), 200
-
-    except ValueError as e:
-        current_app.logger.error(f"Passwordless.dev configuration error: {e}")
-        return jsonify({"error": "Passkey service not configured"}), 503
-    except Exception as e:
-        current_app.logger.error(f"Error starting passkey authentication: {e}")
-        return jsonify({"error": "Authentication failed"}), 500
+    return passkey_management.start_sign_in(role="sysadmin")
 
 
 @sysadmin_bp.route('/passkey/auth/finish', methods=['POST'])
-@requires_feat_context("FEAT-IDEN-009", key_per_call=True)
 @limiter.limit("20 per minute")
 def passkey_auth_finish():
-    """
-    Finish passkey authentication - Verify token and create session.
-
-    Official SDK Pattern: Verify signin token and create authenticated session
-    """
-    try:
-        data = request.get_json()
-
-        if not data or 'token' not in data:
-            return jsonify({"error": "Missing token"}), 400
-
-        # The token must name a credential recorded for the system admin it
-        # names, and, when sign-in began from a username, that system admin.
-        try:
-            user = passkey_service.verify_sign_in(
-                data['token'],
-                expected_role="sysadmin",
-                expected_user_id=session.pop("passkey_sysadmin_auth_user_id", None),
-            )
-        except passkey_service.PasskeyError as e:
-            current_app.logger.warning("Passkey sign-in refused: %s", e)
-            return jsonify({"error": "Authentication failed"}), 401
+    def establish_session(user, username):
         now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
-
-        # Create session — canonical keys only. A new principal inherits
-        # nothing from the previous session, including a teacher's expiry.
-        auth_username = session.get("passkey_sysadmin_auth_username")
         session.clear()
         establish_sysadmin_session(user)
-        session["sysadmin_auth_username"] = auth_username or f"sysadmin_{user.id}"
-        session['last_activity'] = now.isoformat()
-
-        # Determine redirect URL
+        session["sysadmin_auth_username"] = username
+        session["last_activity"] = now.isoformat()
         next_url = request.args.get("next")
-        if not is_safe_url(next_url):
-            redirect_url = url_for("sysadmin.dashboard")
-        else:
-            redirect_url = next_url or url_for("sysadmin.dashboard")
+        redirect_url = next_url if next_url and is_safe_url(next_url) else url_for("sysadmin.dashboard")
+        return jsonify({"success": True, "redirect": redirect_url}), 200
 
-        return jsonify({
-            "success": True,
-            "redirect": redirect_url
-        }), 200
-
-    except Exception as e:
-        current_app.logger.error(f"Error finishing passkey authentication: {e}")
-        return jsonify({"error": "Authentication failed"}), 401
+    return passkey_management.finish_sign_in(role="sysadmin", establish_session=establish_session)
 
 
 @sysadmin_bp.route('/passkey/<int:credential_id>/delete', methods=['DELETE'])
 @system_admin_required
 @limiter.limit("10 per minute")
 def passkey_delete(credential_id):
-    """FEAT-IDEN-107: revoke one passkey after fresh TOTP, remote-first."""
+    """FEAT-IDEN-107: revoke one passkey after fresh TOTP."""
     return passkey_management.revoke(
         user_id=g.canonical_context.user_id, passkey_id=credential_id, login_endpoint="sysadmin.login",
     )
-
-
-@sysadmin_bp.route('/passkey/resume', methods=['POST'])
-@system_admin_required
-@limiter.limit("10 per minute")
-def passkey_resume():
-    """FEAT-IDEN-102/107: finish a committed passkey removal that the provider did not confirm."""
-    return passkey_management.resume(user_id=g.canonical_context.user_id, login_endpoint="sysadmin.login")
 
 
 @sysadmin_bp.route('/passkey/cancel', methods=['POST'])
 @system_admin_required
 @limiter.limit("10 per minute")
 def passkey_cancel():
-    """FEAT-IDEN-102: cancel a passkey change that has not yet committed its retirement."""
+    """FEAT-IDEN-102: cancel an unfinished passkey enrollment."""
     return passkey_management.cancel(user_id=g.canonical_context.user_id)
 
 
@@ -375,7 +292,7 @@ def _sysadmin_for_totp_replacement():
 
 def _totp_replacement_alias(user):
     """The name the principal's passkeys were registered under, also used as the authenticator account label."""
-    return session.get("sysadmin_auth_username") or user.auth_username or f"sysadmin_{user.id}"
+    return session.get("sysadmin_auth_username") or "System administrator"
 
 
 @sysadmin_bp.route('/totp/replace/challenge', methods=['POST'])
@@ -384,7 +301,7 @@ def _totp_replacement_alias(user):
 def totp_replace_challenge():
     """FEAT-IDEN-106: issue the challenge a fresh passkey assertion must answer."""
     user = _sysadmin_for_totp_replacement()
-    return totp_replacement.challenge(user_id=user.id, alias=_totp_replacement_alias(user))
+    return totp_replacement.challenge(user_id=user.id)
 
 
 @sysadmin_bp.route('/totp/replace/start', methods=['POST'])
@@ -445,7 +362,6 @@ def passkey_settings():
                              "start": url_for("sysadmin.passkey_register_start"),
                              "finish": url_for("sysadmin.passkey_register_finish"),
                              "cancel": url_for("sysadmin.passkey_cancel"),
-                             "resume": url_for("sysadmin.passkey_resume"),
                              "delete": url_for("sysadmin.passkey_delete", credential_id=0),
                          })
 

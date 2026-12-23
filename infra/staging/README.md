@@ -1,5 +1,10 @@
 # Owner-attended staging in GitHub Actions
 
+Select an application SHA that includes the local WebAuthn cutover migration
+(`fa23d9ce07a1`). The workflow checks the selected commit before allocating a
+Droplet. Pre-cutover installers expect Passwordless.dev settings and need the
+setup instructions from their own release.
+
 **Offline-tested implementation. Live use requires separate Phase C approval.** Begin on the [Phase C checklist](phase-c.md). Each manual dispatch approves one exact application SHA and asks the enrolled provider account for one SFO3 Premium AMD Droplet. The owner is responsible for verifying cleanup when available and before authorizing another run. The hosted runner checks out the controller from the protected workflow SHA. The approved application checkout supplies the canonical [B2 installer](../../docs/self-hosting/reference-installation.md).
 
 ## Prepare the repository and staging account
@@ -27,11 +32,11 @@
 
    | GitHub type | Names |
    | --- | --- |
-   | Variables | `STAGING_HOSTNAME`, `STAGING_ADMISSION_HOSTNAME`, `STAGING_MARKETING_URL`, `STAGING_PASSWORDLESS_URL` |
-   | Secrets | `STAGING_HOST_PIN`, `STAGING_SSH_PRIVATE_KEY`, `STAGING_TURNSTILE_SITE_KEY`, `STAGING_TURNSTILE_SECRET_KEY`, `STAGING_PASSWORDLESS_API_PUBLIC`, `STAGING_PASSWORDLESS_API_KEY`, `STAGING_ORIGIN_CERT`, `STAGING_ORIGIN_KEY` |
+   | Variables | `STAGING_HOSTNAME`, `STAGING_ADMISSION_HOSTNAME`, `STAGING_MARKETING_URL` |
+   | Secrets | `STAGING_HOST_PIN`, `STAGING_SSH_PRIVATE_KEY`, `STAGING_TURNSTILE_SITE_KEY`, `STAGING_TURNSTILE_SECRET_KEY`, `STAGING_ORIGIN_CERT`, `STAGING_ORIGIN_KEY` |
    | Optional, only for explicitly authorized acceptance | Variables `STAGING_ACCEPTANCE_PATH`, `STAGING_ACCEPTANCE_SHA256` and secrets `STAGING_ACCESS_CLIENT_ID`, `STAGING_ACCESS_CLIENT_SECRET` |
 
-   `STAGING_MARKETING_URL` and `STAGING_PASSWORDLESS_URL` are optional overrides; leave them unset for the application and SDK defaults.
+   `STAGING_MARKETING_URL` is an optional override. The staging hostname determines the WebAuthn origin.
 
    Use dedicated staging DNS, origin TLS, Cloudflare-proxied HTTPS and restricted Access admission and authentication provider registrations. Select an application-relative acceptance script at the approved SHA and verify its hash before setting both acceptance variables. Omit that pair to install without executing synthetic scenarios.
 

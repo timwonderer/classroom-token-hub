@@ -289,11 +289,7 @@ def create_app():
     # SECRET_KEY default and raises "CSRF is not configured."
     csrf_secret_key = os.getenv("CSRF_SECRET_KEY", "").strip() or None
 
-    # The deployment's public origin, the only expectation passkey ceremonies are checked
-    # against (passkey_service.check_ceremony_binding). passwordless.dev records whatever
-    # origin and RP ID the browser supplied, so the app must supply its own. A missing or
-    # invalid value never stops the application: it leaves both settings empty, so every
-    # passkey ceremony is refused (fail closed) while everything else keeps working.
+    # WebAuthn uses the configured origin and RP hostname. Request headers never select them.
     from app.services.passkey_service import PasskeyOriginConfigError, parse_expected_origin
     passkey_expected_origin = ""
     passkey_expected_rp_id = ""
@@ -301,11 +297,11 @@ def create_app():
     if raw_passkey_origin:
         try:
             passkey_expected_origin, passkey_expected_rp_id = parse_expected_origin(raw_passkey_origin)
+            if flask_env == "production" and not passkey_expected_origin.startswith("https://"):
+                passkey_expected_origin = passkey_expected_rp_id = ""
         except PasskeyOriginConfigError:
             pass
-    passkey_origin_unusable = bool(
-        (os.getenv("PASSWORDLESS_API_KEY") or raw_passkey_origin) and not passkey_expected_origin
-    )
+    passkey_origin_unusable = not passkey_expected_origin and (raw_passkey_origin or flask_env == "production")
 
     app.config.from_mapping(
         DEBUG=False,
@@ -390,14 +386,7 @@ def create_app():
     if log_format.strip().lower() == "json":
         log_format = JSON_LOG_FORMAT
 
-    # The handlers live on the root logger, not on app.logger. A root logger
-    # with no handlers is configured implicitly by the first module-level
-    # logging.debug()/info() call anywhere in the process — the passwordless
-    # SDK makes one on every API request — and from then on every app record
-    # was written twice: once here and once as "INFO:app:...". With a handler
-    # on root, that implicit basicConfig() is a no-op. Root's level is left at
-    # WARNING so third-party DEBUG/INFO (passwordless logs request headers at
-    # DEBUG) stays dropped; app.logger's own level admits its INFO records.
+    # Install handlers on root before a dependency can implicitly configure logging.
     root_logger = logging.getLogger()
     for handler in [h for h in root_logger.handlers if getattr(h, "_cth_handler", False)]:
         root_logger.removeHandler(handler)
@@ -1093,16 +1082,13 @@ def create_app():
 
         # Content Security Policy (CSP)
         # Restricts resource loading to prevent XSS attacks
-        # Adjusted for Google Fonts, Material Icons, Cloudflare Turnstile, jsdelivr CDN, Font Awesome, and Passwordless.dev
-        passwordless_script_src = "https://cdn.passwordless.dev"
-        passwordless_connect_src = "https://cdn.passwordless.dev https://v4.passwordless.dev"
+        # Adjusted for Google Fonts, Material Icons, Cloudflare Turnstile, jsdelivr CDN, and Font Awesome
         csp_directives = [
             "default-src 'self'",
             (
                 "script-src 'self' 'unsafe-inline' 'unsafe-eval' "
                 "https://challenges.cloudflare.com https://cdn.jsdelivr.net "
-                "https://static.cloudflareinsights.com "
-                f"{passwordless_script_src}"
+                "https://static.cloudflareinsights.com"
             ),
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com",
             "font-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com",
@@ -1110,8 +1096,7 @@ def create_app():
             (
                 "connect-src 'self' https://challenges.cloudflare.com "
                 "https://cdn.jsdelivr.net https://cdnjs.cloudflare.com "
-                "https://static.cloudflareinsights.com "
-                f"{passwordless_connect_src}"
+                "https://static.cloudflareinsights.com"
             ),
             "frame-src https://challenges.cloudflare.com",
             "worker-src 'self' blob:",

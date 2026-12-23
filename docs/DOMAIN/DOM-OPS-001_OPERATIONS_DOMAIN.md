@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-OPS-001      | 2.19    | 2026-12-09     | 2.18       | Constitutional  |
+| DOM-OPS-001      | 2.20    | 2026-12-22     | 2.19 | Constitutional  |
 
 ## 0. Authority Level and Dependencies
 
@@ -237,7 +237,7 @@ and MUST NOT initiate queries, samplers, verifiers or mutations.
 ### INV-OPS-011: No Hidden Remediation
 *   **Statement**: Any automatic remediation MUST be explicit, logged, and separately classified from detection.
 *   **Constraints**:
-    *   Credential-lifecycle provider cleanup is the sole exception to record-level logging: it is logged only as the non-identifying outcome envelope of DOM-OPS-002 §2.5, because retaining the exact orphan-deletion targets would preserve the identity association that the credential lifecycle forbids. The cleanup remains explicit, separately classified from detection, and rationale-bearing.
+    *   Credential-operation expiration is the sole exception to record-level logging: it is logged only as the non-identifying outcome envelope of DOM-OPS-002 §2.5, because retaining exact expired-operation targets would preserve the identity association that the credential lifecycle forbids. The cleanup remains explicit, separately classified from detection, and rationale-bearing.
 *   **Prohibited Action**: A background job "cleaning up" data without logging the specific records changed and the rationale, except as the Constraint above provides.
 
 ### INV-OPS-012: Class/Seat/User Trace Boundaries
@@ -426,6 +426,8 @@ Operational jobs that consume policy (payroll, rent reconciliation, interest) re
 
 ## 9. Amendment
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Apply Identity non-identifying outcomes to transient operation expiry.
 ### Revision History
 
 > **v2.19 (2026-12-09), incorporation.** Names HTTP Error Communication in §1 and adds `SPEC-OPS-007` and `SPEC-OPS-003` to §0 Dependencies, so the error-response contract has an incorporating clause. No existing rule changed.

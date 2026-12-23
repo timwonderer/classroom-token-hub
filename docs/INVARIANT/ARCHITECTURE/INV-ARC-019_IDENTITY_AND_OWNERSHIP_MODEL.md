@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| INV-ARC-019 | 1.9 | 2026-12-16 | 1.8 | Constitutional |
+| INV-ARC-019 | 1.10 | 2026-12-22 | 1.9 | Constitutional |
 
 ---
 
@@ -105,57 +105,38 @@ Deleting an orphaned principal must neither delete nor
 rewrite surviving seat-owned facts. No compatibility principal columns or aliases
 may remain in the shipping schema.
 
-### Credential authority, activation and reconciliation
+### Credential authority and activation
 
-CTH alone determines principal existence, credential ownership and authentication
-authority. External providers establish cryptographic validity. Provider residue
-does not constitute a CTH principal. Inventory SHALL NOT establish, reconstruct,
-import, activate or restore local authority.
+CTH owns the WebAuthn relying party, its credential registry and authorization. A
+library verifies ceremony evidence. Only Identity may authorize a live teacher
+or sysadmin principal using its exact owned, active credential, current role
+and generation, and a matching unexpired session-bound, purpose-bound challenge.
+Validation does not mutate state. A pending, missing, revoked or superseded
+credential grants no authority.
 
-A credential undergoing enrollment or replacement SHALL NOT confer authentication
-authority until its activation has been successfully committed. Credential-management
-authorization SHALL NOT confer authority beyond its explicitly authorized operation.
+Under the principal lock, consuming commands recheck current state, consume the
+challenge and commit its authorized effects once. Credential activation,
+replacement of TOTP and revocation advance credential generation, invalidate
+sessions and grants, and record the authorized outcome in one transaction.
+Initial provisioning follows the signup session contract. Following successful
+enrollment, require fresh sign-in. Related authorization
+cannot survive a committed destruction. FEAT-IDEN-007 destroys teacher credentials
+and their operations in the same transaction as the account. FEAT-IDEN-108
+only erases expired local operation state.
 
-Every externally verified assertion, including teacher/sysadmin sign-in, step-up,
-and TOTP replacement, requires side-effect-free local validation of the existing
-principal, exact credential ID, ownership, committed activation, intended purpose,
-validity and current credential generation. Missing, pending, revoked, superseded
-or mismatched credentials fail closed independently of reconciliation availability.
-Challenge consumption, session establishment, audit emission and usage bookkeeping
-are subsequent explicit commands, not side effects of validation.
+For the one-time local WebAuthn cutover, the approved migration changes the
+schema and erases all legacy passkey bindings and provider-operation state
+without importing remote material. It invalidates associated session authority
+and preserves existing principals, committed TOTP, classroom data and completed
+recovery. This owner-authorized migration is an operator schema transition.
+Runtime FEATs have no schema or migration authority.
 
-Identity owns a monotonic credential generation and minimal current operation state.
-Successful activation, replacement or removal atomically advances generation,
-invalidates existing sessions/challenges/management authorizations, and records the
-applicable audit outcome. Repeated completion or reconciliation cannot repeat that
-advance or invalidate a subsequently established session. Initial provisioning has
-no preceding principal session to revoke; its post-provisioning session follows the
-signup contract. Subsequent initial passkey activation invalidates that session.
-
-Reconciliation compares current provider inventory with lawful local state, protects
-pending operations, and retires orphaned remote credentials through explicit commands.
-It never creates local authentication authority. Operation-triggered reconciliation
-and scheduled provider-wide reconciliation share one Identity implementation, under
-separate narrowly scoped execution contexts. System reconciliation grants no classroom
-authority. No historical principal references may survive destruction for orphan discovery.
-
-Ordinary passkey replacement/removal retires known remote credentials before removing
-local bindings. Teacher account destruction SHALL make zero external credential
-provider calls and SHALL neither initiate nor depend on remote retirement or
-reconciliation. Authentication revocation, credential-operation supersession,
-authorized classroom teardown, principal destruction and mandatory audit commit
-or roll back together. Failure leaves the previously lawful account intact.
-Success permanently ends its authentication authority.
-
-Only independent, bounded Identity reconciliation may retire confirmed provider
-orphans from current evidence. No historical principal reference, tombstone,
-ownership archive or persistent cleanup queue may survive. External cleanup is
-unverified at local completion. Later inventory establishes only present state.
-
-DOM-IDEN-003 §VII.A owns lifecycle policy; it incorporates SPEC-IDEN-002 for protocol,
-state minimization and operational bounds. Credential secrecy is distinct from PII;
-SPEC-SEC-001 governs secret/verifier representation. DOM-OPS-002 §2.5 governs the
-non-identifying outcome envelope, which is not a historical ownership registry.
+DOM-IDEN-003 §VII.A and SPEC-IDEN-002 define Identity lifecycle, evidence and
+minimal state. SOP-DB-005 excludes passkey and transient operation rows from
+recovery points and defines the credential-empty restore admission gate. No
+recovery procedure establishes a revoked passkey's authority. A full restore
+may clear transient grants and restored staff session authority through the
+SOP-DB-005 admission routine.
 
 ### Incorporation of SPEC-SEC-001
 
@@ -411,6 +392,8 @@ removes this state. SPEC-CLASS-001 is incorporated for artifact and execution bi
 
 ## XVI. Amendment
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Make CTH the sole WebAuthn relying party and authorize the bounded legacy cutover.
 **Ratified v1.9 · 2026-12-16 · #1972.** Separate atomic local teacher destruction from provider inventory reconciliation.
 
 Revisions to this document must increment the version number, update the effective date, and remain consistent with foundational documentation standards and core invariants.

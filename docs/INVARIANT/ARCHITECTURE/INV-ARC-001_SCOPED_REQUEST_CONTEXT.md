@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| INV-ARC-001 | 1.2 | 2026-11-23 | 1.1 | Constitutional |
+| INV-ARC-001 | 1.3 | 2026-12-22 | 1.2 | Constitutional |
 
 ## I. Purpose
 
@@ -51,11 +51,13 @@ canonical time, and the session/challenge/generation evidence required by Identi
 They SHALL NOT require, infer, select or fabricate `class_id` or `seat_id`.
 This context is not a class-scoped `canonicalContext` and grants no classroom access.
 Missing active class selection does not prevent otherwise eligible maintenance.
+Before authentication, an unresolved sign-in challenge has only explicit Identity
+ceremony scope and grants no principal or classroom authority.
 
-Credential reconciliation has explicit principal-operation or system execution
-context under INV-ARC-019 and FEAT-IDEN-108. System authority is restricted to the
-provider registry and Identity's minimal credential/operation state; it grants no
-classroom reads or mutations and does not impersonate a teacher or sysadmin.
+Credential operation expiry uses system context under FEAT-IDEN-108. Restrict
+it to transient Identity operations. It grants no classroom access and cannot
+impersonate a teacher or sysadmin.
+
 Every execution re-evaluates current domain authority. Missing required scope for
 its declared operation fails closed; this is not a generic missing-context bypass.
 
@@ -71,6 +73,8 @@ infer or repair scope implicitly.
 
 ## VIII. Amendment
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Restrict system credential work to transient operation expiry.
 ### Revision History
 
 > [!IMPORTANT]

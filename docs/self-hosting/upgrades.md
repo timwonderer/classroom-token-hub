@@ -23,6 +23,35 @@ to make each change small enough that you know what happened and can check it.
 > fictional data first and record the results. Successful project-hosted
 > upgrades do not establish that this particular sequence has passed.
 
+## Upgrading from Passwordless.dev to local passkeys
+
+Use a maintenance window and verify that teachers and system administrators can sign
+in with their committed authenticator codes. This release invalidates existing passkeys.
+After upgrading, sign in with the authenticator code and enroll a passkey on the
+Security page. Use the same HTTPS hostname and `PASSKEY_EXPECTED_ORIGIN`. Remove
+`PASSWORDLESS_API_KEY`, `PASSWORDLESS_API_PUBLIC`, and `PASSWORDLESS_API_URL` from
+the runtime configuration before the reference installer validates it.
+
+Use the authorized backup and restore procedure. Full restores require passkey
+re-enrollment. Ordinary restarts and upgrades after this cutover preserve the
+current credential registry. The credential reset cannot be undone by starting the
+old application against the migrated database.
+
+The migration role alters the existing credential tables and clears the retired
+authority while services are stopped. The runtime role uses the existing schema,
+table, and sequence grants. No new runtime ownership or DDL grant is needed.
+The self-hosted `cthowner` and `cthapp` split can use the existing migration and
+runtime entry points. Install the updated backup helper and its restore SQL
+together. Refresh the installed scheduled backup copy before its first
+post-cutover backup. The PostgreSQL major upgrade remains a separate change
+([#1773](https://github.com/timwonderer/classroom-token-hub/issues/1773)).
+
+This cutover follows the upgrade path for existing installations. The current
+[guided fresh-install suspension](before-you-begin.md) remains in force. The
+reference installer still requires a fresh bundle matching a separately
+qualified release. Verify teacher and sysadmin enrollment at the configured
+HTTPS origin before reopening access.
+
 ## Know which path you are taking
 
 This page covers an installation made with Parts 1–5: Ubuntu 22.04, Python

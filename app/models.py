@@ -108,27 +108,9 @@ class CredentialOperationPurpose(str, enum.Enum):
     """What a credential operation does (SPEC-IDEN-002 §V; immutable once opened)."""
     TOTP_REPLACE = 'totp_replace'
     PASSKEY_ENROLL = 'passkey_enroll'
-    PASSKEY_REPLACE = 'passkey_replace'
     PASSKEY_REVOKE = 'passkey_revoke'
+    SIGN_IN = 'sign_in'
 
-
-class CredentialOperationStage(str, enum.Enum):
-    """Logical stages of a credential operation (SPEC-IDEN-002 §V workflow table)."""
-    AWAITING_STEP_UP = 'awaiting_step_up'
-    AUTHORIZED = 'authorized'
-    REGISTRATION_PENDING = 'registration_pending'
-    CANDIDATE_VERIFIED = 'candidate_verified'
-    RETIREMENT_COMMITTED = 'retirement_committed'
-    PROVIDER_UNCERTAIN = 'provider_uncertain'
-    COMPLETED = 'completed'
-    CANCELLED = 'cancelled'
-
-
-# Stages after which the operation no longer occupies the principal's single slot.
-CREDENTIAL_OPERATION_TERMINAL_STAGES = (
-    CredentialOperationStage.COMPLETED,
-    CredentialOperationStage.CANCELLED,
-)
 
 # Alerting history is represented in alert_events (DOM-OPS-001)
 
@@ -137,10 +119,8 @@ class User(db.Model):
     """Global authentication, recovery, and session principal."""
 
     __tablename__ = 'users'
-    # users.id is a random UUID (INV-ARC-019 §VI). A sequential id is guessable
-    # and restarts after a reset, so an external system still holding an old id
-    # (passwordless.dev's "user_<id>") would name a different person. The PK
-    # already implies uniqueness; uq_users_id states it explicitly.
+    # users.id is a random UUID (INV-ARC-019 §VI). The PK already implies
+    # uniqueness; uq_users_id states it explicitly.
     __table_args__ = (
         db.UniqueConstraint('id', name='uq_users_id'),
     )
@@ -508,81 +488,47 @@ class PasskeyCredential(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Uuid(as_uuid=False), db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
-    # The passwordless.dev credential id, verified server-side at registration.
-    # Sign-in requires a row matching both user_id and credential_id.
+    __table_args__ = (
+        db.CheckConstraint("sign_count BETWEEN 0 AND 4294967295", name="ck_passkey_sign_count"),
+        db.CheckConstraint("octet_length(public_key_cose) BETWEEN 1 AND 2048", name="ck_passkey_public_key_size"),
+    )
+
     credential_id = db.Column(db.Text, unique=True, nullable=False)
+    public_key_cose = db.Column(db.LargeBinary, nullable=False)
+    sign_count = db.Column(db.BigInteger, nullable=False)
     authenticator_name = db.Column(db.String(100))
     created_at = db.Column(db.DateTime(timezone=True), default=_resolver_now, nullable=False)
     last_used = db.Column(db.DateTime(timezone=True))
 
     user = db.relationship('User', backref=db.backref('passkey_credentials', lazy='dynamic', cascade='all, delete-orphan'))
 
-    def __repr__(self):
-        return f'<PasskeyCredential {self.authenticator_name or "Unnamed"} for User {self.user_id}>'
-
 
 class CredentialOperation(db.Model):
-    """Identity-owned, per-principal credential-lifecycle operation state.
-
-    SPEC-IDEN-002 §VI / DOM-CORE-002. Carries no class scope, no PII and no
-    provider-response archive. At most one open (non-terminal) operation exists
-    per principal, enforced by a partial unique index. Removed with the principal.
-    """
+    """Short-lived Identity ceremony or encrypted pending TOTP candidate."""
 
     __tablename__ = 'credential_operations'
     __table_args__ = (
         db.Index(
             'uq_credential_operations_one_open_per_user', 'user_id', unique=True,
-            postgresql_where=sa.text("stage NOT IN ('completed', 'cancelled')"),
+            postgresql_where=sa.text("purpose <> 'sign_in'"),
         ),
-        # Across ALL rows, not partial: a consumed provider token id stays refused while any row holds it.
-        db.Index('uq_credential_operations_step_up_token_id', 'step_up_token_id', unique=True),
     )
 
     id = db.Column(
-        db.Uuid(as_uuid=False),
-        primary_key=True,
-        default=lambda: str(uuid.uuid4()),
+        db.Uuid(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()),
         server_default=db.text('gen_random_uuid()'),
     )
     user_id = db.Column(
-        db.Uuid(as_uuid=False), db.ForeignKey('users.id', ondelete='CASCADE'),
-        nullable=False, index=True,
+        db.Uuid(as_uuid=False), db.ForeignKey('users.id', ondelete='CASCADE'), index=True,
     )
-    purpose = db.Column(
-        db.Enum(CredentialOperationPurpose, values_callable=lambda x: [e.value for e in x],
-                name='credential_operation_purpose_enum'),
-        nullable=False,
-    )
-    stage = db.Column(
-        db.Enum(CredentialOperationStage, values_callable=lambda x: [e.value for e in x],
-                name='credential_operation_stage_enum'),
-        nullable=False,
-    )
-    authorized_generation = db.Column(db.Integer, nullable=False)
+    purpose = db.Column(db.String(20), nullable=False)
+    expected_role = db.Column(db.String(10), nullable=False)
+    authorized_generation = db.Column(db.Integer)
     session_binding_hash = db.Column(db.String(64), nullable=False)
+    challenge_hash = db.Column(db.String(64))
+    challenge_expires_at = db.Column(db.DateTime(timezone=True))
     deadline_at = db.Column(db.DateTime(timezone=True), nullable=False, index=True)
-    pending_totp_encrypted = db.Column(db.String(200), nullable=True)
-    old_credential_id = db.Column(db.Text, nullable=True)
-    new_credential_id = db.Column(db.Text, nullable=True)
-    retirement_intent_at = db.Column(db.DateTime(timezone=True), nullable=True)
-    retry_after_at = db.Column(db.DateTime(timezone=True), nullable=True)
-    attempt_count = db.Column(db.Integer, nullable=False, default=0, server_default='0')
-    error_category = db.Column(db.String(64), nullable=True)
-    # TOTP-replacement step-up evidence (SPEC-IDEN-002 §V "TOTP replacement step-up evidence").
-    # The challenge verifier is erased at consumption, expiry or supersession; the issue instant
-    # and window end stay for the receipt. The token id is unique across every row, so a replay
-    # is refused for as long as any row carries it; ``step_up_retain_until`` bounds that.
-    step_up_challenge_hash = db.Column(db.String(64), nullable=True)
-    step_up_issued_at = db.Column(db.DateTime(timezone=True), nullable=True)
-    step_up_challenge_expires_at = db.Column(db.DateTime(timezone=True), nullable=True)
-    step_up_token_id = db.Column(db.Uuid(as_uuid=False), nullable=True)
-    step_up_retain_until = db.Column(db.DateTime(timezone=True), nullable=True)
-    created_at = db.Column(db.DateTime(timezone=True), default=_resolver_now, nullable=False)
-    updated_at = db.Column(db.DateTime(timezone=True), default=_resolver_now, onupdate=_resolver_now, nullable=False)
-
-    def __repr__(self):
-        return f'<CredentialOperation {self.purpose} {self.stage}>'
+    pending_totp_encrypted = db.Column(db.String(200))
 
 
 class Transaction(db.Model):

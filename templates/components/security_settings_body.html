@@ -47,14 +47,10 @@
 <div class="tab-content" id="securityTabContent">
     <div class="tab-pane fade{% if active_tab == 'passkeys' %} show active{% endif %}" id="passkeys-pane" role="tabpanel" aria-labelledby="passkeys-tab">
 
-        <p class="text-muted mb-4">Passkeys let you sign in with a security key, Touch ID, Face ID, Windows Hello or a synced passkey, and they cannot be phished. Registering or deleting one asks for the current code from your authenticator app, and you sign in again afterwards.</p>
+        <p class="text-muted">Passkeys let you sign in with a security key, Touch ID, Face ID, Windows Hello or a synced passkey, and they cannot be phished. Registering or deleting one asks for the current code from your authenticator app, and you sign in again afterwards.</p>
+        <p class="text-muted mb-4">To use a passkey, open this site in Chrome or Edge 129+, Firefox 119+, or Safari 18.4 or later. If your browser is older, update it or switch browsers before registering a passkey.</p>
 
-        {% if operation_state == 'retirement_pending' %}
-        {% call cards.alert_card('warning', 'A passkey change is waiting to finish', icon='pending', body_class='mb-4', heading_tag='h2') %}
-            <p>The passkey service has not yet confirmed the change, so we cannot yet tell whether the passkey has been removed. Your authenticator app still signs you in. Select <strong>Try again</strong> to finish the change.</p>
-            <button type="button" class="btn btn-primary" id="resumePasskeyButton" data-binding="{{ operation_binding or '' }}">Try again</button>
-        {% endcall %}
-        {% elif operation_state == 'registering' %}
+        {% if operation_state == 'registering' %}
         {% call cards.alert_card('info', 'A passkey change is in progress', icon='info', body_class='mb-4', heading_tag='h2') %}
             <p>Finish the registration your device is showing. If it was interrupted, cancel and start again. It expires on its own after a few minutes.</p>
             <button type="button" class="btn btn-outline-secondary" id="cancelPasskeyButton" data-binding="{{ operation_binding or '' }}">Cancel the change</button>
@@ -147,21 +143,17 @@
     </div>
 </div>
 
-<!-- Passwordless.dev SDK (Official UMD build) -->
-<script src="https://cdn.passwordless.dev/dist/1.2.4/umd/passwordless.umd.min.js" integrity="sha384-cEHJfClr1GLubfVIM+AVbDUmXTUBktVnbaq/RVBWMTMrjPcfqY/WLzsLws/xsEE/" crossorigin="anonymous"></script>
 <script src="{{ static_url('js/passkey.js') }}"></script>
 
 <script>
     setupPasskeyManager({
         feedbackId: 'passkey-feedback',
         registerButtonId: 'registerPasskeyButton',
-        resumeButtonId: 'resumePasskeyButton',
         loginUrl: {{ security_login_url|tojson }},
         cancelButtonId: 'cancelPasskeyButton',
         startUrl: {{ passkey_urls.start|tojson }},
         finishUrl: {{ passkey_urls.finish|tojson }},
         cancelUrl: {{ passkey_urls.cancel|tojson }},
-        resumeUrl: {{ passkey_urls.resume|tojson }},
         deleteUrl: {{ passkey_urls.delete|tojson }}
     });
 

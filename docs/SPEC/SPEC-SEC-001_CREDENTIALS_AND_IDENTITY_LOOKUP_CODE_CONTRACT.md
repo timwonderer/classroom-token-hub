@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-SEC-001 | 1.8 | 2026-11-26 | 1.7 | Technical Specification |
+| SPEC-SEC-001 | 1.9 | 2026-12-22 | 1.8 | Technical Specification |
 
 ## I. Purpose
 
@@ -138,14 +138,14 @@ Security events MAY record a request identifier, owning FEAT identifier, outcome
 INV-ARC-019 §VI incorporates this section for all teacher/sysadmin passkey assertion
 consumers. Validate the current principal, exact activated local credential ownership,
 expected role/principal, assertion/challenge purpose, validity, replay state and current
-credential generation without mutating local state. Provider cryptographic proof alone
+credential generation without mutating local state. Library verification alone
 is insufficient. In particular, `last_used` belongs to a subsequent explicit usage
 command, not a verification UPDATE. Challenge consumption, session establishment and
 audit emission likewise occur only in explicit post-validation commands.
 
 Use purpose-separated nonreversible verifiers for random high-entropy management
-capabilities, distinct from password and PII lookup primitives. Do not store raw provider
-tokens or copy a raw session nonce into operation state. Pending TOTP uses the existing
+capabilities, distinct from password and PII lookup primitives. Do not store raw ceremony
+responses or copy a raw session nonce into operation state. Pending TOTP uses the existing
 approved encryption facility and canonical TOTP construction/storage primitives; this
 revision changes no cryptographic algorithm, parameter or key-rotation semantics.
 Never accept a browser-supplied pending seed as authoritative.
@@ -156,8 +156,9 @@ operational state are not interchangeable PII categories. No new PII inventory i
 Expiry/consumption/supersession immediately ends secret authority; physical erasure occurs
 at the earliest lawful cleanup execution. One minute is an observable target with failures
 and retries, not an unconditional availability guarantee. Do not retain secret material
-for nonsecret reconciliation. Account destruction erases all current identity associations;
-late provider residue is discovered from current provider inventory, not local history.
+for transient cleanup. Account destruction erases all current identity associations.
+SPEC-IDEN-002 sets the local WebAuthn parameters and protects keys, credential IDs, UUID handles,
+labels and challenge material from disclosure in operational diagnostics.
 
 DOM-OPS-002 §2.5 is the only credential-lifecycle outcome envelope. Prohibited identifiers
 remain prohibited when hashed, placed in `row_pk`, composed into idempotency/correlation
@@ -176,6 +177,8 @@ Implementations MUST NOT select or substitute cryptographic algorithms or parame
 
 ## VIII. Amendment
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Incorporate the locally verified WebAuthn proof and secrecy contract.
 Revisions require a version increment, updated effective date, explicit derivation from the dependencies in Section IV, reconciliation with affected `DOM-*` and `FEAT-*` contracts, and focused verification of every changed invariant boundary.
 
 

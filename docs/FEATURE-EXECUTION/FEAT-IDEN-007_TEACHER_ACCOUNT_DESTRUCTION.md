@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| FEAT-IDEN-007 | 1.2 | 2026-12-16 | 1.1 | Normative |
+| FEAT-IDEN-007 | 1.3 | 2026-12-22 | 1.2 | Normative |
 
 ## Contract
 
@@ -172,7 +172,7 @@ the timed phrase and hold, does not replace fresh purpose-bound step-up.
    terminal teardown commands above, apply surviving-Seat checks, destroy the
    principal and all credential state, and emit the DOM-OPS-002 §2.5 outcome.
    No operation, secret, identity link or cleanup target survives destruction.
-4. Commit once. Report local deletion with external cleanup unverified only
+4. Commit once. Report confirmed account deletion only
    after confirmed commit. On rollback report incomplete deletion and leave
    the prior lawful account intact. After the confirmed rollback of an
    authorized attempt, one separate FEAT-IDEN-007 execution records the
@@ -188,6 +188,8 @@ No pending state, deferred scope reservation or provider cleanup job is created.
 
 ## Amendment
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Retain local atomic destruction and retire the external-cleanup qualifier.
 **Ratified v1.2 · 2026-12-16 · #1972.** Replace provider-first destruction and exclude durable continuation with atomic local execution.
 
 Increment version/date and reconcile DOM-IDEN-003/005, FEAT-IDEN-108 and SPEC-IDEN-002.

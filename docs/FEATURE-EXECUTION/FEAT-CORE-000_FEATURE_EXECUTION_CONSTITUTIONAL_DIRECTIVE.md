@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-CORE-000 | 1.5 | 2026-12-16 | 1.4 | Constitutional. Subordinate to `INV-CORE-000`, `INV-CORE-001`, and `INV-ARC-006`. |
+| FEAT-CORE-000 | 1.6 | 2026-12-22 | 1.5 | Constitutional. Subordinate to `INV-CORE-000`, `INV-CORE-001`, and `INV-ARC-006`. |
 
 ---
 
@@ -125,14 +125,12 @@ directive.
    provisioning is out-of-band). The new system principal has no class or seat.
 
 6. **Principal credential maintenance.** Teacher or sysadmin initial/additional passkey enrollment,
-   TOTP replacement, selected-passkey replacement and removal (DOM-IDEN-003 §VII.A)
+   TOTP replacement and selected-passkey removal (DOM-IDEN-003 §VII.A)
    resolve explicit principal context without a Seat or Class. Fresh purpose-bound
    authorization, current generation and applicable session binding remain required.
-7. **Credential reconciliation.** FEAT-IDEN-108 runs from a recorded principal
-   operation or scheduled system authority (INV-ARC-019 §VI; DOM-IDEN-003 §VII.A).
-   It uses current Identity/provider state, never fabricated classroom context or
-   an expired session as authority. It cannot establish local authority from provider
-   inventory or access classroom data.
+7. **Credential operation expiry.** FEAT-IDEN-108 runs with scheduled system
+   authority over current transient Identity operations only. It grants no
+   classroom access and cannot create authentication authority.
 
 No teacher operation outside these declared categories may run without a teacher
 Seat in the active class. Principal ownership does not by itself authorize mutation.
@@ -148,12 +146,9 @@ requirement of this directive applies, including §III.2, §III.3, §III.4 and �
 ### 2. Single Transaction Boundary (MANDATORY)
 A FEAT **MUST** execute within a single atomic transaction.
 
-The sole exception is a credential-provider workflow (§III.6): it is a sequence of
-local atomic transactions under one FEAT identifier and correlation id, with the
-provider call made between them and no transaction open. Each local transaction
-commits or rolls back whole; a provider effect is never rolled back by the database,
-and a later local failure leaves the durable committed operation state to be resumed or
-reconciled as SPEC-IDEN-002 defines.
+A credential ceremony may span separately authorized requests. Each request
+is a local atomic transaction. No transaction or lock is kept open across
+browser interaction.
 
 The transaction **MUST** include:
 * all ledger entries
@@ -208,23 +203,15 @@ actor under one authority grant.
 
 ---
 
-### 6. External credential-provider effects
+### 6. Local credential ceremonies
 
-A credential workflow is not a distributed atomic transaction. Each local step has
-one atomic transaction; external calls and retry delays SHALL occur with no database
-transaction or database row lock held open. Commit exact intent/operation authority
-first, perform the provider interaction, then re-evaluate current principal existence,
-generation, supersession and stage in a new local transaction. Provider effects cannot
-be rolled back by PostgreSQL. Use durable operation state and explicit serialization,
-not a long-running database transaction, to coordinate competing work.
-
-A reconciliation continuation uses FEAT-IDEN-108 because its authority differs from
-the initiating user. Initiating FEATs compose the shared Identity commands; they do
-not call the reconciliation FEAT executor. A job invokes FEAT-IDEN-108 separately.
-For absent principals, authority covers the bounded sweep only. Exact targets
-are transient and must satisfy SPEC-IDEN-002 §VII immediately before dispatch.
-FEAT-IDEN-007 is subject to §III.2's single local transaction requirement.
-It invokes no provider and grants no continuation to FEAT-IDEN-108.
+The issuing and accepting transactions are separate. Each acceptance revalidates
+current locked local state under SPEC-IDEN-002. A transient ceremony operation
+may bind these requests without retaining a durable, identity-associated
+correlation across executions. Scheduled expiration under
+FEAT-IDEN-108 only erases expired state and cannot continue a credential
+mutation. The one-time schema reset and full-restore admission use authorized
+migration/restore authority outside the runtime FEAT boundary.
 
 Credential lifecycle audit fields use DOM-OPS-002 §2.5 rather than retaining resolved
 principal identifiers in durable observability. This does not weaken any financial
@@ -440,6 +427,8 @@ To ensure compliance, the implementation SHOULD utilize:
 
 ## XIII. Amendment
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Authorize narrow local ceremony requests and transient expiry.
 **Ratified v1.5 · 2026-12-16 · #1972.** Keep teacher destruction under the single-transaction rule.
 
 **2026-11-26 amendment:** Scope item 6 covers sysadmin principals as well as teachers (DOM-IDEN-003 §VII.A).

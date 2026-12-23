@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| FEAT-IDEN-107 | 1.6 | 2026-12-16 | 1.5 | Normative |
+| FEAT-IDEN-107 | 1.7 | 2026-12-22 | 1.6 | Normative |
 
 ## I. Purpose
 
@@ -26,52 +26,31 @@ and DOM-IDEN-003/005. No implementation behavior overrides that authority.
 - [SPEC-SEC-001](../SPEC/SPEC-SEC-001_CREDENTIALS_AND_IDENTITY_LOOKUP_CODE_CONTRACT.md).
 - [DOM-OPS-002](../DOMAIN/DOM-OPS-002_AUDIT_LINEAGE_INTEGRITY.md), §2.5 outcome envelope.
 
-## V. Authorization and intent
+## V. Authorization and local completion
 
-Resolve the authenticated teacher or sysadmin principal, current generation/session and fresh
-purpose-bound TOTP proof. Verify the exact selected local credential belongs to that
-principal and is activated, and TOTP remains available. Require no active class or Seat.
-Commit an immutable retirement intent bound to the operation and consume interactive
-authorization before calling the provider. A mere existence read is not an idempotency lock.
+Require a current authenticated teacher or sysadmin and fresh TOTP for the
+exact selected credential. Under the principal lock, recheck current role,
+generation, session and validity, resolve the exact owned active credential
+and ensure another active passkey remains. In one transaction delete that
+binding, advance generation, revoke sessions and grants, and emit ACT-IDEN-107.
+Preserve unrelated credentials. Changing a passkey requires enrollment of
+another credential first.
 
-Revocation of the only activated passkey is refused; the lawful path is to enroll a new passkey
-(FEAT-IDEN-102) and then revoke the old one.
+## VI. Idempotency, audit and presentation
 
-## VI. Remote retirement and local completion
+Report success after confirmed commit and require fresh sign-in. A repeated
+request cannot remove unrelated credentials, repeat the generation advance or
+invalidate a later session. Audit only the DOM-OPS-002 §2.5 outcome.
 
-Delete the exact credential remotely outside database transactions/row locks. Resolve
-uncertain outcomes with fresh inventory and invoke principal reconciliation. On confirmed
-retirement, lock/revalidate current principal, generation, operation stage and supersession;
-hard-delete only the selected local binding, advance generation, invalidate sessions and
-outstanding challenges/grants, consume completion and emit ACT-IDEN-107 atomically.
+## VII. Required validation
 
-Provider failure leaves ordinary removal incomplete.
-After remote retirement, database failure is recoverable
-coordination, not restoration of the old passkey. Session expiry cannot grant discretion,
-but FEAT-IDEN-108 can finish the exact recorded obligation. Supersession permits cleanup
-only and cannot invalidate a newer session again.
+Cover fresh proof, exact authority, concurrent last-passkey actions, stale
+requests, rollback, access refusal and preservation of unrelated passkeys.
 
-## VII. Idempotency, audit and presentation
+## VIII. Amendment
 
-SPEC-IDEN-002's unique operation/transition receipt replaces the former audit-event
-identity-key mechanism. Do not retain credential-derived idempotency keys or principal
-references in audit. Duplicate completion returns the stored bounded outcome without
-repeating generation/session/audit effects. Expired receipts cannot recreate an operation.
-No revoked-credential archive or inactive fallback binding is retained.
 
-Report pending versus completed removal accurately. Completion requires fresh sign-in;
-remaining passkeys and TOTP remain usable. Audit follows DOM-OPS-002 §2.5, with no
-credential label, credential hash or principal attribution fabricated from a classroom.
-
-## VIII. Required validation
-
-Cover fresh TOTP gate, foreign/missing credential, pending-credential denial, no active
-classroom, multiple-passkey preservation, remote failure, lost response, local failure,
-concurrent and repeated completion, supersession, session expiry and later-session
-preservation, refusal to revoke the only passkey. Retain GHSA remote-before-local and local-binding regression coverage.
-
-## IX. Amendment
-
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Retire selected local credentials in one transaction.
 **Ratified v1.6 · 2026-12-16 · #1972.** Preserve remote-first ordinary removal independently of teacher destruction.
 
 Increment version and effective date, preserve the INV → DOM → FEAT hierarchy,

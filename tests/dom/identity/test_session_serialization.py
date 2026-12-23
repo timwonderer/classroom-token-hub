@@ -5,10 +5,9 @@ from app import db
 from app.feats.base import FEATContext
 from app.models import PasskeyCredential, Seat, User
 from app.services import identity_service
-from tests.dom.identity.helpers import admin_passkey_auth_finish
 from tests.helpers import temporal
 from tests.helpers.classroom_initializer import initialize, initialize_as_student
-from tests.helpers.passkey import fake_passwordless, record_passkey  # noqa: F401
+from tests.helpers.passkey import finish_sign_in, record_passkey, start_sign_in
 
 
 def test_logout_refreshes_a_stale_identity_map_before_revoking(client, app):
@@ -53,22 +52,23 @@ def test_student_selection_refuses_claim_lost_since_preview(client, app):
         ) is None
 
 
-def test_teacher_token_expiring_at_principal_lock_is_refused(client, app, fake_passwordless, monkeypatch):
+def test_teacher_challenge_expiring_at_principal_lock_is_refused(client, app, monkeypatch):
+    from app.services import credential_lifecycle
     teacher_id = initialize("chemistry_p1", app).teacher_user_id
-    record_passkey(teacher_id, "expiry-at-lock", fake_passwordless)
-    lock = identity_service.lock_principal
+    authenticator = record_passkey(teacher_id)
+    lock = credential_lifecycle._principal
     issued = temporal.now()
     with temporal.movable_clock(issued) as clock:
-        def expire_while_waiting(user_id, role):
-            principal = lock(user_id, role)
-            clock.now = temporal.shifted(issued, seconds=60)
+        started = start_sign_in(client, "teacher.alice")
+
+        def expire_while_waiting(user_id):
+            principal = lock(user_id)
+            clock.now = temporal.shifted(issued, seconds=121)
             return principal
 
-        monkeypatch.setattr(identity_service, "lock_principal", expire_while_waiting)
-        token = fake_passwordless.sign_in_token("expiry-at-lock")
-        response = admin_passkey_auth_finish(client, token=token)
+        monkeypatch.setattr(credential_lifecycle, "_principal", expire_while_waiting)
+        response = finish_sign_in(client, authenticator, started)
     assert response.status_code == 401
-    assert ("signin_verify", None) in fake_passwordless.calls
-    assert PasskeyCredential.query.filter_by(credential_id="expiry-at-lock").one().last_used is None
+    assert PasskeyCredential.query.filter_by(credential_id=authenticator.id).one().last_used is None
     with client.session_transaction() as session:
         assert "user_id" not in session

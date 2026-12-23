@@ -45,8 +45,8 @@ Each run of `cth_db_backup.py backup`:
 1. Opens a read-only `REPEATABLE READ` transaction and exports its snapshot (`pg_export_snapshot`), the method used
    for both pre-release dumps. Inside that snapshot it records every public table's row count, the Alembic revision,
    and the ids of every seat, class and user.
-2. Runs `pg_dump --format=custom --snapshot=…` on that snapshot, leaving out the row data of
-   `teacher_signup_attempts` (30-minute staging rows; same exclusion as both earlier dumps).
+2. Runs `pg_dump --format=custom --snapshot=…` on that snapshot. It retains the table definitions
+   and excludes row data from `teacher_signup_attempts`, `passkey_credentials`, and `credential_operations`.
 3. Sends the identical byte stream to two places at once: `age` (encrypting to the owner's **public** key, written
    to disk) and `pg_restore` into an empty scratch database on the same cluster. No plaintext file is written.
 4. Compares the scratch database with the snapshot: same tables, same row count in every table, same Alembic
@@ -151,13 +151,14 @@ enabling the timers.
    `.manifest.json`), or use the copy under `/var/lib/cth-db-backup/points/`.
 3. Put the owner identity on the machine doing the restore for as short a time as possible (mode 600, removed
    afterwards). Doing the restore from the operator's Mac through an SSH tunnel keeps it off the droplet entirely.
-4. Create an empty database owned by the application role, for example `classroom_economy_restored`.
-5. Run, as the application role:
+4. Create a quarantined empty database, for example `classroom_economy_restored`, using the deployment's
+   database owner. Keep application services stopped and connections to the target under operator control.
+5. Run as the operator with the privileges to restore schema and data in that target:
 
    ```bash
    python3 cth_db_backup.py restore \
      --artifact <stem>.dump.age --manifest <stem>.manifest.json --identity owner.agekey \
-     --target-url postgresql://<app-role>@localhost/classroom_economy_restored \
+     --target-url postgresql://<restore-role>@localhost/classroom_economy_restored \
      --live-url  postgresql://cth_backup_reader@localhost/<live-db>
    ```
 
@@ -166,12 +167,22 @@ enabling the timers.
    `--live-url` it refuses to run. When the live database no longer exists, `--live-database-lost` lets it restore
    without that check and marks the result UNVERIFIED. Nothing then available, including `status` and the bucket
    listing, can prove that no destruction followed the point: a deletion in the last minutes before the loss may not
-   have reached a baseline. Cutting over in that case is the owner's decision (F6).
-6. Cut over: `ALTER DATABASE <live-db> RENAME TO <live-db>_replaced_<date>;` then
+   have reached a baseline. Cutting over in that case is the owner's decision (F6). The tool clears restored
+   passkeys, transient credential operations and staff sessions after verification, including on historical
+   archives, and requires these checks to pass before reporting success. It preserves committed TOTP and
+   recovery outcomes. Full restoration requires staff passkey enrollment again.
+6. Before cutover, restore the deployment's existing application privileges on the quarantined database.
+   The restore uses `--no-owner --no-privileges`, so verify the resulting ownership and grants explicitly.
+   Keep schema ownership with the deployment's designated owner. On deployments with separate runtime and
+   migration roles, use the existing grant procedure for the runtime role and verify schema usage, table DML,
+   and sequence access with that role. Confirm it can connect to the target and read the credential tables.
+   Keep services stopped if the check fails.
+7. Cut over: `ALTER DATABASE <live-db> RENAME TO <live-db>_replaced_<date>;` then
    `ALTER DATABASE classroom_economy_restored RENAME TO <live-db>;`
-7. Start the application, check `/health` on `127.0.0.1:8000`, and run the SOP-DEP-002 smoke checks.
-8. Drop `<live-db>_replaced_<date>` once the restore is confirmed. It may hold data the restore removed on purpose.
-9. Write an incident or release record with the stem, the manifest's revision and counts, and every result above.
+8. Start the approved current application release, check `/health` on `127.0.0.1:8000`, and run the
+   SOP-DEP-002 smoke checks. Use the approved upgrade procedure before admitting an older restored schema.
+9. Drop `<live-db>_replaced_<date>` once the restore is confirmed. It may hold data the restore removed on purpose.
+10. Write an incident or release record with the stem, the manifest's revision and counts, and every result above.
 
 ### 5.3 Restore drill
 

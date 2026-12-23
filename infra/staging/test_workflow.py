@@ -27,6 +27,29 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("cancel-in-progress: false", workflow)
         self.assertEqual(allocate.count("digitalocean.py create"), 1)
 
+    def test_installers_that_predate_local_webauthn_are_rejected_before_allocation(self):
+        allocate = WORKFLOW.read_text().split("  allocate:\n", 1)[1].split("  install:\n", 1)[0]
+        check, _ = allocate.split("      - name: Create exactly one staging Droplet", 1)
+        self.assertIn("ref: ${{ inputs.app_sha }}", check)
+        shell = textwrap.dedent(check.split("      - name: Require a local WebAuthn release\n", 1)[1]
+                                .split("        run: |\n", 1)[1])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            application = root / "application"
+            subprocess.run(["git", "init", "-q", application], check=True)
+            commit = ["git", "-C", application, "-c", "user.name=Fixture",
+                      "-c", "user.email=fixture@example.invalid", "commit", "-qm", "fixture"]
+            subprocess.run([*commit, "--allow-empty"], check=True)
+            rejected = subprocess.run(["bash", "-euc", shell], cwd=root, capture_output=True)
+            self.assertEqual(rejected.returncode, 1)
+            self.assertIn(b"No staging host was created", rejected.stdout)
+            migration = application / "migrations/versions/fa23d9ce07a1_local_webauthn_cutover.py"
+            migration.parent.mkdir(parents=True)
+            migration.touch()
+            subprocess.run(["git", "-C", application, "add", "."], check=True)
+            subprocess.run(commit, check=True)
+            subprocess.run(["bash", "-euc", shell], cwd=root, check=True)
+
     def test_first_use_and_closeout_have_no_provider_credentials(self):
         workflow = WORKFLOW.read_text()
         install, rest = workflow.split("  install:\n", 1)[1].split("  first_use:\n", 1)

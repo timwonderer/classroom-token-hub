@@ -1,14 +1,3 @@
-/**
- * Passwordless.dev Frontend Integration
- * Official JavaScript SDK Implementation
- * https://docs.passwordless.dev/guide/frontend/javascript.html
- */
-
-/**
- * POST a JSON body with the CSRF token. Resolves with the parsed body; rejects with an
- * Error carrying the server's coarse `code` so callers can tell a pending retirement
- * (`provider_unavailable`) from a refusal.
- */
 async function postPasskeyJson(url, body) {
     let response;
     try {
@@ -50,151 +39,55 @@ async function readPasskeyResponse(response) {
     return data;
 }
 
-/**
- * Register a new passkey.
- * Backend steps: start (fresh TOTP code in, registration token out) -> p.register(token) ->
- * finish. A failure is shown as an error and the page then reloads, so it renders the pending
- * operation with its Cancel control; the operation stays until it is finished, cancelled, or expires.
- */
-// Failures after which the server's state is unknown or pending: reload to see it.
-const KEEP_PENDING_CODES = new Set(['provider_unavailable', 'unreadable', 'transport']);
+const KEEP_PENDING_CODES = new Set(['unreadable', 'transport']);
+
+async function browserPasskey(publicKey, registration = false) {
+    if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials) {
+        throw new Error('Passkeys are unavailable in this browser. Use your authenticator code to sign in.');
+    }
+    const parse = registration ? PublicKeyCredential.parseCreationOptionsFromJSON : PublicKeyCredential.parseRequestOptionsFromJSON;
+    if (!parse || !PublicKeyCredential.prototype.toJSON) {
+        throw new Error(registration
+            ? 'Update your browser or switch browsers to register a passkey.'
+            : 'Update your browser or switch browsers to use your passkey. You can use your authenticator code to sign in.');
+    }
+    try {
+        const options = { publicKey: parse.call(PublicKeyCredential, publicKey) };
+        const credential = registration ? await navigator.credentials.create(options) : await navigator.credentials.get(options);
+        return credential.toJSON();
+    } catch (error) {
+        if (registration && error.name === 'InvalidStateError') {
+            throw new Error('This authenticator already has a passkey for your account. Choose a different authenticator.');
+        }
+        throw new Error('The passkey ceremony could not be completed. Try again or use your authenticator code to sign in.');
+    }
+}
 
 async function registerPasskey(config, authenticatorName, totpCode) {
-    const startBody = { totp_code: totpCode };
-    const { token, apiKey, binding } = await postPasskeyJson(config.startUrl, startBody);
-
-    let result;
+    const { publicKey, binding } = await postPasskeyJson(config.startUrl, { totp_code: totpCode });
+    let credential;
     try {
-        const p = new Passwordless.Client({ apiKey });
-        // The binding is stored as the credential's nickname, so the server can tell which
-        // operation this registration was made for.
-        result = await p.register(token, binding);
-        if (!result || result.error) {
-            throw new Error((result && result.error) || 'Registration failed');
-        }
+        credential = await browserPasskey(publicKey, true);
     } catch (error) {
-        error.code = 'ceremony';
+        try {
+            await postPasskeyJson(config.cancelUrl, { binding });
+        } catch {
+            error.pendingOperation = true;
+        }
         throw error;
     }
-
     try {
-        return await postPasskeyJson(config.finishUrl, {
-            token: result.token,
-            binding: binding,
-            authenticatorName: authenticatorName
-        });
+        return await postPasskeyJson(config.finishUrl, { credential, binding, authenticatorName });
     } catch (error) {
-        error.pendingOperation = true;  // the operation is still pending: reload to show its Cancel control
+        error.pendingOperation = true;
         throw error;
     }
 }
 
-/**
- * Sign in with passkey
- * Official SDK Pattern: call p.signinWithAlias(username) → send token to backend
- */
 async function signinWithPasskey(username, startUrl, finishUrl) {
-    try {
-        // Step 1: Get public API key from backend
-        const startResponse = await fetch(startUrl, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': getCsrfToken()
-            },
-            body: JSON.stringify({ username })
-        });
-
-        if (!startResponse.ok) {
-            const error = await startResponse.json();
-            throw new Error(error.error || 'Authentication failed');
-        }
-
-        const { apiKey } = await startResponse.json();
-
-        // Step 2: Initialize Passwordless.dev client (Official SDK)
-        const p = new Passwordless.Client({ apiKey });
-
-        // Step 3: Perform WebAuthn authentication (Official SDK)
-        const result = await p.signinWithAlias(username);
-
-        if (!result || result.error) {
-            throw new Error(result?.error || 'Authentication failed');
-        }
-
-        // Step 4: Send authentication token to backend for verification
-        const finishResponse = await fetch(finishUrl, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': getCsrfToken()
-            },
-            body: JSON.stringify({
-                token: result.token
-            })
-        });
-
-        if (!finishResponse.ok) {
-            const error = await finishResponse.json();
-            throw new Error(error.error || 'Authentication failed');
-        }
-
-        const finishData = await finishResponse.json();
-        return finishData;
-
-    } catch (error) {
-        console.error('Passkey signin error:', error);
-        throw error;
-    }
-}
-
-/**
- * Sign in with discoverable credential (no username required)
- * Official SDK Pattern: call p.signinWithDiscoverable()
- */
-async function signinWithDiscoverable(finishUrl) {
-    try {
-        // For discoverable signin, we need the public API key
-        // This should be provided in the page or fetched first
-        const apiKey = window.PASSWORDLESS_PUBLIC_KEY;
-        if (!apiKey) {
-            throw new Error('Public API key not configured');
-        }
-
-        // Initialize Passwordless.dev client (Official SDK)
-        const p = new Passwordless.Client({ apiKey });
-
-        // Perform WebAuthn authentication with discoverable credential
-        const result = await p.signinWithDiscoverable();
-
-        if (!result || result.error) {
-            throw new Error(result?.error || 'Authentication failed');
-        }
-
-        // Send authentication token to backend for verification
-        const finishResponse = await fetch(finishUrl, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': getCsrfToken()
-            },
-            body: JSON.stringify({
-                token: result.token
-            })
-        });
-
-        if (!finishResponse.ok) {
-            const error = await finishResponse.json();
-            throw new Error(error.error || 'Authentication failed');
-        }
-
-        const finishData = await finishResponse.json();
-        return finishData;
-
-    } catch (error) {
-        console.error('Passkey discoverable signin error:', error);
-        throw error;
-    }
+    const { publicKey, binding } = await postPasskeyJson(startUrl, { username });
+    const credential = await browserPasskey(publicKey);
+    return postPasskeyJson(finishUrl, { credential, binding });
 }
 
 /**
@@ -227,7 +120,7 @@ async function promptTotpCode() {
 }
 
 /**
- * Passkey settings page: register, delete, retry and cancel.
+ * Passkey settings page: register, delete and cancel.
  * Register and delete need a fresh authenticator code, asked for in a dialog once the person
  * has committed to the action. A completed change ends the sign-in; the server answers
  * with the sign-in page to go to.
@@ -252,13 +145,13 @@ function setupPasskeyManager(config) {
 
     function failed(title, error, button, restoreHTML) {
         if (error instanceof TypeError && !error.code) { error.code = 'transport'; error.message = 'The connection was lost. Reload the page to see where the change stands.'; }
-        const pending = KEEP_PENDING_CODES.has(error.code) || error.code === 'ceremony' || error.pendingOperation === true;
+        const pending = KEEP_PENDING_CODES.has(error.code) || error.pendingOperation === true;
         if (error.status === 401 || error.code === 'authentication_required') {
             show('danger', 'Sign in again', error.message);
             if (config.loginUrl) { window.setTimeout(() => { window.location.href = config.loginUrl; }, 4000); }
             return;
         }
-        show('danger', error.code === 'provider_unavailable' ? 'Change saved, not yet confirmed' : title, error.message);
+        show('danger', title, error.message);
         if (pending) {
             window.setTimeout(() => window.location.reload(), 4000);
             return;
@@ -316,30 +209,25 @@ function setupPasskeyManager(config) {
         });
     });
 
-    [[config.resumeButtonId, config.resumeUrl, 'Could not finish the change'],
-     [config.cancelButtonId, config.cancelUrl, 'Could not cancel the change']].forEach(([id, url, title]) => {
-        const button = id && document.getElementById(id);
-        if (!button) { return; }
-        button.addEventListener('click', async () => {
-            const originalHTML = button.innerHTML;
+    const cancel = document.getElementById(config.cancelButtonId);
+    if (cancel) {
+        cancel.addEventListener('click', async () => {
+            const originalHTML = cancel.innerHTML;
+            cancel.disabled = true;
             try {
-                button.disabled = true;
-                const body = {};
-                if (button.dataset.binding) { body.binding = button.dataset.binding; }
-                const data = await postPasskeyJson(url, body);
-                if (data.redirect) { finished(data); } else { window.location.reload(); }
+                await postPasskeyJson(config.cancelUrl, { binding: cancel.dataset.binding });
+                window.location.reload();
             } catch (error) {
-                failed(title, error, button, originalHTML);
+                failed('Could not cancel the change', error, cancel, originalHTML);
             }
         });
-    });
+    }
 }
 
 /**
  * Authenticator replacement (FEAT-IDEN-106) on the passkey settings pages.
- * Steps: challenge (the server stores a single-use challenge) -> passkey step-up ceremony for the
- * purpose ``totp-replace`` -> start (the server consumes that evidence with the challenge, stages the new seed and
- * returns its QR and key) -> the user confirms with a code from the new authenticator.
+ * A dedicated passkey assertion authorizes staging a new seed. The user then
+ * confirms the replacement with a code from the new authenticator.
  * The old authenticator keeps working until confirm succeeds, which ends the sign-in.
  */
 function setupTotpReplacement(config) {
@@ -368,12 +256,9 @@ function setupTotpReplacement(config) {
             const originalHTML = replaceButton.innerHTML;
             try {
                 replaceButton.disabled = true;
-                const { challenge, apiKey, userId } = await postPasskeyJson(config.challengeUrl, {});
-                const p = new Passwordless.Client({ apiKey });
-                // A dedicated step-up ceremony for this one purpose; an ordinary sign-in token is refused.
-                const result = await p.stepup({ signinMethod: { userId: userId }, purpose: 'totp-replace' });
-                if (!result || result.error) { throw new Error((result && result.error && (result.error.title || result.error.errorCode)) || 'Passkey check failed'); }
-                const staged = await postPasskeyJson(config.startUrl, { token: result.token, challenge: challenge });
+                const { publicKey, binding } = await postPasskeyJson(config.challengeUrl, {});
+                const credential = await browserPasskey(publicKey);
+                const staged = await postPasskeyJson(config.startUrl, { credential, binding });
                 byId(config.qrId).src = staged.qr;
                 byId(config.secretId).textContent = staged.secret;
                 const abandon = byId(config.abandonButtonId);
@@ -403,7 +288,8 @@ function setupTotpReplacement(config) {
             }
             try {
                 confirmButton.disabled = true;
-                const data = await postPasskeyJson(config.confirmUrl, { code: code });
+                const binding = byId(config.abandonButtonId).dataset.binding;
+                const data = await postPasskeyJson(config.confirmUrl, { code, binding });
                 if (data && data.redirect) { window.location.href = data.redirect; } else { window.location.reload(); }
             } catch (error) {
                 confirmButton.disabled = false;

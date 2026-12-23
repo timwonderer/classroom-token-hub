@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-CORE-002 | 1.23 | 2026-11-27 | 1.22 | Constitutional |
+| DOM-CORE-002 | 1.24 | 2026-12-22 | 1.23 | Constitutional |
 
 ---
 
@@ -172,32 +172,26 @@ authority in v2 and must not be treated as canonical schema surfaces.
 
 **`users.credential_generation`:** `Integer`, NOT NULL, default `1`. Identity's monotonic credential generation; advanced atomically by credential activation, replacement or removal (DOM-IDEN-003 §VII.A).
 
-**`credential_operations`** (no `class_id`; no PII; Identity-owned):
+**`passkey_credentials`** retains its existing row ID, user FK, unique credential ID,
+management label and creation/last-used timestamps. Verified `public_key_cose`
+is non-null binary COSE data and `sign_count` is a non-null big integer in
+0…4294967295. The account handle is derived from the owning UUID.
 
-| Column | Type | Notes |
-|--------|------|-------|
-| `id` | UUID | Primary key |
-| `user_id` | FK `users.id` | `ON DELETE CASCADE` |
-| `purpose` | enum | `totp_replace`, `passkey_enroll`, `passkey_replace`, `passkey_revoke` |
-| `stage` | enum | `awaiting_step_up`, `authorized`, `registration_pending`, `candidate_verified`, `retirement_committed`, `provider_uncertain`, `completed`, `cancelled` |
-| `authorized_generation` | Integer | Generation the operation was authorized against |
-| `session_binding_hash` | String(64) | Hash binding the operation to its session |
-| `deadline_at` | timestamptz | Interactive deadline |
-| `pending_totp_encrypted` | String(200) | Encrypted pending TOTP seed; erased on activation, cancellation, expiry or supersession |
-| `old_credential_id`, `new_credential_id` | Text, nullable | Exact credentials the operation concerns |
-| `retirement_intent_at` | timestamptz, nullable | Set when remote-retirement intent is committed |
-| `retry_after_at` | timestamptz, nullable | Bounded reconciliation retry |
-| `attempt_count` | Integer | Bounded attempts |
-| `error_category` | String, nullable | Non-identifying category only |
-| `step_up_challenge_hash` | String(64), nullable | Purpose-separated verifier of the single-use TOTP-replacement step-up challenge; erased at consumption, expiry or supersession (SPEC-IDEN-002 §V) |
-| `step_up_issued_at`, `step_up_challenge_expires_at` | timestamptz, nullable | The challenge's issue instant `t0` and window end `c` |
-| `step_up_token_id` | UUID, nullable | The consumed provider step-up token ID; unique across all rows (index `uq_credential_operations_step_up_token_id`, not partial) |
-| `step_up_retain_until` | timestamptz, nullable | Until when a terminal row is kept so its token ID keeps refusing replay (`expiresAt` + 10 s); the sweep deletes only after it |
-| `created_at`, `updated_at` | timestamptz | |
+**`credential_operations`** holds transient Identity state without class scope:
 
-A partial unique index on `user_id` where `stage` is not `completed` or `cancelled`
-permits at most one open operation per principal. A unique index on `step_up_token_id`
-(all rows) refuses a replayed step-up token while any row carries its ID.
+| Column | Rule |
+|---|---|
+| `id` | Random UUID primary key |
+| `user_id`, `authorized_generation` | Principal FK and current generation; both absent only for a uniform unresolved sign-in attempt. Principal deletion cascades |
+| `purpose`, `expected_role` | Sign-in, enrollment or TOTP replacement; teacher or sysadmin |
+| `session_binding_hash` | Session binding verifier |
+| `deadline_at` | Fixed operation deadline |
+| `challenge_hash`, `challenge_expires_at` | Bounded single-use challenge; clear at consumption |
+| `pending_totp_encrypted` | Present only while a proved replacement awaits confirmation |
+
+Permit at most one active credential-management operation per principal;
+separate sign-in ceremonies do not grant management authority. No terminal
+receipt, provider continuation or hardware metadata persists.
 
 ---
 
@@ -494,6 +488,8 @@ class-scoped composite foreign key. This is group identity, not policy versionin
 
 ## VIII. Amendment
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Specify minimal local WebAuthn records and transient operations.
 Version 1.23 (2026-11-27) adds the `awaiting_step_up` stage and the step-up challenge, consumed-token and retention columns of `credential_operations` (SPEC-IDEN-002 v1.4; DOM-IDEN-003 v2.16; migration `b1b2b4599b87`).
 
 Version 1.22 (2026-11-26) registers `credential_operations` and `users.credential_generation` for the credential lifecycle contract (SPEC-IDEN-002 v1.1; DOM-IDEN-003 v2.13). Schema contract only; implementation requires its own migration.

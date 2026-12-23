@@ -140,6 +140,7 @@ def test_B3__orphan_sweep_removes_credential_material(client):
                 user_id=user_id,
                 credential_id=f"cred-{user_id}",
                 authenticator_name="test-key",
+                public_key_cose=b"fixture", sign_count=0,
             )
         )
         db.session.flush()

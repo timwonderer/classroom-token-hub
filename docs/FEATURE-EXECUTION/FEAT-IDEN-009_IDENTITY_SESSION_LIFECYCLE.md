@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| FEAT-IDEN-009 | 1.1 | 2026-12-16 | 1.0 | Normative | ACTIVE |
+| FEAT-IDEN-009 | 1.2 | 2026-12-22 | 1.1 | Normative | ACTIVE |
 
 ---
 
@@ -143,8 +143,10 @@ No missing principal, expired proof or stale credential can establish access.
 
 ### A. Establish
 
-1. Authenticate the principal (TOTP, passphrase, or passkey — owned by the calling route, not
-   this FEAT).
+1. Authenticate the principal. The calling route verifies TOTP or a passphrase.
+   For a passkey, use the FEAT-IDEN-009 ceremony issue/accept commands.
+   Recheck current authority after locking, then consume the verified challenge and commit
+   current counter, usage and session state together under SPEC-IDEN-002.
 2. Compute `started_at` (now) and, for student/teacher, `expires_at` (fixed window: see DOM-IDEN-002
    §Session Establishment for the student window, DOM-IDEN-003 §Session Establishment for the
    teacher window) via `canonical_temporal_resolver`.
@@ -282,6 +284,8 @@ Before code review, verify:
 
 ## X. Amendments
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Accept local passkey assertions as explicit FEAT-IDEN-009 commands.
 **Ratified v1.1 · 2026-12-16 · #1972.** Coordinate active pointers, sign-in and concurrent membership removal.
 
 Revisions to this document SHALL:

@@ -12,16 +12,15 @@ from app.feats.base import FEATContext
 from app.models import (
     ClassEconomy,
     Seat,
-    PasskeyCredential,
     User,
     UserRole,
 )
 from tests.helpers.classroom_initializer import initialize, initialize_as_student, initialize_as_teacher
-from tests.helpers.passkey import fake_passwordless, give_totp_seed, start_registration  # noqa: F401
+from tests.helpers.passkey import finish_sign_in, give_totp_seed, record_passkey, start_registration, start_sign_in
+from app.services.passkey_service import encode_id
+from uuid import UUID
 from tests.dom.identity.helpers import (
-    admin_passkey_auth_finish,
     student_login,
-    sysadmin_passkey_auth_finish,
 )
 
  
@@ -78,51 +77,21 @@ def test_DOM_IDEN_006__student_login_missing_last_active_class_shows_selector(cl
 
 
 
-def test_DOM_IDEN_006__admin_passkey_register_uses_canonical_user_external_id(client, fake_passwordless):
+def test_DOM_IDEN_006__admin_passkey_register_uses_canonical_uuid_handle(client):
     classroom = initialize_as_teacher("chemistry_p1", client, client.application)
-    user = classroom.teacher_user
-    give_totp_seed(user.id)
-
+    give_totp_seed(classroom.teacher_user.id)
     response = start_registration(client)
-
-    assert response.status_code == 200, f"Expected 200 but got {response.status_code}. Redirecting to: {response.location if response.status_code == 302 else 'N/A'}"
-    assert response.get_json()["token"].startswith("register_")
-    assert fake_passwordless.calls == [("register_token", f"user_{user.id}")]
+    assert response.status_code == 200, response.get_json()
+    assert response.get_json()["publicKey"]["user"]["id"] == encode_id(UUID(classroom.teacher_user.id).bytes)
 
 
-def test_DOM_IDEN_006__admin_passkey_finish_sets_canonical_user_session(client, fake_passwordless):
+def test_DOM_IDEN_006__admin_passkey_finish_sets_canonical_user_session(client):
     classroom = initialize_as_teacher("chemistry_p1", client, client.application)
-    user = classroom.teacher_user
-    fake_passwordless.credentials["cred-admin"] = f"user_{user.id}"
-    with FEATContext("FEAT-IDEN-001", idempotency_key="test:passkey-credential:admin"):
-        db.session.add(PasskeyCredential(user_id=user.id, credential_id="cred-admin", authenticator_name="Key"))
-        db.session.flush()
-
-    response = admin_passkey_auth_finish(client, token=fake_passwordless.sign_in_token("cred-admin"))
-
+    authenticator = record_passkey(classroom.teacher_user.id)
+    response = finish_sign_in(client, authenticator, start_sign_in(client, "teacher.alice"))
     assert response.status_code == 200
     with client.session_transaction() as sess:
-        assert sess["user_id"] == user.id
-
-
-def test_DOM_IDEN_006__system_admin_passkey_finish_sets_canonical_user_session(client, fake_passwordless):
-    with FEATContext("FEAT-IDEN-001", idempotency_key="test:passkey-credential:sysadmin"):
-        user = User(
-            user_role=UserRole.SYSADMIN,
-            username_hash="sysadmin-passkey-hash",
-            username_lookup_hash="sysadmin-passkey-lookup",
-        )
-        db.session.add(user)
-        db.session.flush()
-        db.session.add(PasskeyCredential(user_id=user.id, credential_id="cred-sysadmin", authenticator_name="Key"))
-        db.session.flush()
-    fake_passwordless.credentials["cred-sysadmin"] = f"user_{user.id}"
-
-    response = sysadmin_passkey_auth_finish(client, token=fake_passwordless.sign_in_token("cred-sysadmin"))
-
-    assert response.status_code == 200
-    with client.session_transaction() as sess:
-        assert sess["user_id"] == user.id
+        assert sess["user_id"] == classroom.teacher_user.id
 
 
 def test_DOM_IDEN_006__canonical_user_session_rejects_role_mismatch(client):

@@ -118,14 +118,6 @@ def admin_set_current_class(client: FlaskClient, class_id: str):
     return client.post("/admin/current-class", json={"class_id": class_id})
 
 
-def admin_passkey_auth_finish(client: FlaskClient, *, token: str):
-    return client.post("/admin/passkey/auth/finish", json={"token": token})
-
-
-def sysadmin_passkey_auth_finish(client: FlaskClient, *, token: str):
-    return client.post("/sysadmin/passkey/auth/finish", json={"token": token})
-
-
 def valid_destruction_gate(expected_phrase: str) -> dict[str, Any]:
     """Gate evidence that satisfies ``_validate_destruction_gate``."""
     return {

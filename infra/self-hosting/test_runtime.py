@@ -21,7 +21,7 @@ class RuntimeTests(unittest.TestCase):
                         DATABASE_URL="postgresql:///cth_fiction?host=/var/run/postgresql&port=5432",
                         STUDENT_SETUP_REDIS_URL="unix://" + runtime.SETUP_SOCKET,
                         RATELIMIT_STORAGE_URI="redis+unix://" + runtime.RATE_SOCKET,
-                        PASSWORDLESS_API_URL="https://provider.example.org", MARKETING_SITE_URL="https://www.example.org")
+                        MARKETING_SITE_URL="https://www.example.org")
         self.env.update({key: "synthetic-credential-" + key for key in runtime.PROVIDERS})
 
     def parse(self, values):
@@ -67,9 +67,6 @@ class RuntimeTests(unittest.TestCase):
                 runtime.validate_config(dict(self.cfg, hostname=host))
         with self.assertRaises(ValueError):
             runtime.validate_config(dict(self.cfg, admission_hostname=staging))
-        for key in ("PASSWORDLESS_API_URL",):
-            with self.subTest(key=key), self.assertRaises(ValueError):
-                self.parse(dict(self.env, **{key: "https://" + staging}))
 
     def test_public_information_uses_app_default_or_explicit_https(self):
         values = {k: v for k, v in self.env.items() if k != "MARKETING_SITE_URL"}
@@ -77,7 +74,6 @@ class RuntimeTests(unittest.TestCase):
         for key in runtime.INFORMATION_URLS:
             configured = dict(values, **{key: "https://classroomtokenhub.com"})
             self.assertEqual(self.parse(configured)[key], configured[key])
-        self.parse({k: v for k, v in values.items() if k != "PASSWORDLESS_API_URL"})
         with self.assertRaises(ValueError):
             self.parse(dict(values, MARKETING_SITE_URL="http://classroomtokenhub.com"))
 

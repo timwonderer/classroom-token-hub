@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| FEAT-IDEN-106 | 1.5 | 2026-12-16 | 1.4 | Normative |
+| FEAT-IDEN-106 | 1.6 | 2026-12-22 | 1.5 | Normative |
 
 ## I. Purpose
 
@@ -28,73 +28,42 @@ and DOM-IDEN-003/005. No implementation behavior overrides that authority.
 
 ## V. Routine TOTP replacement
 
-Require an authenticated eligible teacher or sysadmin principal with activated TOTP and dedicated provider
-step-up evidence (purpose `totp-replace`) from that principal's activated passkey, issued against a stored
-single-use challenge and consumed as SPEC-IDEN-002 §V ("TOTP replacement step-up evidence") requires. An ordinary
-sign-in token never authorizes, however recent, and the TOTP never authorizes its own replacement. Apply
-INV-ARC-019 local validation; provider proof alone is insufficient: authorization is CTH's own locked consumption
-of the evidence, and the provider's user-verification requirement is provider-dependent and not observable by CTH
-(it is not fresh consent, and the mechanism is not cryptographically bound to this operation). The replacement
-fails closed while the provider's `totp-replace` configuration cannot be confirmed; sign-in is unaffected. Stage only an encrypted new secret (generated per SPEC-SEC-001 §V seed-length requirement) on the current
-operation and expose QR/manual-entry material to its authorized browser.
-
-Until final verification/commit, the existing TOTP remains unchanged. Verify a submitted
-new code against the server-held pending seed, not a browser-supplied secret. In one
-local transaction, lock/recheck principal, operation, generation, session, expiry and
-passkey authority; overwrite the TOTP seed, consume authorization, erase pending secret,
-advance generation, revoke sessions/challenges/grants and emit ACT-IDEN-106.
-Failure rolls back all activation effects. Do not retain an old seed or fallback code.
+Require the current eligible authenticated teacher or sysadmin and an active
+owned passkey. Accept a dedicated, user-verified assertion under SPEC-IDEN-002
+§V. Consume its challenge and stage the encrypted candidate in local Identity.
+The current TOTP remains authority until the user proves the new seed by code.
+Then commit activation, pending-state erasure, generation advance, session and
+grant invalidation, and ACT-IDEN-106 atomically. Refuse stale, exhausted,
+superseded or mismatched operations. Cancel and expire without changing the
+committed seed.
 
 ## VI. SATAR completion
 
-Declare the teacher-recovery identity-establishment scope of FEAT-CORE-000, including
-DOM-IDEN-005's unauthenticated establishment boundary. Resolve the target exclusively
-from the server recovery attempt; accept no class/Seat selector as credential authority.
-FEAT-IDEN-105's successful aggregate proof has already advanced generation and superseded
-routine maintenance. Verify the live setup nonce, pending status, original five-day
-expiry, current proof coverage, expected generation and the new authenticator code.
-
-After that proof, commit exact recovery completion intent and perform remote retirement
-of prior passkeys and principal reconciliation outside database transactions/row locks.
-Unavailable provider work leaves recovery completion pending.
-Preserve only the material needed for recovery
-within its original deadline. Expired/superseded recovery cannot activate; remaining
-remote effects become cleanup-only under FEAT-IDEN-108.
-
-Revalidate all completion conditions in the final local transaction. Update username
-through the canonical builder, activate the new TOTP, remove superseded passkey bindings,
-advance generation, invalidate sessions/challenges/management grants, mark the recovery
-verified/completed_at, erase setup/resume material and emit the audit outcome. Username
-conflict or local failure rolls back local activation; it cannot undo prior provider
-retirement. Recovery never changes Seats, class ownership or economic records. Completion leaves the
-principal with the new TOTP and no passkey; the credential compliance gate (DOM-IDEN-003
-§VII.A) directs passkey enrollment at the next sign-in, authorized by the fresh recovery TOTP.
+Keep FEAT-CORE-000 teacher-recovery establishment scope and DOM-IDEN-005. Work
+on the principal named by the server-owned attempt. After successful aggregate
+proof require a current setup nonce, pending status, original five-day expiry,
+proof coverage, current generation and valid new code. Commit new username and
+TOTP, deletion of superseded passkeys and grants, session invalidation,
+completed recovery state and mandatory audit atomically. Keep the same User,
+Seats, class authority and economic records. A failed commit preserves the
+previously committed credentials and outcomes. Next sign-in uses the existing
+first-passkey enrollment flow.
 
 ## VII. Idempotency, audit and presentation
 
-Use operation transitions and unique receipts as specified in SPEC-IDEN-002; a consumed step-up token ID is
-refused for as long as its receipt row is retained (`step_up_retain_until`). Replays
-cannot overwrite a newer generation or repeat session invalidation. Routine cancellation,
-expiry or incorrect new code preserves existing TOTP. SATAR and routine rotation are
-not interchangeable grants, and neither issues backup codes.
-
-Audit is the non-identifying DOM-OPS-002 §2.5 envelope. Pending seed and setup material
-never enter cookies/logs/URLs. Display the pending secret only within the live setup
-operation; after activation it is never revealed again. Require fresh sign-in after
-completion. Explain atomic local TOTP replacement separately from recovery's external
-passkey-retirement work; do not claim that provider work rolls back atomically.
+Use current state and single-use grants. Retain only the DOM-OPS-002 §2.5
+outcome envelope. A response confirms the outcome only after commit.
 
 ## VIII. Required validation
 
-Cover abort-before-verification, wrong code, local rollback, expiry, proof replay,
-old-secret invalidation, post-replacement challenge/session invalidation, stale response, step-up evidence
-rejection, replay and retention, provider-configuration failure (SPEC-IDEN-002 §IX),
-SATAR supersession before/after retirement intent, lost provider responses, generation
-races, username uniqueness rollback, secret erasure and no-class maintenance. Preserve
-all SATAR selection, class-confirmation and independent-recovery tests.
+Cover dedicated proof, cancellation, expiry, generation/concurrency, wrong
+seed proof, unchanged committed authority after rollback and SATAR
+supersession and completion. Apply SPEC-IDEN-002 §IX.
 
 ## IX. Amendment
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Bind TOTP replacement to a dedicated local WebAuthn assertion and use atomic SATAR retirement.
 **Ratified v1.5 · 2026-12-16 · #1972.** Remove obsolete destruction comparison without changing recovery.
 
 Increment version and effective date, preserve the INV → DOM → FEAT hierarchy,

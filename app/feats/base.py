@@ -205,7 +205,7 @@ FEAT_REGISTRY = {
     "FEAT-IDEN-102": {"domain": "Identity", "blast_radius": "HIGH", "desc": "Teacher Passkey Enrollment"},
     "FEAT-IDEN-106": {"domain": "Identity", "blast_radius": "HIGH", "desc": "Teacher/Sysadmin TOTP Replacement and Recovery Credential Completion"},
     "FEAT-IDEN-107": {"domain": "Identity", "blast_radius": "HIGH", "desc": "Teacher Revoke Passkey"},
-    "FEAT-IDEN-108": {"domain": "Identity", "blast_radius": "HIGH", "desc": "Credential Reconciliation and Operation Cleanup"},
+    "FEAT-IDEN-108": {"domain": "Identity", "blast_radius": "HIGH", "desc": "Credential Operation Expiration"},
     "FEAT-BYPASS-LEGACY": {"domain": "Test", "blast_radius": "LOW", "desc": "Legacy fixture bypass"},
     "FEAT-LED-000": {"domain": "Ledger", "blast_radius": "HIGH", "desc": "Canonical Monetary Resolution"},
     "FEAT-LED-001": {"domain": "Ledger", "blast_radius": "HIGH", "desc": "Overdraft Fee Application"},
