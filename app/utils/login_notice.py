@@ -42,7 +42,7 @@ NOTICE_FIELDS = frozenset({"level", "title", "description", "expires_at", "poste
 NOTICE_LEVELS = frozenset({"update", "reminder", "heads_up", "urgent"})
 NOTICE_TEXT_LIMITS = {"title": 120, "description": 1000}
 _BIDI_CONTROLS = frozenset("‪‫‬‭‮⁦⁧⁨⁩")
-_UTC_STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+_UTC_STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", re.ASCII)
 
 
 def login_notice_path():
@@ -104,8 +104,11 @@ def parse_login_notice(raw, now=None):
 def get_login_notice():
     """Return the active login notice, or None."""
     try:
-        with open(login_notice_path(), encoding="utf-8") as handle:
-            raw = handle.read(MAX_NOTICE_FILE_BYTES)
+        with open(login_notice_path(), "rb") as handle:
+            raw = handle.read(MAX_NOTICE_FILE_BYTES + 1)
+        if len(raw) > MAX_NOTICE_FILE_BYTES:
+            return None
+        raw = raw.decode("utf-8")
     except FileNotFoundError:
         return None
     except (OSError, UnicodeError):

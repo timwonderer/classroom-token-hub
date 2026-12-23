@@ -90,6 +90,9 @@ for key in ("expires_at", "posted_at"):
     try:
         stamps[key] = datetime.strptime(notice[key], STAMP).replace(tzinfo=timezone.utc)
     except ValueError:
+        stamps[key] = None
+    # strptime also takes unpadded parts such as 2026-1-1T0:0:0Z, which the application refuses to show.
+    if stamps[key] is None or stamps[key].strftime(STAMP) != notice[key]:
         bad(f"{key} is not a UTC timestamp like 2026-10-10T05:00:00Z")
 if stamps["expires_at"] <= datetime.now(timezone.utc):
     bad("expires_at is not in the future")

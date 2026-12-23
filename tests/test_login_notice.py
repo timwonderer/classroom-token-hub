@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from app.utils.login_notice import parse_login_notice
+from app.utils.login_notice import MAX_NOTICE_FILE_BYTES, parse_login_notice
 
 NOW = datetime(2026, 10, 3, 12, 0, tzinfo=timezone.utc)
 FAR_FUTURE = "2099-01-01T00:00:00Z"
@@ -109,3 +109,14 @@ def test_login_notice_absent_or_invalid_never_breaks_login(client, app, tmp_path
     response = client.get(page)
     assert response.status_code == 200
     assert b'id="loginNotice"' not in response.data
+
+
+@pytest.mark.parametrize("description", ["Down Saturday.", "Cerrado el sábado."])
+def test_login_notice_reader_enforces_the_size_limit_in_bytes(client, app, tmp_path, monkeypatch, description):
+    raw = json.dumps(json.loads(_notice(description=description)), ensure_ascii=False).encode()
+    padded = raw + b" " * (MAX_NOTICE_FILE_BYTES - len(raw))
+    _post(app, monkeypatch, tmp_path, padded)
+    assert b'id="loginNotice"' in client.get("/student/login").data
+    _post(app, monkeypatch, tmp_path, padded + b" ")
+    response = client.get("/student/login")
+    assert response.status_code == 200 and b'id="loginNotice"' not in response.data

@@ -259,6 +259,9 @@ CONTRACT_VIOLATIONS = {
     "date-only expiry": _raw(_notice(expires_at="2099-01-01")),
     "expired": _raw(_notice(expires_at="2000-01-01T00:00:00Z", posted_at="1999-01-01T00:00:00Z")),
     "posted after expiry": _raw(_notice(posted_at="2099-06-01T00:00:00Z")),
+    "unpadded expiry": _raw(_notice(expires_at="2099-1-1T0:0:0Z")),
+    "unpadded posted_at": _raw(_notice(posted_at="2026-12-2T00:00:00Z")),
+    "non-ASCII digits": _raw(_notice(expires_at="\u0662\u0660\u0669\u0669-01-01T00:00:00Z")),
     "bad posted_at": _raw(_notice(posted_at="yesterday")),
 }
 
