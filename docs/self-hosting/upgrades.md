@@ -46,8 +46,6 @@ together. Refresh the installed scheduled backup copy before its first
 post-cutover backup. The PostgreSQL major upgrade remains a separate change
 ([#1773](https://github.com/timwonderer/classroom-token-hub/issues/1773)).
 
-CTH's managed release follows the [v2.9.0 cutover runbook](../ops/WEBAUTHN_CUTOVER_RUNBOOK.md).
-
 This cutover follows the upgrade path for existing installations. The current
 [guided fresh-install suspension](before-you-begin.md) remains in force. The
 reference installer still requires a fresh bundle matching a separately
