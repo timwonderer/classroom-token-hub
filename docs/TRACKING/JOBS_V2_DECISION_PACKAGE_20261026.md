@@ -1,9 +1,10 @@
 # CTH v2 Jobs: decision package
 
 Date: October 25–26, 2026 (America/Los_Angeles). Consolidated December 22, 2026.
-Reconciled with `main` at `228dfb0e5` on December 22, 2026 (§11); implementation plan in §12.
+Reconciled with `main` at `228dfb0e5` on December 22, 2026 (§11), rechecked at `45c241af1` on
+December 23 after local WebAuthn merged; implementation plan in §12.
 Status: **Design approved by the owner; no implementation, migration or normative amendment authorized.
-Building starts after the passkey work ships.**
+The passkey gate (§12.1) is met.**
 
 This is an informative tracking document under SOP-DOC-000 §V–VI. It records owner rulings and
 the architecture review that produced them. It is not a DOM, FEAT or SPEC and grants no
@@ -276,7 +277,7 @@ authority. Cross-domain coordination happens only in FEATs (INV-ARC-021 §V).
 |---|---|---|---|
 | K1 | DOM-LED-001 INV-LED-017 | Closed type list has no Jobs deposit or payout type; `refund` is listed but undefined and unwritten | Add `job_deposit`, `job_payout`; define `refund` as a credit linked to an original debit, cumulative ≤ original, one per Jobs deposit; migrate the CHECK |
 | K2 | SPEC-ITR-001 §10.2 | Six closed income categories; no Jobs income | Add Jobs income backed by a Jobs record sharing `correlation_id` (INV-ITR-016); update §10.3, §14.3, version |
-| K3 | INV-ARC-018 §VII.2 | Required free text may contain PII | Register the Jobs explanation and submission columns as governed, encrypted |
+| K3 | INV-ARC-018 §VII.2 | Required free text may contain PII | None. Resolved by §13 D1: encrypted by default, not PII |
 | K4 | INV-ARC-015 §VIII.2 | "Temporal processes MUST NOT span multiple class days" | Clarify §VIII.2 governs sessions, not deadline-bounded obligations |
 | K5 | DOM-CLASS-002 §V; DOM-CLASS-003 §V, §VII | Allowance not a named class economy fact; no next-payroll boundary for `economic_engine` fields | Name the allowance; add a field-level boundary (next payroll date, first setting immediate) |
 | K6 | FEAT-CLASS-005 | Latent future-dating defects (§9.1) | Rebase later pending rows; key replay on idempotency key and values |
@@ -366,7 +367,7 @@ scenarios and reviewed adversarially:
 ## 8. Documents to write when implementation is authorized
 
 New: DOM-JOB-001, FEAT-JOB-001. Amended: DOM-LED-001, SPEC-OPS-001, SPEC-ITR-001,
-INV-ARC-018, INV-ARC-015, DOM-CLASS-001, DOM-CLASS-002, DOM-CLASS-003, FEAT-CLASS-005,
+INV-ARC-015, DOM-CLASS-001, DOM-CLASS-002, DOM-CLASS-003, FEAT-CLASS-005,
 SPEC-ECON-003, FEAT-ECON-001, DOM-POL-001, DOM-POL-001A, FEAT-POL-001, FEAT-LED-002,
 DOM-OPS-002, DOM-CORE-001, DOM-CORE-002, MAP-CORE-001, SOP-DOC-001, REF-TERM-001,
 REF-TERM-002. User guides: teacher Jobs setup and postings; student contracts.
@@ -434,11 +435,10 @@ differ.
 
 1. **Migration lineage restarted.** The supported lineage begins at the launch baseline
    `d7a3e9b1c5f2` (SOP-DB-001 §V.C); pre-launch revisions are archived. Current head is
-   `e6f0a4b8c2d5`. Forward-only revisions are listed in `migrations/forward_only_register.txt`.
+   `fa23d9ce07a1` (local WebAuthn). Forward-only revisions are listed in `migrations/forward_only_register.txt`.
    Each PR carries one SOP-DB-003 classification; table creation is EXPAND.
-2. **The passkey branch adds a migration.** `codex/local-webauthn` adds forward-only
-   `fa23d9ce07a1` on top of `e6f0a4b8c2d5`. Jobs migrations chain after whatever head exists
-   when they merge, and ship in a different release.
+2. **The passkey migration has landed.** #2013 added forward-only `fa23d9ce07a1`. Jobs
+   migrations chain after whatever head exists when they merge, and ship in a different release.
 3. **Scheduled work** is still in-process APScheduler under a PostgreSQL advisory-lock owner,
    declared as `ScheduledJobSpec` entries in `SCHEDULED_JOB_SPECS` (`app/scheduled_tasks.py`).
    Hourly jobs must use distinct minutes (`tests/test_scheduled_job_stagger.py`). Free minutes:
@@ -468,16 +468,18 @@ differ.
 
 ## 12. Implementation plan
 
-Building starts after the passkey work ships. Every phase is its own PR (or small set of PRs)
+Every phase is its own PR (or small set of PRs)
 with tests, and Jobs stays **unreachable** until the last slice: the `jobs` capability is not
 enable-able until §12.4 slice 6 lands, so earlier slices can merge to `main` dark.
 
 ### 12.1 Gate: passkeys done
 
-- Local WebAuthn (`codex/local-webauthn`) reviewed, merged and deployed alone as v2.9.0
-  (forward-only migration, every teacher and sysadmin re-enrolls).
-- Whatever else the owner counts as "passkeys done" (#1961 sign-up, #1968 CI registration,
-  #1637 page epoch). #1637 touches student claim pages, which Jobs depends on.
+- **Met on 2026-12-23.** Local WebAuthn merged as #2013 (`45c241af1`). The owner treats this
+  as the gate; #1961 (sign-up), #1968 (CI registration) and #1637 (page epoch) do not hold Jobs.
+- Merged is not released: the latest release is v2.8.1. The passkey release ships alone
+  (forward-only migration, every teacher and sysadmin re-enrolls), and no Jobs migration joins it.
+- #1637 will change the student claim pages. Whichever of it and Jobs lands second retests
+  settlement after re-claim.
 
 ### 12.2 Prerequisites (each a separate small release or bundled with others)
 
@@ -485,8 +487,10 @@ enable-able until §12.4 slice 6 lands, so earlier slices can merge to `main` da
 |---|---|---|
 | P1 | #1837 + #1836: one lock protocol for claim, unclaim, import, binding and destruction | Jobs settles after re-claim and cascades with seats; it must inherit a correct seat-before-class order |
 | P2 | FEAT-CLASS-005 future-dating fix in `economic_configuration_commands.py`, including the portability caller (rebased successor rows; replay keyed on idempotency key and values; allowance-only updates) | The allowance is the first future-dated engine write |
-| P3 | U4 (#1497) one CWI derivation with as-of, bundled with the common CWI opt-out rule (§2.9) and its SPEC-ECON-003 §4.8 / FEAT-ECON-001 sentences | Jobs guidance and the opt-out must not add a second CWI path (SPEC-ECON-003 §7.3) |
-| P4 | U1 (#1499) credit plans through FEAT-LED-000 | `job_payout` and `refund` credits must use the single monetary path, not a new alternate poster |
+| P3 | The common CWI opt-out rule (§2.9) and its SPEC-ECON-003 §4.8 / FEAT-ECON-001 sentences | Jobs reuses the one rule instead of adding its own |
+| P4 | A credit-plan constructor beside the debit-only builder in `app/services/ledger_resolution_service.py` (the root cause named in U1, #1499) | `job_payout` and `refund` credits must use the single monetary path, not a new alternate poster |
+
+How much of U1 and U4 must land first is open: §13 D3. P1, P2 and P3 do not depend on it.
 
 Align with, but do not block on: U3 (#1498) — Jobs authors postings through FEAT-POL-001 and adds
 a `get_job_terms(policy_uuid, class_id)` reader in the target shape; U7 (#1505) — new student
@@ -567,13 +571,23 @@ routes resolve context once per request; U9 (#1506) — Jobs view models live in
   destination timezone, or teacher entry (SPEC-CLASS-001 §VII); an imported allowance follows
   the destination's first-setting-immediate / later-at-next-payroll-boundary rule.
 
+- **D4 — Opt-out on import.** "Ignore CWI warning" does **not** transfer. Every imported posting
+  starts included in the destination's CWI review.
+- **D5 — Scope of D1.** Jobs only for now. An app-wide cleanup is separate, later work. It is not
+  a plain re-encryption: Ledger `description`, which holds FEAT-LED-006 penalty reasons, is a
+  signed, immutable field (DOM-OPS-002 §5.4), so existing rows cannot be rewritten in place.
+  Jobs explanations therefore stay in `job_contract_events` and are never copied into a Ledger
+  `description`.
+
 ### Open
 
-- **D3 — Prerequisite strictness.** Do P3 (U4) and P4 (U1) block Jobs, or may Jobs ship first
-  and migrate onto them later? The plan assumes they block, because building first adds the
-  alternate CWI and money paths those units exist to remove.
-- **D4 — Opt-out on import.** Does a posting's "Ignore CWI warning" flag transfer, or does
-  every imported posting start included in the destination's CWI review?
-- **D5 — Scope of D1.** Does "encrypt free text by default" apply only to Jobs, or to every
-  free-text field? Existing plaintext free text includes FEAT-LED-006 penalty reasons
-  (Ledger `description`) and delayed-use redemption payloads.
+- **D3 — How much of U1 and U4 lands before Jobs.** The owner is considering this.
+  - **U4 (one CWI calculation).** Not strictly needed. The function U4 makes canonical,
+    `economic_engine.resolve_base(class_id)`, already exists and uses exact decimals. If Jobs
+    calls only that, it adds no second CWI path, and U4 can later add `as_of` and remove the
+    older `calculate_cwi` paths around it.
+  - **U1 (all postings through FEAT-LED-000).** Only the credit-plan constructor (P4) is needed.
+    The rest of U1 rewrites existing payroll, insurance, interest, transfer and Store call sites
+    that Jobs does not use.
+  - **Options:** (a) both units in full first; (b) P4 only, with Jobs restricted to
+    `resolve_base`; (c) neither. Recommended: (b). Option (c) adds a new alternate money path.
