@@ -492,9 +492,10 @@ Revisions to this document require incrementing the version number, updating the
 
 **Version 1.32 (2026-12-22):** §VI: `guarded-ci.sh` gains a third fixed operation, writing or clearing the
 general operational notice (`operational-notice.yml`, `DOM-OPS-001` v2.20), and validates that payload's complete
-contract on the host. Like any gate script change it takes effect only once installed by hand through the
-release-gate procedure (`infra/release-gate/README.md`); until then the droplet refuses the new command shape
-and the maintenance notice and smoke test are unaffected. Owner approval 2026-12-22.
+contract on the host. The repository copy is the post-cutover script (`/opt/classroom-economy`), so it is
+installed only with the service-account cutover, never on its own before it (`infra/release-gate/README.md`);
+until then the droplet refuses the new command shape and the maintenance notice and smoke test are
+unaffected. Owner approval 2026-12-22.
 
 **Version 1.31 (2026-12-06):** §VII.B separates the three assurances (software release, upstream production
 deployment, supported self-hosting) and five self-hosting facts (latest stable release, support lifecycle, supported

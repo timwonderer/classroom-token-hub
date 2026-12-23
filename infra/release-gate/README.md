@@ -170,15 +170,14 @@ workflow's command shape (`guarded-ci: command does not match a known CI operati
 the maintenance notice and the smoke test keep working on the installed copy. Do not dispatch
 `operational-notice.yml` until the install below is done.
 
-The drift check compares the installed script with the copy at the **deployed** revision, so installing it
-between releases would be drift. Install it with the first release whose SHA contains this change:
-
-- **Now (drift check not installed; it arrives with the service-account cutover, after the passkey
-  cutover):** step 3 above, from a checkout at that release's SHA, before the release. The cutover's first
-  signed manifest then records it like any other artifact.
-- **If the drift check is installed by then:** the artifact-update procedure below, steps 1–5, at that
-  release's SHA and before that release runs. The preflight names `guarded-ci.sh` as an approved transition;
-  the postflight then checks it against the released SHA.
+**It goes live only with the service-account cutover.** Since #1965 this repository's `guarded-ci.sh` is the
+post-cutover copy: its `APP_DIR` is `/opt/classroom-economy`. The installed copy still writes to
+`/root/classroom-economy`, where the root-run application reads its notices. Installing the repository copy
+before the cutover would put maintenance notices in a tree the application does not read, and the smoke test
+would check the wrong directory. So do not install `guarded-ci.sh` on its own before the cutover, whatever
+step 3 above says about re-running it after a change. It is installed with the other gate scripts at the
+cutover (`SOP-DEP-002` §VII.D), and the cutover's first signed manifest records it. After the cutover, a later
+change to it follows the artifact-update procedure below, at the SHA of the release that carries it.
 
 Then verify over `DO_DEPLOY_KEY`, in addition to step 6:
 

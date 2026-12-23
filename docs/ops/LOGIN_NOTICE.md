@@ -71,5 +71,6 @@ Run the same workflow (**Login page notice** or **Operational notice**) with
   and shows nothing if it fails. `OPERATIONAL_NOTICE_PATH` in the app config
   overrides the path (tests use it).
 - The general notice needs the `guarded-ci.sh` that knows its command shape to be
-  installed on the host (`infra/release-gate/README.md`). Until then the run
-  fails at **Write notice on production** and nothing changes.
+  installed on the host. That happens only with the service-account cutover
+  (`infra/release-gate/README.md`). Until then the run fails at **Write notice
+  on production** and nothing changes; do not dispatch it.
