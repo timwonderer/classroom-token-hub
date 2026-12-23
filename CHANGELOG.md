@@ -10,6 +10,8 @@ and this project follows semantic versioning principles.
 
 ## [2.8.1] - 2026-12-23 — Login page notices with levels
 
+Released as `2dccf8c` on 2026-12-23 at 07:49 UTC by release run [51279714037](https://github.com/timwonderer/classroom-token-hub/actions/runs/51279714037). No migration. Record: [DEPLOY_2026-12-23_2dccf8c.md](docs/ops/audits/DEPLOY_2026-12-23_2dccf8c.md).
+
 ### Added
 - <!-- notes: accessibility -->
 
