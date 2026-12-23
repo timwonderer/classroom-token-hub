@@ -57,6 +57,6 @@ Run the same workflow with **action** set to `clear`.
   `LOGIN_NOTICE_PATH` overrides the path.
 - The text is rendered escaped, as plain text.
 - This version needs the `guarded-ci.sh` that knows the `LOGIN_NOTICE_PAYLOAD`
-  command, which is installed only with the service-account cutover
+  command, installed by hand after the release that carries it
   (`infra/release-gate/README.md`). Until then the run fails at **Write notice on
   production** and nothing changes.

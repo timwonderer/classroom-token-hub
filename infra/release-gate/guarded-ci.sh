@@ -32,6 +32,7 @@
 set -euo pipefail
 
 APP_DIR=/opt/classroom-economy
+PRE_CUTOVER_APP_DIR=/root/classroom-economy   # remove once the service-account cutover is final
 MAX_NOTICE_BYTES=16384     # the application reads at most 16 KiB of the notice file
 MAX_NOTICE_B64_LEN=21848   # base64 length of MAX_NOTICE_BYTES
 
@@ -98,13 +99,28 @@ PY
 # $SSH_ORIGINAL_COMMAND is only ever matched against these shapes. Nothing it or stdin contains is
 # executed as a command past this point — see the file header for why.
 
+# The application reads notices from the tree its service runs in, and that tree moves at the
+# service-account cutover. Follow the live unit, but only ever to one of the two fixed trees above.
+resolve_app_dir() {
+  local live
+  live="$(systemctl show -p WorkingDirectory --value classroom-economy 2>/dev/null)" || live=""
+  case "$live" in
+    "$APP_DIR") ;;
+    "$PRE_CUTOVER_APP_DIR") APP_DIR="$PRE_CUTOVER_APP_DIR" ;;
+    *) fail "classroom-economy does not run from a known application directory" ;;
+  esac
+  [ -d "$APP_DIR" ] || fail "application directory $APP_DIR does not exist"
+}
+
 do_smoke_test() {
+  resolve_app_dir
   echo "Connected as $(whoami) on $(hostname)"
   test -d "$APP_DIR"
 }
 
 do_login_notice() {
   local payload_b64="$1"   # already shape-validated below: base64 alphabet, bounded length
+  resolve_app_dir
   local dir="$APP_DIR/instance"
   local path="$dir/login_notice.json"
 

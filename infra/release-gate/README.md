@@ -165,21 +165,38 @@ attempt sent over this key is refused there regardless of which workflow sent it
 The login notice now has levels and a host-enforced contract (`DOM-OPS-001` §Login Page Notice).
 `login-notice.yml` sends a new command shape, `LOGIN_NOTICE_PAYLOAD='<base64>' bash -s`, and `guarded-ci.sh`
 validates the whole payload before writing `instance/login_notice.json`. The retired `NOTICE_PAYLOAD` shape
-is refused. The installed copy still knows only `NOTICE_PAYLOAD`, so until the new copy is installed the
-droplet refuses the new workflow (`guarded-ci: command does not match a known CI operation`), nothing is
-written, and the smoke test is unaffected.
+is refused. A copy installed before this change refuses the new workflow and writes nothing.
 
-**It goes live only with the service-account cutover.** Since #1965 this repository's `guarded-ci.sh` is the
-post-cutover copy: its `APP_DIR` is `/opt/classroom-economy`, while the installed copy uses
-`/root/classroom-economy`. Installing the repository copy before the cutover would write notices into a tree
-the root-run application does not read, and point the smoke test at the wrong directory. So do not install
-`guarded-ci.sh` on its own before the cutover, whatever step 3 above says about re-running it after a change.
-It is installed with the other gate scripts at the cutover (`SOP-DEP-002` §VII.D), and the cutover's first
-signed manifest records it. After the cutover, a later change to it follows the artifact-update procedure
-below, at the SHA of the release that carries it.
+**This does not wait for the service-account cutover.** `guarded-ci.sh` asks systemd which directory
+`classroom-economy` runs from and accepts only `/root/classroom-economy` (before the cutover) or
+`/opt/classroom-economy` (after it). Anything else is refused. The same file works on both sides of the cutover.
 
-The application side must reach production with, not before, that install: once deployed, the reader shows
-only notices in the new format, so an earlier deploy would leave no way to post one until the cutover.
+Before the cutover, install **this script alone**. Do not follow step 3 above: it also installs the repository's
+`guarded-deploy.sh`, which is the post-cutover copy and would refuse every release.
+
+1. Release a revision that contains this change. Until step 3 no new notice can be posted, and a notice in the
+   old format stops showing.
+2. On the droplet, as root, confirm the service directory is one of the two above, and keep the installed copy:
+
+   ```bash
+   systemctl show -p WorkingDirectory --value classroom-economy
+   cp -p /root/release-gate/guarded-ci.sh /root/release-gate/guarded-ci.sh.bak
+   ```
+
+   If the first command prints anything else, stop: the script would refuse both operations.
+3. Copy `infra/release-gate/guarded-ci.sh` up from a checkout at the released SHA, then install it:
+
+   ```bash
+   install -m 0700 -o root -g root /tmp/guarded-ci.sh /root/release-gate/guarded-ci.sh && rm -f /tmp/guarded-ci.sh
+   sha256sum /root/release-gate/guarded-ci.sh
+   ```
+
+   The digest must equal the one `shasum -a 256 infra/release-gate/guarded-ci.sh` prints in that checkout. This
+   is the drift verification until `drift_check.py` is installed at the cutover, whose first signed manifest then
+   records the file. After the cutover, a change to it follows the artifact-update procedure below.
+
+To roll back, reinstall the `.bak` copy. The old script accepts only the old workflow, so no notice can be posted
+until the new one is back.
 
 Then verify over `DO_DEPLOY_KEY`, in addition to step 6:
 

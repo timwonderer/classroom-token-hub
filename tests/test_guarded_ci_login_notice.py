@@ -1,6 +1,7 @@
 """guarded-ci.sh, DO_DEPLOY_KEY's forced command: the real script, run as sshd would run it.
 
-Only APP_DIR is pointed at a temporary directory; every command shape and payload goes through the
+Only the two fixed application directories are pointed at temporary ones, and `systemctl` is a shim
+that reports which of them the service runs from; every command shape and payload goes through the
 script's own matching and validation. The host contract table is also run through the application's
 reader, so the two copies of the login notice contract (DOM-OPS-001 §Login Page Notice) cannot drift
 apart unnoticed.
@@ -51,22 +52,38 @@ def _b64(raw):
 
 @pytest.fixture
 def gate(tmp_path):
-    app_dir = tmp_path / "app"
-    app_dir.mkdir()
+    app_dir, pre_cutover = tmp_path / "opt-app", tmp_path / "root-app"
     text = SCRIPT.read_text()
-    original = "APP_DIR=/opt/classroom-economy\n"
-    assert text.count(original) == 1, "guarded-ci.sh no longer sets APP_DIR on one line; update this fixture"
+    for name, fixed, temporary in (
+        ("\nAPP_DIR", "/opt/classroom-economy", app_dir),
+        ("\nPRE_CUTOVER_APP_DIR", "/root/classroom-economy", pre_cutover),
+    ):
+        temporary.mkdir()
+        assert text.count(f"{name}={fixed}") == 1, f"guarded-ci.sh no longer sets{name}; update this fixture"
+        text = text.replace(f"{name}={fixed}", f"{name}={temporary}")
     script = tmp_path / "guarded-ci.sh"
-    script.write_text(text.replace(original, f"APP_DIR={app_dir}\n"))
+    script.write_text(text)
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+
+    def serve_from(directory):
+        shim = bindir / "systemctl"
+        shim.write_text(
+            '#!/bin/sh\n[ "$*" = "show -p WorkingDirectory --value classroom-economy" ] || exit 1\n'
+            f"echo '{directory}'\n"
+        )
+        shim.chmod(0o755)
 
     def run(command):
-        env = {"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"}
+        env = {"PATH": f"{bindir}:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"}
         if command is not None:
             env["SSH_ORIGINAL_COMMAND"] = command
         return subprocess.run(
             [shutil.which("bash"), str(script)], env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL,
         )
 
+    serve_from(app_dir)
+    run.serve_from, run.app_dir, run.pre_cutover = serve_from, app_dir, pre_cutover
     run.instance = app_dir / "instance"
     return run
 
@@ -93,6 +110,32 @@ def test_guarded_ci_clears_login_notice(gate):
     result = gate("LOGIN_NOTICE_PAYLOAD='' bash -s")
     assert result.returncode == 0, result.stderr
     assert not (gate.instance / "login_notice.json").exists()
+
+
+def test_guarded_ci_follows_the_live_service_before_the_cutover(gate):
+    # Both trees exist, as they do while the cutover is being staged; only the live one is written.
+    gate.serve_from(gate.pre_cutover)
+    raw = json.dumps(_notice())
+    assert _post(gate, raw).returncode == 0
+    assert (gate.pre_cutover / "instance/login_notice.json").read_text() == raw
+    assert not gate.instance.exists()
+    assert gate("LOGIN_NOTICE_PAYLOAD='' bash -s").returncode == 0
+    assert not (gate.pre_cutover / "instance/login_notice.json").exists()
+
+
+@pytest.mark.parametrize("where", ["", "~", "/tmp/elsewhere"])
+def test_guarded_ci_refuses_an_unknown_service_directory(gate, where):
+    gate.serve_from(where)
+    result = _post(gate, json.dumps(_notice()))
+    assert result.returncode != 0 and "does not run from a known application directory" in result.stderr
+    assert not gate.instance.exists() and not (gate.pre_cutover / "instance").exists()
+
+
+def test_guarded_ci_refuses_a_missing_application_directory(gate):
+    gate.app_dir.rmdir()
+    result = _post(gate, json.dumps(_notice()))
+    assert result.returncode != 0 and "does not exist" in result.stderr
+    assert not gate.app_dir.exists()
 
 
 def test_guarded_ci_smoke_test_still_works(gate):
