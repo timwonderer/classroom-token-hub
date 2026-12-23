@@ -135,7 +135,6 @@ page helps you decide whether you want to use this arrangement.
 | nginx (pronounced “engine-x”) | Receives web connections on the server and passes them to CTH. |
 | Cloudflare proxy | Receives visitors' connections before they reach your server. |
 | Turnstile | Checks for automated abuse on sign-up and sign-in pages. This is a separate Cloudflare service. |
-| Passwordless.dev | Supplies the passkey integration. Its keys are currently required by the installer. |
 
 Some integrations are optional in the application but required by this
 installer. The tables below name those limits; they aren't choices you can
@@ -149,7 +148,6 @@ change by leaving out a step.
 | A **domain name** you control | Your CTH needs its own web address. | A subdomain of a domain you already own is fine, for example `classroom.example.org`. |
 | **Cloudflare Turnstile** keys | CTH uses Turnstile to stop bots on sign-up and sign-in pages. It refuses to start in production without it. | Turnstile is free and works for any domain. |
 | **Cloudflare proxy** in front of the server | The installer's only network setup is "Cloudflare proxy": the server accepts web traffic only from Cloudflare. | The project recommends the proxy anyway (see below). Support for other setups is tracked in [#1792](https://github.com/timwonderer/classroom-token-hub/issues/1792). |
-| **Passwordless.dev** keys | Every teacher account needs at least one passkey (a fingerprint, face, device PIN or security key), and the installer won't accept a configuration without these keys. | Until an account has a passkey and an authenticator app, CTH lets it reach only the Security page, account deletion and sign out. A different passkey provider isn't supported yet: [#1793](https://github.com/timwonderer/classroom-token-hub/issues/1793). |
 | An **authenticator app** (for example 2FAS, Aegis, Google Authenticator or 1Password) | Every teacher account uses a six-digit code (TOTP) at sign-in. | Install it on your phone before Part 6. |
 
 ### Strongly recommended, with alternatives

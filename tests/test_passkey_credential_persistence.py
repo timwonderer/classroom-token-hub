@@ -9,8 +9,8 @@ and FEAT-IDEN-107; these tests read back through a fresh session to prove each c
 from __future__ import annotations
 
 from tests.helpers.classroom_initializer import initialize_as_teacher
-from tests.helpers.passkey import (  # noqa: F401  (fake_passwordless is a fixture)
-    fake_passwordless, finish_registration, give_totp_seed, record_passkey, start_registration, totp_code,
+from tests.helpers.passkey import (
+    TestAuthenticator, finish_registration, give_totp_seed, record_passkey, start_registration, totp_code,
 )
 
 
@@ -27,13 +27,14 @@ def _persisted_passkeys(app, user_id):
         return list_admin_credentials(user_id)
 
 
-def test_a_registered_passkey_survives_past_the_request_that_saved_it(app, client, fake_passwordless):
+def test_a_registered_passkey_survives_past_the_request_that_saved_it(app, client):
     classroom = initialize_as_teacher("chemistry_p1", client, app)
 
     give_totp_seed(classroom.teacher_user.id)
-    assert start_registration(client).status_code == 200
+    started = start_registration(client)
+    assert started.status_code == 200
     resp = finish_registration(
-        client, fake_passwordless.complete_registration(classroom.teacher_user.id), name="YubiKey 5",
+        client, TestAuthenticator(classroom.teacher_user.id), started, name="YubiKey 5",
     )
     assert resp.status_code == 200
     assert resp.get_json()["success"] is True
@@ -50,16 +51,14 @@ def test_a_registered_passkey_survives_past_the_request_that_saved_it(app, clien
         assert admin_has_passkeys(classroom.teacher_user.id) is True
 
 
-def test_a_deleted_passkey_stays_deleted_past_the_request(app, client, fake_passwordless):
+def test_a_deleted_passkey_stays_deleted_past_the_request(app, client):
     classroom = initialize_as_teacher("chemistry_p1", client, app)
     give_totp_seed(classroom.teacher_user.id)
-    record_passkey(classroom.teacher_user.id, "cred-old", fake_passwordless, "Old Phone")
-    record_passkey(classroom.teacher_user.id, "cred-keep", fake_passwordless, "Keeper")
+    record_passkey(classroom.teacher_user.id, name="Old Phone")
+    record_passkey(classroom.teacher_user.id, name="Keeper")
 
-    passkey_id = next(
-        p.id for p in _persisted_passkeys(app, classroom.teacher_user.id)
-        if p.authenticator_name == "Old Phone"
-    )
+    before = _persisted_passkeys(app, classroom.teacher_user.id)
+    passkey_id = next(p.id for p in before if p.authenticator_name == "Old Phone")
 
     delete_resp = client.delete(f"/admin/passkey/{passkey_id}/delete", json={"totp_code": totp_code()})
     assert delete_resp.status_code == 200
@@ -67,12 +66,14 @@ def test_a_deleted_passkey_stays_deleted_past_the_request(app, client, fake_pass
 
     # Fresh request again -- the deletion must have actually committed too.
     listing_after = _persisted_passkeys(app, classroom.teacher_user.id)
+    assert {p.id for p in listing_after} == {p.id for p in before} - {passkey_id}
+    assert "Keeper" in {p.authenticator_name for p in listing_after}
     assert all(p.id != passkey_id for p in listing_after), (
         "the deleted credential reappeared -- the delete was never committed"
     )
 
 
-def test_registered_and_last_used_times_show_class_timezone_not_utc(app, client, fake_passwordless):
+def test_registered_and_last_used_times_show_class_timezone_not_utc(app, client):
     """The Passkey Settings page rendered created_at/last_used with a bare
     ``.strftime()`` -- the raw UTC instant, with no conversion and no timezone
     label -- while every other timestamp in the app goes through the
@@ -81,7 +82,7 @@ def test_registered_and_last_used_times_show_class_timezone_not_utc(app, client,
     date there is Pacific Daylight Time.
     """
     classroom = initialize_as_teacher("chemistry_p1", client, app)
-    record_passkey(classroom.teacher_user.id, "cred-live", fake_passwordless, "livetest1")
+    record_passkey(classroom.teacher_user.id, name="livetest1")
 
     page = client.get("/admin/passkey/settings").data.decode()
 

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| INV-ARC-002 | 1.2 | 2026-11-23 | 1.1 | Constitutional |
+| INV-ARC-002 | 1.3 | 2026-12-22 | 1.2 | Constitutional |
 
 ## I. Purpose
 
@@ -32,10 +32,8 @@ Principal-owned authentication and credential maintenance use the explicit princ
 scope defined by INV-ARC-001/019. They SHALL NOT require or fabricate classroom
 context, access classroom data, or confer classroom authority.
 
-System credential reconciliation uses only the dedicated FEAT-IDEN-108 authority
-for current Identity credential state and the authentication-provider registry.
-It SHALL NOT grant classroom access. This is an explicit domain-owned execution
-scope, not permission for arbitrary global queries or teacher-global shortcuts.
+System credential operation expiry uses only FEAT-IDEN-108 authority for
+current transient Identity operations and SHALL NOT grant classroom access.
 
 ## VI. Rebuild Intent
 
@@ -49,6 +47,8 @@ the underlying field or helper still exists in the repository.
 
 ## VIII. Amendment
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Restrict system credential work to transient operation expiry.
 ### Revision History
 
 > [!IMPORTANT]

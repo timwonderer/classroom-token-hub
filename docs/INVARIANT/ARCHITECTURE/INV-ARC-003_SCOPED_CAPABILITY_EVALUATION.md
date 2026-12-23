@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| INV-ARC-003 | 1.2 | 2026-11-23 | 1.1 | Constitutional |
+| INV-ARC-003 | 1.3 | 2026-12-22 | 1.2 | Constitutional |
 
 ## I. Purpose
 
@@ -29,7 +29,7 @@ All capability checks MUST accept explicit context.
 Capability evaluation for class-scoped behavior without explicit class scope is invalid.
 Principal-scoped authentication and credential maintenance use the explicit principal
 context of INV-ARC-001 and the ownership rules of INV-ARC-019. System credential
-reconciliation uses its separately declared execution authority (FEAT-IDEN-108).
+operation expiry uses its separately declared execution authority (FEAT-IDEN-108).
 Neither may fabricate a classroom or grant classroom capabilities. Each evaluation
 uses current owning-domain state, not a previously cached allow decision.
 
@@ -51,6 +51,8 @@ with inline authorization logic.
 
 ## IX. Amendment
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Restrict system credential work to transient operation expiry.
 ### Revision History
 
 > [!IMPORTANT]

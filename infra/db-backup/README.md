@@ -10,6 +10,7 @@ which is the placement `SOP-DB-005` proposes.
 | File | Purpose |
 |---|---|
 | `cth_db_backup.py` | `backup`, `check`, `status`, `restore`. Python 3, `psycopg2`, `pg_dump`/`pg_restore`, `age`, `rclone`. Imports no application code. |
+| `prepare-restored-credentials.sql` | Required beside the Python tool. The restore operator runs this against a quarantined target, after verification and before application admission. |
 | `cth-db-backup.service` / `.timer` | One recovery point nightly at 03:15 Pacific. |
 | `cth-db-backup-check.service` / `.timer` | Every 15 minutes: replacement baseline after a protected destruction. |
 | `env.example` | `/etc/cth-db-backup/env` |
@@ -70,6 +71,7 @@ Run as root. Replace every `CHANGE_ME` and `<live-db>`.
    ```bash
    install -d -m 0755 /opt/cth-db-backup
    install -m 0755 infra/db-backup/cth_db_backup.py /opt/cth-db-backup/
+   install -m 0644 infra/db-backup/prepare-restored-credentials.sql /opt/cth-db-backup/
    install -d -m 0750 -g cth-backup /etc/cth-db-backup
    install -m 0640 -g cth-backup infra/db-backup/env.example /etc/cth-db-backup/env
    install -m 0640 -g cth-backup infra/db-backup/rclone.conf.example /etc/cth-db-backup/rclone.conf
@@ -217,12 +219,15 @@ Settings are environment variables, or `KEY=VALUE` lines in `~/cth-backup/schedu
 
    On Linux, exclude `~/cth-backup` and the drive from whatever backs up the home directory (Déjà Dup, Timeshift).
 
-5. **Files.** Copied out of the checkout, so switching branches never changes what runs. Repeat after any change to
-   either script.
+5. **Files.** Copied out of the checkout, so switching branches never changes what runs. Refresh these files for
+   the WebAuthn cutover before taking the release backup or resuming scheduled backups. The updated tool always
+   omits passkey and credential-operation rows while retaining schema. The restore gate also clears those rows in
+   historical archives and invalidates restored staff sessions before reporting success.
 
    ```bash
    mkdir -p -m 0700 ~/cth-backup/scheduled/bin
    cp infra/db-backup/cth_db_backup.py infra/db-backup/cth_backup_scheduled.py ~/cth-backup/scheduled/bin/
+   cp infra/db-backup/prepare-restored-credentials.sql ~/cth-backup/scheduled/bin/
    (umask 077; printf '%s\n' 'postgresql://cth_backup_reader:CHANGE_ME@127.0.0.1:55435/classroom_economy' \
      > ~/cth-backup/scheduled/source_url)
    ```

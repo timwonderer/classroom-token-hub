@@ -21,10 +21,9 @@ import pytest
 from app import db
 from app.feats.base import FEATContext
 from app.auth import end_signed_in_session
-from app.models import ClassEconomy, PasskeyCredential, User
-from tests.dom.identity.helpers import sysadmin_passkey_auth_finish
+from app.models import ClassEconomy, User
 from tests.helpers import temporal
-from tests.helpers.passkey import fake_passwordless  # noqa: F401  (fixture)
+from tests.helpers.passkey import finish_sign_in, record_passkey, start_sign_in
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
 from tests.helpers.operation_routes import seed_sysadmin_session
 from tests.dom.interpretation.helpers import create_sysadmin
@@ -250,17 +249,13 @@ def test_DOM_IDEN_003__expired_teacher_cookie_is_ended_before_any_route(client, 
     assert "user_id" not in _session(client)
 
 
-def test_sysadmin_passkey_sign_in_does_not_inherit_a_teacher_expiry(client, app, fake_passwordless):
+def test_sysadmin_passkey_sign_in_does_not_inherit_a_teacher_expiry(client, app):
     initialize_as_teacher("chemistry_p1", client, app)
     assert "session_expires_at" in _session(client)
     sysadmin = create_sysadmin("passkey_after_teacher")
-    with FEATContext("FEAT-IDEN-001", idempotency_key="test:passkey:sysadmin"):
-        db.session.add(PasskeyCredential(user_id=sysadmin.id, credential_id="cred-sysadmin", authenticator_name="Key"))
-        db.session.flush()
-    db.session.commit()
-    fake_passwordless.credentials["cred-sysadmin"] = f"user_{sysadmin.id}"
-
-    response = sysadmin_passkey_auth_finish(client, token=fake_passwordless.sign_in_token("cred-sysadmin"))
+    authenticator = record_passkey(sysadmin.id)
+    started = start_sign_in(client, "passkey_after_teacher", prefix="/sysadmin")
+    response = finish_sign_in(client, authenticator, started, prefix="/sysadmin")
 
     assert response.status_code == 200
     state = _session(client)

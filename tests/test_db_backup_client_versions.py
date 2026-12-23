@@ -21,6 +21,14 @@ def backup_tool():
     return module
 
 
+def test_recovery_archive_always_excludes_credential_row_data(backup_tool):
+    required = {"teacher_signup_attempts", "passkey_credentials", "credential_operations"}
+    assert set(backup_tool.Config({}).exclude_table_data) == required
+    config = backup_tool.Config({"CTH_BACKUP_EXCLUDE_TABLE_DATA": " passkey_credentials, , extra_table "})
+    assert set(config.exclude_table_data) == required | {"extra_table"}
+    assert len(config.exclude_table_data) == 4
+
+
 @pytest.mark.parametrize(
     "output, major",
     [

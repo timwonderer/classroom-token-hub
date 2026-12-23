@@ -22,8 +22,8 @@ run used to discover problems before relying on a procedure.
 | `STAGING_SSH_PRIVATE_KEY` | A dedicated staging client key authorized by the DigitalOcean SSH key ID used to create the VM. Use a GitHub environment secret. |
 | `STAGING_HOST_PIN` | A per-run JSON environment secret you set after observing the new guest, as described below. |
 | `STAGING_HOSTNAME`, `STAGING_ADMISSION_HOSTNAME` | The selected staging application and access-gate hostnames. |
-| `STAGING_MARKETING_URL`, `STAGING_PASSWORDLESS_URL` | Leave the marketing setting unset to use the application’s public informational site, or supply an approved HTTPS site. Leave the Passwordless URL unset to use the SDK’s hosted API; only a custom provider deployment needs an override. Credentials remain staging-only. |
-| `STAGING_TURNSTILE_SITE_KEY`, `STAGING_TURNSTILE_SECRET_KEY`, `STAGING_PASSWORDLESS_API_PUBLIC`, `STAGING_PASSWORDLESS_API_KEY` | Deployment-specific values from your staging registrations. The installer creates independent encryption, session, lookup, audit and export keys on every run. |
+| `STAGING_MARKETING_URL` | Leave the marketing setting unset to use the application’s public informational site, or supply an approved HTTPS site. |
+| `STAGING_TURNSTILE_SITE_KEY`, `STAGING_TURNSTILE_SECRET_KEY` | Deployment-specific values from your staging registrations. The installer creates independent encryption, session, lookup, audit and export keys on every run. |
 | `STAGING_ORIGIN_CERT`, `STAGING_ORIGIN_KEY` | PEM chain and private key for the staging origin. Both Cloudflare and the host HTTPS client must trust the issuer; use the staging Let’s Encrypt certificate. |
 
 Store private values as protected environment secrets. The runner reads them when its installation job starts. Bootstrap does not forward runner or DigitalOcean credentials to the application. Review browser destinations and keep optional notification/status integrations disabled until isolated. Ordinary unrestricted outbound traffic is supported.

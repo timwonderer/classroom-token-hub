@@ -6,7 +6,7 @@ A classroom behavior management and reward platform with built-in simulated fina
 
 Students earn tokens for the time they work, and spend them on rent, insurance and a class store. Teachers run the class economy without handing over student email addresses, phone numbers or school SSO. Built with Flask, SQLAlchemy and PostgreSQL. Each class period is its own isolated economy.
 
-**Latest recorded application deployment (2026-12-21 UTC):** [v2.8.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.8.0) (`3a3b7ed`, deployed 2026-12-21 UTC, [release record](docs/ops/audits/DEPLOY_2026-12-21_3a3b7ed.md)).
+**Latest recorded application deployment (2026-12-23 UTC):** [v2.8.1](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.8.1) (`2dccf8c`, deployed 2026-12-23 UTC, [release record](docs/ops/audits/DEPLOY_2026-12-23_2dccf8c.md)).
 
 The deployment record describes checks performed at release time, not a live health check.
 
@@ -105,7 +105,7 @@ A class with fewer students than that counts if every claimed student is entered
 - **In-app help**: `/docs` serves the user guides in `docs/user-guides/`, with search and a choice of teacher or student view
 - **Accessibility**: WCAG 2.1 AA is the target. CI includes axe-core checks and template coverage guards. Automated checks do not establish full conformance or replace keyboard, screen-reader and user-flow validation
 - **Design system**: one set of design tokens with three role themes, governed by [SPEC-DES-001](docs/SPEC/SPEC-DES-001_DESIGN_SYSTEM_AND_VISUAL_IDENTITY.md) and checked against every template
-- **Security**: PII encrypted at rest; teachers and sysadmins sign in with an authenticator code (TOTP) or a passkey (WebAuthn via passwordless.dev), and every such account must hold both, managed on the Security page; CSRF protection on every form, scrypt password hashing, Cloudflare Turnstile, and rate limiting with Flask-Limiter. See [SECURITY.md](SECURITY.md) to report a vulnerability
+- **Security**: PII encrypted at rest; teachers and sysadmins sign in with an authenticator code (TOTP) or a passkey (WebAuthn), and every such account must hold both, managed on the Security page; CSRF protection on every form, scrypt password hashing, Cloudflare Turnstile, and rate limiting with Flask-Limiter. See [SECURITY.md](SECURITY.md) to report a vulnerability
 - **Health signals**: `/health` for liveness, and `/health/status` for bounded status signals that expose no tenant data or raw exceptions
 - **Access gating**: Cloudflare Access on the application hostname controls who can reach the app during maintenance. The application itself has no maintenance-mode flag or bypass (DOM-OPS-001)
 
@@ -186,7 +186,7 @@ recovery, configure the dedicated memory-only Redis described in
 [infra/student-setup/README.md](infra/student-setup/README.md) and set `STUDENT_SETUP_REDIS_URL`.
 For production, both Turnstile keys are also mandatory.
 
-To use a teacher or sysadmin account beyond the Security page, also set the `PASSWORDLESS_*` variables and `PASSKEY_EXPECTED_ORIGIN` below: every teacher and sysadmin must enroll a passkey first, and without them enrollment is refused.
+To use a teacher or sysadmin account beyond the Security page, also set `PASSKEY_EXPECTED_ORIGIN` below: every teacher and sysadmin must enroll a passkey first, and without them enrollment is refused.
 
 | Variable | Purpose |
 | -------- | ------- |
@@ -195,7 +195,6 @@ To use a teacher or sysadmin account beyond the Security page, also set the `PAS
 | `CSRF_SECRET_KEY` | A separate CSRF signing key (defaults to `SECRET_KEY`) |
 | `SECRET_KEY_FALLBACKS` | Previous secret keys, so a rotation doesn't sign everyone out |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile; both are required when `FLASK_ENV=production`. Local development can omit them |
-| `PASSWORDLESS_API_KEY`, `PASSWORDLESS_API_PUBLIC`, `PASSWORDLESS_API_URL` | Passkey enrollment and sign-in. Needed to use any teacher or sysadmin account, since each must hold a passkey |
 | `PASSKEY_EXPECTED_ORIGIN` | This installation's public origin (`https://host[:port]`); the passkey RP ID is its hostname. While it is missing or invalid, passkey sign-in and enrollment are refused (the rest of the application is unaffected). Self-hosting installs derive it from the manifest hostname |
 | `REDIS_URL`, `RATELIMIT_STORAGE_URI`, `DEV_ENABLE_RATELIMIT` | Rate-limit storage; rate limits are off in development unless `DEV_ENABLE_RATELIMIT=1` |
 | `STUDENT_SETUP_REDIS_URL` | Dedicated, non-persistent Redis for student account setup ([infra/student-setup/README.md](infra/student-setup/README.md)). Required: student claim and recovery setup refuse to run without it. Never point it at the rate-limit store |

@@ -9,12 +9,37 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Changed
-- <!-- notes: new -->
-
-  **The login page notice has levels: Update, Reminder, Heads Up and Urgent.** A new **Login page notice (levels)** workflow (`.github/workflows/login-page-notice.yml`) takes a level, a plain-text title (up to 120 characters) and description (up to 1000), and an expiry. It will replace the single-message notice and its gray *Scheduled maintenance* card; announce maintenance as a Heads Up. The level fixes everything else: Update is an *info* card, Reminder steward blue with a *notifications* icon, Heads Up a *warning* card and Urgent a *danger* card with an *error* icon. The level is also visible text in the `h2` heading ("Heads up: <title>"), so it never depends on the icon or color. Title and description are rendered escaped, and axe passes on both login pages at every level. Still one notice at a time, with no deploy, no history and no read receipts. The Cloudflare Access gate remains the maintenance gate. The login pages now read `instance/login_page_notice.json`; the previous workflow and its file stay in place, unchanged, until the new notice is confirmed in production. Normative: DOM-OPS-001 v2.20, SPEC-DES-001 v2.8, SOP-OPS-001 v1.3, SOP-DEP-002 v1.32; runbook `docs/ops/LOGIN_NOTICE.md`.
 - <!-- notes: security-reliability -->
 
-  **The production key's forced command checks the login notice itself.** `infra/release-gate/guarded-ci.sh` enforces the whole payload contract before writing: exact fields, string types, the four levels, text limits, no control, separator or bidirectional characters, UTC timestamps with a future expiry, and at most 16 KiB decoded. The workflow's own checks are not relied on, and a refused post leaves the current notice in place. The new notice has its own command, `LOGIN_NOTICE_PAYLOAD`, and its own file. The previous `NOTICE_PAYLOAD` command keeps working beside it with its existing checks, so the script can be installed and confirmed before the release that shows the new notice, and is removed once that is confirmed. `tests/test_guarded_ci_login_notice.py` runs the real script against accepted operations, both notices running side by side, refused command shapes (deploy, trailing commands, quote breakouts, substitution) and every contract violation. The same violation table runs through the application's reader, so the two copies of the contract cannot drift apart. The script now writes to whichever tree the live service runs from, `/root/classroom-economy` or `/opt/classroom-economy`, and refuses any other, so it works before and after the service-account cutover. It is installed by hand before the release that carries it (`infra/release-gate/README.md`).
+  **Passkeys move to CTH-owned WebAuthn.** Teachers and system administrators
+  sign in with their current authenticator code after the one-time passkey reset,
+  then enroll a new passkey. Recovery backups retain the schema and omit passkey
+  and transient credential-operation rows. Full database restore requires
+  re-enrollment through existing TOTP or authorized recovery. Normal restarts and
+  deployments preserve locally enrolled passkeys.
+
+## [2.8.1] - 2026-12-23 — Login page notices with levels
+
+Released as `2dccf8c` on 2026-12-23 at 07:49 UTC by release run [51279714037](https://github.com/timwonderer/classroom-token-hub/actions/runs/51279714037). No migration. Record: [DEPLOY_2026-12-23_2dccf8c.md](docs/ops/audits/DEPLOY_2026-12-23_2dccf8c.md).
+
+### Added
+- <!-- notes: accessibility -->
+
+  **An accessibility statement (#1997).** `ACCESSIBILITY.md` tells students and teachers how to get help when a classroom task is blocked, including when they cannot sign in. It lists known limitations, explains how reports are tracked and says what contributors should check. WCAG 2.1 AA remains a goal.
+- <!-- notes: internal -->
+
+  **A drift check for the service-account baseline (#2003, #2004).** `infra/release-gate/drift_check.py` checks the service unit and the hand-installed files against an owner-signed manifest, before and after a release. The prepared hardened unit gains one state folder for the nightly audit result. Neither is installed: nothing changes on production until the service-account cutover, which is separate and not part of this release.
+
+### Changed
+- <!-- notes: new, highlight -->
+
+  **The login page notice has levels: Update, Reminder, Heads Up and Urgent (#2005).** A new **Login page notice (levels)** workflow (`.github/workflows/login-page-notice.yml`) takes a level, a plain-text title (up to 120 characters) and description (up to 1000), and an expiry. It will replace the single-message notice and its gray *Scheduled maintenance* card; announce maintenance as a Heads Up. The level fixes everything else: Update is an *info* card, Reminder steward blue with a *notifications* icon, Heads Up a *warning* card and Urgent a *danger* card with an *error* icon. The level is also visible text in the `h2` heading ("Heads up: <title>"), so it never depends on the icon or color. Title and description are rendered escaped, and axe passes on both login pages at every level. Still one notice at a time, with no deploy, no history and no read receipts. The Cloudflare Access gate remains the maintenance gate. The login pages now read `instance/login_page_notice.json`; the previous workflow and its file stay in place, unchanged, until the new notice is confirmed in production. Normative: DOM-OPS-001 v2.20, SPEC-DES-001 v2.8, SOP-OPS-001 v1.3, SOP-DEP-002 v1.32; runbook `docs/ops/LOGIN_NOTICE.md`.
+- <!-- notes: security-reliability -->
+
+  **The production key's forced command checks the login notice itself (#2005).** `infra/release-gate/guarded-ci.sh` enforces the whole payload contract before writing: exact fields, string types, the four levels, text limits, no control, separator or bidirectional characters, UTC timestamps with a future expiry, and at most 16 KiB decoded. The workflow's own checks are not relied on, and a refused post leaves the current notice in place. The new notice has its own command, `LOGIN_NOTICE_PAYLOAD`, and its own file. The previous `NOTICE_PAYLOAD` command keeps working beside it with its existing checks, so the script can be installed and confirmed before the release that shows the new notice, and is removed once that is confirmed. `tests/test_guarded_ci_login_notice.py` runs the real script against accepted operations, both notices running side by side, refused command shapes (deploy, trailing commands, quote breakouts, substitution) and every contract violation. The same violation table runs through the application's reader, so the two copies of the contract cannot drift apart. The script now writes to whichever tree the live service runs from, `/root/classroom-economy` or `/opt/classroom-economy`, and refuses any other, so it works before and after the service-account cutover. It is installed by hand before the release that carries it (`infra/release-gate/README.md`).
+- <!-- notes: internal -->
+
+  **The developer documentation site is organized by subject (#2000, #2001, #2002).** The sidebar, the full document list and the landing pages share one hierarchy, and amendments and revision notes move to the end of each document. Four documents had their heading levels corrected with no change of wording. The finished documentation platform roadmap moved to the archive.
 
 ## [2.8.0] - 2026-12-21 — Late scheduler runs no longer lose time or rent
 

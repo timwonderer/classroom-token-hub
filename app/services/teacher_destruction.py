@@ -330,7 +330,7 @@ def _destroy_teacher_account_rows(*, canonical_context, authorize_locked, schedu
             "credential_lifecycle_outcome", str(uuid.uuid4()), "TRANSITION",
             {"action": "ACT-IDEN-007", "execution_mode": "retention" if scheduled else "interactive",
              "stage_before": "active", "stage_after": "destroyed",
-             "outcome": "local_destroyed_external_unverified"},
+             "outcome": "local_destroyed"},
             actor_type="system" if scheduled else "teacher",
         )
     except Exception as error:

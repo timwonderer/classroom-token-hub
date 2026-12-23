@@ -18,8 +18,8 @@ RATE_SOCKET = "/run/cth-rate-limit/redis.sock"
 # Explicitly disallow the project's hosted deployment as an installation destination.
 HOSTED_ZONE = "classroomtokenhub.com"
 KEYS = {"SECRET_KEY", "AUDIT_HMAC_KEY", "ENCRYPTION_KEY", "PEPPER_KEY", "CONFIGURATION_EXPORT_KEY"}
-PROVIDERS = {"TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY", "PASSWORDLESS_API_PUBLIC", "PASSWORDLESS_API_KEY"}
-URLS = {"MARKETING_SITE_URL", "EXTERNAL_DOCS_BASE_URL", "PASSWORDLESS_API_URL"}
+PROVIDERS = {"TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"}
+URLS = {"MARKETING_SITE_URL", "EXTERNAL_DOCS_BASE_URL"}
 INFORMATION_URLS = {"EXTERNAL_DOCS_BASE_URL", "MARKETING_SITE_URL"}
 # The deployment origin is derived from the manifest hostname and set by the installer-managed
 # web unit; a runtime file may carry it, but only with that exact derived value.

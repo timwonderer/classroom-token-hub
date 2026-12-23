@@ -24,6 +24,8 @@ If you have both problems you are asked for the passkey first, because a passkey
 
 ## Registering a passkey
 
+Use Chrome or Edge 129+, Firefox 119+, or Safari 18.4 or later. If you use an older browser, update it or switch browsers before you register.
+
 1. Open **Settings > Security** in the teacher sidebar. The **Passkeys** tab is selected.
 2. Select **Register new passkey** and give it a name you will recognize, such as "work laptop".
 3. Enter the current 6-digit code from your authenticator app when the box asks for it.

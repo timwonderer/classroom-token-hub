@@ -3,7 +3,7 @@ title: "Part 1: Accounts and a domain"
 category: self-hosting
 description: Open the accounts a self-hosted Classroom Token Hub needs and choose its web address.
 roles: [operator]
-keywords: [self-hosting, tutorial, domain, Cloudflare, Turnstile, Passwordless]
+keywords: [self-hosting, tutorial, domain, Cloudflare, Turnstile]
 ---
 
 # Part 1: Accounts and a domain
@@ -18,7 +18,7 @@ asks for the site's **origin**, use `https://classroom.example.org`.
 Replace these examples with a name you control.
 
 Nothing in this part touches a server, and nothing here is billed by the hour.
-Do it all in your web browser. At the end you'll have five values saved in your
+Do it all in your web browser. At the end you'll have three values saved in your
 password manager.
 
 Keep a note called **"CTH install"** in your password manager now. Each step
@@ -106,47 +106,22 @@ key is private.
 `3x0000` are Cloudflare's published *test* keys. The installer rejects them.
 Create a real widget.
 
-## 1.4 Create the Passwordless.dev keys
-
-**What you're doing.** Registering your site with Bitwarden Passwordless.dev,
-the passkey service CTH uses.
-
-**Why.** Every teacher account needs at least one passkey, and the installer
-requires these keys ([why](before-you-begin.md#required-by-the-current-release)).
-
-**Steps.**
-
-1. Sign up at [admin.passwordless.dev](https://admin.passwordless.dev/).
-2. Create an application for your CTH. Where it asks for your site's origin
-   or domain, use `https://` plus your CTH hostname.
-3. Copy its **public key** (also called the API key) and its **private
-   secret** (also called the API secret).
-
-Add to your note: **Passwordless public key** and **Passwordless private secret**.
-
-**What you should see.** Two different values. The public one is safe to
-show; the private one is not.
-
-**If something looks wrong.** If you lose the private secret, create a new
-one in the Passwordless.dev admin console. Don't reuse keys from another site.
-
 ## Checkpoint
 
-Before renting a server, check that Cloudflare says **Active** and that both
-provider registrations use your chosen hostname. If either is still pending,
+Before renting a server, check that Cloudflare says **Active** and that the
+Turnstile widget uses your chosen hostname. If either is still pending,
 pause here. Waiting now avoids paying for a server you can't finish setting up.
 
 Your "CTH install" note now holds:
 
 - CTH hostname
 - Turnstile site key and secret key
-- Passwordless public key and private secret
 
 **Agent prompt, if useful:**
 
 ```text
 I'm at the Part 1 checkpoint in docs/self-hosting. Help me compare the
-hostname and origin formats across Cloudflare, Turnstile and Passwordless.dev.
+hostname and origin formats across Cloudflare and Turnstile.
 Explain which fields should contain https:// and which should not. Ask for
 setting names or redacted screenshots, not secret key values. Identify any
 pending prerequisite before I rent a server. Don't change existing domain

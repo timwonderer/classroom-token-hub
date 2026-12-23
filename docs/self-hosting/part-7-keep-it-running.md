@@ -123,10 +123,16 @@ mkdir -p "$HOME/cth-backups"
 chmod 700 "$HOME/cth-backups"
 cd "$HOME/cth-backups"
 backup="cth-db-$(date -u +%Y%m%dT%H%M%SZ).dump.age"
-ssh root@203.0.113.10 'cd / && runuser -u postgres -- pg_dump --format=custom cth_reference' \
+ssh root@203.0.113.10 'cd / && runuser -u postgres -- pg_dump --format=custom --exclude-table-data=public.teacher_signup_attempts --exclude-table-data=public.passkey_credentials --exclude-table-data=public.credential_operations cth_reference' \
   | age -r age1… > "$backup.partial" \
   && mv "$backup.partial" "$backup" && ls -lh "$backup"
 ```
+
+The exclusions keep the table structures in the archive and omit passkey,
+credential-operation, and pending signup rows. After a full database restore,
+teachers and sysadmins enroll a new passkey using their committed authenticator code
+or existing authorized recovery. Restarting or moving the live database does not
+require re-enrollment.
 
 `set -o pipefail` makes the whole command fail if *any* part fails, not just
 the last one. Without it, a dropped connection or a failed `pg_dump` still

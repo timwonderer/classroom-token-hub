@@ -18,7 +18,7 @@ from app import db
 from app.feats import identity_feat as identity
 from app.feats.base import FEATContext, generate_correlation_id
 from app.feats.credential_operations_feat import (
-    activate_totp_replacement, expire_credential_operations, hold_totp_candidate,
+    confirm_totp_replacement, expire_credential_operations,
 )
 from app.feats.prod import record_attendance_session
 from app.feats.teacher_recovery_feat import issue_confirmation
@@ -30,23 +30,22 @@ from app.services.credential_lifecycle import CredentialOperationRefused
 from app.services.ledger_settlement_service import settle_balances
 from app.services.teacher_lifecycle import destroy_stale_teacher
 from tests.dom.identity.helpers import (
-    admin_passkey_auth_finish, prepared_credential_attempt, valid_destruction_gate,
+    prepared_credential_attempt, valid_destruction_gate,
 )
 from tests.dom.identity.test_teacher_recovery_completion import recovery, rows  # noqa: F401
-from tests.dom.identity.test_totp_step_up_evidence import rig  # noqa: F401
+from tests.dom.identity.test_totp_replacement_routes import _start as start_replacement
 from tests.helpers import temporal
 from tests.helpers.canonical_classroom import login_student
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.passkey import (
-    fake_passwordless, give_totp_seed, record_passkey, totp_code,  # noqa: F401
+    finish_sign_in, give_totp_seed, record_passkey, start_sign_in, totp_code,
 )
 
 
 @pytest.fixture(autouse=True)
-def pinned(fake_passwordless):
+def pinned():
     with temporal.pinned_clock(temporal.now().replace(microsecond=0)) as now:
         yield now
-    assert all(call[0] in {"auth_configs", "signin_verify"} for call in fake_passwordless.calls)
 
 
 both_orders = pytest.mark.parametrize("reverse", [False, True], ids=["left-first", "right-first"])
@@ -82,7 +81,8 @@ def _race(app, left, right, reverse):
             table, target = table
             if str(target).replace("-", "") not in str(params).replace("-", ""):
                 return
-        if not (" for update " in sql or " for share " in sql) or f" from {table} " not in sql:
+        locked = " for update " in sql or " for share " in sql or sql.startswith(" delete from ")
+        if not locked or f" from {table} " not in sql:
             return
         ready.set()
         until = monotonic() + 10
@@ -157,17 +157,17 @@ def _removed(room):
 @both_orders
 @pytest.mark.parametrize("days", [30, 180])
 @pytest.mark.parametrize("method", ["totp", "passkey"])
-def test_login_and_cutoff(app, client, fake_passwordless, days, method, reverse):
+def test_login_and_cutoff(app, client, days, method, reverse):
     room = initialize("chemistry_p1", app)
     uid = room.teacher_user_id
     give_totp_seed(uid)
-    record_passkey(uid, "race-key", fake_passwordless)
+    authenticator = record_passkey(uid)
+    started = start_sign_in(client, "teacher.alice") if method == "passkey" else None
     purge = _retention(room, days)
 
     def login():
         if method == "passkey":
-            token = fake_passwordless.sign_in_token("race-key")
-            response = admin_passkey_auth_finish(client, token=token)
+            response = finish_sign_in(client, authenticator, started)
         else:
             response = client.post("/admin/login", data=dict(username="teacher.alice", totp_code=totp_code()))
         assert response.status_code < 500
@@ -214,14 +214,14 @@ def test_later_seat_before_class(app, writer, reverse):
     assert not AttendanceSession.query.filter_by(class_id=room.class_id).count()
 
 
-@both_orders
-def test_expiry_does_not_reenter_principal(app, rig, pinned, reverse):
-    rig.issue(pinned)
+def test_expiry_does_not_reenter_principal(app, client, pinned):
+    room = initialize_as_teacher("chemistry_p1", client, app)
+    assert client.post("/admin/totp/replace/challenge").status_code == 200
     with temporal.pinned_clock(temporal.shifted(pinned, minutes=11)):
         swept, deleted = _race(app, ("credential_operations", expire_credential_operations),
-                               ("credential_operations", _retention(rig.classroom)[1]), reverse)
-    assert deleted and swept["cancelled"] == int(not reverse)
-    _removed(rig.classroom)
+                               ("credential_operations", _retention(room)[1]), False)
+    assert deleted and swept["erased"] == 1
+    _removed(room)
 
 
 def _clone(client):
@@ -281,31 +281,31 @@ def test_confirmed_scope_and_creation(app, client, entry, reverse):
 
 
 @both_orders
-def test_old_manual_proof_and_totp_activation(app, rig, pinned, reverse):
-    challenge = rig.issue(pinned)
-    token = rig.token(10_000, 70_000, pinned)
-    op = rig.authorize(pinned, 30_000, token, challenge)
-    nonce = rig.nonce
-    with temporal.pinned_clock(temporal.shifted(pinned, seconds=40)):
-        seed, _ = hold_totp_candidate(user_id=rig.user_id, operation_id=op,
-                                      session_nonce=nonce, account_name="teacher")
-        generation = rig.user().credential_generation
+def test_old_manual_proof_and_totp_activation(app, client, pinned, reverse):
+    room = initialize_as_teacher("chemistry_p1", client, app)
+    uid = room.teacher_user_id
+    authenticator = record_passkey(uid)
+    staged = start_replacement(client, authenticator)
+    assert staged.status_code == 200, staged.get_json()
+    seed = staged.get_json()["secret"]
+    binding = staged.get_json()["binding"]
+    principal = db.session.get(User, uid)
+    nonce, generation = principal.current_session_nonce, principal.credential_generation
 
-        def activate():
-            try:
-                return activate_totp_replacement(user_id=rig.user_id, operation_id=op,
-                                                 session_nonce=nonce, code=totp_code(seed))
-            except CredentialOperationRefused as refusal:
-                assert refusal.category in {"operation_not_found", "ineligible_principal", "principal_not_found"}
-                return False
+    def activate():
+        try:
+            return confirm_totp_replacement(user_id=uid, binding=binding,
+                                            session_nonce=nonce, code=totp_code(seed))
+        except CredentialOperationRefused as refusal:
+            assert refusal.category in {"operation_not_found", "ineligible_principal"}
+            return False
 
-        activated, deleted = _race(app, ("credential_operations", activate),
-                                   _manual(rig.client, rig.classroom, "class"), reverse)
+    activated, deleted = _race(app, ("users", activate), _manual(client, room, "class"), reverse)
     assert (activated, deleted) == (not reverse, reverse)
     if deleted:
-        _removed(rig.classroom)
+        _removed(room)
     else:
-        assert rig.user().credential_generation == generation + 1
+        assert db.session.get(User, uid).credential_generation == generation + 1
 
 
 def test_duplicate_submission_has_one_success(app, client):

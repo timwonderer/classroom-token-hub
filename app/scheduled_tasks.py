@@ -965,7 +965,7 @@ def purge_expired_teacher_signups_job():
 
 
 def expire_credential_operations_job():
-    """Cancel credential operations past their deadline and drop spent receipts.
+    """Erase expired credential ceremonies and pending TOTP candidates.
 
     SPEC-IDEN-002 §V/§VI: pending TOTP material loses authority at the deadline
     and is physically erased by the earliest cleanup execution.

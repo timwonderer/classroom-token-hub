@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DEP-001      | 2.16    | 2026-12-09     | 2.15 | Normative |
+| SOP-DEP-001      | 2.17    | 2026-12-22     | 2.16 | Normative |
 
 ## I. Purpose
 
@@ -248,7 +248,7 @@ never print or commit values.
   configuration file and confirmation.
 - `DATABASE_URL` — the explicitly verified database for this deployment target.
 - `FLASK_ENV=production`, and `FLASK_APP` where CLI operations require it.
-- `PASSWORDLESS_API_KEY` / `PASSWORDLESS_API_PUBLIC` — deployment pair.
+- `PASSKEY_EXPECTED_ORIGIN` — the deployment’s configured HTTPS WebAuthn origin.
 - `TURNSTILE_SECRET_KEY` / `TURNSTILE_SITE_KEY` — pair registered for the
   deployment domains.
 - `REDIS_URL`, or the explicitly approved rate-limit storage configuration.
@@ -527,6 +527,8 @@ and the operator/verifier decision is stored.
 
 ## XVII. Amendment
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Qualify the local WebAuthn origin instead of provider keys.
 Revisions require incrementing the version, updating the effective date, and
 populating the Supersedes field. A claim about codebase behavior in this
 document must be verifiable against the release artifact at the time of

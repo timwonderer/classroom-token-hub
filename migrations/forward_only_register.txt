@@ -16,3 +16,5 @@ f9a3c7d1e620  # f9a3c7d1e620_attendance_interval_invalidation.py: downgrade() ra
 
 c8f1a2b3d490  # configuration portability: successor publication; downgrade raises
 e6f0a4b8c2d5  # e6f0a4b8c2d5_hall_pass_requester_owns_row.py: downgrade refuses when any row has no approver (no fabricated attribution)
+
+fa23d9ce07a1  # local WebAuthn cutover deliberately retires legacy credential authority

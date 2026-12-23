@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DB-005       | 1.1     | 2026-12-01     | 1.0        | Normative (SOP Tier 2) |
+| SOP-DB-005       | 1.2     | 2026-12-22     | 1.1 | Normative (SOP Tier 2) |
 
 ## I. Purpose
 
@@ -17,7 +17,8 @@ The production PostgreSQL database. Out of scope, and never captured:
 - the student-setup memory store (SPEC-IDEN-001; INV-ARC-018 §IX);
 - application secrets (`ENCRYPTION_KEY`, `PEPPER_KEY`, `AUDIT_HMAC_KEY`, `SECRET_KEY`), which are kept separately
   (§XI, D7);
-- the row data of `teacher_signup_attempts` (30-minute staging rows; schema kept);
+- the row data of `teacher_signup_attempts`, `passkey_credentials` and
+  `credential_operations` (schema kept; exclusions are mandatory);
 - the status site's Firestore.
 
 ## III. Authority Level
@@ -110,6 +111,30 @@ Every failed run posts a desktop notification where the platform has one (D10).
 4. **Drill.** Monthly, and after any change to the tooling, the key or the drive: `cth_backup_scheduled.py drill` restores
    the newest point on the drive with the owner's identity. Record it in `docs/ops/audits/RESTORE_DRILL_<date>.md`.
 
+### Credential-empty admission
+
+After isolated restore and existing manifest and identity checks, run the
+approved operator credential preparation against the quarantined target.
+The routine may perform only this exception to ordinary FEAT writes: delete
+any restored passkey and transient credential-operation rows, and invalidate
+restored teacher and sysadmin sessions and grants before admission. Preserve
+committed TOTP, completed recovery, identity and classroom data. Require
+both tables to be empty before authorizing application access. Historical
+archives containing those rows use the same gate. Failed sanitation or
+validation leaves the target closed. Apply across automated, pre-release and
+manual paths using the existing migration-owner or authorized restore
+privileges, never during ordinary runtime.
+
+This applies to full restoration. Restart, deployment and relocation
+preserving the live database preserve passkeys. After restore, eligible
+teachers may use existing SATAR; users with committed TOTP follow existing
+credential compliance and first enrollment. The owner accepts loss of
+access for SATAR-ineligible teachers without TOTP after a full restore.
+For operator continuity use the existing distinct sysadmin CLI enrollment
+mechanism and verify role-equivalent access to an existing permitted ticket
+and Grafana dashboard. There is no new same-principal recovery mechanism,
+recovery exception, revocation history or credential retention.
+
 ## XI. Owner decisions
 
 Plan §7 and §8 give the background.
@@ -139,6 +164,8 @@ Plan §7 and §8 give the background.
 
 ## Change Notes
 
+
+**2026-12-22 amendment (owner-approved local WebAuthn cutover):** Require passkey/operation exclusion and credential-empty admission on full restoration.
 **Version 1.1 (2026-12-01):** Owner ruling: D6 uses one YubiKey, not two, so points are encrypted to two
 recipients. Installed the same day (`docs/ops/audits/BACKUP_INSTALL_2026-12-01.md`); the not-installed notice is removed.
 

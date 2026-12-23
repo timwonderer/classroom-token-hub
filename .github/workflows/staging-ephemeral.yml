@@ -60,6 +60,18 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Check out the approved application commit for compatibility
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.app_sha }}
+          path: application
+          persist-credentials: false
+      - name: Require a local WebAuthn release
+        run: |
+          if ! git -C application cat-file -e HEAD:migrations/versions/fa23d9ce07a1_local_webauthn_cutover.py; then
+            echo "::error::The selected application commit predates the local WebAuthn cutover. No staging host was created."
+            exit 1
+          fi
       - name: Create exactly one staging Droplet
         id: create
         env:
@@ -96,11 +108,8 @@ jobs:
           STAGING_HOSTNAME: ${{ vars.STAGING_HOSTNAME }}
           STAGING_ADMISSION_HOSTNAME: ${{ vars.STAGING_ADMISSION_HOSTNAME }}
           STAGING_MARKETING_URL: ${{ vars.STAGING_MARKETING_URL }}
-          STAGING_PASSWORDLESS_URL: ${{ vars.STAGING_PASSWORDLESS_URL }}
           STAGING_TURNSTILE_SITE_KEY: ${{ secrets.STAGING_TURNSTILE_SITE_KEY }}
           STAGING_TURNSTILE_SECRET_KEY: ${{ secrets.STAGING_TURNSTILE_SECRET_KEY }}
-          STAGING_PASSWORDLESS_API_PUBLIC: ${{ secrets.STAGING_PASSWORDLESS_API_PUBLIC }}
-          STAGING_PASSWORDLESS_API_KEY: ${{ secrets.STAGING_PASSWORDLESS_API_KEY }}
           STAGING_ORIGIN_CERT: ${{ secrets.STAGING_ORIGIN_CERT }}
           STAGING_ORIGIN_KEY: ${{ secrets.STAGING_ORIGIN_KEY }}
           APP_PYTHON: ${{ inputs.python }}

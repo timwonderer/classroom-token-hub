@@ -206,7 +206,6 @@ from app.utils.ip_handler import get_real_ip
 from app.utils.turnstile import verify_turnstile_token
 from app.utils.help_content import HELP_ARTICLES
 from app.utils.encryption import encrypt_totp, decrypt_totp
-from app.utils.passwordless_client import get_public_api_key
 from app.utils.display_name_session import (
     set_admin_display_name_cache,
     clear_admin_display_name_cache,
@@ -271,7 +270,7 @@ from app.services.admin_identity_service import (
     list_admin_credentials,
 )
 from app.routes import passkey_management, totp_replacement
-from app.services import credential_lifecycle, passkey_service
+from app.services import credential_lifecycle
 from app.services.recovery_service import (
     delete_recovery_rows_for_user,
     find_recovery_request_by_resume_pin,
@@ -10320,20 +10319,20 @@ def api_economy_validate(feature):
         return jsonify({'status': 'error', 'message': 'Failed to validate feature due to an internal error.'}), 500
 
 
-# ==================== PASSKEY AUTHENTICATION (Official SDK Implementation) ====================
+# ==================== PASSKEY AUTHENTICATION ====================
 
 @admin_bp.route('/passkey/register/start', methods=['POST'])
 @admin_required
 @limiter.limit("10 per minute")
 def passkey_register_start():
-    """FEAT-IDEN-102: authorize with a fresh TOTP code, issue a registration token."""
+    """FEAT-IDEN-102: authorize with a fresh TOTP code, issue registration options."""
     user = get_current_user()
     if not user or getattr(user.user_role, "value", user.user_role) != "teacher":
         abort(404)
     return passkey_management.register_start(
         user_id=user.id,
-        alias=session.get("admin_auth_username") or f"user_{user.id}",
-        display_name=user.get_display_username(),
+        alias=session.get("admin_auth_username") or "Teacher",
+        display_name=session.get("admin_auth_username") or "Teacher",
     )
 
 
@@ -10350,119 +10349,44 @@ def passkey_register_finish():
 @admin_bp.route('/passkey/auth/start', methods=['POST'])
 @limiter.limit("20 per minute")
 def passkey_auth_start():
-    """
-    Start passkey authentication - Return public API key.
-
-    Official SDK Pattern: Frontend needs public API key to initiate signin
-    """
-    try:
-        data = request.get_json()
-        session.pop('passkey_auth_username', None)
-        session.pop('passkey_auth_user_id', None)
-
-        if not data or 'username' not in data:
-            return jsonify({"error": "Missing username"}), 400
-
-        username = normalize_auth_username(data['username'])
-
-        user = find_canonical_user_by_auth_username(username, expected_role="teacher")
-        if not user:
-            return jsonify({"error": "Invalid credentials"}), 401
-
-        # Check if user has passkeys
-        has_passkeys = admin_has_passkeys(user.id)
-        if not has_passkeys:
-            return jsonify({"error": "Invalid credentials"}), 401
-
-        session['passkey_auth_username'] = username
-        session['passkey_auth_user_id'] = user.id
-
-        return jsonify({
-            "apiKey": get_public_api_key()
-        }), 200
-
-    except ValueError as e:
-        current_app.logger.error(f"Passwordless.dev configuration error: {e}")
-        return jsonify({"error": "Passkey service not configured"}), 503
-    except Exception as e:
-        current_app.logger.error(f"Error starting passkey authentication: {e}")
-        return jsonify({"error": "Authentication failed"}), 500
+    return passkey_management.start_sign_in(role="teacher")
 
 
 @admin_bp.route('/passkey/auth/finish', methods=['POST'])
 @limiter.limit("20 per minute")
 def passkey_auth_finish():
-    """
-    Finish passkey authentication - Verify token and create session.
+    def establish_session(user, username):
+        from app.services.teacher_lifecycle import record_teacher_sign_in
 
-    Official SDK Pattern: Verify signin token and create authenticated session
-    """
-    try:
-        data = request.get_json()
+        now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
+        user = record_teacher_sign_in(user.id)
+        session.clear()
+        establish_teacher_session(user)
+        session["login_time"] = now.isoformat()
+        session["last_activity"] = now.isoformat()
+        session["admin_auth_username"] = username
+        set_admin_display_name_cache(user_id=user.id, display_name=user.get_display_username())
+        session.permanent = True
+        return jsonify({"success": True, "redirect": url_for("admin.dashboard")}), 200
 
-        if not data or 'token' not in data:
-            return jsonify({"error": "Missing token"}), 400
-
-        from app.feats.credential_operations_feat import release_read_transaction
-        expected_id = session.pop('passkey_auth_user_id', None)
-        release_read_transaction()
-        verified = passkey_service.verify_token(data["token"])
-        with FEATContext("FEAT-IDEN-009", idempotency_key=f"identity:teacher-login:{uuid.uuid4().hex}"):
-            user = passkey_service.accept_verified_sign_in(
-                verified, expected_role="teacher", expected_user_id=expected_id,
-            )
-            now = canonical_temporal_resolver(
-                SYSTEM_LEVEL_EVALUATION, primitive="current_time",
-            ).canonical_now_utc
-
-            from app.services.teacher_lifecycle import record_teacher_sign_in
-            user = record_teacher_sign_in(user.id)
-
-            # Create session
-            auth_username = session.get('passkey_auth_username')
-            session.clear()
-            establish_teacher_session(user)
-            session["login_time"] = now.isoformat()
-            session["last_activity"] = now.isoformat()
-            session['admin_auth_username'] = auth_username or f"user_{user.id}"
-            set_admin_display_name_cache(user_id=user.id, display_name=user.get_display_username())
-            session.permanent = True
-
-            redirect_url = url_for('admin.dashboard')
-
-            return jsonify({
-                "success": True,
-                "redirect": redirect_url
-            }), 200
-
-    except Exception:
-        current_app.logger.warning("Teacher passkey authentication failed")
-        return jsonify({"error": "Authentication failed"}), 401
+    return passkey_management.finish_sign_in(role="teacher", establish_session=establish_session)
 
 
 @admin_bp.route('/passkey/<int:passkey_id>/delete', methods=['DELETE'])
 @admin_required
 @limiter.limit("10 per minute")
 def passkey_delete(passkey_id):
-    """FEAT-IDEN-107: revoke one passkey after fresh TOTP, remote-first."""
+    """FEAT-IDEN-107: revoke one passkey after fresh TOTP."""
     return passkey_management.revoke(
         user_id=g.canonical_context.user_id, passkey_id=passkey_id, login_endpoint="admin.login",
     )
-
-
-@admin_bp.route('/passkey/resume', methods=['POST'])
-@admin_required
-@limiter.limit("10 per minute")
-def passkey_resume():
-    """FEAT-IDEN-102/107: finish a committed passkey removal that the provider did not confirm."""
-    return passkey_management.resume(user_id=g.canonical_context.user_id, login_endpoint="admin.login")
 
 
 @admin_bp.route('/passkey/cancel', methods=['POST'])
 @admin_required
 @limiter.limit("10 per minute")
 def passkey_cancel():
-    """FEAT-IDEN-102: cancel a passkey change that has not yet committed its retirement."""
+    """FEAT-IDEN-102: cancel an unfinished passkey enrollment."""
     return passkey_management.cancel(user_id=g.canonical_context.user_id)
 
 
@@ -10484,7 +10408,7 @@ def _teacher_for_totp_replacement():
 def totp_replace_challenge():
     """FEAT-IDEN-106: issue the challenge a fresh passkey assertion must answer."""
     user = _teacher_for_totp_replacement()
-    return totp_replacement.challenge(user_id=user.id, alias=_totp_replacement_alias(user))
+    return totp_replacement.challenge(user_id=user.id)
 
 
 @admin_bp.route('/totp/replace/start', methods=['POST'])
@@ -10551,7 +10475,6 @@ def _passkey_urls():
         "start": url_for("admin.passkey_register_start"),
         "finish": url_for("admin.passkey_register_finish"),
         "cancel": url_for("admin.passkey_cancel"),
-        "resume": url_for("admin.passkey_resume"),
         "delete": url_for("admin.passkey_delete", passkey_id=0),
     }
 
