@@ -389,3 +389,39 @@ def test_no_axe_violations_on_the_attendance_log_with_an_over_limit_entry(app, c
             violations = axe_violations(page, f"{wcag_live_server}/admin/attendance-log", before_axe=badge_drawn)
             page.context.close()
             assert_no_violations({"/admin/attendance-log (over-limit entry)": violations} if violations else {})
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright Python package is unavailable")
+@pytest.mark.parametrize("level", ["update", "reminder", "heads_up", "urgent"])
+def test_no_axe_violations_on_login_pages_with_a_notice(app, wcag_live_server, tmp_path, monkeypatch, level):
+    """Both login pages with a login notice of each level posted (DOM-OPS-001
+    §Login Page Notice): contrast of every level's header, heading order,
+    unique IDs."""
+    import json
+
+    notice = tmp_path / "login_notice.json"
+    notice.write_text(json.dumps({
+        "level": level, "title": "Scheduled maintenance Saturday",
+        "description": "Classroom Token Hub is down Saturday 8-10 PM.",
+        "expires_at": "2099-01-01T00:00:00Z", "posted_at": "2026-12-22T00:00:00Z",
+    }))
+    monkeypatch.setitem(app.config, "LOGIN_NOTICE_PATH", str(notice))
+
+    with sync_playwright() as playwright:
+        try:
+            browser = launch_chromium(playwright)
+        except Exception as exc:  # pragma: no cover - browser installation varies
+            skip_or_fail_without_browser(exc)
+
+        with browser:
+            failures: dict[str, list] = {}
+            for path in ("/student/login", "/admin/login"):
+                page = authenticated_page(browser, wcag_live_server, None)
+                page.goto(f"{wcag_live_server}{path}")
+                assert page.locator("#loginNotice").count() == 1, path
+                violations = axe_violations(page, f"{wcag_live_server}{path}")
+                if violations:
+                    failures[path] = violations
+                page.context.close()
+
+            assert_no_violations(failures)

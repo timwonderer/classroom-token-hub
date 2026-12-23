@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-OPS-001 | 1.2 | 2026-09-21 | 1.1 | Normative |
+| SOP-OPS-001 | 1.3 | 2026-12-22 | 1.2 | Normative |
 
 ## I. Purpose
 
@@ -62,6 +62,15 @@ For each scheduled or manually initiated observation:
 5. Publish only the approved user-facing status and actionable communication; keep sensitive diagnostic detail operator-only.
 6. Preserve internal failures, retries, skipped executions and recovery observations as distinct events. Public request snapshot redelivery is idempotent by source minute under SPEC-OPS-006; transport retries never inflate measurement history.
 
+### Login page notice
+
+The sign-in page notice of `DOM-OPS-001` §Login Page Notice reaches only people who open a sign-in page. Use it for advisory messages to people signing in, including advance notice of scheduled maintenance (as a Heads up). It is never the only channel for incident communication, never the maintenance gate itself (the Cloudflare Access gate is), and never a record: it keeps no history.
+
+1. Post or clear it with the login page notice workflow (`docs/ops/LOGIN_NOTICE.md`). Choose the level that matches the message; the level fixes the label, icon and color.
+2. Write plain language: what is affected, what to do, and until when. Do not include personal, class, financial or secret information, links, or instructions to enter a credential anywhere.
+3. Set the expiry to when the message stops being true. Clear the notice early when it does.
+4. When the same condition is investigated user impact, publish it through an operator notice on the status site as well (§VII); the login page notice does not replace it.
+
 ## VII. Incident Procedure
 
 When a condition requires incident communication:
@@ -92,5 +101,7 @@ External status notices must remain distinguishable from canonical incidents. Wh
 - Deleting or mutating operational history to make the public status appear healthier.
 
 ## X. Amendment
+
+**Version 1.3 (2026-12-22):** §VI adds Login page notice: when to use the sign-in page notice, the content rules, and that it never replaces a status-site operator notice or the Access gate. Follows `DOM-OPS-001` v2.20. Owner approval 2026-12-22.
 
 Revisions require incrementing the version, updating the Effective Date and Supersedes fields, preserving subordination to the listed `INV` and `DOM-OPS` documents, and updating the documentation index. Changes that alter Operational Truth or status authority must be made in the governing `DOM-OPS` or higher-level documents before this procedure is amended.
