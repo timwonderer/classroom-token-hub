@@ -173,11 +173,12 @@ the maintenance notice and the smoke test keep working on the installed copy. Do
 The drift check compares the installed script with the copy at the **deployed** revision, so installing it
 between releases would be drift. Install it with the first release whose SHA contains this change:
 
-- **Drift check installed** (after the service-account cutover): the artifact-update procedure below, steps
-  1–5, at that release's SHA and before that release runs. The preflight names `guarded-ci.sh` as an approved
-  transition; the postflight then checks it against the released SHA.
-- **Drift check not yet installed:** step 3 above, from a checkout at that release's SHA, before the release.
-  The cutover's first signed manifest then records it like any other artifact.
+- **Now (drift check not installed; it arrives with the service-account cutover, after the passkey
+  cutover):** step 3 above, from a checkout at that release's SHA, before the release. The cutover's first
+  signed manifest then records it like any other artifact.
+- **If the drift check is installed by then:** the artifact-update procedure below, steps 1–5, at that
+  release's SHA and before that release runs. The preflight names `guarded-ci.sh` as an approved transition;
+  the postflight then checks it against the released SHA.
 
 Then verify over `DO_DEPLOY_KEY`, in addition to step 6:
 
