@@ -293,6 +293,7 @@ Their surviving content lives at:
 ## VIII. Change Notes
 
 **Version 3.86 (2026-12-22):**
+- Register SOP-DEP-002 v1.32: the production CI key's gate accepts the login notice with levels beside the previous one until that is retired.
 - Register owner approval 2026-12-22 (one login page notice with levels): DOM-OPS-001 v2.20 (§Login Page Notice: closed levels, fixed presentation, host-enforced payload contract, no history or delivery guarantee; replaces the single-message maintenance notice), SPEC-DES-001 v2.8 (§IX Login page notice; Reminder uses the existing `--steward-blue`) and SOP-OPS-001 v1.3 (when and how to publish it).
 
 **Version 3.85 (2026-12-20):**
