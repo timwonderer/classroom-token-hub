@@ -303,10 +303,11 @@ Before you start:
   replacement target ([replacement-server recovery](recovery.md)) or upgrading
   to a reviewed fixed release.
 - **Configure passkeys.** Add `PASSKEY_EXPECTED_ORIGIN=https://<your hostname>`
-  to the candidate unit in step 7, as step 2 describes. In your Passwordless.dev
-  application, create a `totp-replace` authentication configuration with user
-  verification required and a token lifetime of 120 seconds or less. Existing
-  passkeys must have been registered under that same hostname.
+  to the candidate unit in step 7, as step 2 describes. If the target release
+  still uses Passwordless.dev, create a `totp-replace` authentication configuration
+  in that application with user verification required and a token lifetime of
+  120 seconds or less. Existing provider passkeys must match the hostname. For
+  a target with local WebAuthn, follow the [local passkey cutover](#upgrading-from-passwordlessdev-to-local-passkeys).
 - **Grant the new table** in step 6. v2.7.0 adds `credential_operations`, which
   has a UUID primary key and no sequence:
 

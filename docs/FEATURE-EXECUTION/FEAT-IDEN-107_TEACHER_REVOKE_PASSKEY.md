@@ -6,7 +6,7 @@
 
 ## I. Purpose
 
-Remove exactly one owned passkey after fresh TOTP proof, with remote-first retirement and atomic local completion.
+Remove exactly one owned passkey after fresh TOTP proof in a single local transaction.
 
 ## II. Scope
 

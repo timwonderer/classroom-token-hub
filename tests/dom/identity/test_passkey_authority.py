@@ -4,7 +4,10 @@ import pytest
 
 from app import db
 from app.feats.base import FEATContext
-from app.models import CredentialOperation, PasskeyCredential, User
+from app.models import CredentialOperation, PasskeyCredential, User, UserRole
+from app.services import credential_lifecycle
+from app.utils.encryption import decrypt_totp
+from tests.helpers import temporal
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.passkey import (
     TestAuthenticator, finish_registration, finish_sign_in, make_passkey_missing, record_passkey,
@@ -38,6 +41,72 @@ def test_enrollment_keeps_uuid_binding_and_removal_preserves_last_credential(cli
     denied = client.delete(f"/admin/passkey/{row.id}/delete", json={"totp_code": totp_code()})
     assert denied.status_code == 409, denied.get_json()
     assert denied.get_json()["code"] == "only_passkey"
+
+
+@pytest.mark.parametrize("role", ["teacher", "sysadmin"])
+@pytest.mark.parametrize("case", ["missing", "malformed", "incorrect"])
+def test_enrollment_refuses_invalid_totp_without_changing_authority(client, app, role, case):
+    if role == "teacher":
+        user = initialize_as_teacher("chemistry_p1", client, app).teacher_user
+        prefix = "/admin"
+    else:
+        username = "enrollment-operator"
+        result = app.test_cli_runner().invoke(args=["create-sysadmin", "--username", username])
+        assert result.exit_code == 0
+        user = User.query.filter_by(user_role=UserRole.SYSADMIN).one()
+        response = client.post("/sysadmin/login", data={
+            "username": username,
+            "totp_code": totp_code(decrypt_totp(user.totp_secret_encrypted)),
+        })
+        assert response.status_code == 302
+        prefix = "/sysadmin"
+    uid = user.id
+    authority = user.current_session_nonce, user.credential_generation
+    with client.session_transaction() as session:
+        assert session["user_id"] == uid
+        assert session["current_session_nonce"] == authority[0]
+    keys = {row.id for row in PasskeyCredential.query.filter_by(user_id=uid)}
+    assert not CredentialOperation.query.filter_by(user_id=uid).count()
+    # At most three TOTP values are valid in the server's current time window.
+    invalid = next(code for code in ("000000", "000001", "000002", "000003")
+                   if not credential_lifecycle.evaluate_totp_code(user, code))
+    payload = {"missing": {}, "malformed": {"totp_code": "invalid"}, "incorrect": {"totp_code": invalid}}[case]
+    response = client.post(f"{prefix}/passkey/register/start", json=payload)
+
+    assert response.status_code == 403
+    assert response.get_json()["code"] == "proof_rejected"
+    assert not CredentialOperation.query.filter_by(user_id=uid).count()
+    assert {row.id for row in PasskeyCredential.query.filter_by(user_id=uid)} == keys
+    db.session.refresh(user)
+    assert (user.current_session_nonce, user.credential_generation) == authority
+    with client.session_transaction() as session:
+        assert session["user_id"] == uid
+        assert session["current_session_nonce"] == authority[0]
+
+
+def test_revocation_refuses_session_expired_after_lock_wait(client, app, monkeypatch):
+    user = initialize_as_teacher("chemistry_p1", client, app).teacher_user
+    uid = user.id
+    key = record_passkey(uid)
+    target = PasskeyCredential.query.filter_by(credential_id=key.id).one().id
+    keys = {row.id for row in PasskeyCredential.query.filter_by(user_id=uid)}
+    authority = user.current_session_nonce, user.credential_generation
+    expiry = user.current_session_expires_at
+    reserve = credential_lifecycle._reserve_management_slot
+
+    with temporal.movable_clock(temporal.now()) as clock:
+        def reserve_after_wait(principal, nonce):
+            reserve(principal, nonce)
+            clock.now = temporal.shifted(expiry, seconds=1)
+
+        monkeypatch.setattr(credential_lifecycle, "_reserve_management_slot", reserve_after_wait)
+        response = client.delete(f"/admin/passkey/{target}/delete", json={"totp_code": totp_code()})
+
+    assert response.status_code == 401
+    assert response.get_json()["code"] == "session_not_current"
+    assert {row.id for row in PasskeyCredential.query.filter_by(user_id=uid)} == keys
+    db.session.refresh(user)
+    assert (user.current_session_nonce, user.credential_generation) == authority
 
 
 @pytest.mark.parametrize("value,accepted", [(0, False), (1, False), (2, True)])

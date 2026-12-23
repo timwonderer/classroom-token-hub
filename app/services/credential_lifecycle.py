@@ -398,6 +398,10 @@ def revoke_passkey(*, user_id, session_nonce, totp_code, passkey_id):
         raise CredentialOperationRefused("credential_not_found")
     if _active_keys(principal.id).filter(PasskeyCredential.id != target.id).first() is None:
         raise CredentialOperationRefused("only_passkey")
+    # The session or the submitted code can expire while locking the operation or key.
+    principal = _management_principal(user_id, session_nonce)
+    if not evaluate_totp_code(principal, totp_code):
+        raise CredentialOperationRefused("proof_rejected")
     db.session.delete(target)
     _complete(principal, action="ACT-IDEN-107", stage_before="authorized", outcome="revoked")
 

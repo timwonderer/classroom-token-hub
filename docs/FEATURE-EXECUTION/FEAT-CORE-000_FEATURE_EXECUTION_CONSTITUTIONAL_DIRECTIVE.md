@@ -99,10 +99,13 @@ directive.
    §VII; `DOM-IDEN-003` §VII; `DOM-IDEN-006`). Sign-out does not require a
    resolvable class or seat, because revoking a session removes authority and no
    principal may be held in a session because its context cannot be resolved; it
-   verifies the session's own token before revoking it. The FEAT writes only
-   `users` fields and nothing class-scoped: the session fields, the class context
+   verifies the session's own token before revoking it. Its `users` writes cover
+   the session fields, the class context
    pointers sign-in restores, and, on a successful teacher sign-in,
    `last_signed_in_at` under the User row lock (`DOM-IDEN-003` §IX.A).
+   Local passkey sign-in also consumes its ceremony and updates the verified
+   credential's counter and last-use time in that transaction (`SPEC-IDEN-002`).
+   These writes are principal-scoped.
 3. **Principal lifecycle.** Teacher account deletion only (FEAT-IDEN-007), by one
    of two authorities. Deletion is a principal-level operation; the active class or
    seat is not its authority boundary.
