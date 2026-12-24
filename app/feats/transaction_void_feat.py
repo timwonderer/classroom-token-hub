@@ -8,6 +8,7 @@ from app.models import EntitlementEvent, StoreProduct, Transaction
 from app.services import obligations_service
 from app.services.ledger_correction_service import (
     REVERSAL_RECORD_TYPES,
+    TRANSFER_LEG_TYPES,
     lock_and_resolve_purchase_eligibility,
     reverse_transaction,
 )
@@ -91,6 +92,11 @@ def _execute_void_transaction_impl(
     if tx.type in REVERSAL_RECORD_TYPES:
         raise TransactionNotReversible(
             "This entry is part of a reversal and can't be reversed."
+        )
+    if tx.type in TRANSFER_LEG_TYPES:
+        raise TransactionNotReversible(
+            "This entry is one side of a transfer between checking and savings "
+            "and can't be reversed."
         )
 
     # SPEC-OPS-001 §VII / INV-OPS-008: obligation-related monetary transactions are

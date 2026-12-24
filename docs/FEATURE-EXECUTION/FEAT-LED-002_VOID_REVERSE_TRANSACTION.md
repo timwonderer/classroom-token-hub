@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-LED-002 | 2.3 | 2026-12-23 | 2.2 | Normative |
+| FEAT-LED-002 | 2.4 | 2026-12-23 | 2.3 | Normative |
 
 ---
 
@@ -62,6 +62,7 @@ Normative; subordinate to `INV-CORE-000` §III.1,3–6, `INV-CORE-001` §III, VI
     * Exists in `DOM-LED`.
     * Has no prior attributable compensation of any kind, as queried by Ledger under `DOM-LED-001` §VII.1A; accepted pending compensation counts. Exact reversal cannot coexist with prior partial/residual recovery.
     * Is not itself a terminal compensating transaction.
+    * Is not an effect of a checking/savings transfer (`DOM-LED-001` INV-LED-014), in any spelling INV-LED-017 lists. Neither leg can be reversed, alone or together. The Ledger command refuses it for every caller, and no teacher surface offers it.
     * Is not of type `job_deposit`, `job_payout` or `job_deposit_return`. Those rows are refused here; only `FEAT-JOB-001` may return a job deposit (`DOM-LED-001` INV-LED-017). Teacher surfaces do not offer to reverse them.
 2. **Authorization Guard**: Call `DOM-OPS.check_reversal_authorization(actor_id, original_transaction_id)` and resolve the explicit outcome (`REVERSE` or `REFUND`).
 3. **Linked State Identification**: Resolve downstream Store entitlements through their owning-domain query. Any obligation-related monetary or grant provenance fails closed under `SPEC-OPS-001` §VII; it does not authorize reversal, void, or obligation status mutation.
@@ -71,7 +72,6 @@ Normative; subordinate to `INV-CORE-000` §III.1,3–6, `INV-CORE-001` §III, VI
     * Hold the scoped seat lock, then ClassEconomy, then original transaction lock, then pending rows/snapshots in deterministic order. Re-evaluate reversal eligibility and remaining recovery inside that transaction.
     * Invoke the Ledger posting domain command described by `FEAT-LED-001` inside this single FEAT context, never execute another FEAT, with:
         * For a single original effect, retain its account target and use signed integer `amount_cents = -original.amount_cents`. Do not invent source/destination accounts or a transfer for that effect.
-        * If a separately authorized original operation is a genuine two-effect transfer, invert each matching signed leg on its original account target; preserve exact cents and the equal-and-opposite total. This posting shape does not itself grant transfer-reversal authority.
         * `transaction_type`: `REVERSAL` (never `VOID`).
         * `description`: `Reversal of [original_id]: [reason]`.
         * `correlation_id`: The original transaction correlation identity.
@@ -109,7 +109,9 @@ The `DOM-OPS` audit log MUST contain:
 
 ## IX. Change Notes
 
-**2.3 (2026-12-23)** refuses the three Jobs Ledger types (owner rulings 2026-12-23). No other eligibility rule changes.
+**2.4 (2026-12-23)** refuses the three Jobs Ledger types (owner rulings 2026-12-23). No other eligibility rule changes.
+
+**2.3 (2026-12-23)**, owner ruling 2026-12-23. Checking/savings transfers cannot be reversed. Reversing one leg changes the student's total, and no product requirement exists for reversing both. §VI.1 states the refusal, and the §VI.2 instruction for inverting two legs is removed. Existing Ledger rows and a student's own transfers are unaffected.
 
 **2.1 (2026-10-03)** supersedes 2.0's reversal-only prior-compensation check and nested FEAT call. Exact reversal is available only for uncompensated originals. Separately authorized partial/residual payroll correction belongs to `FEAT-PROD-003`/`FEAT-PROD-005`, uses proposed `payroll_correction` and is never REVERSAL or VOID. This document does not authorize partial Store refunds or change Store entitlement eligibility. Incorporates `SPEC-OPS-001` §III.3.8 and `SPEC-LED-002` §§III–VIII through `DOM-LED-001` §VII.1–1A.
 

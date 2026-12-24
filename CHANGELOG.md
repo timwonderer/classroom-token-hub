@@ -25,6 +25,15 @@ and this project follows semantic versioning principles.
   re-enrollment through existing TOTP or authorized recovery. Normal restarts and
   deployments preserve locally enrolled passkeys.
 
+### Fixed
+- <!-- notes: security-reliability -->
+
+  **One side of a checking and savings transfer can no longer be reversed.**
+  Teachers were offered Reverse on each half of a student's transfer. Using it
+  undid only that half, so the student's total went up or down by the transfer
+  amount. The Ledger now refuses to reverse either half, and the student page no
+  longer offers it. Existing balances are not changed.
+
 ## [2.8.1] - 2026-12-23 — Login page notices with levels
 
 Released as `2dccf8c` on 2026-12-23 at 07:49 UTC by release run [51279714037](https://github.com/timwonderer/classroom-token-hub/actions/runs/51279714037). No migration. Record: [DEPLOY_2026-12-23_2dccf8c.md](docs/ops/audits/DEPLOY_2026-12-23_2dccf8c.md).

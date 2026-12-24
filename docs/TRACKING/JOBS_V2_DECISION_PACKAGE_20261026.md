@@ -166,7 +166,7 @@ adjudication; a review deadline for submitted work.
 | DOM-CLASS-003 | 2.8 | Boundaries for the allowance and postings |
 | DOM-OPS-002 | 1.18 | Registrations, destruction evidence, completeness query |
 | DOM-CORE-001, DOM-CORE-002 | 1.5, 1.25 | Registration |
-| FEAT-LED-002 | 2.3 | Refuses the three types |
+| FEAT-LED-002 | 2.4 | Refuses the three types |
 | FEAT-CLASS-005 | 1.6 | Review-only rows |
 | FEAT-CLASS-006, FEAT-IDEN-006, FEAT-IDEN-007 | 1.2, 1.1, 1.4 | Emit destruction evidence |
 | SPEC-ECON-002 | 2.3 | "Apply immediately" |
@@ -174,7 +174,7 @@ adjudication; a review deadline for submitted work.
 | SPEC-ITR-001 | 1.8 | Jobs income |
 | SPEC-CLASS-001 | 1.2 | Two portable groups |
 | SPEC-LED-002 | 1.4 | Deposit replay tuple |
-| REF-TERM-001, SOP-DOC-001 | 1.4, 3.88 | Vocabulary; index |
+| REF-TERM-001, SOP-DOC-001 | 1.4, 3.89 | Vocabulary; index |
 
 No `INV-*` document changes. Considered and not needed: DOM-IDEN-002, DOM-IDEN-005, DOM-CLASS-001,
 DOM-POL-001, SPEC-TIME-001, SPEC-OPS-001, FEAT-POL-001, FEAT-ECON-001, FEAT-LED-000, FEAT-LED-003,

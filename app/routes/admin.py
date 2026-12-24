@@ -243,7 +243,7 @@ from app.feats.transaction_void_feat import (
     execute_void_transaction,
     execute_void_transactions,
 )
-from app.services.ledger_correction_service import REVERSAL_RECORD_TYPES
+from app.services.ledger_correction_service import REVERSAL_RECORD_TYPES, TRANSFER_LEG_TYPES
 from app.hash_utils import hash_username_lookup
 from app.services.ledger_balance_query_service import get_batch_balances_by_class_seat
 from app.services.attendance_service import calculate_unpaid_attendance_seconds, is_live_session
@@ -3388,10 +3388,11 @@ def set_current_class():
 
 
 # Rows the student detail page never offers to reverse: compensations, payroll
-# (corrected through its own flow) and reversals themselves (SPEC-OPS-001 §3.6).
+# (corrected through its own flow), account transfers (FEAT-LED-002 §VI.1) and
+# reversals themselves (SPEC-OPS-001 §3.6).
 _STUDENT_DETAIL_UNREVERSIBLE_TYPES = frozenset(
     {"refund", "payroll", "manual_payment", "payroll_correction"}
-) | REVERSAL_RECORD_TYPES
+) | REVERSAL_RECORD_TYPES | TRANSFER_LEG_TYPES
 
 
 def _reversible_transaction_ids(transactions):
