@@ -192,6 +192,14 @@ def newest_goal_version(class_id: str, lineage_uuid: str) -> StoreProduct | None
     )
 
 
+def goal_became_another_item(class_id: str, lineage_uuid: str) -> bool:
+    """Whether the teacher has since turned this goal into an ordinary item."""
+    from app.services.store_service import get_current_version
+
+    current = get_current_version(class_id, lineage_uuid)
+    return current is not None and current.item_type != "collective"
+
+
 def goal_has_lapsed(product: StoreProduct) -> bool:
     if product.collective_goal_expires_at is None:
         return False

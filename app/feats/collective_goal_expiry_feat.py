@@ -114,6 +114,8 @@ def expire_lapsed_collective_goal(
     if not outcomes:
         # The version may have been replaced, with a later deadline, while this waited.
         product = collective_goals.newest_goal_version(class_id, lineage_uuid)
+        if collective_goals.goal_became_another_item(class_id, lineage_uuid) and not open_grants:
+            return result
         # A withdrawn goal cannot be redeemed, so it is never met: it is refunded.
         if product.availability_state != "RETIRED" and collective_goals.goal_conditions_hold(product):
             collective_goals.record_goal_outcome(class_id, lineage_uuid, collective_goals.GOAL_MET)
@@ -122,7 +124,9 @@ def expire_lapsed_collective_goal(
             return result
         collective_goals.record_goal_outcome(class_id, lineage_uuid, "EXPIRED")
         # Terminal at the product level too: it must stop appearing as sellable.
-        store_service.retire_lineage(class_id, lineage_uuid)
+        # An ordinary item the goal was turned into is not the goal, and stays.
+        if not collective_goals.goal_became_another_item(class_id, lineage_uuid):
+            store_service.retire_lineage(class_id, lineage_uuid)
     elif "EXPIRED" not in outcomes:
         return result
 

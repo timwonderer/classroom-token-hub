@@ -213,9 +213,9 @@ def test_manual_payment_reversal_dialog_is_accessible_and_reverses(app,client,wc
                 assert 'Reverse manual payment' in modal.inner_text() and '$5.00' in modal.inner_text()
                 assert page.locator('#attendanceCorrectionReason').is_hidden()
                 assert 'Invalidation is permanent' not in modal.inner_text()
-            page.wait_for_function('document.getAnimations().length===0')  # fading colors fail contrast
-            page.add_script_tag(content=AXE_SOURCE)
-            assert not page.evaluate("async()=> (await axe.run(document.getElementById('attendanceCorrectionModal'),{runOnly:{type:'tag',values:['wcag2a','wcag2aa']}})).violations")
+                page.wait_for_function('document.getAnimations().length===0')  # fading colors fail contrast
+                page.add_script_tag(content=AXE_SOURCE)
+                assert not page.evaluate("async()=> (await axe.run(document.getElementById('attendanceCorrectionModal'),{runOnly:{type:'tag',values:['wcag2a','wcag2aa']}})).violations")
             with page.expect_navigation(wait_until='load'):page.locator('#attendanceCorrectionConfirm').click()
             assert Transaction.query.filter(Transaction.compensation_amount_cents>0).count()==1
             page.context.close()

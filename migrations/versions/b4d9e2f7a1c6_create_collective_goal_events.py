@@ -38,6 +38,14 @@ def table_exists(table_name):
     return table_name in sa.inspect(op.get_bind()).get_table_names()
 
 
+def column_exists(table_name, column_name):
+    return any(c['name'] == column_name for c in sa.inspect(op.get_bind()).get_columns(table_name))
+
+
+def foreign_key_exists(table_name, fk_name):
+    return any(k['name'] == fk_name for k in sa.inspect(op.get_bind()).get_foreign_keys(table_name))
+
+
 def index_exists(table_name, index_name):
     return any(i['name'] == index_name for i in sa.inspect(op.get_bind()).get_indexes(table_name))
 
@@ -54,7 +62,8 @@ def classify_goals(conn):
         return goals.setdefault((row['class_id'], row['lineage']), {'versions': [], 'grants': []})
 
     for row in rows("""
-        SELECT class_id, product_lineage_uuid AS lineage, availability_state, collective_goal_type AS kind,
+        SELECT class_id, product_lineage_uuid AS lineage, created_at, availability_state,
+               collective_goal_type AS kind,
                collective_goal_target AS target, collective_goal_expires_at AS deadline
           FROM store_products WHERE item_type = 'collective' ORDER BY created_at
     """):
@@ -127,11 +136,14 @@ def _classify(versions, grants, claims, now):
 
     # Completed once and not now. Deleted contributors leave no trace, so this
     # cannot prove a goal was never met, only that this one appears to have been.
-    for moment in (g['granted_at'] for g in grants):
+    # Each moment is judged by the terms in force then: a target lowered later
+    # does not mean the goal had been met before.
+    for moment in [g['granted_at'] for g in grants] + [v['created_at'] for v in versions]:
+        in_force = [v for v in versions if v['created_at'] <= moment]
         held = students(
             g for g in grants if g['granted_at'] <= moment and (g['ended_at'] is None or g['ended_at'] > moment))
         enrolled = sum(claimed_at is not None and claimed_at <= moment for claimed_at in claims)
-        if any(reached(held, version, enrolled) for version in versions):
+        if in_force and reached(held, in_force[-1], enrolled):
             return 'AMBIGUOUS', 'the target appears to have been reached earlier but is not now'
     if standing and lapsed and withdrawn:
         return 'AMBIGUOUS', 'withdrawn and past its deadline with contributions never refunded'

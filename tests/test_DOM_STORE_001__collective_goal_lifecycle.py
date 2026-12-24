@@ -45,6 +45,10 @@ RECORDED = {"redeem": ["MET", "REDEEMED"], "reverse": ["MET", "REVERSED"], "dead
 REFUNDED = {"redeem": False, "reverse": True, "deadline": True}
 
 
+ORDINARY = dict(item_type="delayed", collective_goal_type=None, collective_goal_target=None,
+                collective_goal_expires_at=None, collective_goal_instance_code=None)
+
+
 def _outcomes(room, lineage):
     return sorted(e.event_type for e in CollectiveGoalEvent.query.filter_by(
         class_id=room.class_id, product_lineage_uuid=lineage))
@@ -279,13 +283,16 @@ def test_DOM_STORE_001__deleting_a_contributor_before_completion_leaves_the_goal
     assert goal_reversal_state(classroom.class_id, lineage) == "MET"
 
 
-def test_DOM_STORE_001__the_deadline_job_records_a_missed_completion_instead_of_refunding(app, classroom):
+def test_DOM_STORE_001__the_deadline_job_records_a_missed_completion_instead_of_refunding(
+    app, classroom, monkeypatch,
+):
     """What the previous release may leave behind while this one is being deployed."""
     buyers = classroom.students[:2]
     lineage, _p = _goal(classroom, buyers, collective_goal_target=3)
-    db.session.execute(sa.update(StoreProduct).where(
-        StoreProduct.product_lineage_uuid == lineage).values(collective_goal_target=2))
-    db.session.commit()
+    with monkeypatch.context() as previous_release:
+        previous_release.setattr(collective_goals, "record_goals_met", lambda class_id: None)
+        _edit(classroom, lineage, collective_goal_target=2)
+    assert _outcomes(classroom, lineage) == []
     with _after_deadline(classroom):
         run_collective_goal_expiry_job()
     assert _outcomes(classroom, lineage) == ["MET"]
@@ -322,9 +329,38 @@ def test_DOM_STORE_001__an_unresolved_goal_stays_a_goal(app, classroom, met_then
         for student in buyers:
             _delete(classroom, student)
     with pytest.raises(store_service.InvalidDefinition, match="must stay a goal"):
-        _edit(classroom, lineage, item_type="delayed", collective_goal_type=None,
-              collective_goal_target=None, collective_goal_expires_at=None,
-              collective_goal_instance_code=None)
+        _edit(classroom, lineage, **ORDINARY)
+
+
+@pytest.mark.parametrize("historical_contribution", [False, True])
+def test_DOM_STORE_001__an_old_deadline_does_not_withdraw_the_item_a_goal_became(
+    app, classroom, monkeypatch, historical_contribution,
+):
+    buyers = classroom.students[:1] if historical_contribution else []
+    lineage, _p = _goal(classroom, buyers)
+    with monkeypatch.context() as previous_release:  # it allowed this with money in the goal
+        previous_release.setattr(collective_goals, "standing_contributions", lambda *goal: [])
+        _edit(classroom, lineage, **ORDINARY)
+
+    with _after_deadline(classroom):
+        run_collective_goal_expiry_job()
+        run_collective_goal_expiry_job()
+
+    assert store_service.get_live_product(classroom.class_id, lineage).item_type == "delayed"
+    assert _balances(classroom, buyers) == [Decimal("100.00")] * len(buyers)
+    assert _outcomes(classroom, lineage) == (["EXPIRED"] if historical_contribution else [])
+
+
+def test_DOM_STORE_001__a_goal_that_cannot_be_reversed_can_still_be_redeemed(
+    client, app, classroom, monkeypatch,
+):
+    from app.services import ledger_correction_service
+    lineage, _p = _goal(classroom, classroom.students[:2])
+    monkeypatch.setattr(ledger_correction_service, "resolve_goal_purchases",
+                        lambda contributions: ledger_correction_service.GoalClassReversal(False, "No payment found."))
+    page = client.get("/admin/store").get_data(as_text=True)
+    assert f"/{lineage}" in page and "Mark as redeemed" in page and "No payment found." in page
+    assert "Reverse for class" not in page
 
 
 def test_INV_ARC_004__an_outcome_belongs_to_one_class(client, app, classroom):
@@ -654,8 +690,8 @@ def _grant(at, ended_by=None, ended_at=None, claimed=True, purchases=1, refunded
                 purchases=purchases, refunded=refunded)
 
 
-def _goal_version(target=2, kind="fixed", deadline=100, state="IN_USE"):
-    return dict(target=target, kind=kind, deadline=deadline, availability_state=state)
+def _goal_version(target=2, kind="fixed", deadline=100, state="IN_USE", created=0):
+    return dict(created_at=created, target=target, kind=kind, deadline=deadline, availability_state=state)
 
 
 @pytest.mark.parametrize("versions, grants, claims, expected", [
@@ -668,7 +704,11 @@ def _goal_version(target=2, kind="fixed", deadline=100, state="IN_USE"):
     # a contributor became unclaimed after completion
     ([_goal_version()], [_grant(5), _grant(6, claimed=False)], [1], "AMBIGUOUS"),
     # the target was raised after it had been reached
-    ([_goal_version(1), _goal_version(5)], [_grant(5)], [1], "AMBIGUOUS"),
+    ([_goal_version(1), _goal_version(5, created=6)], [_grant(5)], [1], "AMBIGUOUS"),
+    # two paid while three were needed; the target became two after one had left
+    ([_goal_version(3), _goal_version(2, created=8)], [_grant(5), _grant(6, "REVOKED", 7)], [1, 1], "UNDECIDED"),
+    # the lower target was in force while both were still in
+    ([_goal_version(3), _goal_version(2, created=7)], [_grant(5), _grant(6, "REVOKED", 8)], [1, 1], "AMBIGUOUS"),
     # money already returned while the contribution was kept
     ([_goal_version()], [_grant(5), _grant(6, refunded=True)], [1, 1], "AMBIGUOUS"),
     ([_goal_version()], [_grant(5), _grant(6, purchases=0)], [1, 1], "AMBIGUOUS"),
