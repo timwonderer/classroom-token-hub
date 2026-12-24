@@ -25,6 +25,13 @@ REVERSAL_TRANSACTION_TYPE = "REVERSAL"
 # is terminal (§3.1, §3.6): neither may be reversed.
 REVERSAL_RECORD_TYPES = frozenset({REVERSAL_TRANSACTION_TYPE, "void_item_removed"})
 
+# Both spellings of an account transfer's legs (DOM-LED-001 INV-LED-017). A
+# transfer is two rows summing to zero (INV-LED-014), so reversing one row alone
+# creates or destroys money. Transfers are not reversible (FEAT-LED-002 §VI.1).
+TRANSFER_LEG_TYPES = frozenset(
+    {"Withdrawal", "Deposit", "withdrawal", "deposit", "internal_transfer"}
+)
+
 # Entitlement types whose purchase a reversal may revoke with a refund
 # (SPEC-OPS-001 §3.4.5, §3.7.1). Reversing a purchase invalidates every
 # entitlement it paid for (§3.3): a delayed-use item (FEAT-LED-002 §I), a
@@ -242,6 +249,11 @@ def reverse_transaction(
             f"Transaction #{transaction.id} is part of a reversal and cannot be reversed."
         )
 
+    if transaction.type in TRANSFER_LEG_TYPES:
+        raise ReversalNotAuthorized(
+            f"Transaction #{transaction.id} is part of an account transfer and cannot be reversed."
+        )
+
     # Serialize every reversal with settlement and other corrections before
     # checking immutable children. The seat/economy/original lock order also
     # covers purchase debits, whose reversals are positive credits.
@@ -314,6 +326,7 @@ def reverse_transaction(
 
 __all__ = [
     "REVERSAL_TRANSACTION_TYPE",
+    "TRANSFER_LEG_TYPES",
     "ReversalNotAuthorized",
     "TransactionAlreadyReversed",
     "check_reversal_authorization",
