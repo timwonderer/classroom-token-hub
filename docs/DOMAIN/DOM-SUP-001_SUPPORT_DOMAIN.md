@@ -343,10 +343,11 @@ Constraints:
   owns the resulting transaction rows; Support owns the resolution action row.
 - An issue may reverse only the submitter's related Store purchase, and only when
   `FEAT-LED-002` §VI.1.2 permits it. The money is returned and the item is revoked
-  together; the student never keeps an item whose price was returned. The outcome
+  together; no new resolution lets the student keep an item whose price was returned. The outcome
   is terminal and preserves the original `correlation_id`. For anything else, a
   teacher manual credit is a separate new transaction. `refund_transaction` rows
-  written before version 1.12 remain as history.
+  written before version 1.12 remain as history, and their entitlements stand
+  (`SPEC-OPS-001` §3.1A).
 - `related_transaction_id` on `issue_resolution_actions` is a read-only reference to
   the Ledger domain for audit traceability. It does not transfer ledger write authority.
 - `ticket_correlation_packs` read from `actor_request_trace` and `error_events` at

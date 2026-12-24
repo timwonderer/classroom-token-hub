@@ -438,10 +438,12 @@ def _unclaim(client, student):
 
 
 def _delete(room, student):
+    from app.services.store.collective_goals import record_goals_met
     from app.utils.student_deletion import remove_student_from_teacher_scope
     db.session.expunge_all()
     with FEATContext("FEAT-IDEN-006", idempotency_key=f"auth:delete:{student.seat_id}"):
         remove_student_from_teacher_scope(student.seat_id, room.teacher_user_id, room.class_id)
+        record_goals_met(room.class_id)
     db.session.commit()
 
 

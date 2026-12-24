@@ -66,13 +66,13 @@ Normative; subordinate to `INV-CORE-000` §III.1,3–6, `INV-CORE-001` §III, VI
 
     | Operation | Provenance | Current conditions | Reversed by |
     | :--- | :--- | :--- | :--- |
-    | Store purchase | `FEAT-STOR-001` / `purchase` | Every grant is a delayed-use item, hall pass or collective-goal contribution; unused, not past its expiry (whether or not the expiry has been recorded), and with no request waiting. A contribution also follows `DOM-STORE-001` §VIII.E.5, and is not reversed on its own while its seat is unclaimed | This FEAT, or `FEAT-SUP-001` from an issue |
+    | Store purchase | `FEAT-STOR-001` / `purchase` | Every grant is a delayed-use item, hall pass or collective-goal contribution; unused, not past its expiry (whether or not the expiry has been recorded), and with no request waiting. A class-wide goal reversal instead closes any request still waiting on a contribution when it reverses that contribution. A contribution also follows `DOM-STORE-001` §VIII.E.5, and is not reversed on its own while its seat is unclaimed | This FEAT, or `FEAT-SUP-001` from an issue |
     | Teacher penalty | `FEAT-LED-006` / `penalty` | None beyond §VI.1.1 | This FEAT |
     | Manual payment | `FEAT-PROD-003` / `manual_payment`, with exactly one `manual_credit` payroll event of mechanism `TEACHER` | None beyond §VI.1.1 | `FEAT-PROD-003`, so the payroll event is reversed with the money |
 
     Everything else is final here, including automatic payroll (corrected only by interval invalidation, `FEAT-PROD-005`), platform-computed credits and insurance payouts that share the `manual_payment` type, interest, fees, transfers, obligation payments, immediate-use items and privileges. The automatic refund of an unmet collective goal at its deadline is a separate Store-domain authority (`FEAT-STOR-002`), limited to that goal's purchases.
 
-    The same decision determines whether a control is offered and whether the command proceeds; the command takes it again under lock. The Ledger boundary independently refuses a calling FEAT or an original outside this contract. Also call `DOM-OPS.check_reversal_authorization(actor_id, original_transaction_id)`.
+    The same decision determines whether a control is offered and whether the command proceeds; the command takes it again under lock. The Ledger boundary independently refuses a calling FEAT or an original whose provenance is outside this contract. It does not check the current conditions, such as use or expiry; the calling FEAT SHALL. Also call `DOM-OPS.check_reversal_authorization(actor_id, original_transaction_id)`.
 3. **Linked State Identification**: Resolve downstream Store entitlements through their owning-domain query. Any obligation-related monetary or grant provenance fails closed under `SPEC-OPS-001` §VII; it does not authorize reversal, void, or obligation status mutation.
 
 ### 2. Mutation Phase (Atomic Transaction)

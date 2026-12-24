@@ -30,7 +30,7 @@ OUTCOMES = {
     'MET': ('MET',),
     'REDEEMED': ('MET', 'REDEEMED'),
     'EXPIRED': ('EXPIRED',),
-    'UNDECIDED': (),  # still open, or lapsed and left for the hourly deadline job
+    'UNDECIDED': (),  # still open, or lapsed with nothing left to settle
     'AMBIGUOUS': None,
 }
 
@@ -156,9 +156,10 @@ def _classify(versions, grants, claims, now):
         enrolled = sum(claimed_at is not None and claimed_at <= moment for claimed_at in claims)
         if in_force and reached(held, in_force[-1], enrolled):
             return 'AMBIGUOUS', 'the target appears to have been reached earlier but is not now'
-    if standing and lapsed and withdrawn:
-        return 'AMBIGUOUS', 'withdrawn and past its deadline with contributions never refunded'
-    return 'UNDECIDED', 'open, or lapsed and awaiting the deadline job'
+    if standing and lapsed:
+        # A contributor deleted before the deadline leaves no trace, so this may have been met.
+        return 'AMBIGUOUS', 'past its deadline with contributions never refunded'
+    return 'UNDECIDED', 'still open, or past its deadline with nothing left to settle'
 
 
 def upgrade():

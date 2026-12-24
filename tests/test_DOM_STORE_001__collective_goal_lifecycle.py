@@ -475,12 +475,12 @@ def test_DOM_STORE_001__a_goal_that_cannot_be_reversed_can_still_be_redeemed(
     assert "Reverse for class" not in page
 
 
-@pytest.mark.parametrize("action", ["redeem", "deadline"])
+@pytest.mark.parametrize("action", ["redeem", "reverse", "deadline"])
 def test_DOM_STORE_001__settling_a_goal_closes_its_old_redemption_requests(client, app, classroom, action):
     """Students could once ask to use a contribution; such a request must not outlive it."""
     from app.feats.entitlement_lifecycle_feat import execute_use_item_request
     from app.services.redemption_query_service import get_pending_redemption_count, list_resolved_redemptions
-    buyers = classroom.students[:2 if action == "redeem" else 1]
+    buyers = classroom.students[:1 if action == "deadline" else 2]
     lineage, _p = _goal(classroom, buyers)
     grant = EntitlementEvent.query.filter_by(target_seat_id=buyers[0].seat_id, event_type="GRANTED").one()
     execute_use_item_request(
@@ -684,6 +684,42 @@ def test_DOM_IDEN_002__unclaim_racing_a_class_decision_never_loses_a_settlement(
     assert _goal_events(classroom, lineage, ENDED[action]) == 2
     assert get_available_balance(leaver.seat_id, classroom.class_id, "checking") == (
         Decimal("100.00") if REFUNDED[action] else Decimal("95.00"))
+
+
+def test_DOM_IDEN_002__an_unclaimed_students_old_request_does_not_block_the_class_refund(client, app, classroom):
+    from app.feats.entitlement_lifecycle_feat import execute_use_item_request
+    from app.services.redemption_query_service import get_pending_redemption_count
+    leaver, stayer = classroom.students[:2]
+    lineage, _p = _goal(classroom, [leaver, stayer])
+    grant = EntitlementEvent.query.filter_by(target_seat_id=leaver.seat_id, event_type="GRANTED").one()
+    execute_use_item_request(
+        class_id=classroom.class_id, seat_id=leaver.seat_id, entitlement_id=grant.entitlement_id,
+        action_payload={"action": "REQUEST"}, idempotency_key="goal:unclaimed-request")
+    db.session.commit()
+    _unclaim(client, leaver)
+    _decide(classroom, lineage, "reverse")
+    assert _balances(classroom, [stayer]) == [Decimal("100.00")]
+    _reclaim(classroom, leaver)
+    run_collective_goal_expiry_job()
+    assert _balances(classroom, [leaver]) == [Decimal("100.00")]
+    assert get_pending_redemption_count(classroom.class_id) == 0
+
+
+@pytest.mark.parametrize("holdout_first", [True, False])
+def test_DOM_STORE_001__bulk_deletion_judges_the_goal_by_the_class_it_leaves(
+    client, app, classroom, holdout_first,
+):
+    """Removing the holdout first must not make the goal met on the way to an empty class."""
+    by_seat = sorted(classroom.students, key=lambda s: s.seat_id)
+    holdout, payer = (by_seat[0], by_seat[1]) if holdout_first else (by_seat[1], by_seat[0])
+    lineage, _p = _goal(classroom, [payer], collective_goal_type="whole_class")
+    for other in by_seat[2:]:
+        _unclaim(client, other)
+    response = client.post("/admin/students/bulk-delete", json=dict(
+        student_ids=[holdout.seat_id, payer.seat_id], gate_phrase="DELETE STUDENTS",
+        gate_countdown_seconds=30, gate_hold_seconds=10))
+    assert response.status_code == 200, response.get_data(as_text=True)
+    assert _outcomes(classroom, lineage) == []
 
 
 def test_DOM_STORE_001__resolving_an_old_request_locks_the_seat_before_the_request(app, classroom):
@@ -932,9 +968,10 @@ def _goal_version(target=2, kind="fixed", deadline=100, state="IN_USE", created=
     ([_goal_version(3)], [_grant(5, "CONSUMED", 8)], [1], "AMBIGUOUS"),
     # an unresolved refund: one expired, one still held
     ([_goal_version(3, deadline=10)], [_grant(5, "EXPIRED", 11), _grant(6)], [1, 1], "AMBIGUOUS"),
-    # withdrawn, lapsed, money never returned; the same goal still listed is the job's to refund
+    # past the deadline with money still in it: a deleted contributor would have left no trace
     ([_goal_version(3, deadline=10, state="RETIRED")], [_grant(5)], [1], "AMBIGUOUS"),
-    ([_goal_version(3, deadline=10)], [_grant(5)], [1], "UNDECIDED"),
+    ([_goal_version(3, deadline=10)], [_grant(5)], [1], "AMBIGUOUS"),
+    ([_goal_version(3, deadline=10)], [_grant(5, "REVOKED", 7)], [1], "UNDECIDED"),
     # met, then withdrawn: whether the class got its reward is not recorded anywhere
     ([_goal_version(state="RETIRED")], [_grant(5), _grant(6)], [1, 1], "AMBIGUOUS"),
     # two units held by one student are one contributor: now, earlier, and when redeemed

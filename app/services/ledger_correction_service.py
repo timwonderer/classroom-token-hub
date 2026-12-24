@@ -196,7 +196,9 @@ def resolve_purchase_resolution_eligibility(
         ended_entitlement_ids, entitlement_past_expiry, entitlements_with_pending_action,
     )
 
-    waiting = entitlements_with_pending_action(
+    # Settling a goal for the class closes its waiting requests itself, so one
+    # student's old request, or an unclaimed student's, cannot block everyone.
+    waiting = not for_whole_class and entitlements_with_pending_action(
         transaction.class_id, [grant.entitlement_id for grant in grants]
     )
     if waiting:
@@ -284,6 +286,8 @@ def resolve_goal_purchases(contributions) -> GoalClassReversal:
         ).all()
         if len(charges) != 1:
             return GoalClassReversal(False, "A contribution to this goal has no traceable payment.")
+        if charges[0].id in purchases:
+            continue  # the first of its units already checked them all
         decision = resolve_purchase_resolution_eligibility(charges[0], for_whole_class=True)
         if not decision.eligible:
             return GoalClassReversal(False, decision.reason)

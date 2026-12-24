@@ -18,8 +18,9 @@ from tests.dom.prod.test_attendance_invalidation_command import _args, _paid_sou
 from tests.dom.prod.test_attendance_invalidation_lineage import _sources
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def _historical_recovery(monkeypatch):
+    """Recoveries of automatic payroll recorded before FEAT-PROD-003 v1.9 still bound the shared cap."""
     allow_historical_payroll_recovery(monkeypatch)
 
 
@@ -142,6 +143,7 @@ def test_payroll_and_unpaid_invalidation_serialize_same_source(app, monkeypatch,
         assert AttendanceIntervalInvalidation.query.count()==1
 
 
+@pytest.mark.usefixtures('_historical_recovery')
 @pytest.mark.parametrize('first_kind', ['interval', 'payment'])
 def test_full_and_interval_recovery_race_cannot_overrecover(app, monkeypatch, first_kind):
     _,ctx,target,pairs,event = _paid_sources(app)
@@ -167,6 +169,7 @@ def test_full_and_interval_recovery_race_cannot_overrecover(app, monkeypatch, fi
         command.preview_payroll_recovery(ctx=ctx,payroll_event_id=event_id)
 
 
+@pytest.mark.usefixtures('_historical_recovery')
 @pytest.mark.parametrize('first_kind', ['interval', 'residual'])
 def test_partial_then_residual_and_remaining_interval_race_counts_pending(app, monkeypatch, first_kind):
     _,ctx,target,pairs,event = _paid_sources(app)

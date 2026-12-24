@@ -250,8 +250,11 @@ def revoke_reversed_purchase(
     # either way, so the capability reads identically. What differs is the
     # cause, and INV-OPS-002 requires the cause to stay recoverable — hence the
     # reversed transaction is named in the payload rather than the state.
+    from app.feats.entitlement_lifecycle_feat import close_goal_request
     revoke_reversed_purchase_grants(
         grants,
+        # Only a goal reversed for the class can still have a request waiting here.
+        request_facts={grant.entitlement_id: close_goal_request(grant) for grant in grants},
         reversed_transaction_id=tx.id,
         reason=reason,
         actor_seat_id=actor_seat_id,
