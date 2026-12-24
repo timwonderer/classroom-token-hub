@@ -12,3 +12,6 @@ beautifulsoup4==4.15.0
 # 2.10 is the last 3.10-compatible version. Only tests parse HTML.
 soupsieve==2.10; python_full_version < "3.11.5"
 soupsieve==4.1.1; python_full_version >= "3.11.5"
+# The app no longer uses this. Tests that replay releases from before #2013 run
+# their archived source, which imports it.
+passwordless==2.0.0
