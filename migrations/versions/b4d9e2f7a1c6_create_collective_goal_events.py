@@ -111,13 +111,14 @@ def _classify(versions, grants, claims, now):
     standing = [g for g in grants if g['ended_by'] in (None, 'CONSUMED')]
     # The first deadline to pass while its version was in force decided the goal. The
     # previous release let a teacher extend it afterwards, which revives nothing. A goal
-    # that had become an ordinary item by then is decided only if it already held money.
+    # that had become an ordinary item by then is decided only if it held money at that moment.
     next_goal_at = [v['created_at'] for v in versions[1:]] + [now]
     deadline = next((
         v['deadline'] for v, until in zip(versions, next_goal_at)
         if v['deadline'] is not None and v['deadline'] <= until and (
             v['superseded_at'] is None or v['deadline'] <= v['superseded_at']
-            or any(g['granted_at'] < v['deadline'] for g in standing))
+            or any(g['granted_at'] < v['deadline'] and (g in standing or g['ended_at'] >= v['deadline'])
+                   for g in grants))
     ), None)
     withdrawn = newest['availability_state'] == 'RETIRED'
     consumed = [g for g in standing if g['ended_by'] == 'CONSUMED']

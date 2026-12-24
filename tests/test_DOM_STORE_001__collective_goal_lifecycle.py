@@ -1063,6 +1063,11 @@ def _goal_version(target=2, kind="fixed", deadline=100, state="IN_USE", created=
     ([_goal_version(deadline=10, superseded=8), _goal_version(created=12)], [_grant(15), _grant(16)], [1, 1], "MET"),
     ([_goal_version(3, deadline=10, superseded=8), _goal_version(2, created=12)], [_grant(5), _grant(16)],
      [1, 1], "AMBIGUOUS"),
+    # that money counts if it was refunded only after the deadline, not if it had left before
+    ([_goal_version(3, deadline=10, superseded=8), _goal_version(2, created=12)],
+     [_grant(5, "REVOKED", 11), _grant(15), _grant(16)], [1, 1, 1], "AMBIGUOUS"),
+    ([_goal_version(3, deadline=10, superseded=8), _goal_version(2, created=12)],
+     [_grant(5, "REVOKED", 7), _grant(15), _grant(16)], [1, 1, 1], "MET"),
     # refunded, then put back on sale with a new deadline
     ([_goal_version(deadline=10), _goal_version(created=12)], [_grant(5, "EXPIRED", 11)], [1], "AMBIGUOUS"),
     ([], [_grant(5)], [1], "AMBIGUOUS"),
