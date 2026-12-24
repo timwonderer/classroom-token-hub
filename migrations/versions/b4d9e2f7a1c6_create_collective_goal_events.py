@@ -5,8 +5,9 @@ inferred from its contributors, so deleting or unclaiming them could change it.
 
 Existing goals are classified by ``classify_goals`` from their products,
 entitlement events, purchases and seats. A goal whose history has one reading
-receives the matching rows. If any goal does not, nothing is applied and the
-upgrade stops, naming it: an owner decides, not this migration. Run
+receives the matching rows, and a finished one still listed is withdrawn from
+sale. If any goal does not, nothing is applied and the upgrade stops, naming it:
+an owner decides, not this migration. Run
 ``scripts/reconcile_collective_goals.py`` first; it reports the same
 classification without writing. No entitlement, Ledger or seat row is changed.
 
@@ -210,6 +211,13 @@ def upgrade():
                 sa.text(f"INSERT INTO {TABLE} (class_id, product_lineage_uuid, event_type, recorded_at, "
                         "correlation_id) VALUES (:c, :l, :e, now(), :r)"),
                 {'c': class_id, 'l': lineage, 'e': event_type, 'r': f'migration:{revision}'})
+        if kind in ('REDEEMED', 'EXPIRED'):
+            # Finished, so it leaves the Store, as the application does when it records these.
+            conn.execute(
+                sa.text("UPDATE store_products SET availability_state = 'RETIRED', retired_at = now() "
+                        "WHERE class_id = :c AND product_lineage_uuid = :l AND item_type = 'collective' "
+                        "AND availability_state != 'RETIRED'"),
+                {'c': class_id, 'l': lineage})
         print(f"✅ Goal {lineage}: {kind} ({reason})")
 
 

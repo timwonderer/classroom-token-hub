@@ -116,7 +116,10 @@ def expire_lapsed_collective_goal(
     if not outcomes:
         # The version may have been replaced, with a later deadline, while this waited.
         product = collective_goals.newest_goal_version(class_id, lineage_uuid)
-        if collective_goals.goal_became_another_item(class_id, lineage_uuid) and not open_grants:
+        if (
+            collective_goals.goal_became_another_item(class_id, lineage_uuid)
+            and not collective_goals.standing_contributions(class_id, lineage_uuid)
+        ):
             return result
         if not collective_goals.goal_has_lapsed(product):
             # A withdrawn goal cannot be redeemed, so it is never met: it is refunded.

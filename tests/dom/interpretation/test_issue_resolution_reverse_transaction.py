@@ -108,11 +108,12 @@ def test_DOM_SUP_001__refund_and_keep_the_item_is_refused(client, app):
     classroom, student, issue, tx = issue_reverse_success_state(client, app)
     before = Transaction.query.count()
 
-    client.post(
+    response = client.post(
         f"/admin/issues/{make_opaque_ref('issue', issue.id)}/resolve",
         data={"action_type": "refund_transaction"},
-        follow_redirects=False,
+        follow_redirects=True,
     )
+    assert "Please select a valid resolution action." in response.get_data(as_text=True)
 
     db.session.refresh(tx)
     db.session.refresh(issue)

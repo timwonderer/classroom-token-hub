@@ -120,7 +120,11 @@ def _lock_pending_action(pending_action: PendingAction) -> PendingAction:
     return locked
 
 
-def _lock_unresolved(pending_action: PendingAction, entitlement: Any) -> PendingAction:
+def _lock_unresolved(pending_action: PendingAction, entitlement: Any, ctx: Any) -> PendingAction:
+    from app.services.ledger_recovery_service import lock_ledger_seats
+
+    # Seats before the request, the order settling a goal takes them, so the two cannot deadlock.
+    lock_ledger_seats(entitlement.class_id, {entitlement.target_seat_id, ctx.seat_id})
     pending_action = _lock_pending_action(pending_action)
     payload = pending_action.payload or {}
     if payload.get("outcome") or payload.get("kind"):
@@ -154,7 +158,7 @@ def execute_approve_redemption(
     from app.services.entitlement_service import consume_entitlement
     from app.services.redemption_query_service import APPROVAL_SOURCE
 
-    pending_action = _lock_unresolved(pending_action, entitlement)
+    pending_action = _lock_unresolved(pending_action, entitlement, ctx)
     if store_item.item_type == "collective":
         raise ValueError("A goal is redeemed for the whole class from the Store page.")
     if store_item.item_type == "hall_pass":
@@ -235,6 +239,7 @@ def settle_goal_redemption(
 
 def _consume_goal_contributions(grants, *, actor_seat_id: int) -> None:
     from app.services.entitlement_service import consume_entitlement
+    from app.services.redemption_query_service import GOAL_REDEMPTION_SOURCE
 
     for grant in grants:
         consume_entitlement(
@@ -246,7 +251,7 @@ def _consume_goal_contributions(grants, *, actor_seat_id: int) -> None:
             entitlement_type=grant.entitlement_type,
             acquisition_type=grant.acquisition_type,
             correlation_id=grant.correlation_id,
-            payload={"source": "class_goal_redemption", "item_type": "collective",
+            payload={"source": GOAL_REDEMPTION_SOURCE, "item_type": "collective",
                      **close_goal_request(grant)},
         )
 
@@ -294,7 +299,7 @@ def execute_deny_redemption(
     from app.services.entitlement_service import revoke_entitlement
     from app.services.redemption_query_service import DENIAL_SOURCE
 
-    pending_action = _lock_unresolved(pending_action, entitlement)
+    pending_action = _lock_unresolved(pending_action, entitlement, ctx)
     if store_item.item_type == "hall_pass":
         raise ValueError("Hall-pass requests are resolved from the Hall Passes page.")
 
@@ -338,7 +343,7 @@ def execute_return_redemption(
     the pending action on resolution. A returned request therefore leaves no
     durable record of its own.
     """
-    pending_action = _lock_unresolved(pending_action, entitlement)
+    pending_action = _lock_unresolved(pending_action, entitlement, ctx)
     db.session.delete(pending_action)
     db.session.flush()
 

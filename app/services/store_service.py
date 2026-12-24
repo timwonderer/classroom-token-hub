@@ -324,10 +324,11 @@ def supersede_product(
     complete it, and records that outcome in the same transaction.
     """
     goal_terms_changed = False
-    if current.item_type == 'collective':
+    if 'collective' in (current.item_type, definition.get('item_type')):
         from app.services.ledger_recovery_service import lock_recovery_scope
         from app.services.store.collective_goals import (
-            GOAL_MET, goal_has_lapsed, goal_reversal_state, record_goals_met, standing_contributions,
+            GOAL_MET, goal_has_lapsed, goal_outcomes, goal_reversal_state, newest_goal_version,
+            record_goals_met, standing_contributions,
         )
 
         lock_recovery_scope(current.class_id, actor_seat_id)
@@ -340,9 +341,14 @@ def supersede_product(
             goal_reversal_state(*goal) == GOAL_MET or standing_contributions(*goal)
         ):
             raise InvalidDefinition("this goal has been met or has contributions, so it must stay a goal")
+        # Compared with the last goal version: an item that used to be a goal
+        # cannot become one again to escape the deadline that decided it.
+        last = newest_goal_version(*goal)
         if (
-            goal_terms_changed and definition.get('item_type') == 'collective'
-            and goal_has_lapsed(current) and goal_reversal_state(*goal) != GOAL_MET
+            goal_terms_changed and definition.get('item_type') == 'collective' and last is not None
+            and goal_reversal_state(*goal) != GOAL_MET
+            and (goal_outcomes(current.class_id, [current.product_lineage_uuid]) or (
+                goal_has_lapsed(last) and (current is last or standing_contributions(*goal))))
         ):
             raise InvalidDefinition(
                 "this goal's deadline has passed, so its target and deadline can't be changed. "

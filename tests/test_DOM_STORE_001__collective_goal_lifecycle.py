@@ -399,9 +399,7 @@ def test_DOM_STORE_001__an_old_deadline_does_not_withdraw_the_item_a_goal_became
 ):
     buyers = classroom.students[:1] if historical_contribution else []
     lineage, _p = _goal(classroom, buyers)
-    with monkeypatch.context() as previous_release:  # it allowed this with money in the goal
-        previous_release.setattr(collective_goals, "standing_contributions", lambda *goal: [])
-        _edit(classroom, lineage, **ORDINARY)
+    _once_a_goal(classroom, lineage, monkeypatch)
 
     with _after_deadline(classroom):
         run_collective_goal_expiry_job()
@@ -410,6 +408,59 @@ def test_DOM_STORE_001__an_old_deadline_does_not_withdraw_the_item_a_goal_became
     assert store_service.get_live_product(classroom.class_id, lineage).item_type == "delayed"
     assert _balances(classroom, buyers) == [Decimal("100.00")] * len(buyers)
     assert _outcomes(classroom, lineage) == (["EXPIRED"] if historical_contribution else [])
+
+
+def _once_a_goal(room, lineage, monkeypatch):
+    """The previous release let a goal holding money become an ordinary item."""
+    with monkeypatch.context() as previous_release:
+        previous_release.setattr(collective_goals, "standing_contributions", lambda *goal: [])
+        _edit(room, lineage, **ORDINARY)
+
+
+def _goal_again(days):
+    return dict(item_type="collective", collective_goal_type="fixed", collective_goal_target=1,
+                collective_goal_instance_code="AGAIN1",
+                collective_goal_expires_at=temporal.calendar_days_later(temporal.now(), days))
+
+
+def test_DOM_STORE_001__a_converted_goal_expires_for_the_class_while_its_contributor_is_unclaimed(
+    client, app, classroom, monkeypatch,
+):
+    leaver = classroom.students[0]
+    lineage, _p = _goal(classroom, [leaver])
+    _once_a_goal(classroom, lineage, monkeypatch)
+    _unclaim(client, leaver)
+    before = _seat_rows(leaver.seat_id)
+    with _after_deadline(classroom):
+        run_collective_goal_expiry_job()
+        assert _outcomes(classroom, lineage) == ["EXPIRED"]
+        assert _seat_rows(leaver.seat_id) == before
+        _reclaim(classroom, leaver)
+        run_collective_goal_expiry_job()
+    assert _balances(classroom, [leaver]) == [Decimal("100.00")]
+
+
+def test_DOM_STORE_001__an_item_turned_back_into_a_goal_is_met_with_the_edit(app, classroom, monkeypatch):
+    lineage, _p = _goal(classroom, classroom.students[:1])
+    _once_a_goal(classroom, lineage, monkeypatch)
+    _edit(classroom, lineage, **_goal_again(20))
+    assert _outcomes(classroom, lineage) == ["MET"]
+    assert not _try_buy(classroom, classroom.students[1], lineage).success
+
+
+@pytest.mark.parametrize("already_expired", [False, True])
+def test_DOM_STORE_001__turning_an_item_back_into_a_goal_cannot_undo_its_deadline(
+    app, classroom, monkeypatch, already_expired,
+):
+    lineage, _p = _goal(classroom, classroom.students[:1])
+    _once_a_goal(classroom, lineage, monkeypatch)
+    with _after_deadline(classroom):
+        if already_expired:
+            run_collective_goal_expiry_job()
+        with pytest.raises(store_service.InvalidDefinition, match="deadline has passed"):
+            _edit(classroom, lineage, **_goal_again(20))
+        run_collective_goal_expiry_job()
+    assert _outcomes(classroom, lineage) == ["EXPIRED"]
 
 
 def test_DOM_STORE_001__a_goal_that_cannot_be_reversed_can_still_be_redeemed(
@@ -428,7 +479,7 @@ def test_DOM_STORE_001__a_goal_that_cannot_be_reversed_can_still_be_redeemed(
 def test_DOM_STORE_001__settling_a_goal_closes_its_old_redemption_requests(client, app, classroom, action):
     """Students could once ask to use a contribution; such a request must not outlive it."""
     from app.feats.entitlement_lifecycle_feat import execute_use_item_request
-    from app.services.redemption_query_service import get_pending_redemption_count
+    from app.services.redemption_query_service import get_pending_redemption_count, list_resolved_redemptions
     buyers = classroom.students[:2 if action == "redeem" else 1]
     lineage, _p = _goal(classroom, buyers)
     grant = EntitlementEvent.query.filter_by(target_seat_id=buyers[0].seat_id, event_type="GRANTED").one()
@@ -444,6 +495,10 @@ def test_DOM_STORE_001__settling_a_goal_closes_its_old_redemption_requests(clien
     ended = EntitlementEvent.query.filter_by(
         entitlement_id=grant.entitlement_id, event_type=ENDED[action]).one()
     assert ended.payload["details"] == "Friday please"
+    # Only the student who asked has a request to show in the teacher's history.
+    history = list_resolved_redemptions(classroom.class_id)
+    assert [(v.seat_id, v.outcome, v.student_note) for v in history] == (
+        [(buyers[0].seat_id, "APPROVED", "Friday please")] if action == "redeem" else [])
 
 
 def test_INV_ARC_004__an_outcome_belongs_to_one_class(client, app, classroom):
@@ -608,6 +663,37 @@ def test_DOM_IDEN_002__unclaim_racing_a_class_decision_never_loses_a_settlement(
         Decimal("100.00") if REFUNDED[action] else Decimal("95.00"))
 
 
+def test_DOM_STORE_001__denying_an_old_request_locks_the_seat_before_the_request(app, classroom):
+    """Settling a goal takes seat then request; the opposite order here could deadlock with it."""
+    from app.feats.entitlement_lifecycle_feat import execute_deny_redemption, execute_use_item_request
+    from app.models import PendingAction
+    buyer = classroom.students[0]
+    lineage, _p = _goal(classroom, [buyer])
+    grant = EntitlementEvent.query.filter_by(target_seat_id=buyer.seat_id, event_type="GRANTED").one()
+    execute_use_item_request(
+        class_id=classroom.class_id, seat_id=buyer.seat_id, entitlement_id=grant.entitlement_id,
+        action_payload={"action": "REQUEST"}, idempotency_key="goal:deny-order")
+    db.session.commit()
+    locked = []
+
+    def record(_conn, _cursor, statement, *_rest):
+        if "FOR UPDATE" in statement:
+            locked.append("request" if "FROM pending_actions" in statement else
+                          "seat" if "FROM seats" in statement else "other")
+
+    engine = db.engine
+    sa.event.listen(engine, "before_cursor_execute", record)
+    try:
+        execute_deny_redemption(
+            entitlement=grant, store_item=_version(lineage),
+            pending_action=PendingAction.query.filter_by(entitlement_id=grant.entitlement_id).one(),
+            ctx=_teacher(classroom), idempotency_key="goal:deny")
+    finally:
+        sa.event.remove(engine, "before_cursor_execute", record)
+    db.session.commit()
+    assert "seat" in locked and locked.index("seat") < locked.index("request")
+
+
 def _elsewhere(app, command):
     """Run a command to commit in its own session while this one keeps its state."""
     def run():
@@ -755,6 +841,29 @@ def test_SOP_DB_003__migration_records_each_provable_outcome(app, classroom, mon
         (met, "MET"), (redeemed, "MET"), (redeemed, "REDEEMED"), (expired, "EXPIRED")}
     assert still_open not in {lineage for lineage, _event in _migrate(monkeypatch)}
     assert (EntitlementEvent.query.count(), Transaction.query.count()) == counts
+
+
+def test_SOP_DB_003__migration_withdraws_a_finished_goal_still_on_sale(app, classroom, monkeypatch):
+    """Redeeming each student one by one, as before, never took the goal off the Store."""
+    a, b = classroom.students[:2]
+    redeemed, _p = _goal(classroom, [a, b])
+    met, _p = _goal(classroom, [a, b])
+    _redeem(classroom, redeemed)
+    relist = ("UPDATE store_products SET availability_state = 'IN_USE', retired_at = NULL "
+              "WHERE product_lineage_uuid = :l", {"l": redeemed})
+    states = {}
+    real = MIGRATION.downgrade
+
+    def look_then_downgrade():
+        states.update(MIGRATION.op.get_bind().execute(sa.text(
+            "SELECT product_lineage_uuid, availability_state || (retired_at IS NOT NULL)::text "
+            "FROM store_products")).all())
+        real()
+
+    monkeypatch.setattr(MIGRATION, "downgrade", look_then_downgrade)
+    _migrate(monkeypatch, relist)
+    assert states[redeemed] == "RETIREDtrue"
+    assert states[met] == "IN_USEfalse"
 
 
 def test_SOP_DB_003__migration_stops_before_any_change_on_an_ambiguous_goal(app, classroom, monkeypatch):

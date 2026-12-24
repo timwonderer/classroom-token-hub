@@ -663,7 +663,7 @@ def run_collective_goal_expiry_job():
                     continue
             elif (
                 collective_goals.goal_became_another_item(class_id, lineage)
-                and not collective_goals.unsettled_contributions(class_id, lineage)
+                and not collective_goals.standing_contributions(class_id, lineage)
             ):
                 continue
             elif not collective_goals.goal_has_lapsed(product) and (
