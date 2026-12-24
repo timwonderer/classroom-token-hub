@@ -246,8 +246,25 @@ def _consume_goal_contributions(grants, *, actor_seat_id: int) -> None:
             entitlement_type=grant.entitlement_type,
             acquisition_type=grant.acquisition_type,
             correlation_id=grant.correlation_id,
-            payload={"source": "class_goal_redemption", "item_type": "collective"},
+            payload={"source": "class_goal_redemption", "item_type": "collective",
+                     **close_goal_request(grant)},
         )
+
+
+def close_goal_request(grant) -> dict[str, Any]:
+    """Delete the redemption request a contribution may still have; return its facts.
+
+    Students can no longer ask to use a contribution, but older requests remain
+    (DOM-STORE-001 §VII.B). A domain command, called inside the settling FEAT.
+    """
+    from app.services.entitlement_read_service import pending_action_for_entitlement
+
+    request = pending_action_for_entitlement(grant.entitlement_id)
+    if request is None:
+        return {}
+    facts = _request_facts(request)
+    db.session.delete(request)
+    return facts
 
 
 @requires_feat_context("FEAT-STOR-002")

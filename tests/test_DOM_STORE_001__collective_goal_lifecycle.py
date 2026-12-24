@@ -363,6 +363,28 @@ def test_DOM_STORE_001__a_goal_that_cannot_be_reversed_can_still_be_redeemed(
     assert "Reverse for class" not in page
 
 
+@pytest.mark.parametrize("action", ["redeem", "deadline"])
+def test_DOM_STORE_001__settling_a_goal_closes_its_old_redemption_requests(client, app, classroom, action):
+    """Students could once ask to use a contribution; such a request must not outlive it."""
+    from app.feats.entitlement_lifecycle_feat import execute_use_item_request
+    from app.services.redemption_query_service import get_pending_redemption_count
+    buyers = classroom.students[:2 if action == "redeem" else 1]
+    lineage, _p = _goal(classroom, buyers)
+    grant = EntitlementEvent.query.filter_by(target_seat_id=buyers[0].seat_id, event_type="GRANTED").one()
+    execute_use_item_request(
+        class_id=classroom.class_id, seat_id=buyers[0].seat_id, entitlement_id=grant.entitlement_id,
+        action_payload={"action": "REQUEST", "details": "Friday please"}, idempotency_key="goal:old-request")
+    db.session.commit()
+    assert get_pending_redemption_count(classroom.class_id) == 1
+
+    _decide(classroom, lineage, action)
+
+    assert get_pending_redemption_count(classroom.class_id) == 0
+    ended = EntitlementEvent.query.filter_by(
+        entitlement_id=grant.entitlement_id, event_type=ENDED[action]).one()
+    assert ended.payload["details"] == "Friday please"
+
+
 def test_INV_ARC_004__an_outcome_belongs_to_one_class(client, app, classroom):
     lineage, _p = _goal(classroom, classroom.students[:2])
     other = initialize_as_teacher("biology_block_a", client, app)

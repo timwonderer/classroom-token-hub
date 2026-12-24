@@ -101,6 +101,8 @@ An entitlement type may lawfully support multiple `CONSUMED` events when its lif
 
 A teacher redeems a met collective goal for the whole class (`DOM-STORE-001` §VIII.E.5). In one transaction, holding the seat lock of every contributor it will settle and then the class lock, this FEAT SHALL confirm the goal is met and not yet redeemed or reversed, record `REDEEMED` for the class, record `CONSUMED` for every claimed contributor, and retire the product, or do nothing. It writes nothing on an unclaimed seat. After such a seat is claimed again, this FEAT SHALL record its `CONSUMED` once, under the recorded outcome. No individual student may request or be given a separate redemption.
 
+A redemption request still waiting on a contribution is closed when that contribution is consumed or expired, and its facts are kept on the terminal event (`DOM-STORE-001` §VII.B).
+
 ## VII. Cross-Domain Consumption
 
 When exercising the entitlement produces an authoritative event owned by another domain, this FEAT SHALL NOT create a Store-owned `CONSUMED` event for the same exercise.

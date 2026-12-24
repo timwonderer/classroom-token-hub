@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 
 from app.extensions import db
 from app.feats.base import requires_feat_context
+from app.feats.entitlement_lifecycle_feat import close_goal_request
 from app.services.tlcp import class_log_ref
 from app.utils.helpers import loggable_token
 from app.models import EntitlementEvent, StoreProduct, Transaction
@@ -186,6 +187,7 @@ def expire_lapsed_collective_goal(
                     # amount is the Ledger's truth and is deliberately not
                     # duplicated here (DOM-STORE-001 §VII.A).
                     "refunded_transaction_id": covering_tx.id,
+                    **close_goal_request(grant),
                 },
             )
             result.entitlements_expired += 1
