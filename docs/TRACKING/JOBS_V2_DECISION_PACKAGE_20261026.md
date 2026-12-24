@@ -2,9 +2,8 @@
 
 Date: October 25, 2026. Consolidated December 23, 2026 against `main` at `45c241af1`.
 
-Status: **Design A approved. Rulings A–D and F–N are ratified. Ruling E (audit) is conditionally
-approved; its four questions are answered in §3 and await the owner's final ratification. No
-implementation, migration, feature enablement or merge is authorized.**
+Status: **Design A approved. Rulings A–N are ratified; E with the limits in §3. No implementation,
+migration, feature enablement or merge is authorized.**
 
 This is an informative tracking document (SOP-DOC-000 §V). It records the owner's rulings and where
 each one is written. Where it and a governing document differ, the governing document wins.
@@ -43,7 +42,7 @@ hold a submission and revision history, and Store does not own the outcome of us
 | **B** | Releasing a retired posting's contracts is one append-only decision for the posting family, made with the retirement. It holds whatever the Seat's claim state. Deposits return once, while the Seat is claimed | DOM-JOB-001 §V.3, §IX; FEAT-JOB-001 §VII.4 |
 | **C** | That release never closes submitted or returned work. Work returned for revision keeps its terms and deadline; if it lapses, the full deposit returns, without a payout or a default | DOM-JOB-001 §VI.4, §IX |
 | **D** | Students never receive Jobs text recorded before the Seat's current claim. Terms, deadlines, money and outcomes stay with the Seat. The teacher keeps access, labelled. The notice does not say whether someone else held the Seat | DOM-JOB-001 §XI |
-| **E** | Tampering is detected through the existing audit chain, and a mismatch stops the command before money moves. **Conditional; see §3** | DOM-JOB-001 §XII; DOM-OPS-002 §2.6, §5.4, §6.2D, §6.3 |
+| **E** | Tampering is detected through the existing audit chain, and a mismatch stops the command before money moves. Ratified with the limits in §3, which must be stated wherever this is described: it makes tampering evident within its threat model and is not tamper-proofing | DOM-JOB-001 §XII; DOM-OPS-002 §2.6, §5.4, §6.2D, §6.3 |
 | **F** | A teacher may release one submitted or returned contract without pay, with a written explanation and a full deposit return. It does not count as a student's request. No bulk action can do this | DOM-JOB-001 §VI.5 |
 | **G** | Quotas, rejection counts and release counts use the periods in A. A late decision belongs to the period of acceptance | DOM-JOB-001 §VIII.2 |
 | **H** | The version governing the current cycle supplies every gate. Accepted terms never change. Edits do not reset limits already used | DOM-JOB-001 §VII.1 |
@@ -53,6 +52,15 @@ hold a submission and revision history, and Store does not own the outcome of us
 | **L** | Disabling Jobs stops new postings and acceptances only | DOM-JOB-001 §X.5 |
 | **M** | Destroying a student may free a spot. No record is kept to prevent it | DOM-JOB-001 §VIII.3 |
 | **N** | Contracts on unclaimed Seats use spots. The count is accurate and says nothing about them | DOM-JOB-001 §VIII.5 |
+
+**Audit rulings that followed (also December 23):**
+
+| Subject | Ruling | Written in |
+|---|---|---|
+| Evidence before deletion | Approved. Evidence and deletion commit or roll back together; no principal identity is kept | DOM-OPS-002 §2.6 |
+| What is registered | Postings and release decisions, as well as contracts and events | DOM-OPS-002 §5.4 |
+| Posting text | No secret needed, provided retained audit data cannot expose student information. **The check failed, so posting text has one**; see §3 | DOM-JOB-001 §XII.3; DOM-POL-001A §V.G |
+| New exploits | Anything that materially undermines financial integrity is escalated separately | — |
 
 ### 2.2 Earlier rulings still in force
 
@@ -96,12 +104,24 @@ Altered text, a swapped policy or Seat, a deleted final or middle event, an inse
 reordered events were each detected by both the per-contract and the nightly check. The per-contract
 check took 1.9 ms with 2,005 events in the chain; the nightly chain walk took 0.035 s.
 
+Three further checks followed the owner's audit rulings:
+
+- **Posting text without a secret can be exposed.** A posting's family identifier survives as the key
+  of its release decision. After a class was destroyed, that identifier, the audit records and a
+  correct guess of the wording and terms confirmed "Help Maria catch up" at once. Without a release
+  decision the guess failed, but only because the identifier happened to be gone. With `text_nonce`
+  it failed in both cases. Postings therefore reuse the same column.
+- **A failed deletion leaves no evidence.** An error after both steps rolled both back, and both
+  checks stayed clean.
+- **False evidence is caught.** A deletion event for a contract that still existed was reported.
+
 ### Limits that remain
 
 | Limit | Scope | Position |
 |---|---|---|
-| **Newest records.** Someone who bypasses the database guards can delete the newest rows and events of a class and rewrite the unsigned chain head to match. The test confirmed it is not detected | Every protected table today, not only Jobs | Needs a copy of the chain head outside the database. That is a shared audit change, so it was not designed here. **Owner decision** |
+| **Newest records.** Someone who bypasses the database guards can delete the newest rows and events of a class and rewrite the unsigned chain head to match. The test confirmed it is not detected | Every protected table today, not only Jobs | Needs a copy of the chain head outside the database. That is a shared audit change, so it was not designed here. Accepted as a documented limit |
 | A holder of the audit signing key can forge evidence | Every protected table | Existing threat model |
+| While a class exists, its posting text is readable by anyone who can read the database, including any student a teacher names in it | Jobs postings | Ordinary teacher content, like announcements. Removing one student does not edit it |
 | Deleting a whole contract is found by the nightly check, not by the next command | Jobs | Until then a limit could be miscounted. No money moves for the missing contract |
 | A backup holds student text until the backup expires | Every student record | Retention was not checked |
 | Application logs were checked by reading the code, not by capturing output | Jobs | PR 6 must test it |
@@ -144,11 +164,11 @@ adjudication; a review deadline for submitted work.
 | DOM-POL-001A | 2.7 | `job_postings` |
 | DOM-CLASS-002 | 2.2 | Allowance and contract limit as class facts |
 | DOM-CLASS-003 | 2.8 | Boundaries for the allowance and postings |
-| DOM-OPS-002 | 1.18 | Registrations, destruction evidence, completeness query (**ruling E**) |
+| DOM-OPS-002 | 1.18 | Registrations, destruction evidence, completeness query |
 | DOM-CORE-001, DOM-CORE-002 | 1.5, 1.25 | Registration |
 | FEAT-LED-002 | 2.3 | Refuses the three types |
 | FEAT-CLASS-005 | 1.6 | Review-only rows |
-| FEAT-CLASS-006, FEAT-IDEN-006, FEAT-IDEN-007 | 1.2, 1.1, 1.4 | Emit destruction evidence (**ruling E; new since the review**) |
+| FEAT-CLASS-006, FEAT-IDEN-006, FEAT-IDEN-007 | 1.2, 1.1, 1.4 | Emit destruction evidence |
 | SPEC-ECON-002 | 2.3 | "Apply immediately" |
 | SPEC-ECON-003 | 2.6 | §4.10 and its rows |
 | SPEC-ITR-001 | 1.8 | Jobs income |
@@ -160,15 +180,16 @@ No `INV-*` document changes. Considered and not needed: DOM-IDEN-002, DOM-IDEN-0
 DOM-POL-001, SPEC-TIME-001, SPEC-OPS-001, FEAT-POL-001, FEAT-ECON-001, FEAT-LED-000, FEAT-LED-003,
 FEAT-CLASS-009 and FEAT-CLASS-010.
 
-### Points the drafting settled, for the owner to check
+### Points the drafting settled
+
+The owner approved 1 and 2 and set the condition behind 3. Points 4 and 5 are for the owner to check.
 
 1. **Postings are audit-protected.** A contract's pay is read from the posting, so altering a posting
    would change pay unseen. No other policy table is protected today.
 2. **Destruction commands change.** Deleting a student who holds contracts, a class or a teacher
    account now writes signed evidence first, and fails if it cannot.
-3. **Posting text has no digest secret.** It is teacher-written class material. After a class is
-   destroyed, someone with the audit records could confirm an exact guess of a posting's wording. A
-   posting that names a student would share that exposure.
+3. **Posting text has a digest secret.** The check in §3 showed it is needed. It adds one column and
+   no new mechanism.
 4. **No maximum by default.** Until the teacher sets one, there is no limit on contracts held.
 5. **Release goes with retirement.** A teacher who drains a posting and later changes their mind
    releases contracts one at a time.
@@ -181,7 +202,7 @@ Not authorized. Each step is one pull request.
 
 | PR | Contents | Done when |
 |---|---|---|
-| 1. Documents | §5 | Owner ratifies |
+| 1. Documents | §5 | Owner approves the merge |
 | 2. Common opt-out | One predicate for the health summary and pricing review, with its SPEC-ECON-003 §4.8 sentence | Opted-out rent, Store and insurance rows raise no warning; their calculation still shows. Independent of Jobs |
 | 3. Shared money and time | Credit plans through the FEAT-LED-000 path; `resolve_base(as_of=)`; allowance periods | Existing debit tests and fingerprints unchanged; period cases in §7 pass |
 | 4. Schema and guards | Four tables, `economic_engine` fields, CHECK values, one-return index, append-only and lineage triggers; void refusal; insurance deny-list; no Reverse button | Upgrade and downgrade rehearsed on PostgreSQL 14 |
@@ -255,7 +276,8 @@ every read is tested against a second class.
 - A whole contract deleted, with the audit `seat_id` also rewritten, is detected nightly.
 - Student, class and teacher destruction through every entry point raise no alarm, including for a
   class with postings and release decisions. An unlawful
-  deletion afterwards is still detected. If evidence cannot be written, the destruction rolls back.
+  deletion afterwards is still detected. If evidence cannot be written, the destruction
+  rolls back; if the destruction fails, no evidence remains. Evidence for a surviving row is reported.
 - After destruction, no table, audit row, Ledger row, command key or captured log contains a text, a
   digest secret or a principal identity.
 - The newest-records limit in §3 has a test that documents it.

@@ -168,7 +168,7 @@ FEAT-IDEN-108 may report non-identifying aggregate expiry results.
 
 ### 2.6 Lawful destruction evidence
 
-Destroying a Seat or class removes its Jobs rows by cascade. So that lawful destruction can be told from unauthorized deletion, the destroying command emits signed evidence through `emit_audit_event()` in the same transaction, before it deletes anything:
+Destroying a Seat or class removes its Jobs rows by cascade. So that lawful destruction can be told from unauthorized deletion, the destroying command emits signed evidence through `emit_audit_event()` in the same transaction as the deletion, before it deletes anything:
 
 | Destruction | Event |
 |---|---|
@@ -178,6 +178,12 @@ Destroying a Seat or class removes its Jobs rows by cascade. So that lawful dest
 Each is written to the class chain. It is an event envelope like §2.5, not a snapshot of the row. Its payload has no business fields. `seat_id`, `actor_id_hash` and every principal identifier are absent, and it carries no text or digest of text.
 
 Every command that destroys a Seat or class emits this evidence. The authorized emitters are `FEAT-IDEN-006`, `FEAT-CLASS-002` where it delegates to Seat deletion, `FEAT-CLASS-006` and `FEAT-IDEN-007`. No path may delete a Seat or class without it. A Seat without contracts needs no event. The unsigned `seat_id` and `class_id` columns of `audit_events` are never used to decide whether a deletion was lawful.
+
+**Evidence and deletion succeed or fail together.**
+
+- One transaction covers both, with no intermediate commit. If the evidence cannot be written, nothing is deleted. If the deletion fails, the evidence rolls back with it, so an uncommitted deletion leaves no event.
+- Before committing, the command confirms that the rows its evidence names are gone.
+- Evidence for a row that still exists is `INVALID` under §6.2D, never proof of deletion.
 
 The evidence supports verification only. It is not a tombstone, and no domain may read it to restore, count or attribute a destroyed record.
 
@@ -303,12 +309,12 @@ The `transactions` row above describes the historical surface; it does not subst
 | `ledger_transaction` (version 2) | `id`, `class_id`, `actor_seat_id`, `target_seat_id`, `mechanism`, `amount_cents`, `timestamp`, `account_type`, `description`, `correlation_id`, `feat_code`, `idempotency_key`, `policy_id`, `type`, `posting_sequence`, `command_reservation_id` |
 | `ledger_transaction` (version 3) | `id`, `class_id`, `actor_seat_id`, `target_seat_id`, `mechanism`, `amount_cents`, `timestamp`, `account_type`, `description`, `correlation_id`, `feat_code`, `idempotency_key`, `policy_id`, `type`, `posting_sequence`, `command_reservation_id`, `compensation_origin_locator`, `compensation_amount_cents`, `correction_intent_locator` |
 
-| `job_postings` | `policy_uuid`, `class_id`, `posting_family_id`, `title`, `expectation`, `job_type`, `is_repeating`, `deadline_at`, `spots`, `payout_cents`, `deposit_cents`, `release_cutoff_days`, `acceptance_quota`, `cooldown_cycles`, `rejection_limit`, `release_limit`, `bypass_cwi_warnings`, `created_at` |
+| `job_postings` | `policy_uuid`, `class_id`, `posting_family_id`, `title`, `expectation`, `job_type`, `is_repeating`, `deadline_at`, `spots`, `payout_cents`, `deposit_cents`, `release_cutoff_days`, `acceptance_quota`, `cooldown_cycles`, `rejection_limit`, `release_limit`, `bypass_cwi_warnings`, `text_nonce`, `created_at` |
 | `job_contracts` | `id`, `public_id`, `class_id`, `seat_id`, `posting_family_id`, `policy_uuid`, `cycle_start`, `deadline_at`, `accepted_at`, `no_release_acknowledged`, `correlation_id`, `idempotency_key` |
 | `job_contract_events` | `id`, `class_id`, `contract_id`, `event_number`, `event_type`, `actor_seat_id`, `amount_cents`, `body`, `text_nonce`, `occurred_at`, `correlation_id`, `idempotency_key` |
 | `job_posting_releases` | `posting_family_id`, `class_id`, `released_at`, `actor_seat_id`, `correlation_id`, `idempotency_key` |
 
-The four Jobs registrations use signature version 1's format. The audited row key is `policy_uuid` for a posting and `posting_family_id` for a release decision. `body` is signed as plaintext and stored encrypted; `text_nonce` keeps its digest from being tested by guessing (`DOM-JOB-001` §XII.3). `availability_state` of a posting is mutable and is not signed. These tables have no rows from before lineage, so each row requires it. A row without lineage keeps the state `UNVERIFIED` (INV-ARC-016 §VI) and separately fails the completeness check of §6.2D.
+The four Jobs registrations use signature version 1's format. The audited row key is `policy_uuid` for a posting and `posting_family_id` for a release decision. `body` is signed as plaintext and stored encrypted. In both tables that carry it, `text_nonce` keeps the digest from being tested by guessing (`DOM-JOB-001` §XII.3). `availability_state` of a posting is mutable and is not signed. These tables have no rows from before lineage, so each row requires it. A row without lineage keeps the state `UNVERIFIED` (INV-ARC-016 §VI) and separately fails the completeness check of §6.2D.
 
 The row marked `ledger_transaction` (version 2) is the retained **signature version 2** registry. Every listed attribute must exist in the model/schema and emitter; signing an absent attribute as `None` is prohibited. Creation freezes all sixteen fields before INSERT, including command reservation, initiating FEAT, command key, and immutable class posting sequence. The FEAT emits that final creation payload once; cursor reconciliation and informational `posted_at` initialization do not alter it. Version 2 changes the protected payload schema, not the HMAC algorithm or key, and does not require re-signing any accepted event.
 
@@ -485,7 +491,7 @@ When the class is gone, its signed `classes` DELETE stands for every missing con
 
 A signed INSERT with neither a row nor destruction evidence is an unauthorized deletion and is `INVALID`.
 
-**Limits.** This query detects tampering by someone who can write to the database but does not hold `AUDIT_HMAC_KEY`. It does not claim more:
+**Limits.** This query makes tampering evident to the scheduled and command-time checks when the person tampering can write to the database but does not hold `AUDIT_HMAC_KEY`. It does not make records tamper-proof, and no document or page may describe it that way. The known limits are:
 
 - A holder of the signing key can forge evidence.
 - Someone who bypasses the append-only guards can remove the newest events of a class chain, together with their rows, and rewrite the unsigned chain head to match. The shorter chain is then consistent. This applies to every protected table, not only Jobs. Detecting it needs a copy of the chain head outside the database, which this document does not authorize.

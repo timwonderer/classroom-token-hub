@@ -365,13 +365,13 @@ The scheduled check covers contracts nobody opens (`DOM-OPS-002` §6.3).
 
 ### XII.3 Digest protection
 
-The audit digest is not keyed, so a digest of short text can be tested by guessing. `text_nonce` prevents that:
+The audit digest is not keyed, so a digest of short text can be tested by guessing. `text_nonce` prevents that. It protects submissions and teacher explanations, and also posting text, because a teacher can name a student in a posting:
 
-- it is generated at random for each event that has text, and is part of the signed payload;
-- it exists only in the event row;
+- it is generated at random for each event that has text and for each posting version, and is part of the signed payload;
+- it exists only in that row;
 - it is never shown, logged, exported, placed in a URL, or copied to an idempotency key, a correlation identifier, a Ledger row or an audit envelope.
 
-No existing identifier may take its place, because contract, event, correlation, lineage and public identifiers all survive elsewhere. When the row is destroyed, the nonce goes with it and the digest can no longer be tested.
+No existing identifier may take its place, because contract, event, posting family, correlation, lineage and public identifiers can all survive elsewhere. When the row is destroyed, the nonce goes with it and the digest can no longer be tested.
 
 ### XII.4 Money provenance
 

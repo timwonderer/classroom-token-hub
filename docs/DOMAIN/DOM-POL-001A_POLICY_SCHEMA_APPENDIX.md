@@ -212,6 +212,7 @@ These terms are frozen with the purchased policy version: a later submission cha
 | `rejection_limit`, `release_limit` | Optional eligibility conditions |
 | `bypass_cwi_warnings` | "Ignore CWI warning". Suppresses warnings, never a calculation, gate or term |
 | `availability_state` | `IN_USE`, `HIDDEN` or `RETIRED` |
+| `text_nonce` | Random value, never shown or copied, that keeps the posting text from being guessed from its audit digest (`DOM-JOB-001` §XII.3) |
 | `created_at` | When the version was recorded |
 | `lineage_event_id`, `lineage_token`, `lineage_version` | Audit linkage |
 
