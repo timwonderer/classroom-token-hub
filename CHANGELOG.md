@@ -8,10 +8,12 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-26 — Local passkeys
+
 ### Changed
 - <!-- notes: security-reliability -->
 
-  **Passkeys move to CTH-owned WebAuthn.** Teachers and system administrators
+  **Passkeys move to CTH-owned WebAuthn (#2013).** Teachers and system administrators
   sign in with their current authenticator code after the one-time passkey reset,
   then enroll a new passkey. Recovery backups retain the schema and omit passkey
   and transient credential-operation rows. Full database restore requires
@@ -21,7 +23,7 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: security-reliability -->
 
-  **One side of a checking and savings transfer can no longer be reversed.**
+  **One side of a checking and savings transfer can no longer be reversed (#2015).**
   Teachers were offered Reverse on each half of a student's transfer. Using it
   undid only that half, so the student's total went up or down by the transfer
   amount. The Ledger now refuses to reverse either half, and the student page no
