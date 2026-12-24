@@ -314,8 +314,13 @@ def test_DOM_STORE_001__a_withdrawn_open_goal_is_refunded_at_its_deadline(client
     assert _balances(classroom, [buyer]) == [Decimal("100.00")]
 
 
-def test_DOM_STORE_001__a_goal_with_contributions_stays_a_goal(app, classroom):
-    lineage, _p = _goal(classroom, classroom.students[:1])
+@pytest.mark.parametrize("met_then_all_deleted", [False, True])
+def test_DOM_STORE_001__an_unresolved_goal_stays_a_goal(app, classroom, met_then_all_deleted):
+    buyers = classroom.students[:2] if met_then_all_deleted else classroom.students[:1]
+    lineage, _p = _goal(classroom, buyers)
+    if met_then_all_deleted:
+        for student in buyers:
+            _delete(classroom, student)
     with pytest.raises(store_service.InvalidDefinition, match="must stay a goal"):
         _edit(classroom, lineage, item_type="delayed", collective_goal_type=None,
               collective_goal_target=None, collective_goal_expires_at=None,
@@ -577,6 +582,8 @@ def _goal_version(target=2, kind="fixed", deadline=100, state="IN_USE"):
     # withdrawn, lapsed, money never returned; the same goal still listed is the job's to refund
     ([_goal_version(3, deadline=10, state="RETIRED")], [_grant(5)], [1], "AMBIGUOUS"),
     ([_goal_version(3, deadline=10)], [_grant(5)], [1], "UNDECIDED"),
+    # met, then withdrawn: whether the class got its reward is not recorded anywhere
+    ([_goal_version(state="RETIRED")], [_grant(5), _grant(6)], [1, 1], "AMBIGUOUS"),
     ([], [_grant(5)], [1], "AMBIGUOUS"),
     ([_goal_version(None)], [_grant(5)], [1], "UNDECIDED"),
     ([_goal_version()], [], [1], "UNDECIDED"),

@@ -116,7 +116,10 @@ def _classify(versions, grants, claims, now):
             return 'EXPIRED', 'every remaining contribution expired'
         return 'AMBIGUOUS', 'some contributions expired and the goal is still live or still held'
     if standing and reached(sum(g['claimed'] for g in standing), newest, len(claims)):
-        return 'MET', 'claimed contributors reach the target' + (', already withdrawn from sale' if withdrawn else '')
+        if withdrawn:
+            # Off the Store page, so nobody could redeem or reverse it afterwards.
+            return 'AMBIGUOUS', 'met, then withdrawn without a record of whether the reward was delivered'
+        return 'MET', 'claimed contributors reach the target'
 
     # Completed once and not now. Deleted contributors leave no trace, so this
     # cannot prove a goal was never met, only that this one appears to have been.

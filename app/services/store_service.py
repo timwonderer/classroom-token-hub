@@ -327,16 +327,17 @@ def supersede_product(
     )
     if goal_terms_changed:
         from app.services.ledger_recovery_service import lock_recovery_scope
-        from app.services.store.collective_goals import record_goals_met, standing_contributions
+        from app.services.store.collective_goals import GOAL_MET, goal_reversal_state, record_goals_met, standing_contributions
 
         lock_recovery_scope(current.class_id, actor_seat_id)
         db.session.refresh(current)
         if current.availability_state == RETIRED:
             raise StoreServiceError("this goal has just closed")
-        if definition.get('item_type') != 'collective' and standing_contributions(
-            current.class_id, current.product_lineage_uuid
+        goal = (current.class_id, current.product_lineage_uuid)
+        if definition.get('item_type') != 'collective' and (
+            goal_reversal_state(*goal) == GOAL_MET or standing_contributions(*goal)
         ):
-            raise InvalidDefinition("students have contributed to this goal, so it must stay a goal")
+            raise InvalidDefinition("this goal has been met or has contributions, so it must stay a goal")
     retire_product(current)
     successor = publish_product(
         class_id=current.class_id,
