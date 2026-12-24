@@ -367,14 +367,14 @@ def _execute_store_purchase_impl(
             )
 
     if policy_config.entitlement_type == 'COLLECTIVE_GOAL':
-        from app.services.store.collective_goals import GOAL_REDEEMED, goal_reversal_state
-        if goal_reversal_state(canonical_context.class_id, policy_config.product_id) == GOAL_REDEEMED:
+        from app.services.store.collective_goals import goal_outcomes
+        if goal_outcomes(canonical_context.class_id, [policy_config.product_id]):
             return StorePurchaseResult(
                 success=False,
                 correlation_id="",
                 quantity_granted=0,
                 error_code="COLLECTIVE_GOAL_EXPIRED",
-                error_message="This collective goal has been redeemed and is closed to new purchases",
+                error_message="This collective goal already has an outcome and is closed to new purchases",
             )
 
     # Each purchased unit is its own entitlement lifecycle (FEAT-STOR-001
@@ -552,6 +552,10 @@ def _execute_store_purchase_impl(
         entitlement_ids.append(entitlement_id)
 
     db.session.flush()  # Ensure all rows are written before instant-use coordination
+
+    if policy_config.entitlement_type == 'COLLECTIVE_GOAL':
+        from app.services.store.collective_goals import record_goals_met
+        record_goals_met(canonical_context.class_id)
 
     # =========================================================================
     # PHASE 4: Instant-Use Coordination (if applicable)

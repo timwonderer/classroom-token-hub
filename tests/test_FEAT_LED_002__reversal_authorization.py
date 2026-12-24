@@ -410,7 +410,7 @@ def test_DOM_STORE_001__only_a_met_goal_can_be_redeemed_and_only_once(client, ap
 
 
 def _teacher(room):
-    return CanonicalContext(user_id=room.teacher_user.id, class_id=room.class_id,
+    return CanonicalContext(user_id=room.teacher_user_id, class_id=room.class_id,
                             seat_id=room.teacher_seat_id, actor_role="teacher")
 
 
@@ -469,31 +469,6 @@ def test_DOM_STORE_001__redemption_is_all_or_nothing(app, classroom, monkeypatch
     assert len(calls) == 2
     assert _goal_events(classroom, lineage, "CONSUMED") == 0
     assert goal_reversal_state(classroom.class_id, lineage) == "MET"
-
-
-def test_DOM_IDEN_002__an_unclaimed_contributor_freezes_the_goal_until_reclaimed(client, app, classroom):
-    buyers = classroom.students[:2]
-    lineage, purchases = _goal(classroom, buyers)
-    before = _balances(classroom, buyers)
-    _unclaim(client, buyers[1])
-
-    page = client.get("/admin/store").get_data(as_text=True)
-    assert "has an unclaimed seat" in page and "Mark as redeemed" not in page
-    for action in ("redeem", "reverse"):
-        client.post(f"/admin/store/goal/{lineage}/{action}")
-    assert _goal_events(classroom, lineage, "CONSUMED") == 0
-    assert _goal_events(classroom, lineage, "REVOKED") == 0
-    assert _balances(classroom, buyers) == before
-    assert not any(has_exact_reversal(tx) for tx in purchases)
-
-    # Records were kept, so the goal settles once the seat is claimed again.
-    seat = db.session.get(Seat, buyers[1].seat_id)
-    with FEATContext("FEAT-IDEN-001", idempotency_key="auth:reclaim"):
-        create_student_user_for_seat(
-            seat, username=build_username("comet", seat.roster_fingerprint or ""),
-            pin="4821", passphrase="returning student phrase")
-    db.session.commit()
-    assert _redeem(classroom, lineage) == 2
 
 
 def test_DOM_IDEN_002__an_unclaimed_contributor_to_an_open_goal_is_not_refunded(client, app, classroom):

@@ -301,6 +301,11 @@ def publish_product(
     return product
 
 
+_GOAL_TERMS = (
+    'item_type', 'collective_goal_type', 'collective_goal_target', 'collective_goal_expires_at',
+)
+
+
 def supersede_product(
     *,
     current: StoreProduct,
@@ -313,15 +318,36 @@ def supersede_product(
     version per lineage, so publishing before retiring would collide — which is
     the point. Two live versions of one product means two prices, and the index
     refuses to let that exist even briefly.
+
+    Changing a collective goal's terms can complete it, so that happens under the
+    class lock and records the outcome in the same transaction.
     """
+    goal_terms_changed = current.item_type == 'collective' and any(
+        getattr(current, field) != definition.get(field) for field in _GOAL_TERMS
+    )
+    if goal_terms_changed:
+        from app.services.ledger_recovery_service import lock_recovery_scope
+        from app.services.store.collective_goals import record_goals_met, standing_contributions
+
+        lock_recovery_scope(current.class_id, actor_seat_id)
+        db.session.refresh(current)
+        if current.availability_state == RETIRED:
+            raise StoreServiceError("this goal has just closed")
+        if definition.get('item_type') != 'collective' and standing_contributions(
+            current.class_id, current.product_lineage_uuid
+        ):
+            raise InvalidDefinition("students have contributed to this goal, so it must stay a goal")
     retire_product(current)
-    return publish_product(
+    successor = publish_product(
         class_id=current.class_id,
         definition=definition,
         product_lineage_uuid=current.product_lineage_uuid,
         availability_state=IN_USE,
         actor_seat_id=actor_seat_id,
     )
+    if goal_terms_changed:
+        record_goals_met(successor.class_id)
+    return successor
 
 
 def set_availability(product: StoreProduct, state: str) -> StoreProduct:
@@ -352,7 +378,15 @@ def retire_product(product: StoreProduct) -> StoreProduct:
 
 
 def retire_lineage(class_id: str, product_lineage_uuid: str) -> int:
-    """Retire every non-retired version of a product. Returns the count."""
+    """Retire every non-retired version of a product. Returns the count.
+
+    Refuses a met goal: its Store card is where it is redeemed or reversed, so
+    withdrawing it first would strand what the class paid.
+    """
+    from app.services.store.collective_goals import GOAL_MET, goal_reversal_state
+
+    if goal_reversal_state(class_id, product_lineage_uuid) == GOAL_MET:
+        raise StoreServiceError("this goal has been met, so mark it as redeemed or reverse it first")
     versions = (
         StoreProduct.query.filter(
             StoreProduct.class_id == class_id,

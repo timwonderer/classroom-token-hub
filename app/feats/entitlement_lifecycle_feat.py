@@ -192,47 +192,62 @@ def execute_goal_redemption(
     correlation_id: str | None = None,
     idempotency_key: str | None = None,
 ) -> int:
-    """Redeem a met collective goal for the class: CONSUMED for every contributor.
+    """Redeem a met collective goal for the class.
 
     The reward is shared, so there is no individual redemption (owner ruling
-    2026-12-23). Uses the locks a purchase and a reversal take, so neither can
-    run between the check and the writes. Returns the number redeemed.
+    2026-12-23). The outcome is recorded once for the class, with ``CONSUMED``
+    for every claimed contributor or for none; an unclaimed one is consumed by
+    ``settle_goal_redemption`` once the seat is claimed again. Returns the number
+    consumed now.
     """
-    from app.services.entitlement_service import consume_entitlement
-    from app.services.ledger_recovery_service import lock_ledger_seats, lock_recovery_scope
     from app.services.store.collective_goals import (
-        GOAL_MET, frozen_contributor_refusal, goal_reversal_state, standing_contributions,
+        GOAL_MET, GOAL_REDEEMED, goal_reversal_state, lock_goal, record_goal_outcome,
     )
     from app.services.store_service import retire_lineage
 
-    seat_ids = {g.target_seat_id for g in standing_contributions(class_id, product_lineage_uuid)}
-    lock_ledger_seats(class_id, seat_ids | {ctx.seat_id})
-    lock_recovery_scope(class_id, ctx.seat_id)
-    grants = standing_contributions(class_id, product_lineage_uuid)
-    if (
-        goal_reversal_state(class_id, product_lineage_uuid) != GOAL_MET
-        or {g.target_seat_id for g in grants} != seat_ids
-    ):
+    grants = lock_goal(class_id, product_lineage_uuid, ctx.seat_id)
+    if goal_reversal_state(class_id, product_lineage_uuid) != GOAL_MET:
         raise ValueError("Only a goal that has been met and not yet redeemed can be redeemed.")
-    frozen = frozen_contributor_refusal(class_id, seat_ids)
-    if frozen:
-        raise ValueError(frozen)
+    record_goal_outcome(class_id, product_lineage_uuid, GOAL_REDEEMED)
+    _consume_goal_contributions(grants, actor_seat_id=ctx.seat_id)
+    retire_lineage(class_id, product_lineage_uuid)
+    return len(grants)
+
+
+@requires_feat_context("FEAT-STOR-002")
+def settle_goal_redemption(
+    *,
+    class_id: str,
+    product_lineage_uuid: str,
+    actor_seat_id: int,
+    idempotency_key: str,
+    correlation_id: str | None = None,
+) -> int:
+    """Consume the share of contributors who were unclaimed when their goal was redeemed."""
+    from app.services.store.collective_goals import GOAL_REDEEMED, goal_reversal_state, lock_goal
+
+    grants = lock_goal(class_id, product_lineage_uuid, actor_seat_id)
+    if goal_reversal_state(class_id, product_lineage_uuid) != GOAL_REDEEMED:
+        raise ValueError("This goal has not been redeemed for the class.")
+    _consume_goal_contributions(grants, actor_seat_id=actor_seat_id)
+    return len(grants)
+
+
+def _consume_goal_contributions(grants, *, actor_seat_id: int) -> None:
+    from app.services.entitlement_service import consume_entitlement
+
     for grant in grants:
         consume_entitlement(
             entitlement_id=grant.entitlement_id,
-            class_id=class_id,
+            class_id=grant.class_id,
             target_seat_id=grant.target_seat_id,
-            actor_seat_id=ctx.seat_id,
+            actor_seat_id=actor_seat_id,
             product_id=grant.product_id,
             entitlement_type=grant.entitlement_type,
             acquisition_type=grant.acquisition_type,
             correlation_id=grant.correlation_id,
             payload={"source": "class_goal_redemption", "item_type": "collective"},
         )
-    # The product outlives its contributors: deleting every one of them removes
-    # their CONSUMED events, and the goal must not open for purchase again.
-    retire_lineage(class_id, product_lineage_uuid)
-    return len(grants)
 
 
 @requires_feat_context("FEAT-STOR-002")

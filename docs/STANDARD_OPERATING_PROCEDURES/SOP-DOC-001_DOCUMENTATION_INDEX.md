@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.88 | 2026-12-23 | 3.87 | Normative |
+| SOP-DOC-001 | 3.89 | 2026-12-24 | 3.88 | Normative |
 
 ---
 
@@ -291,6 +291,10 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.89 (2026-12-24):**
+
+- Register DOM-STORE-001 v5.13, DOM-CORE-002 v1.25, FEAT-STOR-001 v3.4, FEAT-STOR-002 v2.7 and FEAT-LED-002 v2.4: a collective goal's outcome is a class-owned, append-only record, and an unclaimed contributor is settled after the seat is claimed again (owner ruling 2026-12-24).
 
 **Version 3.88 (2026-12-23):**
 

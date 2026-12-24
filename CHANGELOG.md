@@ -25,9 +25,11 @@ and this project follows semantic versioning principles.
   **Redeem or reverse a met class goal.** When a collective goal is met, its Store
   card offers **Mark as redeemed** and **Reverse for class**. Reversing refunds
   every student at once. Redeeming is final: the goal leaves the Store and nothing about
-  it can be reversed afterwards, even if contributors are later deleted. Neither is
-  offered while a contributor's seat is unclaimed. A student who joins later no longer turns a met whole-class goal back
-  into an unmet one.
+  it can be reversed afterwards. Once met, a goal stays met and takes no more
+  contributions, whoever later joins, leaves or is removed. It can also be met when
+  you lower the target or when the last student who had not paid leaves. A student with
+  an unclaimed seat does not hold up the class: their share or refund follows
+  after the seat is claimed again.
 
 ### Removed
 - <!-- notes: new, highlight -->
@@ -38,6 +40,15 @@ and this project follows semantic versioning principles.
   unused purchase, which also removes the item.
 
 ### Changed
+- <!-- notes: internal -->
+
+  **Collective-goal outcomes are recorded for the class.** Migration `b4d9e2f7a1c6` adds
+  `collective_goal_events`, append-only, with no seat, student or amount. It records the
+  outcome of each existing goal its history proves, and stops without changing anything
+  if a goal's history is ambiguous. Run `scripts/reconcile_collective_goals.py` first: it
+  is read-only and reports the same classification. The deadline job now also refunds
+  goals withdrawn before their deadline.
+
 - <!-- notes: security-reliability -->
 
   **Passkeys move to CTH-owned WebAuthn.** Teachers and system administrators

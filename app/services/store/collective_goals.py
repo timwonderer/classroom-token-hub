@@ -3,7 +3,8 @@
 Three separate places need to agree on the answer to "has this goal been met?":
 the student store (which draws the progress bar), the teacher store (which draws
 the same bar per class), and the expiry sweep (which decides whose money gets
-returned when a goal lapses). Before this module they disagreed: the student
+returned when a goal lapses). The answer is a recorded class-level outcome
+(``goal_outcomes``); the counts here only decide when to record it. Before this module they disagreed: the student
 route counted every ``GRANTED`` event while the teacher route additionally
 required ``acquisition_type == "PURCHASE"``. A teacher-issued direct grant
 therefore moved the student's bar but not the teacher's.
@@ -24,7 +25,8 @@ from collections.abc import Collection
 from types import SimpleNamespace
 
 from app.extensions import db
-from app.models import EntitlementEvent, Seat, StoreProduct
+from app.feats.base import get_correlation_id
+from app.models import CollectiveGoalEvent, EntitlementEvent, Seat, StoreProduct
 from app.utils.canonical_temporal_resolver import (
     CLASS_LEVEL_EVALUATION,
     canonical_temporal_resolver,
@@ -45,7 +47,7 @@ def count_class_size(class_id: str) -> int:
         db.session.query(db.func.count(db.func.distinct(Seat.id)))
         .filter(
             Seat.class_id == class_id,
-            Seat.claimed_at.isnot(None),
+            Seat.user_id.isnot(None),
             Seat.role == "student",
         )
         .scalar()
@@ -98,11 +100,15 @@ def count_goal_participants(
                 "seat_count"
             ),
         )
+        .join(Seat, Seat.id == EntitlementEvent.target_seat_id)
         .filter(
             EntitlementEvent.class_id == class_id,
             EntitlementEvent.product_id.in_(lineages),
             EntitlementEvent.event_type == "GRANTED",
             EntitlementEvent.acquisition_type == "PURCHASE",
+            EntitlementEvent.entitlement_type == "COLLECTIVE_GOAL",
+            # An unclaimed seat's buy-in is kept but not counted (DOM-IDEN-002 §VIII).
+            Seat.user_id.isnot(None),
             ~terminal.exists(),
         )
         .group_by(EntitlementEvent.product_id)
@@ -140,108 +146,156 @@ def is_goal_met(participant_count: int, target: int) -> bool:
     return participant_count >= target
 
 
-GOAL_OPEN = "OPEN"          # unmet and before its deadline: contributions still locked
-GOAL_MET = "MET"            # met at some point: only the whole class may be reversed
+GOAL_OPEN = "OPEN"          # no outcome and before its deadline: contributions still locked
+GOAL_MET = "MET"            # only the whole class may be reversed
 GOAL_REDEEMED = "REDEEMED"  # redeemed for the class: final, no reversal at all
+GOAL_REVERSED = "REVERSED"  # reversed for the class: final
 GOAL_CLOSED = "CLOSED"      # ended unmet, or not provably open
 
 
-def goal_reversal_state(class_id: str, lineage_uuid: str) -> str:
-    """What a teacher may still reverse on this goal (owner ruling 2026-12-23).
+def goal_outcomes(class_id: str, lineage_uuids: Collection[str]) -> dict[str, set[str]]:
+    """The recorded class-level outcomes per goal; a goal with none is absent."""
+    outcomes: dict[str, set[str]] = {}
+    for event in CollectiveGoalEvent.query.filter(
+        CollectiveGoalEvent.class_id == class_id,
+        CollectiveGoalEvent.product_lineage_uuid.in_(list(lineage_uuids)),
+    ):
+        outcomes.setdefault(event.product_lineage_uuid, set()).add(event.event_type)
+    return outcomes
 
-    Uses the count, target and deadline the expiry sweep uses, so a goal past its
-    deadline is closed even before the sweep has run.
+
+def goal_reversal_state(class_id: str, lineage_uuid: str) -> str:
+    """What a teacher may still reverse on this goal.
+
+    A recorded outcome answers on its own. Contributors, roster and target are
+    never consulted again, so no later change to them can reopen the goal.
     """
-    # A goal is redeemed for the whole class, so one record settles all of it.
-    if db.session.query(
-        EntitlementEvent.query.filter_by(
-            class_id=class_id, product_id=lineage_uuid, event_type="CONSUMED"
-        ).exists()
-    ).scalar():
-        return GOAL_REDEEMED
-    product = (
-        StoreProduct.query
-        .filter_by(class_id=class_id, product_lineage_uuid=lineage_uuid)
-        .order_by(StoreProduct.created_at.desc())
-        .first()
-    )
-    if product is None:
+    outcomes = goal_outcomes(class_id, [lineage_uuid]).get(lineage_uuid, set())
+    for state in (GOAL_REDEEMED, GOAL_REVERSED, GOAL_MET):
+        if state in outcomes:
+            return state
+    product = newest_goal_version(class_id, lineage_uuid)
+    if (
+        outcomes or product is None or goal_has_lapsed(product)
+        or resolve_goal_target(product, count_class_size(class_id)) <= 0
+    ):
         return GOAL_CLOSED
-    if goal_was_met(product):
-        return GOAL_MET
-    if resolve_goal_target(product, count_class_size(class_id)) <= 0:
-        return GOAL_CLOSED
-    if product.collective_goal_expires_at is not None:
-        context = SimpleNamespace(class_id=class_id)
-        now = canonical_temporal_resolver(
-            CLASS_LEVEL_EVALUATION, canonical_execution_context=context, primitive="current_time",
-        ).canonical_now_utc
-        if not canonical_temporal_resolver(
-            CLASS_LEVEL_EVALUATION, canonical_execution_context=context, primitive="later_than",
-            candidate=product.collective_goal_expires_at, reference=now,
-        ).is_later:
-            return GOAL_CLOSED
     return GOAL_OPEN
 
 
-def goal_was_met(product: StoreProduct) -> bool:
-    """Whether the goal is met now, or was when its last payment came in."""
-    class_id, lineage_uuid = product.class_id, product.product_lineage_uuid
+def newest_goal_version(class_id: str, lineage_uuid: str) -> StoreProduct | None:
+    return (
+        StoreProduct.query
+        .filter_by(class_id=class_id, product_lineage_uuid=lineage_uuid, item_type="collective")
+        .order_by(StoreProduct.created_at.desc())
+        .first()
+    )
+
+
+def goal_has_lapsed(product: StoreProduct) -> bool:
+    if product.collective_goal_expires_at is None:
+        return False
+    context = SimpleNamespace(class_id=product.class_id)
+    now = canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=context, primitive="current_time",
+    ).canonical_now_utc
+    return not canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=context, primitive="later_than",
+        candidate=product.collective_goal_expires_at, reference=now,
+    ).is_later
+
+
+def goal_conditions_hold(product: StoreProduct) -> bool:
+    """Whether claimed contributors reach the target right now. Not an outcome."""
+    lineage_uuid = product.product_lineage_uuid
     return is_goal_met(
-        count_goal_participants(class_id, [lineage_uuid]).get(lineage_uuid, 0),
-        resolve_goal_target(product, count_class_size(class_id)),
-    ) or (
-        product.collective_goal_type == "whole_class"
-        and _whole_class_goal_was_met(class_id, lineage_uuid)
+        count_goal_participants(product.class_id, [lineage_uuid]).get(lineage_uuid, 0),
+        resolve_goal_target(product, count_class_size(product.class_id)),
     )
 
 
-def _whole_class_goal_was_met(class_id: str, lineage_uuid: str) -> bool:
-    """Whether some buy-in completed the class as it stood at that moment.
+def record_goal_outcome(class_id: str, lineage_uuid: str, event_type: str) -> None:
+    """Append one class-level outcome. The caller holds the class lock."""
+    db.session.add(CollectiveGoalEvent(
+        class_id=class_id, product_lineage_uuid=lineage_uuid, event_type=event_type,
+        correlation_id=get_correlation_id(),
+    ))
+    db.session.flush()
 
-    A whole-class target follows the roster, so a student who joins later makes a
-    met goal read as unmet. The payment that met it settled it.
+
+def record_goals_met(class_id: str) -> None:
+    """Record MET for every current goal whose conditions now hold.
+
+    Called inside each command that can complete a goal: a contribution, an edit
+    to its terms, or a claim, unclaim or removal of a student. The caller holds
+    the class lock and has flushed its change. A withdrawn goal is not current: it
+    has nowhere to be redeemed from, so it is refunded at its deadline instead.
     """
-    # One buy-in per seat, oldest first, so the n-th buy-in had n participants.
-    return any(
-        is_goal_met(participants, Seat.query.filter(
-            Seat.class_id == class_id, Seat.role == "student", Seat.claimed_at <= grant.timestamp,
-        ).count())
-        for participants, grant in enumerate(standing_contributions(class_id, lineage_uuid), start=1)
-    )
-
-
-def frozen_contributor_refusal(class_id: str, seat_ids: Collection[int]) -> str | None:
-    """Why nothing may be written on these seats, or None.
-
-    An unclaimed seat is the subject of no economic event (DOM-IDEN-002 §VIII),
-    and a goal is settled for everyone or no one, so one refuses the whole.
-    """
-    if Seat.query.filter(
-        Seat.class_id == class_id, Seat.id.in_(seat_ids), Seat.user_id.is_(None),
-    ).count():
-        return (
-            "A student who contributed to this goal has an unclaimed seat. Their account is "
-            "frozen until the seat is claimed again, so nothing was changed for anyone."
-        )
-    return None
+    db.session.flush()
+    current = StoreProduct.query.filter(
+        StoreProduct.class_id == class_id, StoreProduct.item_type == "collective",
+        StoreProduct.availability_state != "RETIRED",
+    ).all()
+    decided = goal_outcomes(class_id, [p.product_lineage_uuid for p in current]) if current else {}
+    for product in current:
+        if (
+            product.product_lineage_uuid not in decided
+            and not goal_has_lapsed(product)
+            and goal_conditions_hold(product)
+        ):
+            record_goal_outcome(class_id, product.product_lineage_uuid, GOAL_MET)
 
 
 def standing_contributions(class_id: str, lineage_uuid: str) -> list[EntitlementEvent]:
-    """Purchased buy-ins not withdrawn, oldest first."""
-    withdrawn = aliased(EntitlementEvent)
+    """Purchased buy-ins not withdrawn, oldest first, whoever holds the seat now."""
+    return _contributions(class_id, lineage_uuid, ("EXPIRED", "REVOKED")).all()
+
+
+def unsettled_contributions(class_id: str, lineage_uuid: str) -> list[EntitlementEvent]:
+    """Buy-ins with no terminal event yet, on claimed seats only.
+
+    An unclaimed seat is the subject of no economic event (DOM-IDEN-002 §VIII).
+    Its buy-in is left out here and appears once the seat is claimed again.
+    """
+    return (
+        _contributions(class_id, lineage_uuid, ("CONSUMED", "EXPIRED", "REVOKED"))
+        .join(Seat, Seat.id == EntitlementEvent.target_seat_id)
+        .filter(Seat.user_id.isnot(None))
+        .all()
+    )
+
+
+def _contributions(class_id: str, lineage_uuid: str, ended_by: Collection[str]):
+    ended = aliased(EntitlementEvent)
     return (
         EntitlementEvent.query.filter(
             EntitlementEvent.class_id == class_id,
             EntitlementEvent.product_id == lineage_uuid,
             EntitlementEvent.event_type == "GRANTED",
             EntitlementEvent.acquisition_type == "PURCHASE",
-            ~db.session.query(withdrawn.event_id).filter(
-                withdrawn.class_id == class_id,
-                withdrawn.entitlement_id == EntitlementEvent.entitlement_id,
-                withdrawn.event_type.in_(("EXPIRED", "REVOKED")),
+            EntitlementEvent.entitlement_type == "COLLECTIVE_GOAL",
+            ~db.session.query(ended.event_id).filter(
+                ended.class_id == class_id,
+                ended.entitlement_id == EntitlementEvent.entitlement_id,
+                ended.event_type.in_(ended_by),
             ).correlate(EntitlementEvent).exists(),
         )
         .order_by(EntitlementEvent.timestamp.asc(), EntitlementEvent.event_id.asc())
-        .all()
     )
+
+
+def lock_goal(class_id: str, lineage_uuid: str, actor_seat_id: int) -> list[EntitlementEvent]:
+    """Lock a goal for settlement and return the contributions to settle.
+
+    Seats then class, the order a purchase, a claim and a reversal use, so none of
+    them can run between the check and the writes.
+    """
+    from app.services.ledger_recovery_service import lock_ledger_seats, lock_recovery_scope
+
+    seat_ids = {g.target_seat_id for g in unsettled_contributions(class_id, lineage_uuid)}
+    lock_ledger_seats(class_id, seat_ids | {actor_seat_id})
+    lock_recovery_scope(class_id, actor_seat_id)
+    grants = unsettled_contributions(class_id, lineage_uuid)
+    if {g.target_seat_id for g in grants} != seat_ids:
+        raise ValueError("The goal's contributions just changed. Try again.")
+    return grants

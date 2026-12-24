@@ -139,7 +139,7 @@ def _is_compensated(transaction) -> bool:
 
 
 def resolve_purchase_resolution_eligibility(
-    transaction, *, class_goal_met: bool = False
+    transaction, *, for_whole_class: bool = False
 ) -> ReversalEligibility:
     """Decide whether this Store purchase may be reversed.
 
@@ -147,8 +147,8 @@ def resolve_purchase_resolution_eligibility(
     obligation provenance (SPEC-OPS-001 §3.7.4), and every grant it paid for must
     be of a reversible type, unused, unexpired and not awaiting a request (§3.4,
     all or nothing). A collective-goal contribution must also still be locked in
-    an open goal: unmet and before its deadline. ``class_goal_met`` is set only by
-    ``resolve_goal_class_reversal``, which has established that the goal is met.
+    an open goal: unmet and before its deadline. ``for_whole_class`` is set only by
+    ``resolve_goal_purchases``, whose callers have established the goal's outcome.
     """
     from app.models import EntitlementEvent
     from app.services import obligations_service
@@ -226,17 +226,17 @@ def resolve_purchase_resolution_eligibility(
             "A used, expired or removed item cannot be reversed. Use a manual credit instead.",
         )
     if any(grant.entitlement_type == "COLLECTIVE_GOAL" for grant in grants):
-        from app.services.store.collective_goals import (
-            GOAL_OPEN, frozen_contributor_refusal, goal_reversal_state,
-        )
+        if not for_whole_class:
+            from app.models import Seat
+            from app.services.store.collective_goals import GOAL_OPEN, goal_reversal_state
 
-        if not class_goal_met:
             state = goal_reversal_state(transaction.class_id, grants[0].product_id)
             if state != GOAL_OPEN:
                 return ReversalEligibility(False, _GOAL_REFUSALS[state])
-        frozen = frozen_contributor_refusal(transaction.class_id, [transaction.seat_id])
-        if frozen:
-            return ReversalEligibility(False, frozen)
+            if db.session.get(Seat, transaction.seat_id).user_id is None:
+                return ReversalEligibility(
+                    False, "This student's seat is unclaimed, so their account is frozen until it "
+                    "is claimed again.")
     return ReversalEligibility(True, None, tuple(grants))
 
 
@@ -244,6 +244,7 @@ _GOAL_REFUSALS = {
     "OPEN": "This goal has not been met, so reverse a contribution on its own instead.",
     "MET": "This goal has been met. It can only be reversed for the whole class, from the Store page.",
     "REDEEMED": "This goal has been redeemed, so it is final.",
+    "REVERSED": "This goal has already been reversed for the whole class.",
     "CLOSED": "This goal has ended, so its contributions are final.",
 }
 
@@ -260,7 +261,8 @@ class GoalClassReversal:
 def resolve_goal_class_reversal(class_id: str, lineage_uuid: str) -> GoalClassReversal:
     """All or nothing: one contribution that cannot be reversed refuses the class.
 
-    Read-only: a GET may call this.
+    Contributions on unclaimed seats are checked too, because they settle later
+    and could not be refused then. Read-only: a GET may call this.
     """
     from app.services.store.collective_goals import (
         GOAL_MET, goal_reversal_state, standing_contributions,
@@ -269,15 +271,20 @@ def resolve_goal_class_reversal(class_id: str, lineage_uuid: str) -> GoalClassRe
     state = goal_reversal_state(class_id, lineage_uuid)
     if state != GOAL_MET:
         return GoalClassReversal(False, _GOAL_REFUSALS[state])
+    return resolve_goal_purchases(standing_contributions(class_id, lineage_uuid))
+
+
+def resolve_goal_purchases(contributions) -> GoalClassReversal:
+    """The purchase behind each contribution, or the reason one cannot be reversed."""
     purchases = []
-    for grant in standing_contributions(class_id, lineage_uuid):
+    for grant in contributions:
         charges = Transaction.query.filter_by(
-            class_id=class_id, seat_id=grant.target_seat_id,
+            class_id=grant.class_id, seat_id=grant.target_seat_id,
             correlation_id=grant.correlation_id, type="purchase",
         ).all()
         if len(charges) != 1:
             return GoalClassReversal(False, "A contribution to this goal has no traceable payment.")
-        decision = resolve_purchase_resolution_eligibility(charges[0], class_goal_met=True)
+        decision = resolve_purchase_resolution_eligibility(charges[0], for_whole_class=True)
         if not decision.eligible:
             return GoalClassReversal(False, decision.reason)
         purchases.append((charges[0], decision.grants))

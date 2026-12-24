@@ -320,5 +320,6 @@ def remove_student_from_teacher_scope(seat_id, user_id, class_id):
     from app.services.student_setup import forget_owner
     forget_owner(f'seat:{seat.id}')
     db.session.delete(seat)
-    db.session.flush()
+    from app.services.store.collective_goals import record_goals_met
+    record_goals_met(class_id)  # the students who remain may complete a whole-class goal
     return delete_user_if_orphaned(student_user_id) if student_user_id else False

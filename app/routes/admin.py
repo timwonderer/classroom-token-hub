@@ -246,6 +246,7 @@ from app.feats.transaction_void_feat import (
 )
 from app.hash_utils import hash_username_lookup
 from app.services.ledger_balance_query_service import get_batch_balances_by_class_seat
+from app.services.ledger_recovery_service import lock_recovery_scope
 from app.services.attendance_service import calculate_unpaid_attendance_seconds, is_live_session
 from app.services.payroll.pricing import estimate_payable_amount
 from app.services.unpaid_work_notice_view_model import build_unpaid_work_notice_view
@@ -4819,6 +4820,7 @@ def store_management():
         counts_lookup = collective_goals.count_goal_participants(
             selected_scope['class_id'], collective_item_ids
         )
+        outcomes = collective_goals.goal_outcomes(selected_scope['class_id'], collective_item_ids)
 
         for item in collective_items:
             applicable_join_codes = list(join_code_to_block.keys())
@@ -4827,19 +4829,21 @@ def store_management():
             for jc in sorted(applicable_join_codes):
                 count = counts_lookup.get(item.product_lineage_uuid, 0)
                 target = collective_goals.resolve_goal_target(item, class_size)
+                # Met is a recorded fact; later roster changes do not move the bar back.
+                is_met = collective_goals.GOAL_MET in outcomes.get(item.product_lineage_uuid, ())
+                if is_met:
+                    target = count
                 per_class.append({
                     'join_code': jc,
                     'class_label': join_code_to_label.get(jc, jc),
                     'count': count,
                     'target': target,
                     'remaining': max(0, target - count),
-                    'percent': min(100, int((count / target) * 100)) if target > 0 else 0,
-                    'is_complete': collective_goals.is_goal_met(count, target),
+                    'percent': 100 if is_met else min(100, int((count / target) * 100)) if target > 0 else 0,
+                    'is_complete': is_met,
                 })
             collective_progress_by_item[item.product_lineage_uuid] = per_class
-            if collective_goals.goal_reversal_state(
-                selected_scope['class_id'], item.product_lineage_uuid
-            ) == collective_goals.GOAL_MET:
+            if outcomes.get(item.product_lineage_uuid) == {collective_goals.GOAL_MET}:
                 met_goals[item.product_lineage_uuid] = resolve_goal_class_reversal(
                     selected_scope['class_id'], item.product_lineage_uuid
                 ).reason
@@ -5109,9 +5113,15 @@ def delete_store_item(product_lineage_uuid):
     idempotency_key = (
         f"feat:store:item-retire:{selected_scope['class_id']}:{product_lineage_uuid}"
     )
-    with FEATContext("FEAT-SETTINGS-001", idempotency_key=idempotency_key):
-        retire_lineage(selected_scope['class_id'], product_lineage_uuid)
-        _unlink_product_from_rent(selected_scope['class_id'], product_lineage_uuid)
+    try:
+        with FEATContext("FEAT-SETTINGS-001", idempotency_key=idempotency_key):
+            # The class lock a contribution takes, so the goal cannot be met meanwhile.
+            lock_recovery_scope(selected_scope['class_id'], g.canonical_context.seat_id)
+            retire_lineage(selected_scope['class_id'], product_lineage_uuid)
+            _unlink_product_from_rent(selected_scope['class_id'], product_lineage_uuid)
+    except StoreServiceError as exc:
+        flash(f"'{item_name}' could not be withdrawn: {exc}", "error")
+        return redirect(url_for('admin.store_management'))
     flash(f"'{item_name}' has been withdrawn and hidden from new purchases.", "success")
     return redirect(url_for('admin.store_management'))
 

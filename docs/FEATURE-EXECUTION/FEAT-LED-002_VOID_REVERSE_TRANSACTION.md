@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-LED-002 | 2.3 | 2026-12-23 | 2.2 | Normative |
+| FEAT-LED-002 | 2.4 | 2026-12-24 | 2.3 | Normative |
 
 ---
 
@@ -65,7 +65,7 @@ Normative; subordinate to `INV-CORE-000` §III.1,3–6, `INV-CORE-001` §III, VI
 
     | Operation | Provenance | Current conditions | Reversed by |
     | :--- | :--- | :--- | :--- |
-    | Store purchase | `FEAT-STOR-001` / `purchase` | Every grant is a delayed-use item, hall pass or collective-goal contribution; unused, not past its expiry (whether or not the expiry has been recorded), and with no request waiting. A contribution also follows `DOM-STORE-001` §VIII.E.5, including its unclaimed-seat rule | This FEAT, or `FEAT-SUP-001` from an issue |
+    | Store purchase | `FEAT-STOR-001` / `purchase` | Every grant is a delayed-use item, hall pass or collective-goal contribution; unused, not past its expiry (whether or not the expiry has been recorded), and with no request waiting. A contribution also follows `DOM-STORE-001` §VIII.E.5, and is not reversed on its own while its seat is unclaimed | This FEAT, or `FEAT-SUP-001` from an issue |
     | Teacher penalty | `FEAT-LED-006` / `penalty` | None beyond §VI.1.1 | This FEAT |
     | Manual payment | `FEAT-PROD-003` / `manual_payment`, with exactly one `manual_credit` payroll event of mechanism `TEACHER` | None beyond §VI.1.1 | `FEAT-PROD-003`, so the payroll event is reversed with the money |
 
@@ -88,7 +88,7 @@ Normative; subordinate to `INV-CORE-000` §III.1,3–6, `INV-CORE-001` §III, VI
 2. **Audit Finalization**:
     * Record the compensation as a new immutable ledger transaction linked through `correlation_id` and transaction type.
 3. **Linked State Resolution**:
-    * Invoke the Store domain command to append `REVOKED` for every entitlement the purchase granted. Reversing a met collective goal does this for every contribution to it in one transaction, or for none.
+    * Invoke the Store domain command to append `REVOKED` for every entitlement the purchase granted. Reversing a met collective goal records `REVERSED` for the class and does this for every claimed contributor in one transaction, or does nothing. A contributor whose seat is unclaimed is reversed once, under that recorded decision, after the seat is claimed again.
     * Obligation provenance has already denied execution; no obligation void or status mutation is permitted.
 4. **Audit Trace**:
     * Emit `ACT-MONY-003` via `DOM-OPS`.
@@ -120,6 +120,8 @@ The `DOM-OPS` audit log MUST contain:
 **2.1 (2026-10-03)** supersedes 2.0's reversal-only prior-compensation check and nested FEAT call. Exact reversal is available only for uncompensated originals. Separately authorized partial/residual payroll correction belongs to `FEAT-PROD-003`/`FEAT-PROD-005`, uses proposed `payroll_correction` and is never REVERSAL or VOID. This document does not authorize partial Store refunds or change Store entitlement eligibility. Incorporates `SPEC-OPS-001` §III.3.8 and `SPEC-LED-002` §§III–VIII through `DOM-LED-001` §VII.1–1A.
 
 ## X. Amendment
+
+**2.4 (2026-12-24)** An unclaimed contributor no longer blocks a class-wide goal reversal; that contribution is reversed after the seat is claimed again (owner ruling 2026-12-24).
 
 **2.3 (2026-12-23)** replaces eligibility by exclusion with the exhaustive list of §VI.1.2 (owner ruling 2026-12-23). It removes the `REFUND` outcome, which returned money while the student kept the item. Reversals already recorded stand; nothing is compensated or invalidated retroactively.
 

@@ -60,12 +60,14 @@ The item does not disappear from your catalogue, and its bar keeps showing the p
 | The goal is | What you can reverse |
 | --- | --- |
 | **Open**: not met, deadline not passed | One student's contribution, from their transactions |
-| **Met**: the last contribution is paid | The whole goal, with **Reverse for class** on the item's card. Every student is refunded and no one keeps a contribution |
+| **Met**: the target is reached | The whole goal, with **Reverse for class** on the item's card. Every student is refunded and no one keeps a contribution |
 | **Redeemed**: you selected **Mark as redeemed** | Nothing. It is final |
 
-Marking a goal as redeemed also takes it out of the store.
+Marking a goal as redeemed also takes it out of the store. A met goal takes no more contributions, and you can't withdraw it until you redeem or reverse it.
 
-A student who joins the class after a goal is met doesn't change that. If a student who contributed has an unclaimed seat, you can't redeem or reverse the goal until the seat is claimed again.
+Once a goal is met, it stays met. Students joining, leaving or being removed afterwards don't change that. A goal can also be met without a new contribution, for example when you lower the target or when the only student who hadn't paid leaves a **Whole Class Must Purchase** goal.
+
+A student whose seat is unclaimed doesn't hold up the class. You can redeem or reverse the goal, and their share is settled within an hour after the seat is claimed again. The same applies to a refund for a goal that wasn't reached.
 
 ## Deciding what to build
 

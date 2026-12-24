@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-STORE-001 | 5.12 | 2026-12-23 | 5.11 | Constitutional |
+| DOM-STORE-001 | 5.13 | 2026-12-24 | 5.12 | Constitutional |
 
 ## I. Purpose
 
@@ -273,6 +273,19 @@ Rules:
 - the student's submitted hours and explanation are immutable; the teacher's adjudication is recorded alongside them, not over them;
 - this evidence is relational claim state, never an opaque list in the claim basis or a pending-action payload.
 
+### E. `collective_goal_events`
+
+The class-level outcome of a collective goal. It belongs to the class, not to any contributor.
+
+Key fields: `id`, `class_id` (FK to `classes`, CASCADE), `product_lineage_uuid`, `event_type` (`MET` | `EXPIRED` | `REDEEMED` | `REVERSED`), `recorded_at`, `correlation_id`.
+
+Rules:
+
+- rows are append-only and end only with the class;
+- a goal has at most one of `MET` and `EXPIRED`, and at most one of `REDEEMED` and `REVERSED`; the latter follow `MET`;
+- a row SHALL NOT name a seat, a student, a count or an amount. Each contributor's settlement is their own entitlement event and Ledger effect;
+- a recorded outcome SHALL NOT be rederived from contributors, roster, target or product availability.
+
 ## VIII. Entitlement Semantics
 
 ### A. Grant semantics
@@ -445,17 +458,23 @@ Collective-goal entitlements SHALL:
 - record `EXPIRED` when the goal is not reached by the deadline and coordinate a lawful refund;
 - record `REVOKED` when the entitlement is withdrawn individually or classwide and coordinate a lawful refund.
 
-A goal has three states, derived from its events, its deadline and its target and never stored (owner ruling 2026-12-23):
+A goal's outcome is a class-level fact recorded in `collective_goal_events` (§VII.E; owner rulings 2026-12-23 and 2026-12-24):
 
 | State | Entered by | Reversal |
 | --- | --- | --- |
-| **Open** | Creation | One student's contribution may be reversed while the goal is unmet and before its deadline. |
-| **Met** | The final required contribution | No individual reversal. The teacher may reverse the goal for the whole class: every contribution is refunded and revoked, or none is. |
-| **Redeemed** | Class-wide redemption, which records `CONSUMED` for every contributor together | None, for one student or the class. |
+| **Open** | Creation; no outcome recorded | One student's contribution may be reversed before the deadline. |
+| **Met** (`MET`) | The change that satisfies the goal's completion conditions | No individual reversal. The teacher may reverse the goal for the whole class. |
+| **Redeemed** (`REDEEMED`) | Class-wide redemption of a met goal | None, for one student or the class. |
+| **Reversed** (`REVERSED`) | Class-wide reversal of a met goal | None further. |
+| **Expired** (`EXPIRED`) | The deadline passing unmet | None; contributions are refunded automatically. |
 
-Meeting a goal settles it: a student who joins the class afterwards does not return a met goal to open or make it refundable at the deadline. An unmet goal that reaches its deadline is closed. Its contributions are no longer reversible, whether or not the automatic expiry refund has run. Redeeming a goal retires its product, so it accepts no further purchases. Deleting contributors afterwards, even all of them, does not reopen it: a surviving contribution is itself `CONSUMED`, and the retired product cannot be sold again.
+**Completion.** A goal is met when its claimed contributors reach its target. A contribution can cause that; so can a change to the goal's terms, or a student being claimed, unclaimed or removed. The FEAT that owns the change SHALL invoke the Store command that records `MET` in the same transaction, under the class lock. The deadline process makes the same check once more, on the facts when it runs, before it records `EXPIRED`. Between the deadline and that decision, no other command records `MET`. A goal withdrawn from sale is not newly met; it is refunded at its deadline.
 
-While any contributor's seat is unclaimed, the goal can be neither redeemed nor reversed for the class, and that seat's contribution cannot be reversed on its own (`DOM-IDEN-002` §VIII). Nothing is skipped and nothing is lost: the contribution stays on the seat, and the teacher's options return when the seat is claimed again.
+**Finality.** `MET` closes the goal to further contributions. No later change to the roster, the contributors, the target or the product reopens it, returns individual reversal, or makes it refundable at the deadline. A met goal SHALL NOT be withdrawn from sale until it is redeemed or reversed, and a goal holding contributions SHALL remain a collective goal. Redemption, reversal and expiry retire the product. Retirement alone is never evidence of an outcome.
+
+**Unclaimed seats.** An unclaimed seat's contribution is preserved, is left out of the participant and class counts, and is the subject of no event while unclaimed (`DOM-IDEN-002` §VIII). It does not delay the class: the outcome is recorded and every claimed contributor is settled in one transaction, or nothing is. An unclaimed contributor is settled under the recorded outcome after the seat is claimed again, exactly once: `CONSUMED` for a redemption, a refund with `REVOKED` for a reversal, a refund with `EXPIRED` for an expiry. A seat destroyed while unclaimed leaves nothing to settle, and the outcome stands.
+
+A class reversal is refused for everyone if any contribution, claimed or not, cannot lawfully be reversed.
 
 #### 6. Hall pass
 
@@ -627,6 +646,8 @@ This domain guarantees:
 ---
 
 ## XIII. Amendment
+
+> **v5.13 (2026-12-24), class-owned collective-goal outcomes (owner ruling 2026-12-24).** §VII.E adds `collective_goal_events`. §VIII.E.5 replaces the derived states of v5.12 with recorded outcomes, lets a change of terms or roster complete a goal, and replaces the rule that one unclaimed contributor blocked the class with settlement after the seat is claimed again.
 
 > **v5.12 (2026-12-23), collective-goal finality (owner ruling 2026-12-23).** §VIII.E.5 defines the open, met and redeemed states and which reversal each allows, and makes redemption a single class-wide action.
 

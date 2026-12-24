@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-STOR-002 | 2.6 | 2026-12-23 | 2.5 | Normative |
+| FEAT-STOR-002 | 2.7 | 2026-12-24 | 2.6 | Normative |
 
 ## I. Purpose
 
@@ -99,7 +99,7 @@ An entitlement type may lawfully support multiple `CONSUMED` events when its lif
 
 ### Collective-goal redemption
 
-A teacher redeems a met collective goal for the whole class (`DOM-STORE-001` §VIII.E.5). In one transaction, holding every contributor's seat lock and then the class lock, this FEAT SHALL confirm the goal is met and not yet redeemed and record `CONSUMED` for every standing contribution and retire the product, or do nothing. A contributor whose seat is unclaimed refuses the whole redemption, because an unclaimed seat is the subject of no economic event (`DOM-IDEN-002` §VIII); it proceeds once the seat is claimed again or deleted. No individual student may request or be given a separate redemption.
+A teacher redeems a met collective goal for the whole class (`DOM-STORE-001` §VIII.E.5). In one transaction, holding the seat lock of every contributor it will settle and then the class lock, this FEAT SHALL confirm the goal is met and not yet redeemed or reversed, record `REDEEMED` for the class, record `CONSUMED` for every claimed contributor, and retire the product, or do nothing. It writes nothing on an unclaimed seat. After such a seat is claimed again, this FEAT SHALL record its `CONSUMED` once, under the recorded outcome. No individual student may request or be given a separate redemption.
 
 ## VII. Cross-Domain Consumption
 
@@ -131,6 +131,10 @@ Expiration is lawful only when:
 - the entitlement has not already terminated or been exercised elsewhere.
 
 Expiration SHALL NOT rewrite the grant.
+
+### Collective-goal expiration
+
+For a goal whose deadline has passed, whether or not it is still on sale, this FEAT SHALL decide under the class lock. If the goal has an outcome, it is not expired. If its completion conditions hold and it is on sale, it records `MET`. Otherwise it records `EXPIRED` for the class, retires the product, and for every claimed contributor refunds the purchase and records `EXPIRED` together. A purchase that cannot be identified is left untouched and reported, never expired unrefunded. A contributor whose seat was unclaimed is refunded once, after the seat is claimed again; the refund is not forfeited.
 
 ### Insurance expiration
 
@@ -311,6 +315,8 @@ On successful Store-owned termination:
 5. any required cross-domain coordinated effect has completed atomically.
 
 ## XVI. Amendment
+
+**2.7 (2026-12-24)** §VI and §VIII record the class-level outcome of a goal, settle claimed contributors with it, and settle an unclaimed contributor after the seat is claimed again (owner ruling 2026-12-24).
 
 **2.6 (2026-12-23)** §VI adds class-wide collective-goal redemption. §IX.B removes the refund that retained the entitlement and requires an unexpired item with no request waiting (owner ruling 2026-12-23).
 

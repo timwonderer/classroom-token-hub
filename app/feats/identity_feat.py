@@ -28,6 +28,7 @@ from app.hash_utils import hash_claim_name, hash_roster_fingerprint, normalize_l
 from app.models import Seat, User, ClassEconomy, IdentityProfile
 from app.services.class_configuration_query_service import get_class_economy
 from app.services.classroom_setup import create_student_seat_with_profile, delete_seat_with_profile
+from app.services.store.collective_goals import record_goals_met
 from app.services.context_resolver import CanonicalContext
 from app.services.identity_service import interactive_session_is_current, lock_principal
 from app.feats.base import requires_feat_context
@@ -433,6 +434,8 @@ def activate_student_credentials(
             )
 
     db.session.flush()
+    if user_id is None:
+        record_goals_met(seat.class_id)  # a returning contributor counts again
     from app.services.student_setup import forget_owner
     forget_owner(f'user:{user.id}' if user_id is not None else f'seat:{seat_id}')
     return CredentialSetupResult(success=True, user_id=user.id)
@@ -691,7 +694,7 @@ def bind_authenticated_student_to_class(
     matched_seat.roster_fingerprint = None
     matched_seat.dedupe_code = None
 
-    db.session.flush()
+    record_goals_met(class_id)  # a returning contributor counts again
 
     return ClassBindingResult(success=True, seat_id=matched_seat.id)
 
@@ -889,5 +892,6 @@ def unclaim_student_seat(*, canonical_context, seat_id, expected_generation,
     _ensure_distinct_claim_codes(class_id=ctx.class_id, first_hash=first_hash, last_hash=last_hash,
                                  first_name=first, last_name=last)
     deleted_user = delete_user_if_orphaned(old_user_id)
+    record_goals_met(ctx.class_id)  # the students who remain may complete a whole-class goal
     return {"status": "success", "account_deleted": deleted_user,
             "message": "Seat unclaimed. Its records are preserved and it is ready to claim again."}

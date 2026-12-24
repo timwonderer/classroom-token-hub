@@ -9,6 +9,7 @@ from app.services import obligations_service
 from app.services.ledger_correction_service import (
     lock_and_resolve_reversal_eligibility,
     resolve_goal_class_reversal,
+    resolve_goal_purchases,
     reverse_transaction,
 )
 from app.services.entitlement_service import revoke_reversed_purchase_grants
@@ -122,25 +123,54 @@ def execute_goal_class_reversal(
     correlation_id: str,
     idempotency_key: str,
 ) -> list[VoidTransactionResult]:
-    """Reverse a met, unredeemed collective goal for every contributor at once.
+    """Reverse a met, unredeemed collective goal for the class.
 
-    Once met, a goal has no individual reversal. All or nothing, under every
-    contributor's seat lock and the class lock purchases take.
+    The decision is recorded once for the class. Every claimed contributor is
+    refunded with it, or nothing happens; an unclaimed one is refunded by
+    ``settle_goal_reversal`` once the seat is claimed again.
     """
-    from app.services.ledger_recovery_service import lock_ledger_seats, lock_recovery_scope
-    from app.services.store.collective_goals import standing_contributions
+    from app.services.store.collective_goals import (
+        GOAL_REVERSED, lock_goal, record_goal_outcome,
+    )
+    from app.services.store_service import retire_lineage
 
-    seat_ids = {g.target_seat_id for g in standing_contributions(class_id, product_lineage_uuid)}
-    lock_ledger_seats(class_id, seat_ids | {actor_seat_id})
-    lock_recovery_scope(class_id, actor_seat_id)
+    grants = lock_goal(class_id, product_lineage_uuid, actor_seat_id)
     decision = resolve_goal_class_reversal(class_id, product_lineage_uuid)
     if not decision.eligible:
         raise TransactionNotReversible(decision.reason)
-    if {tx.seat_id for tx, _grants in decision.purchases} != seat_ids:
-        raise TransactionNotReversible("The goal's contributions just changed. Try again.")
+    record_goal_outcome(class_id, product_lineage_uuid, GOAL_REVERSED)
+    results = _reverse_goal_contributions(grants, actor_seat_id=actor_seat_id)
+    retire_lineage(class_id, product_lineage_uuid)
+    return results
+
+
+@requires_feat_context("FEAT-LED-002")
+def settle_goal_reversal(
+    *,
+    class_id: str,
+    product_lineage_uuid: str,
+    actor_seat_id: int,
+    idempotency_key: str,
+    correlation_id: str | None = None,
+) -> int:
+    """Refund contributors who were unclaimed when their goal was reversed."""
+    from app.services.store.collective_goals import (
+        GOAL_REVERSED, goal_reversal_state, lock_goal,
+    )
+
+    grants = lock_goal(class_id, product_lineage_uuid, actor_seat_id)
+    if goal_reversal_state(class_id, product_lineage_uuid) != GOAL_REVERSED:
+        raise TransactionNotReversible("This goal has not been reversed for the class.")
+    return len(_reverse_goal_contributions(grants, actor_seat_id=actor_seat_id))
+
+
+def _reverse_goal_contributions(grants, *, actor_seat_id) -> list[VoidTransactionResult]:
+    decision = resolve_goal_purchases(grants)
+    if not decision.eligible:
+        raise TransactionNotReversible(decision.reason)
     return [
-        _apply_reversal(tx, grants, reason="GOAL_REVERSED_FOR_CLASS", actor_seat_id=actor_seat_id)
-        for tx, grants in decision.purchases
+        _apply_reversal(tx, paid_for, reason="GOAL_REVERSED_FOR_CLASS", actor_seat_id=actor_seat_id)
+        for tx, paid_for in decision.purchases
     ]
 
 

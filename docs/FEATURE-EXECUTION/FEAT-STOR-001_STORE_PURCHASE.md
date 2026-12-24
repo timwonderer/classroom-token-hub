@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-STOR-001 | 3.3 | 2026-12-23 | 3.2 | Normative |
+| FEAT-STOR-001 | 3.4 | 2026-12-24 | 3.3 | Normative |
 
 ## I. Purpose
 
@@ -252,11 +252,11 @@ This FEAT only writes the resulting entitlement grant event when the upstream au
 
 ### E. Collective-goal capability
 
-A goal that has been redeemed for the class takes no further purchases (`DOM-STORE-001` §VIII.E.5).
+A goal with any recorded outcome takes no further purchases. The purchase that completes a goal SHALL record `MET` in its own transaction, under the class lock it already holds (`DOM-STORE-001` §VII.E, §VIII.E.5).
 
 Collective-goal purchases use the ordinary purchase path.
 
-The FEAT SHALL NOT create a collective-progress record merely because the configured offering is collective.
+The FEAT SHALL NOT create a collective-progress record merely because the configured offering is collective. `MET` is an outcome, not progress.
 
 Each purchased unit creates one entitlement lifecycle according to the product contract.
 
@@ -401,6 +401,8 @@ On success:
 6. the result can be safely returned on idempotent retry without additional economic effects.
 
 ## XVI. Amendment
+
+**3.4 (2026-12-24)** §VII.E closes a goal to purchases once it has an outcome, and records `MET` with the purchase that completes it (owner ruling 2026-12-24).
 
 **3.3 (2026-12-23)** §VIII points to the exhaustive reversal list and treats an item past its expiry as expired. §VII.E refuses purchases into a redeemed goal (owner ruling 2026-12-23).
 

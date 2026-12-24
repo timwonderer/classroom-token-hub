@@ -1,0 +1,596 @@
+"""A collective goal's outcome belongs to the class (DOM-STORE-001 §VIII.E.5).
+
+Owner rulings 2026-12-24. The outcome used to be read back from the contributors,
+so unclaiming or deleting them could change it, and one unclaimed contributor
+blocked everyone else.
+"""
+
+import importlib
+from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
+from threading import Barrier
+
+import pytest
+import sqlalchemy as sa
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from flask import session
+
+from app.extensions import db
+from app.feats.base import FEATContext
+from app.feats.identity_feat import activate_student_credentials, bind_authenticated_student_to_class
+from app.feats.store_purchase_feat import execute_store_purchase
+from app.feats.transaction_void_feat import execute_goal_class_reversal
+from app.models import (
+    ClassEconomy, CollectiveGoalEvent, EntitlementEvent, Seat, StoreProduct, Transaction,
+)
+from app.scheduled_tasks import run_collective_goal_expiry_job
+from app.services import store_service
+from app.services.context_resolver import CanonicalContext
+from app.services.ledger_balance_query_service import get_available_balance
+from app.services.store import collective_goals
+from app.services.store.collective_goals import goal_reversal_state
+from tests.helpers import temporal
+from tests.helpers.canonical_session import set_canonical_context
+from tests.helpers.class_domain import enable_class_feature
+from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.dom.identity.helpers import prepared_credential_attempt
+from tests.test_FEAT_LED_002__reversal_authorization import (
+    _balances, _buy, _delete, _fund, _goal, _goal_events, _join, _redeem, _reverse_class, _teacher,
+    _unclaim, classroom,  # noqa: F401 - pytest fixture
+)
+
+ENDED = {"redeem": "CONSUMED", "reverse": "REVOKED", "deadline": "EXPIRED"}
+RECORDED = {"redeem": ["MET", "REDEEMED"], "reverse": ["MET", "REVERSED"], "deadline": ["EXPIRED"]}
+REFUNDED = {"redeem": False, "reverse": True, "deadline": True}
+
+
+def _outcomes(room, lineage):
+    return sorted(e.event_type for e in CollectiveGoalEvent.query.filter_by(
+        class_id=room.class_id, product_lineage_uuid=lineage))
+
+
+def _version(lineage):
+    return StoreProduct.query.filter_by(product_lineage_uuid=lineage).order_by(
+        StoreProduct.created_at.desc()).first()
+
+
+def _after_deadline(room):
+    return temporal.pinned_clock(temporal.calendar_days_later(temporal.now(), 40, class_id=room.class_id))
+
+
+def _decide(room, lineage, action):
+    if action == "redeem":
+        _redeem(room, lineage)
+    elif action == "reverse":
+        _reverse_class(room, lineage)
+        db.session.commit()
+    else:
+        with _after_deadline(room):
+            run_collective_goal_expiry_job()
+
+
+def _reclaim(room, student, username="cometreturn"):
+    db.session.expire_all()
+    result = activate_student_credentials(
+        **prepared_credential_attempt(seat_id=student.seat_id, username=username),
+        seat_id=student.seat_id, user_id=None, username=username, pin="4826", passphrase="new-passphrase7",
+        claim_generation=db.session.get(Seat, student.seat_id).claim_generation,
+        correlation_id="goal-reclaim", idempotency_key=f"goal:reclaim:{student.seat_id}")
+    assert result.success, result.error_message
+    db.session.commit()
+
+
+def _seat_rows(seat_id):
+    """Every economic row on a seat, by identity."""
+    return (
+        sorted(e.event_id for e in EntitlementEvent.query.filter_by(target_seat_id=seat_id)),
+        sorted(t.id for t in Transaction.query.filter_by(seat_id=seat_id)),
+    )
+
+
+def _try_buy(room, student, lineage):
+    _fund(room, student)
+    result = execute_store_purchase(
+        canonical_context=CanonicalContext(user_id=student.user_id, class_id=room.class_id,
+                                           seat_id=student.seat_id, actor_role="student"),
+        policy_uuid=_version(lineage).policy_uuid, quantity=1)
+    db.session.commit()
+    return result
+
+
+def _edit(room, lineage, **changes):
+    current = store_service.get_current_version(room.class_id, lineage)
+    definition = {f: getattr(current, f) for f in store_service._DEFINITION_FIELDS}
+    definition.update(changes)
+    try:
+        with FEATContext("FEAT-SETTINGS-001", idempotency_key=f"goal:edit:{changes}"):
+            store_service.supersede_product(
+                current=current, definition=definition, actor_seat_id=room.teacher_seat_id)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+
+
+# ---- class outcome now, unclaimed seat later -------------------------------
+
+@pytest.mark.parametrize("action", ["redeem", "reverse", "deadline"])
+def test_DOM_IDEN_002__an_unclaimed_contributor_settles_once_after_reclaim(
+    client, app, classroom, action,
+):
+    present, absent = classroom.students[:2]
+    lineage, _purchases = _goal(classroom, [present, absent],
+                                collective_goal_target=3 if action == "deadline" else 2)
+    _unclaim(client, absent)
+    frozen = _seat_rows(absent.seat_id)
+
+    _decide(classroom, lineage, action)
+
+    assert _outcomes(classroom, lineage) == RECORDED[action], "the class outcome does not wait"
+    assert [e.target_seat_id for e in EntitlementEvent.query.filter_by(
+        product_id=lineage, event_type=ENDED[action])] == [present.seat_id]
+    run_collective_goal_expiry_job()
+    assert _seat_rows(absent.seat_id) == frozen, "nothing is written on the frozen seat"
+
+    _reclaim(classroom, absent)
+    run_collective_goal_expiry_job()
+
+    assert _goal_events(classroom, lineage, ENDED[action]) == 2
+    paid = Decimal("100.00") if REFUNDED[action] else Decimal("95.00")
+    assert _balances(classroom, [present, absent]) == [paid, paid], "no refund is forfeited"
+    settled = _seat_rows(absent.seat_id)
+    run_collective_goal_expiry_job()
+    assert _seat_rows(absent.seat_id) == settled, "settled once"
+    assert _outcomes(classroom, lineage) == RECORDED[action]
+
+
+@pytest.mark.parametrize("action", ["redeem", "reverse", "deadline"])
+def test_DOM_STORE_001__the_outcome_survives_every_contributor(client, app, classroom, action):
+    buyers = classroom.students[:2]
+    lineage, _purchases = _goal(classroom, buyers, collective_goal_target=3 if action == "deadline" else 2)
+    _unclaim(client, buyers[1])
+    _decide(classroom, lineage, action)
+    for student in buyers:
+        _delete(classroom, student)
+    assert not EntitlementEvent.query.filter_by(product_id=lineage).count()
+    before = Transaction.query.count()
+
+    run_collective_goal_expiry_job()
+
+    assert _outcomes(classroom, lineage) == RECORDED[action]
+    assert Transaction.query.count() == before
+    assert not _try_buy(classroom, classroom.students[2], lineage).success
+
+
+# ---- met is recorded by whatever completes the goal, and is final ----------
+
+def test_DOM_STORE_001__met_is_final_for_roster_contributors_and_terms(client, app, classroom):
+    lineage, _purchases = _goal(classroom, classroom.students[:2])
+    assert _outcomes(classroom, lineage) == ["MET"]
+
+    assert not _try_buy(classroom, classroom.students[2], lineage).success, "a met goal takes no more"
+    _edit(classroom, lineage, collective_goal_target=50)
+    assert not _try_buy(classroom, classroom.students[2], lineage).success, "nor after an edit"
+    _join(classroom)
+    _unclaim(client, classroom.students[0])
+    _delete(classroom, classroom.students[1])
+    _delete(classroom, classroom.students[0])
+    with _after_deadline(classroom):
+        run_collective_goal_expiry_job()
+
+    assert _outcomes(classroom, lineage) == ["MET"]
+    page = client.get("/admin/store").get_data(as_text=True)
+    assert "Mark as redeemed" in page
+    assert _redeem(classroom, lineage) == 0, "redeemable with no contributor left"
+    assert goal_reversal_state(classroom.class_id, lineage) == "REDEEMED"
+
+
+@pytest.mark.parametrize("change", ["lower_target", "unclaim", "delete", "bulk_delete"])
+def test_DOM_STORE_001__a_change_that_completes_the_goal_records_met_with_it(
+    client, app, classroom, change,
+):
+    *payers, holdout = classroom.students
+    if change == "lower_target":
+        lineage, _p = _goal(classroom, payers, collective_goal_target=len(payers) + 1)
+    else:
+        lineage, _p = _goal(classroom, payers, collective_goal_type="whole_class")
+    assert _outcomes(classroom, lineage) == []
+
+    if change == "lower_target":
+        _edit(classroom, lineage, collective_goal_target=len(payers))
+    elif change == "unclaim":
+        _unclaim(client, holdout)
+    elif change == "delete":
+        _delete(classroom, holdout)
+    else:
+        response = client.post("/admin/students/bulk-delete", json=dict(
+            student_ids=[holdout.seat_id], gate_phrase="DELETE STUDENTS",
+            gate_countdown_seconds=30, gate_hold_seconds=10))
+        assert response.status_code == 200, response.get_data(as_text=True)
+
+    assert _outcomes(classroom, lineage) == ["MET"]
+
+
+@pytest.mark.parametrize("path", ["new_account", "existing_account"])
+def test_DOM_STORE_001__a_returning_contributor_can_complete_the_goal(client, app, classroom, path):
+    leaver, other = classroom.students[:2]
+    lineage, _p = _goal(classroom, [leaver])
+    _unclaim(client, leaver)
+    _fund(classroom, other)
+    _buy(classroom, other, _version(lineage))
+    assert _outcomes(classroom, lineage) == [], "an unclaimed seat is not counted"
+
+    if path == "new_account":
+        _reclaim(classroom, leaver)
+    else:
+        class_id = classroom.class_id
+        join_code = db.session.get(ClassEconomy, class_id).join_code
+        other = initialize_as_teacher("biology_block_a", client, app)
+        elsewhere = other.students[0].user_id
+        set_canonical_context(session, user_id=elsewhere, class_id=other.class_id,
+                              seat_id=other.students[0].seat_id, role="student")
+        result = bind_authenticated_student_to_class(
+            user_id=elsewhere, join_code=join_code, first_name="Former", last_name="Holder",
+            correlation_id="goal-bind", idempotency_key="goal:bind")
+        assert result.success, result.error_message
+        db.session.commit()
+
+    assert _outcomes(classroom, lineage) == ["MET"]
+
+
+@pytest.mark.parametrize("change", ["purchase", "unclaim"])
+def test_DOM_STORE_001__met_commits_with_the_change_or_neither_does(
+    client, app, classroom, monkeypatch, change,
+):
+    *payers, holdout = classroom.students
+    lineage, _p = _goal(classroom, payers, collective_goal_type="whole_class")
+    _fund(classroom, holdout)
+    real = collective_goals.record_goal_outcome
+
+    def fail_after_recording(*args):
+        real(*args)
+        raise RuntimeError("injected")
+
+    monkeypatch.setattr(collective_goals, "record_goal_outcome", fail_after_recording)
+    if change == "purchase":
+        with pytest.raises(RuntimeError, match="injected"):
+            _buy(classroom, holdout, _version(lineage))
+    else:
+        with pytest.raises(AssertionError):  # the route answers 500
+            _unclaim(client, holdout)
+    db.session.rollback()
+    db.session.expire_all()
+
+    assert _outcomes(classroom, lineage) == []
+    assert _goal_events(classroom, lineage, "GRANTED") == len(payers)
+    assert db.session.get(Seat, holdout.seat_id).user_id is not None
+
+
+def test_DOM_STORE_001__deleting_a_contributor_before_completion_leaves_the_goal_open(app, classroom):
+    leaver, second, third = classroom.students[:3]
+    lineage, _p = _goal(classroom, [leaver])
+    _delete(classroom, leaver)
+    _fund(classroom, second)
+    _buy(classroom, second, _version(lineage))
+    assert goal_reversal_state(classroom.class_id, lineage) == "OPEN"
+    _fund(classroom, third)
+    _buy(classroom, third, _version(lineage))
+    assert goal_reversal_state(classroom.class_id, lineage) == "MET"
+
+
+def test_DOM_STORE_001__the_deadline_job_records_a_missed_completion_instead_of_refunding(app, classroom):
+    """What the previous release may leave behind while this one is being deployed."""
+    buyers = classroom.students[:2]
+    lineage, _p = _goal(classroom, buyers, collective_goal_target=3)
+    db.session.execute(sa.update(StoreProduct).where(
+        StoreProduct.product_lineage_uuid == lineage).values(collective_goal_target=2))
+    db.session.commit()
+    with _after_deadline(classroom):
+        run_collective_goal_expiry_job()
+    assert _outcomes(classroom, lineage) == ["MET"]
+    assert _balances(classroom, buyers) == [Decimal("95.00")] * 2
+
+
+# ---- withdrawing, editing, isolation, destruction --------------------------
+
+def test_DOM_STORE_001__a_met_goal_cannot_be_withdrawn_unsettled(client, app, classroom):
+    lineage, _p = _goal(classroom, classroom.students[:2])
+    page = client.post(f"/admin/item/deactivate/{lineage}", follow_redirects=True).get_data(as_text=True)
+    assert "has been met" in page
+    assert store_service.get_current_version(classroom.class_id, lineage) is not None
+
+
+def test_DOM_STORE_001__a_withdrawn_open_goal_is_refunded_at_its_deadline(client, app, classroom):
+    buyer = classroom.students[0]
+    lineage, _p = _goal(classroom, [buyer])
+    client.post(f"/admin/item/deactivate/{lineage}")
+    assert store_service.get_current_version(classroom.class_id, lineage) is None
+    run_collective_goal_expiry_job()
+    assert _outcomes(classroom, lineage) == []
+    with _after_deadline(classroom):
+        run_collective_goal_expiry_job()
+    assert _outcomes(classroom, lineage) == ["EXPIRED"]
+    assert _balances(classroom, [buyer]) == [Decimal("100.00")]
+
+
+def test_DOM_STORE_001__a_goal_with_contributions_stays_a_goal(app, classroom):
+    lineage, _p = _goal(classroom, classroom.students[:1])
+    with pytest.raises(store_service.InvalidDefinition, match="must stay a goal"):
+        _edit(classroom, lineage, item_type="delayed", collective_goal_type=None,
+              collective_goal_target=None, collective_goal_expires_at=None,
+              collective_goal_instance_code=None)
+
+
+def test_INV_ARC_004__an_outcome_belongs_to_one_class(client, app, classroom):
+    lineage, _p = _goal(classroom, classroom.students[:2])
+    other = initialize_as_teacher("biology_block_a", client, app)
+    enable_class_feature(class_id=other.class_id, feature="store")
+    assert collective_goals.goal_outcomes(other.class_id, [lineage]) == {}
+    assert collective_goals.goal_outcomes(classroom.class_id, [lineage]) == {lineage: {"MET"}}
+
+
+@pytest.mark.parametrize("statement", [
+    "UPDATE collective_goal_events SET event_type = 'EXPIRED'", "DELETE FROM collective_goal_events",
+])
+def test_DOM_STORE_001__outcomes_are_append_only(app, classroom, statement):
+    _goal(classroom, classroom.students[:2])
+    with pytest.raises(sa.exc.DBAPIError, match="immutable"):
+        db.session.execute(sa.text(statement))
+    db.session.rollback()
+
+
+@pytest.mark.parametrize("recorded, second", [
+    ("MET", "EXPIRED"), ("EXPIRED", "MET"), ("REDEEMED", "REVERSED"), ("REVERSED", "REDEEMED"),
+])
+def test_DOM_STORE_001__contradictory_outcomes_are_refused_by_the_database(app, classroom, recorded, second):
+    with pytest.raises(sa.exc.IntegrityError):
+        with FEATContext("FEAT-TEST-SETUP", idempotency_key="goal:contradiction"):
+            collective_goals.record_goal_outcome(classroom.class_id, "lineage", recorded)
+            collective_goals.record_goal_outcome(classroom.class_id, "lineage", second)
+    db.session.rollback()
+
+
+def test_INV_CORE_000__destroying_the_class_destroys_its_outcomes(client, app, classroom):
+    from app.routes.admin import _destroy_class_scope_rows
+    class_id, context = classroom.class_id, _teacher(classroom)
+    lineage, _p = _goal(classroom, classroom.students[:2])
+    _redeem(classroom, lineage)
+    with FEATContext("FEAT-IDEN-007", idempotency_key="goal:destroy-class"):
+        _destroy_class_scope_rows(class_id=class_id, canonical_context=context)
+    db.session.commit()
+    assert db.session.get(ClassEconomy, class_id) is None
+    assert CollectiveGoalEvent.query.filter_by(class_id=class_id).count() == 0
+
+
+# ---- real concurrency ------------------------------------------------------
+
+def _race(app, *commands):
+    """Run each command in its own thread and session; return 'ok' or the refusal."""
+    db.session.commit()
+    db.session.remove()
+    barrier = Barrier(len(commands))
+
+    def run(command):
+        with app.app_context():
+            try:
+                barrier.wait(timeout=10)
+                outcome = command()
+                db.session.commit()
+                return "refused" if getattr(outcome, "success", True) is False else "ok"
+            except (ValueError, store_service.StoreServiceError):
+                db.session.rollback()
+                return "refused"
+            finally:
+                db.session.remove()
+
+    with ThreadPoolExecutor(max_workers=len(commands)) as pool:
+        return list(pool.map(run, commands))
+
+
+def _commands(room, lineage):
+    from app.feats.collective_goal_expiry_feat import expire_lapsed_collective_goal
+    from app.feats.entitlement_lifecycle_feat import execute_goal_redemption
+    class_id, teacher, policy = room.class_id, _teacher(room), _version(lineage).policy_uuid
+
+    def buyer(student):
+        context = CanonicalContext(user_id=student.user_id, class_id=class_id,
+                                   seat_id=student.seat_id, actor_role="student")
+        return lambda: execute_store_purchase(canonical_context=context, policy_uuid=policy, quantity=1)
+
+    return dict(
+        redeem=lambda: execute_goal_redemption(
+            class_id=class_id, product_lineage_uuid=lineage, ctx=teacher, idempotency_key="race:redeem"),
+        reverse=lambda: execute_goal_class_reversal(
+            class_id=class_id, product_lineage_uuid=lineage, actor_seat_id=teacher.seat_id,
+            correlation_id="race-reverse", idempotency_key="race:reverse"),
+        expire=lambda: expire_lapsed_collective_goal(
+            product=_version(lineage), class_id=class_id, actor_seat_id=teacher.seat_id,
+            idempotency_key="race:expire"),
+        buyer=buyer,
+    )
+
+
+@pytest.mark.parametrize("attempt", range(3))
+def test_DOM_STORE_001__concurrent_redemption_and_reversal_have_one_winner(app, classroom, attempt):
+    buyers = classroom.students[:2]
+    lineage, _p = _goal(classroom, buyers)
+    commands = _commands(classroom, lineage)
+    results = _race(app, commands["redeem"], commands["reverse"])
+    assert sorted(results) == ["ok", "refused"]
+    won = "redeem" if results[0] == "ok" else "reverse"
+    assert _outcomes(classroom, lineage) == RECORDED[won]
+    assert _goal_events(classroom, lineage, ENDED[won]) == 2
+    paid = Decimal("100.00") if REFUNDED[won] else Decimal("95.00")
+    assert _balances(classroom, buyers) == [paid, paid]
+
+
+@pytest.mark.parametrize("attempt", range(3))
+def test_DOM_STORE_001__concurrent_final_contributions_take_only_one(app, classroom, attempt):
+    first, *rivals = classroom.students[:3]
+    lineage, _p = _goal(classroom, [first])
+    for student in rivals:
+        _fund(classroom, student)
+    buyer = _commands(classroom, lineage)["buyer"]
+    assert sorted(_race(app, *(buyer(s) for s in rivals))) == ["ok", "refused"]
+    assert _goal_events(classroom, lineage, "GRANTED") == 2
+    assert _outcomes(classroom, lineage) == ["MET"]
+
+
+@pytest.mark.parametrize("attempt", range(3))
+def test_DOM_STORE_001__a_final_contribution_racing_the_deadline_is_all_met_or_all_refunded(
+    app, classroom, monkeypatch, attempt,
+):
+    early, late = classroom.students[:2]
+    lineage, _p = _goal(classroom, [early])
+    _fund(classroom, late)
+    commands = _commands(classroom, lineage)
+    # The buyer passed the deadline check an instant before it; the job starts an instant after.
+    monkeypatch.setattr(collective_goals, "goal_has_lapsed", lambda product: True)
+    monkeypatch.setattr(collective_goals, "record_goals_met", lambda class_id: None)
+    results = _race(app, commands["buyer"](late), commands["expire"])
+    monkeypatch.undo()
+    if _outcomes(classroom, lineage) == ["MET"]:
+        assert results == ["ok", "ok"]
+        assert _balances(classroom, [early, late]) == [Decimal("95.00")] * 2
+    else:
+        assert _outcomes(classroom, lineage) == ["EXPIRED"]
+        assert _balances(classroom, [early, late]) == [Decimal("100.00")] * 2
+
+
+@pytest.mark.parametrize("attempt", range(3))
+@pytest.mark.parametrize("action", ["redeem", "reverse"])
+def test_DOM_IDEN_002__unclaim_racing_a_class_decision_never_loses_a_settlement(
+    app, classroom, action, attempt,
+):
+    from app.feats.identity_feat import unclaim_student_seat
+    buyers = classroom.students[:2]
+    lineage, _p = _goal(classroom, buyers)
+    leaver, teacher = buyers[1], _teacher(classroom)
+    generation = db.session.get(Seat, leaver.seat_id).claim_generation
+
+    results = _race(app, _commands(classroom, lineage)[action], lambda: unclaim_student_seat(
+        canonical_context=teacher, seat_id=leaver.seat_id, expected_generation=generation,
+        first_name="Former", last_name="Holder", correlation_id="race", idempotency_key="race:unclaim"))
+
+    assert results[1] == "ok"
+    if results[0] == "refused":  # it saw the roster move under it and changed nothing
+        assert _outcomes(classroom, lineage) == ["MET"]
+        _decide(classroom, lineage, action)
+    _reclaim(classroom, leaver)
+    run_collective_goal_expiry_job()
+    assert _outcomes(classroom, lineage) == RECORDED[action]
+    assert _goal_events(classroom, lineage, ENDED[action]) == 2
+    assert get_available_balance(leaver.seat_id, classroom.class_id, "checking") == (
+        Decimal("100.00") if REFUNDED[action] else Decimal("95.00"))
+
+
+# ---- migration b4d9e2f7a1c6 ------------------------------------------------
+
+MIGRATION = importlib.import_module("migrations.versions.b4d9e2f7a1c6_create_collective_goal_events")
+
+
+def _migrate(monkeypatch, *before):
+    """Rebuild the table from history inside one rolled-back transaction."""
+    db.session.commit()
+    with db.engine.connect() as conn:
+        transaction = conn.begin()
+        try:
+            conn.execute(sa.text("DROP TABLE collective_goal_events"))
+            for statement, params in before:
+                conn.execute(sa.text(statement), params)
+            monkeypatch.setattr(MIGRATION, "op", Operations(MigrationContext.configure(conn)))
+            MIGRATION.upgrade()
+            MIGRATION.upgrade()
+            rows = conn.execute(sa.text(
+                "SELECT product_lineage_uuid, event_type, correlation_id FROM collective_goal_events")).all()
+            for statement in ("UPDATE collective_goal_events SET event_type='MET'",
+                              "DELETE FROM collective_goal_events"):
+                if rows:
+                    with pytest.raises(sa.exc.DBAPIError, match="immutable"), conn.begin_nested():
+                        conn.execute(sa.text(statement))
+            if rows:
+                with pytest.raises(RuntimeError, match="cannot be rederived"):
+                    MIGRATION.downgrade()
+            else:
+                MIGRATION.downgrade()
+                assert not MIGRATION.table_exists(MIGRATION.TABLE)
+            return {(r.product_lineage_uuid, r.event_type) for r in rows}
+        finally:
+            transaction.rollback()
+
+
+def test_SOP_DB_003__migration_records_each_provable_outcome(app, classroom, monkeypatch):
+    a, b, c = classroom.students[:3]
+    met, _p = _goal(classroom, [a, b])
+    redeemed, _p = _goal(classroom, [a, b])
+    expired, _p = _goal(classroom, [a])
+    _redeem(classroom, redeemed)
+    with _after_deadline(classroom):
+        run_collective_goal_expiry_job()
+    still_open, _p = _goal(classroom, [c])
+    counts = (EntitlementEvent.query.count(), Transaction.query.count())
+
+    assert _migrate(monkeypatch) == {
+        (met, "MET"), (redeemed, "MET"), (redeemed, "REDEEMED"), (expired, "EXPIRED")}
+    assert still_open not in {lineage for lineage, _event in _migrate(monkeypatch)}
+    assert (EntitlementEvent.query.count(), Transaction.query.count()) == counts
+
+
+def test_SOP_DB_003__migration_stops_before_any_change_on_an_ambiguous_goal(app, classroom, monkeypatch):
+    lineage, _p = _goal(classroom, classroom.students[:2])
+    partly = ("DELETE FROM entitlement_events WHERE event_type = 'CONSUMED' AND target_seat_id = :s",
+              {"s": classroom.students[0].seat_id})
+    _redeem(classroom, lineage)
+    with pytest.raises(RuntimeError, match=f"1 collective goal.*{lineage}.*only part"):
+        _migrate(monkeypatch, partly)
+    assert _outcomes(classroom, lineage) == ["MET", "REDEEMED"], "the rehearsal rolled back"
+
+
+def _grant(at, ended_by=None, ended_at=None, claimed=True, purchases=1, refunded=False):
+    return dict(granted_at=at, ended_by=ended_by, ended_at=ended_at, claimed=claimed,
+                purchases=purchases, refunded=refunded)
+
+
+def _goal_version(target=2, kind="fixed", deadline=100, state="IN_USE"):
+    return dict(target=target, kind=kind, deadline=deadline, availability_state=state)
+
+
+@pytest.mark.parametrize("versions, grants, claims, expected", [
+    # whole class paid, then a student joined: the roster at the time is not provable
+    ([_goal_version(None, "whole_class")], [_grant(5), _grant(6)], [1, 1, 9], "AMBIGUOUS"),
+    # met, then one contribution was reversed on its own under the old rules
+    ([_goal_version()], [_grant(5), _grant(6, "REVOKED", 7)], [1, 1], "AMBIGUOUS"),
+    # reversed before the target was ever reached
+    ([_goal_version()], [_grant(5, "REVOKED", 6), _grant(7)], [1, 1], "UNDECIDED"),
+    # a contributor became unclaimed after completion
+    ([_goal_version()], [_grant(5), _grant(6, claimed=False)], [1], "AMBIGUOUS"),
+    # the target was raised after it had been reached
+    ([_goal_version(1), _goal_version(5)], [_grant(5)], [1], "AMBIGUOUS"),
+    # money already returned while the contribution was kept
+    ([_goal_version()], [_grant(5), _grant(6, refunded=True)], [1, 1], "AMBIGUOUS"),
+    ([_goal_version()], [_grant(5), _grant(6, purchases=0)], [1, 1], "AMBIGUOUS"),
+    # redeemed below target
+    ([_goal_version(3)], [_grant(5, "CONSUMED", 8)], [1], "AMBIGUOUS"),
+    # an unresolved refund: one expired, one still held
+    ([_goal_version(3, deadline=10)], [_grant(5, "EXPIRED", 11), _grant(6)], [1, 1], "AMBIGUOUS"),
+    # withdrawn, lapsed, money never returned; the same goal still listed is the job's to refund
+    ([_goal_version(3, deadline=10, state="RETIRED")], [_grant(5)], [1], "AMBIGUOUS"),
+    ([_goal_version(3, deadline=10)], [_grant(5)], [1], "UNDECIDED"),
+    ([], [_grant(5)], [1], "AMBIGUOUS"),
+    ([_goal_version(None)], [_grant(5)], [1], "UNDECIDED"),
+    ([_goal_version()], [], [1], "UNDECIDED"),
+])
+def test_SOP_DB_003__classification_guesses_nothing(versions, grants, claims, expected):
+    assert MIGRATION._classify(versions, grants, claims, now=50)[0] == expected
+
+
+def test_SOP_DB_003__reconciliation_reports_the_same_and_cannot_write(app, classroom):
+    from scripts.reconcile_collective_goals import reconcile
+    lineage, _p = _goal(classroom, classroom.students[:2])
+    db.session.commit()
+    with db.engine.connect() as conn:
+        assert [row[1:3] for row in reconcile(conn)] == [(lineage, "MET")]
+        with pytest.raises(sa.exc.DBAPIError, match="read-only"):
+            conn.execute(sa.text("DELETE FROM pending_actions"))
+        conn.rollback()
