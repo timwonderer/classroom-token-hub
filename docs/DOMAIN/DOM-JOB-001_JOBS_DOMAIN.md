@@ -318,7 +318,7 @@ A deposit follows `SPEC-ECON-003` §4.5.1.1A: when overdraft protection is on, s
 
 ### X.3 When a deposit is returned
 
-A teacher command that ends a contract returns its deposit in the same transaction. A return that falls due through a deadline or a release decision is posted by the scheduled settlement command (`FEAT-JOB-001` §VIII), normally within an hour. The outcome itself is final at once. Pages show the outcome and a pending return as two separate facts.
+A teacher command that ends a contract posts whatever deposit return §VI.4 gives in the same transaction. That decision is final: when it returns part or none of the deposit, nothing further is due. A return that falls due through a deadline or a release decision is posted by the scheduled settlement command (`FEAT-JOB-001` §VIII), normally within an hour. The outcome itself is final at once. Pages show the outcome and a pending return as two separate facts.
 
 No other command posts a due return, and a refused command moves no money.
 

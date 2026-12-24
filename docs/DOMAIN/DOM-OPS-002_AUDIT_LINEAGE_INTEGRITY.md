@@ -476,10 +476,12 @@ This form does not walk the class chain, so its cost does not grow with it, apar
 
 **One class**, used by §6.3 after the complete chain walk. In addition:
 
-1. Every signed `job_contracts` INSERT has a live row or a signed DELETE under §2.6. If the class is gone, its signed `classes` DELETE stands for all of them.
+1. Every signed `job_contracts` INSERT has a live row or a signed DELETE under §2.6.
 2. No row exists for a contract or class with a signed DELETE.
-3. Every live contract passes the one-contract conditions, and every posting and release decision has a live row that matches its INSERT.
+3. Every live contract passes the one-contract conditions, and every signed posting or release-decision INSERT has a live row that matches it.
 4. The contract's Ledger effects verify under their own registration and satisfy the provenance rule the owning domain states (`DOM-JOB-001` §XII.4).
+
+When the class is gone, its signed `classes` DELETE stands for every missing contract, posting and release decision, and conditions 1, 3 and 4 have no live rows to test.
 
 A signed INSERT with neither a row nor destruction evidence is an unauthorized deletion and is `INVALID`.
 

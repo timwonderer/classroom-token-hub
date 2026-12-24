@@ -111,9 +111,11 @@ It writes no student Seat, contract, contract event or Ledger row. The confirmat
 
 ## VIII. Settlement
 
-A scheduled job runs hourly. It selects contracts with a deposit whose derived state is RELEASED or LAPSED and that have no `job_deposit_return`, on claimed Seats, in every class whether or not Jobs is enabled there.
+A scheduled job runs hourly. It selects contracts with a deposit whose derived state is RELEASED or LAPSED, that have no terminal event and that have no `job_deposit_return`, on claimed Seats, in every class whether or not Jobs is enabled there.
 
-Each contract is settled in its own FEAT transaction: take the locks, read the clock, make the evidence check, derive the state again, and post the full deposit return with `mechanism = SYSTEM`. One failure does not stop the others. A failed evidence check is reported as an integrity failure without student or class details.
+Each contract is settled in its own FEAT transaction: take the locks, read the clock, make the evidence check, check every selection condition again, and post the full deposit return with `mechanism = SYSTEM`. One failure does not stop the others. A failed evidence check is reported as an integrity failure without student or class details.
+
+A terminal event means a teacher's command already decided the deposit in its own transaction. Settlement never adds to that decision, including when the teacher returned nothing.
 
 Settlement appends no contract event. It never changes an outcome.
 

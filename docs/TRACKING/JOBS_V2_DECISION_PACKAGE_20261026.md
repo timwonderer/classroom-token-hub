@@ -234,6 +234,7 @@ every read is tested against a second class.
 - An unclaimed Seat's contract is released, does not become a default when its deadline passes, moves
   no money, and settles exactly once after the Seat is claimed.
 - Individual release of submitted work needs an explanation and does not affect eligibility.
+- When a teacher's release decision returns part or none of the deposit, settlement never returns more.
 - Settlement works with Jobs disabled, and one failure does not stop the others.
 - Disabling Jobs leaves submission, review and release available.
 
@@ -252,7 +253,8 @@ every read is tested against a second class.
   amount or time; swapped policy or Seat; an altered posting; an inserted event; a deleted middle or
   final event; reordering; a deleted release decision; an altered deposit-to-return link.
 - A whole contract deleted, with the audit `seat_id` also rewritten, is detected nightly.
-- Student, class and teacher destruction through every entry point raise no alarm. An unlawful
+- Student, class and teacher destruction through every entry point raise no alarm, including for a
+  class with postings and release decisions. An unlawful
   deletion afterwards is still detected. If evidence cannot be written, the destruction rolls back.
 - After destruction, no table, audit row, Ledger row, command key or captured log contains a text, a
   digest secret or a principal identity.
