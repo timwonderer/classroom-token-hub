@@ -138,6 +138,17 @@ def _lock_unresolved(pending_action: PendingAction, entitlement: Any, ctx: Any) 
     return pending_action
 
 
+GOAL_DECISION_REFUSED = (
+    "A goal is redeemed or reversed for the whole class from its Store card. Return this request to close it."
+)
+
+
+def _refuse_goal_decision(entitlement: Any) -> None:
+    """One student's share is never accepted or denied alone (DOM-STORE-001 §VIII.E.5)."""
+    if entitlement.entitlement_type == "COLLECTIVE_GOAL":
+        raise ValueError(GOAL_DECISION_REFUSED)
+
+
 @requires_feat_context("FEAT-STOR-002")
 def execute_approve_redemption(
     *,
@@ -159,8 +170,7 @@ def execute_approve_redemption(
     from app.services.redemption_query_service import APPROVAL_SOURCE
 
     pending_action = _lock_unresolved(pending_action, entitlement, ctx)
-    if store_item.item_type == "collective":
-        raise ValueError("A goal is redeemed for the whole class from the Store page.")
+    _refuse_goal_decision(entitlement)
     if store_item.item_type == "hall_pass":
         # A hall pass is exercised by Productivity through hall_pass_logs, never
         # by a Store-owned CONSUMED (FEAT-STOR-002 §VII), and its requests are
@@ -300,6 +310,7 @@ def execute_deny_redemption(
     from app.services.redemption_query_service import DENIAL_SOURCE
 
     pending_action = _lock_unresolved(pending_action, entitlement, ctx)
+    _refuse_goal_decision(entitlement)
     if store_item.item_type == "hall_pass":
         raise ValueError("Hall-pass requests are resolved from the Hall Passes page.")
 

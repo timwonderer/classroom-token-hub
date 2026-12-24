@@ -501,6 +501,29 @@ def test_DOM_STORE_001__settling_a_goal_closes_its_old_redemption_requests(clien
         [(buyers[0].seat_id, "APPROVED", "Friday please")] if action == "redeem" else [])
 
 
+@pytest.mark.parametrize("decision", ["approve", "reject"])
+def test_DOM_STORE_001__an_old_request_cannot_settle_one_student_of_a_goal(client, app, classroom, decision):
+    """Denying one would spend the contribution unrefunded and miss the class refund."""
+    from app.feats.entitlement_lifecycle_feat import execute_use_item_request
+    from app.models import PendingAction
+    buyers = classroom.students[:2]
+    lineage, _p = _goal(classroom, buyers)
+    grant = EntitlementEvent.query.filter_by(target_seat_id=buyers[0].seat_id, event_type="GRANTED").one()
+    execute_use_item_request(
+        class_id=classroom.class_id, seat_id=buyers[0].seat_id, entitlement_id=grant.entitlement_id,
+        action_payload={"action": "REQUEST"}, idempotency_key="goal:one-student")
+    db.session.commit()
+    request_id = PendingAction.query.filter_by(entitlement_id=grant.entitlement_id).one().pending_action_id
+
+    refused = client.post(f"/api/{decision}-redemption", json={"request_id": request_id})
+    assert refused.status_code == 409
+    assert "whole class" in refused.get_json()["message"]
+    assert client.post("/api/return-redemption", json={"request_id": request_id}).status_code == 200
+    _reverse_class(classroom, lineage)
+    db.session.commit()
+    assert _balances(classroom, buyers) == [Decimal("100.00")] * 2
+
+
 def test_INV_ARC_004__an_outcome_belongs_to_one_class(client, app, classroom):
     lineage, _p = _goal(classroom, classroom.students[:2])
     other = initialize_as_teacher("biology_block_a", client, app)
@@ -663,16 +686,16 @@ def test_DOM_IDEN_002__unclaim_racing_a_class_decision_never_loses_a_settlement(
         Decimal("100.00") if REFUNDED[action] else Decimal("95.00"))
 
 
-def test_DOM_STORE_001__denying_an_old_request_locks_the_seat_before_the_request(app, classroom):
+def test_DOM_STORE_001__resolving_an_old_request_locks_the_seat_before_the_request(app, classroom):
     """Settling a goal takes seat then request; the opposite order here could deadlock with it."""
-    from app.feats.entitlement_lifecycle_feat import execute_deny_redemption, execute_use_item_request
+    from app.feats.entitlement_lifecycle_feat import execute_return_redemption, execute_use_item_request
     from app.models import PendingAction
     buyer = classroom.students[0]
     lineage, _p = _goal(classroom, [buyer])
     grant = EntitlementEvent.query.filter_by(target_seat_id=buyer.seat_id, event_type="GRANTED").one()
     execute_use_item_request(
         class_id=classroom.class_id, seat_id=buyer.seat_id, entitlement_id=grant.entitlement_id,
-        action_payload={"action": "REQUEST"}, idempotency_key="goal:deny-order")
+        action_payload={"action": "REQUEST"}, idempotency_key="goal:return-order")
     db.session.commit()
     locked = []
 
@@ -684,10 +707,10 @@ def test_DOM_STORE_001__denying_an_old_request_locks_the_seat_before_the_request
     engine = db.engine
     sa.event.listen(engine, "before_cursor_execute", record)
     try:
-        execute_deny_redemption(
-            entitlement=grant, store_item=_version(lineage),
+        execute_return_redemption(
+            entitlement=grant,
             pending_action=PendingAction.query.filter_by(entitlement_id=grant.entitlement_id).one(),
-            ctx=_teacher(classroom), idempotency_key="goal:deny")
+            ctx=_teacher(classroom), idempotency_key="goal:return")
     finally:
         sa.event.remove(engine, "before_cursor_execute", record)
     db.session.commit()
