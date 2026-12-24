@@ -515,6 +515,6 @@ On successful submission:
 
 ## XIX. Amendment
 
-**1.7 (2026-12-23)** states that the refund outcome which let a student keep the item is historical only (`SPEC-OPS-001` v1.4). Claim eligibility is unchanged.
+**1.7 (2026-12-23)** states that the refund outcome which let a student keep the item is historical only (`SPEC-OPS-001` v1.5). Claim eligibility is unchanged.
 
 Revisions must remain consistent with `DOM-STORE-001`, `FEAT-STOR-001`, `FEAT-STOR-002`, Class Configuration authority, Ledger authority, Productivity and Payroll authority, and the governing FEAT, temporal, and cross-domain coordination invariants.

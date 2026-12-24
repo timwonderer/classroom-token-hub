@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-LED-002 | 2.4 | 2026-12-24 | 2.3 | Normative |
+| FEAT-LED-002 | 2.5 | 2026-12-24 | 2.4 | Normative |
 
 ---
 
@@ -61,6 +61,7 @@ Normative; subordinate to `INV-CORE-000` §III.1,3–6, `INV-CORE-001` §III, VI
     * Exists in `DOM-LED`.
     * Has no prior attributable compensation of any kind, as queried by Ledger under `DOM-LED-001` §VII.1A; accepted pending compensation counts. Exact reversal cannot coexist with prior partial/residual recovery.
     * Is not itself a terminal compensating transaction.
+    * Is not an effect of a checking/savings transfer (`DOM-LED-001` INV-LED-014), in any spelling INV-LED-017 lists. Neither leg can be reversed, alone or together. The Ledger command refuses it for every caller, and no teacher surface offers it.
 2. **Positive Authorization**: An original is reversible only when its immutable, signed provenance (`feat_code` with the principal effect's `type`) matches a row below **and** its owning domain's current conditions hold. The transaction type alone proves nothing, and neither does the FEAT alone when it writes more than one kind of effect. Missing, ambiguous or unlisted provenance denies; a future FEAT or type is denied until this table is amended.
 
     | Operation | Provenance | Current conditions | Reversed by |
@@ -79,7 +80,6 @@ Normative; subordinate to `INV-CORE-000` §III.1,3–6, `INV-CORE-001` §III, VI
     * Hold the scoped seat lock, then ClassEconomy, then original transaction lock, then pending rows/snapshots in deterministic order. Re-evaluate reversal eligibility and remaining recovery inside that transaction.
     * Invoke the Ledger posting domain command described by `FEAT-LED-001` inside this single FEAT context, never execute another FEAT, with:
         * For a single original effect, retain its account target and use signed integer `amount_cents = -original.amount_cents`. Do not invent source/destination accounts or a transfer for that effect.
-        * If a separately authorized original operation is a genuine two-effect transfer, invert each matching signed leg on its original account target; preserve exact cents and the equal-and-opposite total. This posting shape does not itself grant transfer-reversal authority.
         * `transaction_type`: `REVERSAL` (never `VOID`).
         * `description`: `Reversal of [original_id]: [reason]`.
         * `correlation_id`: The original transaction correlation identity.
@@ -117,12 +117,14 @@ The `DOM-OPS` audit log MUST contain:
 
 ## IX. Change Notes
 
+**2.3 (2026-12-23)**, owner ruling 2026-12-23. Checking/savings transfers cannot be reversed. Reversing one leg changes the student's total, and no product requirement exists for reversing both. §VI.1 states the refusal, and the §VI.2 instruction for inverting two legs is removed. Existing Ledger rows and a student's own transfers are unaffected.
+
 **2.1 (2026-10-03)** supersedes 2.0's reversal-only prior-compensation check and nested FEAT call. Exact reversal is available only for uncompensated originals. Separately authorized partial/residual payroll correction belongs to `FEAT-PROD-003`/`FEAT-PROD-005`, uses proposed `payroll_correction` and is never REVERSAL or VOID. This document does not authorize partial Store refunds or change Store entitlement eligibility. Incorporates `SPEC-OPS-001` §III.3.8 and `SPEC-LED-002` §§III–VIII through `DOM-LED-001` §VII.1–1A.
 
 ## X. Amendment
 
-**2.4 (2026-12-24)** An unclaimed contributor no longer blocks a class-wide goal reversal; that contribution is reversed after the seat is claimed again (owner ruling 2026-12-24).
+**2.5 (2026-12-24)** An unclaimed contributor no longer blocks a class-wide goal reversal; that contribution is reversed after the seat is claimed again (owner ruling 2026-12-24).
 
-**2.3 (2026-12-23)** replaces eligibility by exclusion with the exhaustive list of §VI.1.2 (owner ruling 2026-12-23). It removes the `REFUND` outcome, which returned money while the student kept the item. Reversals already recorded stand; nothing is compensated or invalidated retroactively.
+**2.4 (2026-12-23)** replaces eligibility by exclusion with the exhaustive list of §VI.1.2 (owner ruling 2026-12-23). It removes the `REFUND` outcome, which returned money while the student kept the item. Reversals already recorded stand; nothing is compensated or invalidated retroactively.
 
 Increment the version, effective date and supersedes fields and preserve exact reversal, terminality and the governing INV/DOM authority.

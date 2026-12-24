@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-OPS-001 | 1.4 | 2026-12-23 | 1.3 | Normative |
+| SPEC-OPS-001 | 1.5 | 2026-12-23 | 1.4 | Normative |
 
 ---
 ## I. Purpose
@@ -247,6 +247,7 @@ The relationship between monetary reversal and grant void is:
 | Obligation-derived grant | VOID | No| No | **NO** |
 | Obligation-related monetary transaction | REVERSAL | No | No | **NO** |
 | REVERSAL transaction | REVERSAL | No |No | **NO** |
+| Checking/savings transfer, either leg | REVERSAL | No | No | **NO** |
 
 The canonical summary is:
 
@@ -550,7 +551,9 @@ Stale callers MUST be migrated to canonical semantics or removed where the forme
 
 ## XI. Change Notes
 
-**1.4 (2026-12-23)** withdraws the `REFUND` outcome of §3.1A, which returned money while retaining the grant (owner ruling 2026-12-23: refund and retain is not approved). §3.4 counts a grant past its expiry as expired before the event is written. §3.7 points to the exhaustive operation list in `FEAT-LED-002` §VI.1.2. Historical refunds stand and keep their insurance treatment.
+**1.5 (2026-12-23)** withdraws the `REFUND` outcome of §3.1A, which returned money while retaining the grant (owner ruling 2026-12-23: refund and retain is not approved). §3.4 counts a grant past its expiry as expired before the event is written. §3.7 points to the exhaustive operation list in `FEAT-LED-002` §VI.1.2. Historical refunds stand and keep their insurance treatment.
+
+**1.4 (2026-12-23)**, owner ruling 2026-12-23. The §V matrix lists checking/savings transfers as not reversible (`FEAT-LED-002` §VI.1).
 
 **1.3 (2026-10-03)** supersedes 1.2's silence on prior partial compensation and distinguishes separately authorized payroll correction from exact reversal and grant void. All unrelated Store, grant and obligation finality rules remain in force.
 

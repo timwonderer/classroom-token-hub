@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-LED-005 | 1.4 | 2026-11-25 | 1.3 | Normative |
+| FEAT-LED-005 | 1.5 | 2026-12-23 | 1.4 | Normative |
 
 ---
 
@@ -89,6 +89,7 @@ These describe live runtime behavior as of v1.2; see the v1.2 note in §X.
 3. An internal transfer never crosses seats: `target_seat_id == actor_seat_id == seat_id` for both legs.
 4. No protection transfer, fee, or obligation is evaluated or created by this FEAT.
 5. This FEAT is the only lawful top-level `FEATContext` for the internal-transfer route; no code path may open `FEAT-LED-000` for this purpose (enforced by the structural guard named in the v1.2 note in §X).
+6. A completed transfer cannot be reversed by a teacher (`FEAT-LED-002` §VI.1). A student may make another transfer under this FEAT.
 
 ## IX. Enforcement Scope for the DB `CHECK` Constraint and Write-Time Validator
 
@@ -99,6 +100,10 @@ The write-time casing validator — rejecting a legacy-cased value on a *new* ro
 ## X. Amendment
 
 ### Revision History
+
+> [!IMPORTANT]
+> **v1.5 (2026-12-23), owner ruling 2026-12-23.** §VIII.6 states that a completed transfer cannot be
+> reversed. Transfer mechanics are unchanged.
 
 > [!IMPORTANT]
 > **v1.4 (2026-11-25), documentation modernization.** Moved the v1.3 note below (and the ones before it) from

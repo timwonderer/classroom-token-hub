@@ -61,7 +61,7 @@ A reversal adds a refund entry that cancels the original amount. The original st
 
 Reversing a store purchase also removes every item it paid for, including hall passes and collective-goal buy-ins. It all goes back together or not at all, so if any of those items was already used, expired or removed, the purchase can't be reversed; give a manual payment instead. Once a goal is met, it can only be reversed for the whole class, from the Store page.
 
-**Reverse** appears only on unused delayed-use items and hall passes, contributions to an open goal, fines, and manual payments you entered. Everything else is final. To correct payroll, invalidate the work interval on the **Attendance** tab.
+**Reverse** appears only on unused delayed-use items and hall passes, contributions to an open goal, fines, and manual payments you entered. Everything else is final, including transfers between checking and savings. To correct payroll, invalidate the work interval on the **Attendance** tab.
 
 ## Items tab
 

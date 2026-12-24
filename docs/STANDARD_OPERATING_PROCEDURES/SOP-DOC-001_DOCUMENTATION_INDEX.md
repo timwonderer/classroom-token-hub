@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.89 | 2026-12-24 | 3.88 | Normative |
+| SOP-DOC-001 | 3.90 | 2026-12-24 | 3.89 | Normative |
 
 ---
 
@@ -292,13 +292,16 @@ Their surviving content lives at:
 
 ## VIII. Change Notes
 
-**Version 3.89 (2026-12-24):**
+**Version 3.90 (2026-12-24):**
 
-- Register DOM-STORE-001 v5.13, DOM-CORE-002 v1.25, FEAT-STOR-001 v3.4, FEAT-STOR-002 v2.7 and FEAT-LED-002 v2.4: a collective goal's outcome is a class-owned, append-only record, and an unclaimed contributor is settled after the seat is claimed again (owner ruling 2026-12-24).
+- Register DOM-STORE-001 v5.13, DOM-CORE-002 v1.25, FEAT-STOR-001 v3.4, FEAT-STOR-002 v2.7 and FEAT-LED-002 v2.5: a collective goal's outcome is a class-owned, append-only record, and an unclaimed contributor is settled after the seat is claimed again (owner ruling 2026-12-24).
+
+**Version 3.89 (2026-12-23):**
+
+- Register FEAT-LED-002 v2.4, SPEC-OPS-001 v1.5, DOM-STORE-001 v5.12, DOM-PROD-001 v1.19, DOM-SUP-001 v1.12, DOM-OBL-001 v3.5, DOM-ITR-001 v1.14, FEAT-PROD-001 v1.6, FEAT-PROD-003 v1.9, FEAT-STOR-001 v3.3, FEAT-STOR-002 v2.6, FEAT-STOR-003 v1.7 and SPEC-PROD-001 v1.6: only listed operations may be reversed, judged by provenance; automatic payroll is corrected only through its attendance; refund-and-keep is withdrawn; collective goals are open, met or redeemed (owner ruling 2026-12-23).
 
 **Version 3.88 (2026-12-23):**
-
-- Register FEAT-LED-002 v2.3, SPEC-OPS-001 v1.4, DOM-STORE-001 v5.12, DOM-PROD-001 v1.19, DOM-SUP-001 v1.12, DOM-OBL-001 v3.5, DOM-ITR-001 v1.14, FEAT-PROD-001 v1.6, FEAT-PROD-003 v1.9, FEAT-STOR-001 v3.3, FEAT-STOR-002 v2.6, FEAT-STOR-003 v1.7 and SPEC-PROD-001 v1.6: only listed operations may be reversed, judged by provenance; automatic payroll is corrected only through its attendance; refund-and-keep is withdrawn; collective goals are open, met or redeemed (owner ruling 2026-12-23).
+- Register the owner ruling that checking/savings transfers cannot be reversed: FEAT-LED-002 v2.3, FEAT-LED-005 v1.5 and SPEC-OPS-001 v1.4.
 
 **Version 3.87 (2026-12-22):**
 - Register the owner-approved local WebAuthn amendments to Identity invariants, credential contracts and database restore procedures, including DOM-OPS-001 v2.21.
