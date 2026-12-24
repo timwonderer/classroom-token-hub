@@ -9,6 +9,13 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Changed
+- <!-- notes: internal -->
+
+  **Governing documents for v2 Jobs.** New `DOM-JOB-001` and `FEAT-JOB-001` define
+  contract-based classroom jobs, with matching amendments to the Ledger, Policies,
+  Class Configuration, Operations, Economic Engine, Interpretation and portability
+  contracts. Documentation only: Jobs is not implemented and nothing changes for
+  teachers or students.
 - <!-- notes: security-reliability -->
 
   **Passkeys move to CTH-owned WebAuthn.** Teachers and system administrators

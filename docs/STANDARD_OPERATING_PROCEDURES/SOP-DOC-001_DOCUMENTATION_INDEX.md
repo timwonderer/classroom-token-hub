@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.87 | 2026-12-22 | 3.86 | Normative |
+| SOP-DOC-001 | 3.88 | 2026-12-23 | 3.87 | Normative |
 
 ---
 
@@ -81,6 +81,7 @@ Archived material is deliberately absent; see §VI.
 - [DOM-IDEN-006 — Canonical Context Resolution](../DOMAIN/DOM-IDEN-006_CANONICAL_CONTEXT_RESOLUTION.md)
 - [DOM-IDEN-007 — Identity Models and References](../DOMAIN/DOM-IDEN-007_Identity_Models_and_References.md)
 - [DOM-ITR-001 — Interpretation Domain](../DOMAIN/DOM-ITR-001_INTERPRETATION_DOMAIN.md)
+- [DOM-JOB-001 — Jobs Domain](../DOMAIN/DOM-JOB-001_JOBS_DOMAIN.md)
 - [DOM-LED-001 — Ledger Domain](../DOMAIN/DOM-LED-001_LEDGER_DOMAIN.md)
 - [DOM-OBL-001 — Obligations Domain](../DOMAIN/DOM-OBL-001_OBLIGATIONS_DOMAIN.md)
 - [DOM-OPS-001 — Operations Domain](../DOMAIN/DOM-OPS-001_OPERATIONS_DOMAIN.md)
@@ -117,6 +118,7 @@ Archived material is deliberately absent; see §VI.
 - [FEAT-IDEN-106 — Teacher Update TOTP Secret](../FEATURE-EXECUTION/FEAT-IDEN-106_TEACHER_UPDATE_TOTP_SECRET.md)
 - [FEAT-IDEN-107 — Teacher Revoke Passkey](../FEATURE-EXECUTION/FEAT-IDEN-107_TEACHER_REVOKE_PASSKEY.md)
 - [FEAT-IDEN-108 — Credential Operation Expiry](../FEATURE-EXECUTION/FEAT-IDEN-108_CREDENTIAL_RECONCILIATION.md)
+- [FEAT-JOB-001 — Job Contract Lifecycle](../FEATURE-EXECUTION/FEAT-JOB-001_JOB_CONTRACT_LIFECYCLE.md)
 - [FEAT-LED-000 — Canonical Monetary Resolution Workflow](../FEATURE-EXECUTION/FEAT-LED-000_CANONICAL_MONETARY_RESOLUTION_WORKFLOW.md)
 - [FEAT-LED-001 — Post Ledger Transaction](../FEATURE-EXECUTION/FEAT-LED-001_POST_LEDGER_TRANSACTION.md)
 - [FEAT-LED-002 — Reversal of Monetary Transaction](../FEATURE-EXECUTION/FEAT-LED-002_VOID_REVERSE_TRANSACTION.md)
@@ -291,6 +293,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.88 (2026-12-23):**
+- Register the v2 Jobs contracts under the owner rulings of 2026-12-23: new DOM-JOB-001 v1.0 and FEAT-JOB-001 v1.0, with DOM-LED-001 v2.20, DOM-POL-001A v2.7, DOM-CLASS-002 v2.2, DOM-CLASS-003 v2.8, DOM-CORE-001 v1.5, DOM-CORE-002 v1.25, DOM-OPS-002 v1.18, FEAT-LED-002 v2.3, FEAT-CLASS-005 v1.6, FEAT-CLASS-006 v1.2, FEAT-IDEN-006 v1.1, FEAT-IDEN-007 v1.4, SPEC-ECON-002 v2.3, SPEC-ECON-003 v2.6, SPEC-ITR-001 v1.8, SPEC-CLASS-001 v1.2, SPEC-LED-002 v1.4 and REF-TERM-001 v1.4. These describe target behavior; Jobs is not implemented.
 
 **Version 3.87 (2026-12-22):**
 - Register the owner-approved local WebAuthn amendments to Identity invariants, credential contracts and database restore procedures, including DOM-OPS-001 v2.21.

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-LED-002 | 2.2 | 2026-10-03 | 2.1 | Normative |
+| FEAT-LED-002 | 2.3 | 2026-12-23 | 2.2 | Normative |
 
 ---
 
@@ -62,6 +62,7 @@ Normative; subordinate to `INV-CORE-000` §III.1,3–6, `INV-CORE-001` §III, VI
     * Exists in `DOM-LED`.
     * Has no prior attributable compensation of any kind, as queried by Ledger under `DOM-LED-001` §VII.1A; accepted pending compensation counts. Exact reversal cannot coexist with prior partial/residual recovery.
     * Is not itself a terminal compensating transaction.
+    * Is not of type `job_deposit`, `job_payout` or `job_deposit_return`. Those rows are refused here; only `FEAT-JOB-001` may return a job deposit (`DOM-LED-001` INV-LED-017). Teacher surfaces do not offer to reverse them.
 2. **Authorization Guard**: Call `DOM-OPS.check_reversal_authorization(actor_id, original_transaction_id)` and resolve the explicit outcome (`REVERSE` or `REFUND`).
 3. **Linked State Identification**: Resolve downstream Store entitlements through their owning-domain query. Any obligation-related monetary or grant provenance fails closed under `SPEC-OPS-001` §VII; it does not authorize reversal, void, or obligation status mutation.
 
@@ -107,6 +108,8 @@ The `DOM-OPS` audit log MUST contain:
 ---
 
 ## IX. Change Notes
+
+**2.3 (2026-12-23)** refuses the three Jobs Ledger types (owner rulings 2026-12-23). No other eligibility rule changes.
 
 **2.1 (2026-10-03)** supersedes 2.0's reversal-only prior-compensation check and nested FEAT call. Exact reversal is available only for uncompensated originals. Separately authorized partial/residual payroll correction belongs to `FEAT-PROD-003`/`FEAT-PROD-005`, uses proposed `payroll_correction` and is never REVERSAL or VOID. This document does not authorize partial Store refunds or change Store entitlement eligibility. Incorporates `SPEC-OPS-001` §III.3.8 and `SPEC-LED-002` §§III–VIII through `DOM-LED-001` §VII.1–1A.
 

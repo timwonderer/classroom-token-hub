@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-ECON-003    |  2.5    |     2026-11-10 |        2.4 |       Normative |
+| SPEC-ECON-003    | 2.6 | 2026-12-23 | 2.5 |       Normative |
 
 ---
 
@@ -24,6 +24,7 @@ This specification governs:
 - policy-mode ratio bands,
 - Store economic-role reference bands,
 - weekly savings targets,
+- Jobs payout, cooldown and deposit guidance, and the Jobs allowance formula,
 - interest doubling-time constraints,
 - interest-growth formulas,
 - the insurance **premium pricing envelope** and the separation of premium pricing (economic-mode axis) from coverage contract (insurance-tier axis) for the three canonical insurance products,
@@ -776,6 +777,10 @@ The review MUST be idempotent, class-scoped, append-only, and atomic per
 selected feature. A failure in one selected feature MUST NOT partially rewrite
 another feature's history.
 
+Job postings appear in the review as review-only rows. A payout above its
+reference (§4.10.1) is reported with a link to the posting; it is never
+selectable, and the review never changes a posting.
+
 ---
 
 ### 4.9 Unified CWI Helper contract
@@ -823,6 +828,7 @@ behavior. Its surface mapping is normative:
 | Non-monetary Insurance | `INCOME_SHARE` and affordability disclosure; no monetary benefit value |
 | Savings | `INCOME_SHARE` and modeled accumulated contribution |
 | Interest | `GROWTH_PROJECTION` |
+| Job posting | `INCOME_SHARE` of the payout; the deposit in currency and as a share of the payout |
 | Rebalance | the owning surface's identical Helper projection |
 
 For Collective Goals, price is per participating student. The participant
@@ -839,6 +845,74 @@ maximum_policy_payout = premium × payout_multiple
 For `NON_MONETARY` Insurance, CTH MUST NOT assign a monetary value to the external
 benefit. Rebalance MUST remain review-only where changing premium changes downstream
 payout, and MUST route the teacher to Insurance Management.
+
+### 4.10 Jobs
+
+#### 4.10.1 Payout reference
+
+```text
+recommended_payout = CWI × mode_reference × reference_days / 7
+```
+
+| Economic Mode | `mode_reference` |
+| --- | ---: |
+| `tight` | 70% |
+| `default` | 50% |
+| `comfortable` | 30% |
+
+`reference_days` is 1 for a Side Gig, 7 for a Part-Time job and 30 for a Special
+Project. Thirty is an authoring normalization, not the length of a contract. The
+result is rounded once, at the end, to cents. It is an advisory upper reference,
+not a minimum or a cap.
+
+| CWI $300 | Side Gig | Part-Time | Special Project |
+| --- | ---: | ---: | ---: |
+| `tight` | $30.00 | $210.00 | $900.00 |
+| `default` | $21.43 | $150.00 | $642.86 |
+| `comfortable` | $12.86 | $90.00 | $385.71 |
+
+Each posting is evaluated alone. The engine MUST NOT compute an aggregate Jobs
+income potential, combine postings, simulate eligibility, or warn about the
+length of the work.
+
+#### 4.10.2 Cooldown recommendation
+
+```text
+p = (payout × 7 / reference_days) / CWI
+r = mode_reference
+
+cooldown_cycles = 0                                        when p ≤ r
+cooldown_cycles = min(4, ceil(4 × (min(p, 1) − r) / (1 − r)))   when p > r
+```
+
+The calculation uses exact decimals. It is advisory; the teacher may choose any
+cooldown, including zero. One-time postings have none.
+
+#### 4.10.3 Deposit warning
+
+A deposit of at least 50% of the payout produces an advisory warning.
+
+#### 4.10.4 Allowance
+
+```text
+jobs_allowance = CWI × allowance_percent × period_days / 7
+```
+
+- `period_days` is the number of class-local calendar days in the allowance
+  period (`DOM-JOB-001` §VII.2), counted by the temporal resolver.
+- CWI and `allowance_percent` are those in force at the instant
+  `DOM-JOB-001` §VII.3 names.
+- The result is rounded once, at the end, to cents.
+- "No limit" performs no calculation.
+
+Unlike the other values in this section, the allowance is enforced
+(`DOM-JOB-001` §VIII). Its page labels the CWI it uses as the period's CWI,
+because pricing guidance uses the current one.
+
+#### 4.10.5 Effect on CWI
+
+Jobs payouts never change CWI. Jobs requires an established CWI before it is
+enabled.
 
 ---
 
@@ -984,6 +1058,7 @@ The following table is the canonical reference set for the Economic Engine.
 | Insurance premium | 6% to 14% CWI | 5% to 12% CWI | 4% to 10% CWI |
 | Fine | 5% to 10% CWI | 5% to 12% CWI | 7% to 15% CWI |
 | Collective goal | 1x to 3x CWI | 1x to 5x CWI | 1.5x to 7x CWI |
+| Job payout, weekly equivalent (upper reference) | 70% CWI | 50% CWI | 30% CWI |
 
 The `Insurance premium` row is the **premium pricing envelope only** (the economic-mode / cost axis of § 4.4), and is engine guidance rather than a hard cap. It does not define any coverage, reimbursement percentage, payout cap, or claim allowance. Those belong to the insurance-tier / coverage axis and are defined by the canonical preset tables in § 4.4.3–§ 4.4.5 with the deterministic selection rule in § 4.4.8; this table MUST NOT be read as a complete insurance economic model. For `NON_MONETARY` this band is affordability guidance only (§ 4.4.5). For `PRODUCTIVITY` the settled mechanical bounds in § 4.4.4 (remaining period payout capacity and remaining claim allowance, with the configured daily payroll limit as the submission-time hours ceiling) bound exposure independently of this row; the weekly `expected_weekly_hours` and `CWI` figures are advisory economic-coherence guidance.
 
@@ -1053,6 +1128,8 @@ Revisions to this document must:
 3. remain consistent with the class-economy authority chain.
 
 ### Revision history
+
+- **2.6 (2026-12-23)**, owner rulings 2026-12-23 — Adds §4.10 (Jobs payout reference, cooldown, deposit warning and allowance), its rows in §4.9 and §8, and review-only job postings in §4.8. No existing formula or reference changes.
 
 - **2.5 (2026-11-10)** — Completes the §4.5.1.1 revision that **2.3** flagged as pending: removes the retired fee's scope/amount/recording text and the teacher-facing fee settings and warning it described, and marks §4.5.1's persistence/schedule description, §4.5.1.1A's fee-applicability sentence, and §8's overdraft-fee and progressive-fee-schedule references as historical (issue #1647). No calculation or formula changes. `flat_overdraft_fee` / `progressive_overdraft_fee` remain persisted engine columns and continue to carry forward unchanged on every engine evolution (the carry-forward is not a write of a new value); no caller — including configuration transfer's explicit-update path, which is closed too — can set either field to a new value going forward.
 

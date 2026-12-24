@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| SPEC-CLASS-001 | 1.1 | 2026-10-28 | 1.0 | Normative |
+| SPEC-CLASS-001 | 1.2 | 2026-12-23 | 1.1 | Normative |
 
 ## I. Purpose
 
@@ -52,10 +52,23 @@ serialization or historical format conversion.
 - current IN_USE hall-pass queue limit and selected pass entries;
 - selected IN_USE store definitions, rent-linked ones included, excluding source identities,
   rent-product links and collective instance codes;
-- selected IN_USE insurance terms excluding succession/attribution/identity.
+- selected IN_USE insurance terms excluding succession/attribution/identity;
+- the Jobs allowance setting and maximum contracts held, as their own group; absent when no
+  allowance has been chosen;
+- selected job postings, as their own group: for each IN_USE family, the version governing at
+  export, never a version waiting for the next cycle. Family and policy identifiers and
+  bypass_cwi_warnings are excluded.
 
 No hidden, retired or pending version picker. A current product's future sale date remains a
 portable calendar input.
+
+Job postings are created at the destination with new family and policy identifiers and are judged
+against the destination's CWI; no source CWI is exported. They are HIDDEN while the destination
+has no Jobs allowance. Importing postings alone never sets or changes the allowance. An imported
+allowance is recorded like a teacher's own save and applies under DOM-CLASS-003 §VII. Both groups
+are skipped when Jobs is disabled at the destination. Neither group carries contracts.
+
+An artifact without these groups stays valid; adding them does not change format 1's other groups.
 
 No stock remainder, claim usage, balances, seat visibility or operational history.
 
@@ -75,7 +88,9 @@ Per applicable singleton family: destination schedule, exported schedule, or tea
   complete choice).
 
 Absent destination schedules cannot be selected. Independent products have no inferred
-destination counterpart: use exported calendar dates or teacher entry. Store date inputs are
+destination counterpart: use exported calendar dates or teacher entry. A one-time job
+deadline is a calendar date and time, read in the destination timezone; one already past there
+requires teacher entry. Store date inputs are
 activation, delisting and goal deadline; insurance cadence is a product term. All other durations
 remain ordinary definition values, not invented activation dates.
 
@@ -129,5 +144,7 @@ Migration rehearsal must preserve original insurance payloads and refusal on amb
 succession. No deployment is authorized by this specification.
 
 ## X. Amendment
+
+**1.2 (2026-12-23), owner rulings 2026-12-23.** Adds the Jobs allowance and job postings groups.
 
 Increment version and effective date; do not relax the approved execution guarantees.

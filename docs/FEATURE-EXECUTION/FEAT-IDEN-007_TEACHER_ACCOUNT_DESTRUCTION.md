@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| FEAT-IDEN-007 | 1.3 | 2026-12-22 | 1.2 | Normative |
+| FEAT-IDEN-007 | 1.4 | 2026-12-23 | 1.3 | Normative |
 
 ## Contract
 
@@ -38,7 +38,8 @@ One FEAT executes per request (INV-ARC-000 §VIII.2, INV-ARC-021 §V.2). This FE
 therefore composes **domain commands**, never other FEATs:
 
 - per-class teardown calls the plain `_destroy_class_scope_rows` command, not the
-  `FEAT-CLASS-006` envelope `_hard_delete_class_scope`;
+  `FEAT-CLASS-006` envelope `_hard_delete_class_scope`, and emits the evidence of
+  `DOM-OPS-002` §2.6 for each class first;
 - account-level teardown calls the `_delete_teacher_*` commands and
   `delete_admin_account_rows` directly.
 
@@ -187,6 +188,8 @@ cause the stale plan to abort. Prove these properties under SPEC-IDEN-002 §IX.
 No pending state, deferred scope reservation or provider cleanup job is created.
 
 ## Amendment
+
+**v1.4 · 2026-12-23.** Record signed class destruction evidence, without a principal identifier, before each class teardown (`DOM-OPS-002` v1.18).
 
 
 **2026-12-22 amendment (owner-approved local WebAuthn cutover):** Retain local atomic destruction and retire the external-cleanup qualifier.

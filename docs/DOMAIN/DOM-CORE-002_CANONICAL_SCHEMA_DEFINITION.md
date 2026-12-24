@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-CORE-002 | 1.24 | 2026-12-22 | 1.23 | Constitutional |
+| DOM-CORE-002 | 1.25 | 2026-12-23 | 1.24 | Constitutional |
 
 ---
 
@@ -381,6 +381,7 @@ The former `interpretation_snapshots` (cache) and `interpretation_annotations` t
 - `payroll_settings` — payroll policy definitions (wage rate, frequency); `payroll_settings.pay_rate` stores the normalized per-minute rate as `NUMERIC(18,8)` so conversions from teacher-entered hourly or daily rates retain sub-cent precision; consumed by `DOM-PROD-001`. `payroll_settings` is append-only and effective-dated, keyed by `policy_uuid`, with exactly the columns in `DOM-POL-001A` §V.F (operator ruling 2026-09-30; 1.11). Its `rounding_mode` column is retired historical data, not a supported setting
 - `hall_pass_settings` — hall-pass policy definitions (allowed destinations, limits); consumed by `DOM-PROD-001` at grant time
 - `store_products`, `store_item_visibility` — purchasable / rent-linked entitlement offering definitions and per-class visibility; consumed by `DOM-STORE-001`. `store_products` is the single versioned product table that replaced `store_items` and the earlier `store_products` (migration `b7c41e9a2f30`); renamed here in 1.10
+- `job_postings` — immutable job posting versions (`DOM-POL-001A` §V.G); consumed by `DOM-JOB-001`; registered in 1.25, not yet implemented
 - `insurance_policies` — immutable insurance definition rows (`DOM-POL-001` §X "insurance definitions -> Policies"; `DOM-POL-001A` §D); consumed by the insurance entitlement lifecycle (`DOM-STORE-001`); named here in 1.10
 
 **Not in this repository:**
@@ -395,6 +396,24 @@ The former `interpretation_snapshots` (cache) and `interpretation_annotations` t
 - Rent example: Class Configuration owns the `rent` feature flag (`class_features`); Policies stores the immutable `rent_settings` version rows; Obligations (`DOM-OBL-001`) owns `bill_cycles` and `assessment_events` (the recurring act of charging rent) and references the current rent `policy_uuid` for provenance.
 - Payroll example: Class Configuration owns the `payroll` feature flag; Policies stores effective-dated `payroll_settings` rows; `DOM-PROD-001` owns `payroll_event` and records the `policy_uuid` of the setting in force when each settled session closed (`DOM-PROD-001` §XV.3).
 - Hall-pass example: Class Configuration owns the `hall_pass` feature flag; Policies stores `hall_pass_settings` version rows; `DOM-PROD-001` owns `hall_pass_logs` and reads the current hall-pass `policy_uuid` at grant time to constrain what may be written.
+
+---
+
+### 12. Jobs (DOM-JOB-001)
+
+**Purpose:** Record job contracts, the actions taken on them, and decisions to release a posting's outstanding contracts.
+
+**Tables** (registered in 1.25; schema contract only, implementation requires its own migration):
+
+- `job_contracts` — one row per acceptance; Seat-anchored, no status column
+- `job_contract_events` — append-only action history, child of `job_contracts`
+- `job_posting_releases` — one append-only decision per posting family; names no student Seat
+
+**Constraints:**
+
+- Every row carries `class_id`; contracts and events are destroyed with their Seat, all three tables with their class
+- Rows are immutable and require creation lineage (`DOM-OPS-002` §5.4)
+- `job_contracts.policy_uuid` is a non-FK locator into Policies
 
 ---
 
@@ -487,6 +506,8 @@ and display `name`. Class deletion cascades groups. Policies reference it throug
 class-scoped composite foreign key. This is group identity, not policy versioning.
 
 ## VIII. Amendment
+
+Version 1.25 (2026-12-23) registers `job_postings` (Policies) and `job_contracts`, `job_contract_events` and `job_posting_releases` (Jobs) under the owner rulings of 2026-12-23 (`DOM-JOB-001`, `DOM-POL-001A` v2.7), and three Jobs fields on `economic_engine`: allowance mode, allowance percentage and maximum contracts held (`DOM-CLASS-002` v2.2). Schema contract only.
 
 
 **2026-12-22 amendment (owner-approved local WebAuthn cutover):** Specify minimal local WebAuthn records and transient operations.

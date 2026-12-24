@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| DOM-CLASS-002 | 2.1 | 2026-10-03 | 2.0 | Constitutional |
+| DOM-CLASS-002 | 2.2 | 2026-12-23 | 2.1 | Constitutional |
 
 ## I. Purpose
 
@@ -67,6 +67,8 @@ This dependency list introduces no DOM-to-DOM execution dependency. The pre-exis
 - the class economy has exactly three supported modes,
 - the class economy can be rebalanced,
 - class-level economic configuration is stored by `DOM-CLASS-001`,
+- the class has one Jobs allowance setting: not yet chosen, a percentage of CWI that may exceed 100%, or no limit. It limits the total advertised payout a student may accept in an allowance period (`SPEC-ECON-003` §4.10; `DOM-JOB-001` §VII–VIII),
+- the class may set a maximum number of job contracts a student holds at once; when none is set, there is no maximum,
 - execution semantics are owned by the relevant SPEC and FEAT layers.
 
 `DOM-CLASS-002` does not define the formulas or behavioral rules for:
@@ -107,5 +109,7 @@ This class-economy contract explicitly incorporates `SPEC-ECON-003` §4.5.1.1A. 
 Authority: `INV-CORE-000` §III.1,3–4, `INV-ARC-006` §V, `INV-ARC-009` §V, and `INV-ARC-021` §V, VII. **2.1 (2026-10-03)** supersedes 2.0's unspecified funding behavior with this incorporated technical rule, without changing interest or fee pricing.
 
 ## VIII. Amendment
+
+**2.2 (2026-12-23)** names the Jobs allowance and the maximum contracts held as class economy facts stored on `economic_engine` (owner rulings 2026-12-23). An unrelated engine change carries both forward unchanged.
 
 Revisions to this document must increment the version number, update the effective date, and remain consistent with `DOM-CLASS-001`.

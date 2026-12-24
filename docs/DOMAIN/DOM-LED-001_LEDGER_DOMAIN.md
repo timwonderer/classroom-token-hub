@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-LED-001 | 2.19 | 2026-11-04 | 2.18 | Constitutional |
+| DOM-LED-001 | 2.20 | 2026-12-23 | 2.19 | Constitutional |
 
 ---
 
@@ -102,6 +102,18 @@ No other domain may define fields or mutate these tables. Mutation is permitted 
   | `issue_compensation` | — |
   | `rent_payment` | — |
   | `void_item_removed` | — |
+  | `job_deposit` | — |
+  | `job_payout` | — |
+  | `job_deposit_return` | — |
+
+  **Jobs types.** `job_deposit` is a checking debit paid when a student accepts a job contract. `job_payout` is a checking credit for accepted work. `job_deposit_return` is a checking credit that returns all or part of one deposit; it is a refund, not income. For a return:
+
+  - `original_transaction_id` names one `job_deposit` with the same class, target seat and account;
+  - its amount never exceeds that deposit, and a deposit has at most one return;
+  - `compensation_subtype` is set and no recovery locator is carried;
+  - its signed `idempotency_key` names the contract and the deposit, so the link survives alteration of an unsigned column (`DOM-JOB-001` §XII.4).
+
+  Rows of these three types are corrected only through `FEAT-JOB-001`. They are never voided or reversed (`FEAT-LED-002` §VI.1) and are never eligible for insurance reimbursement. Ledger does not interpret the contract behind them.
 
   This table is the single authoritative enumeration. The DB `CHECK` constraint and the write-time casing validator (both introduced by a later PR against this contract; see `FEAT-LED-005` §IX) MUST draw their allow-lists from this table, not re-derive them from current writers — a value this table omits is a gap in this contract to amend, not a value for either enforcement mechanism to infer or admit on its own.
 - **INV-LED-014: Transfer Correlation Identity**. An internal account transfer is one class-scoped
@@ -386,6 +398,8 @@ fee, obligation or deferred recovery occurs. No old signature, sequence, reserva
 linkage is rewritten.
 
 ## X. Change Notes
+
+**2.20 (2026-12-23)** adds `job_deposit`, `job_payout` and `job_deposit_return` to INV-LED-017 with the rules that bind a return to its deposit (owner rulings 2026-12-23; `DOM-JOB-001`). No signature version, signed field or existing row changes. The `CHECK` constraint, the one-return index and the writers are later implementation.
 
 **2.19 (2026-11-04)** adds `penalty` to INV-LED-017's enumeration (owner ruling 2026-11-04, issue #1701). A teacher-applied fine is a Ledger penalty: a direct checking debit carrying the teacher's reason, posted by `FEAT-LED-006` after `SPEC-ECON-003` §4.5.1.1A funding. It is not an obligation and never generates a fee (§4.5.1.1). Ledger owns the transaction and the resulting balance; correction is an exact reversal under `FEAT-LED-002`, never an edit. Migration `a0faf8b2a35d` re-creates `ck_ledger_transaction_type_closed_vocabulary` from the amended table. Its downgrade narrows the vocabulary only while no `penalty` row exists and otherwise leaves `penalty` admitted, so it stays reversible without stranding a posted fine. The constraint stays `NOT VALID`.
 

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-LED-002 | 1.3 | 2026-10-03 | 1.2 | Normative |
+| SPEC-LED-002 | 1.4 | 2026-12-23 | 1.3 | Normative |
 
 ## I. Purpose
 
@@ -185,6 +185,7 @@ The `intent` value is null for commands whose immutable effect vector fully esta
 - Rent: `("RENT_PAYMENT", obligation_correlation, requested_payment_amount_or_null)`, with a requested amount normalized to two decimal places.
 - Manual insurance premium: `("INSURANCE_PREMIUM", entitlement_id, selected_obligation_correlation_or_null)`.
 - Explicit fee: `("OVERDRAFT_FEE", force_authority_boolean)`.
+- Job deposit: `("JOB_DEPOSIT", contract_id, policy_uuid)` (1.4; accepted under fingerprint version 5, so no new version is introduced).
 
 These values are established by the owning FEAT and its domain authority; they are not caller-supplied serialized monetary plans. Generated request correlation is excluded from the effect vector; a selected existing obligation correlation is business identity and is therefore included in the applicable tuple. Class, originating FEAT, and key remain the reservation namespace, while scoped seat and actor are independently checked.
 

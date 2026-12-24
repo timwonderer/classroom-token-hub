@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-ITR-001     |  1.7    |     2026-11-10 |        1.6 |       Normative |
+| SPEC-ITR-001     | 1.8 | 2026-12-23 | 1.7 |       Normative |
 
 ---
 
@@ -408,7 +408,8 @@ Per prior ruling: use only economically meaningful origin categories that curren
 3. **Teacher / admin-injected** — Ledger inflows produced by `FEAT-ADMIN-ADJUSTMENT` with `mechanism=TEACHER`, plus payroll rows with `payroll_event_type='manual_credit'`. This category is not further subdivided by v1.0; per prior ruling, no bonus / award / correction taxonomy is invented for Interpretation.
 4. **System-originated non-labor** — Ledger inflows with `mechanism=SYSTEM` that are neither interest accrual nor payroll. This category includes any system-generated credit that is not labor or interest.
 5. **Deterministically identifiable reversals / refunds** — Ledger rows with `original_transaction_id IS NOT NULL` (per `DOM-LED-001` INV-LED-003). Sign of the amount determines whether the reversal is inbound or outbound relative to the seat.
-6. **Other / unclassified** — Ledger inflows that do not match categories 1–5. Per prior ruling, "other / unclassified" is an acceptable observational result when canonical provenance cannot support a narrower claim.
+6. **Jobs income** — Ledger inflows with `type = job_payout`. Never labor-derived, teacher-injected or support, although `mechanism` is `TEACHER`. Identified by `type` alone (`DOM-ITR-001` INV-ITR-015). A `job_deposit_return` is category 5, not income.
+7. **Other / unclassified** — Ledger inflows that do not match categories 1–6. Per prior ruling, "other / unclassified" is an acceptable observational result when canonical provenance cannot support a narrower claim.
 
 ### 10.3 Candidate Quantities
 
@@ -417,7 +418,7 @@ Per prior ruling: use only economically meaningful origin categories that curren
 - **Semantic Kind:** Descriptive observation
 - **Subject:** `class_id`
 - **Observation basis:** `Transaction.id` for inbound-to-seat Ledger rows in the window
-- **Aggregation:** `class_share_by_category` — for each of the six categories, the fraction of total inbound monetary volume in the window belonging to that category.
+- **Aggregation:** `class_share_by_category` — for each of the seven categories, the fraction of total inbound monetary volume in the window belonging to that category.
 - **Reference Dependency:** None
 - **Legitimately supports:** statement of the observed composition of student income by origin category.
 - **Cannot support:** verdict on `SPEC-ECON-003` §7.1 Labor Dominance coherence — that verdict is CLASS authority; Q5-C1 may inform it but does not resolve it (per INV-ITR-010 and INV-ITR-014).
@@ -546,7 +547,7 @@ Reported as a class-level distribution over these four outcomes. Sourced from `A
 #### 13.3.c Teacher-support signals
 
 - Per-seat count of `WAIVED` events in the window.
-- Per-seat count of teacher-originated (`mechanism=TEACHER`, non-reversal) Ledger inflows in the window.
+- Per-seat count of teacher-originated (`mechanism=TEACHER`, non-reversal) Ledger inflows in the window, excluding `type = job_payout`, which is pay for accepted work.
 
 Reported as class-level distributions. Interpretation does not judge whether these represent generosity, distress, or normal operation.
 
@@ -815,6 +816,8 @@ The following are preconditions to lawful implementation of the candidates in th
 ### Revision History
 
 > [!IMPORTANT]
+> **v1.8 (2026-12-23), owner rulings 2026-12-23.** §10.2 adds Jobs income as a seventh origin category, identified by `job_payout`, and §13.3.c leaves it out of teacher support. The serialized envelope is unchanged. A record computed under these definitions SHALL state `spec.version` `1.8`; records already materialized keep the definitions and version they state.
+>
 > **v1.7 (2026-11-10).** §16's status note is corrected: the materialization writer (`materialize_interpretation_cycle`, slice 8.3d) that validates `observations_json` against this specification's serialized shape before writing an `interpretation_cycle_record` is implemented and invoked directly by `FEAT-PROD-004`, not pending. No change to the serialization contract itself.
 >
 > **v1.6 (2026-10-18).** §6.6 and P4 (§17) are updated: migration `a4d7e9c2f1b6` deploys the DB `CHECK` constraint (`ck_ledger_transaction_type_closed_vocabulary`) enumerating `DOM-LED-001` INV-LED-017's full canonical/legacy table, so `Transaction.type` now rejects any out-of-vocabulary value at write time (`NULL` still permitted). This closes the *vocabulary*, not the §6.3 classifier itself: as of this revision `ledger_provenance_query_service.py` has not yet cut over from the removed `SYSTEM_ORIGINATED_FEAT_CODES` `feat_code` test to `Transaction.type` (`DOM-ITR-001` §XIII.b KNOWN NONCOMPLIANCE, a separate already-scheduled PR); §6.3's rule describes that cutover's contractual target, not current runtime behavior. The write-time **casing** validator — rejecting a legacy spelling on a *new* row while the constraint still accepts it on existing rows — remains undeployed and is unchanged scope for a later PR; see the revised §6.6 for what is and is not covered today.

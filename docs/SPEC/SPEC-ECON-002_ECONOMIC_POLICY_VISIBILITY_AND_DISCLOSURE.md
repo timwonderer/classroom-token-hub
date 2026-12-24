@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| SPEC-ECON-002 | 2.2 | 2026-09-30 | 2.1 | Constitutional |
+| SPEC-ECON-002 | 2.3 | 2026-12-23 | 2.2 | Constitutional |
 
 ## I. Purpose
 
@@ -129,7 +129,7 @@ Teachers MUST be able to view:
 
 Teachers MUST be able to:
 - cancel pending policy versions,
-- apply pending policy versions immediately,
+- apply pending policy versions immediately, only where the owning domain defines no later boundary (`DOM-CLASS-003` §VII),
 - navigate to affected operational domains.
 
 ---
@@ -319,3 +319,11 @@ This specification establishes:
 - contextual operational disclosure.
 
 Economic policy therefore behaves as publicly visible constitutional law rather than hidden backend configuration state.
+
+---
+
+## XV. Amendment
+
+**2.3 (2026-12-23), owner ruling 2026-12-23.** §V no longer reads as a right to bypass an owning domain's boundary. Recording a change at once does not mean applying it at once; the owning domain decides when it applies. Payroll, rent, Store and insurance behave as before.
+
+Revisions must increment the version number, update the effective date and remain consistent with `DOM-CLASS-003`.
