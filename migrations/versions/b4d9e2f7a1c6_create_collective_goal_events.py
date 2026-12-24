@@ -105,6 +105,11 @@ def _classify(versions, grants, claims, now):
         return 'AMBIGUOUS', 'contributions to a product that is not a goal'
     newest = versions[-1]
     lapsed = newest['deadline'] is not None and newest['deadline'] <= now
+    # The first deadline to pass while its version was in force decided the goal. The
+    # previous release let a teacher extend it afterwards, which revives nothing.
+    in_force_until = [v['created_at'] for v in versions[1:]] + [now]
+    deadline = next((v['deadline'] for v, until in zip(versions, in_force_until)
+                     if v['deadline'] is not None and v['deadline'] <= until), None)
     withdrawn = newest['availability_state'] == 'RETIRED'
     standing = [g for g in grants if g['ended_by'] in (None, 'CONSUMED')]
     consumed = [g for g in standing if g['ended_by'] == 'CONSUMED']
@@ -133,8 +138,8 @@ def _classify(versions, grants, claims, now):
     if consumed:
         # Students could redeem one by one before the goal was met, so redemption is not proof.
         decided = min(g['ended_at'] for g in consumed)
-        if newest['deadline'] is not None:
-            decided = min(decided, newest['deadline'])
+        if deadline is not None:
+            decided = min(decided, deadline)
         if len(consumed) == len(standing) and not expired and provably_reached_before(decided):
             return 'REDEEMED', 'met, then every standing contribution was redeemed'
         return 'AMBIGUOUS', 'only part of the goal was redeemed, or not provably after it was met'
@@ -146,7 +151,7 @@ def _classify(versions, grants, claims, now):
         if withdrawn:
             # Off the Store page, so nobody could redeem or reverse it afterwards.
             return 'AMBIGUOUS', 'met, then withdrawn without a record of whether the reward was delivered'
-        if lapsed and not provably_reached_before(newest['deadline']):
+        if deadline is not None and not provably_reached_before(deadline):
             return 'AMBIGUOUS', 'the target is reached now but not provably by the deadline'
         return 'MET', 'claimed contributors reach the target'
 
@@ -161,7 +166,7 @@ def _classify(versions, grants, claims, now):
         enrolled = sum(claimed_at is not None and claimed_at <= moment for claimed_at in claims)
         if in_force and reached(held, in_force[-1], enrolled):
             return 'AMBIGUOUS', 'the target appears to have been reached earlier but is not now'
-    if standing and lapsed:
+    if standing and deadline is not None:
         # A contributor deleted before the deadline leaves no trace, so this may have been met.
         return 'AMBIGUOUS', 'past its deadline with contributions never refunded'
     return 'UNDECIDED', 'still open, or past its deadline with nothing left to settle'

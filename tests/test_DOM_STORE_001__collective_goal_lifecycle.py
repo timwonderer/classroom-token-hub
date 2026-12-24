@@ -333,7 +333,7 @@ def test_DOM_STORE_001__goal_terms_are_fixed_once_the_deadline_passes(app, class
     assert _balances(classroom, buyers) == [Decimal("100.00")] * 2
 
 
-def test_DOM_STORE_001__a_lapsed_goal_nobody_joined_cannot_be_revived_through_another_type(app, classroom):
+def test_DOM_STORE_001__a_lapsed_goal_nobody_joined_cannot_change_type(app, classroom):
     """Turning it into an ordinary item, then back into a goal, would have given it a new deadline."""
     lineage, _p = _goal(classroom, [])
     with _after_deadline(classroom):
@@ -341,11 +341,14 @@ def test_DOM_STORE_001__a_lapsed_goal_nobody_joined_cannot_be_revived_through_an
             _edit(classroom, lineage, **ORDINARY)
         run_collective_goal_expiry_job()
     assert _outcomes(classroom, lineage) == ["EXPIRED"]
-    converted_in_time, _p = _goal(classroom, [])
-    _edit(classroom, converted_in_time, **ORDINARY)
+
+
+def test_DOM_STORE_001__a_goal_converted_before_its_deadline_can_become_a_goal_again(app, classroom):
+    lineage, _p = _goal(classroom, [])
+    _edit(classroom, lineage, **ORDINARY)
     with _after_deadline(classroom):
-        _edit(classroom, converted_in_time, **_goal_again(20))
-    assert _version(converted_in_time).item_type == "collective"
+        _edit(classroom, lineage, **_goal_again(20))
+    assert _version(lineage).item_type == "collective"
 
 
 def test_DOM_STORE_001__a_contribution_accepted_before_the_deadline_counts_if_the_clock_passes_it(
@@ -1036,6 +1039,17 @@ def _goal_version(target=2, kind="fixed", deadline=100, state="IN_USE", created=
      [1, 1], "AMBIGUOUS"),
     ([_goal_version(deadline=10)], [_grant(5), _grant(10)], [1, 1], "AMBIGUOUS"),
     ([_goal_version(deadline=10)], [_grant(5), _grant(6, claimed_at=10)], [1, 10], "AMBIGUOUS"),
+    # the deadline was extended after it had passed: the first one decided it, met, unmet or redeemed
+    ([_goal_version(3, deadline=10), _goal_version(2, created=12)], [_grant(5), _grant(6)], [1, 1], "AMBIGUOUS"),
+    ([_goal_version(3, deadline=10), _goal_version(3, created=12)], [_grant(5)], [1], "AMBIGUOUS"),
+    ([_goal_version(3, deadline=10), _goal_version(2, created=12)],
+     [_grant(5, "CONSUMED", 14), _grant(6, "CONSUMED", 15)], [1, 1], "AMBIGUOUS"),
+    ([_goal_version(2, deadline=10), _goal_version(2, created=12)], [_grant(5), _grant(6)], [1, 1], "MET"),
+    # extended in time, it is still open
+    ([_goal_version(3, deadline=10), _goal_version(2, created=9)], [_grant(5), _grant(6)], [1, 1], "MET"),
+    ([_goal_version(3, deadline=10), _goal_version(3, created=9)], [_grant(5)], [1], "UNDECIDED"),
+    # refunded, then put back on sale with a new deadline
+    ([_goal_version(deadline=10), _goal_version(created=12)], [_grant(5, "EXPIRED", 11)], [1], "AMBIGUOUS"),
     ([], [_grant(5)], [1], "AMBIGUOUS"),
     ([_goal_version(None)], [_grant(5)], [1], "UNDECIDED"),
     ([_goal_version()], [], [1], "UNDECIDED"),
