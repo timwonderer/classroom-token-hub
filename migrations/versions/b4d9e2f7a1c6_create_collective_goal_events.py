@@ -65,8 +65,11 @@ def classify_goals(conn):
     for row in rows("""
         SELECT class_id, product_lineage_uuid AS lineage, created_at, availability_state,
                collective_goal_type AS kind,
-               collective_goal_target AS target, collective_goal_expires_at AS deadline
-          FROM store_products WHERE item_type = 'collective' ORDER BY created_at
+               collective_goal_target AS target, collective_goal_expires_at AS deadline, superseded_at
+          FROM (SELECT *, lead(created_at) OVER (PARTITION BY class_id, product_lineage_uuid
+                                                 ORDER BY created_at) AS superseded_at
+                  FROM store_products) versions
+         WHERE item_type = 'collective' ORDER BY created_at
     """):
         goal(row)['versions'].append(row)
     for row in rows("""
@@ -105,13 +108,18 @@ def _classify(versions, grants, claims, now):
         return 'AMBIGUOUS', 'contributions to a product that is not a goal'
     newest = versions[-1]
     lapsed = newest['deadline'] is not None and newest['deadline'] <= now
-    # The first deadline to pass while its version was in force decided the goal. The
-    # previous release let a teacher extend it afterwards, which revives nothing.
-    in_force_until = [v['created_at'] for v in versions[1:]] + [now]
-    deadline = next((v['deadline'] for v, until in zip(versions, in_force_until)
-                     if v['deadline'] is not None and v['deadline'] <= until), None)
-    withdrawn = newest['availability_state'] == 'RETIRED'
     standing = [g for g in grants if g['ended_by'] in (None, 'CONSUMED')]
+    # The first deadline to pass while its version was in force decided the goal. The
+    # previous release let a teacher extend it afterwards, which revives nothing. A goal
+    # that had become an ordinary item by then is decided only if it already held money.
+    next_goal_at = [v['created_at'] for v in versions[1:]] + [now]
+    deadline = next((
+        v['deadline'] for v, until in zip(versions, next_goal_at)
+        if v['deadline'] is not None and v['deadline'] <= until and (
+            v['superseded_at'] is None or v['deadline'] <= v['superseded_at']
+            or any(g['granted_at'] < v['deadline'] for g in standing))
+    ), None)
+    withdrawn = newest['availability_state'] == 'RETIRED'
     consumed = [g for g in standing if g['ended_by'] == 'CONSUMED']
     expired = [g for g in grants if g['ended_by'] == 'EXPIRED']
 

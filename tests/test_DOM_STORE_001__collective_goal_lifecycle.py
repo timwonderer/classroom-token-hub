@@ -934,6 +934,16 @@ def test_SOP_DB_003__migration_records_each_provable_outcome(app, classroom, mon
     assert (EntitlementEvent.query.count(), Transaction.query.count()) == counts
 
 
+def test_SOP_DB_003__migration_sees_when_a_goal_was_an_ordinary_item(app, classroom, monkeypatch):
+    """Its first deadline passed while it was not a goal, and before anyone had contributed."""
+    lineage, _p = _goal(classroom, [])
+    _edit(classroom, lineage, **ORDINARY)
+    with _after_deadline(classroom):
+        _edit(classroom, lineage, **_goal_again(20))
+        assert _try_buy(classroom, classroom.students[0], lineage).success
+        assert _migrate(monkeypatch) == {(lineage, "MET")}
+
+
 def test_SOP_DB_003__migration_withdraws_a_finished_goal_still_on_sale(app, classroom, monkeypatch):
     """Redeeming each student one by one, as before, never took the goal off the Store."""
     a, b = classroom.students[:2]
@@ -974,8 +984,9 @@ def _grant(at, ended_by=None, ended_at=None, claimed=True, purchases=1, refunded
                 purchases=purchases, refunded=refunded)
 
 
-def _goal_version(target=2, kind="fixed", deadline=100, state="IN_USE", created=0):
-    return dict(created_at=created, target=target, kind=kind, deadline=deadline, availability_state=state)
+def _goal_version(target=2, kind="fixed", deadline=100, state="IN_USE", created=0, superseded=None):
+    return dict(created_at=created, target=target, kind=kind, deadline=deadline, availability_state=state,
+                superseded_at=superseded)
 
 
 @pytest.mark.parametrize("versions, grants, claims, expected", [
@@ -1048,6 +1059,10 @@ def _goal_version(target=2, kind="fixed", deadline=100, state="IN_USE", created=
     # extended in time, it is still open
     ([_goal_version(3, deadline=10), _goal_version(2, created=9)], [_grant(5), _grant(6)], [1, 1], "MET"),
     ([_goal_version(3, deadline=10), _goal_version(3, created=9)], [_grant(5)], [1], "UNDECIDED"),
+    # an ordinary item when the old deadline passed: it decides only for money already in the goal
+    ([_goal_version(deadline=10, superseded=8), _goal_version(created=12)], [_grant(15), _grant(16)], [1, 1], "MET"),
+    ([_goal_version(3, deadline=10, superseded=8), _goal_version(2, created=12)], [_grant(5), _grant(16)],
+     [1, 1], "AMBIGUOUS"),
     # refunded, then put back on sale with a new deadline
     ([_goal_version(deadline=10), _goal_version(created=12)], [_grant(5, "EXPIRED", 11)], [1], "AMBIGUOUS"),
     ([], [_grant(5)], [1], "AMBIGUOUS"),
