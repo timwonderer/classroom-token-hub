@@ -2,18 +2,17 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-LED-002 | 2.2 | 2026-10-03 | 2.1 | Normative |
+| FEAT-LED-002 | 2.3 | 2026-12-23 | 2.2 | Normative |
 
 ---
 
 ## I. Purpose
 
-This FEAT is a **Core Orchestrator** for resolving an eligible pre-use Store
-purchase. It is governed by `SPEC-OPS-001` and supports two explicit outcomes:
-`REVERSE` (money is reversed and active grants are revoked) and `REFUND` (money
-is reversed while the active entitlement is retained). The original transaction
-remains historical fact; the correction is a new terminal compensating monetary
-transaction.
+This FEAT is a **Core Orchestrator** for reversing the operations listed in
+§VI.1.2 and nothing else. It is governed by `SPEC-OPS-001`. For a Store purchase
+the money is returned and every grant it paid for is revoked, together or not at
+all. The original transaction remains historical fact; the correction is a new
+terminal compensating monetary transaction.
 
 The original transaction remains immutable. Voiding is represented by a new compensating ledger fact rather than mutation of the original row.
 
@@ -21,7 +20,7 @@ The original transaction remains immutable. Voiding is represented by a new comp
 
 ## II. Scope
 
-Exact whole monetary reversal and the existing eligible pre-use Store REVERSE/REFUND outcomes. Partial/residual payroll recovery requires its separately authorized business FEAT; this contract supplies no generic undo operation.
+Exact whole monetary reversal of the operations listed in §VI.1.2. Returning a purchase's money while the student keeps the item is not authorized. Partial/residual payroll recovery requires its separately authorized business FEAT; this contract supplies no generic undo operation.
 
 ---
 
@@ -62,7 +61,17 @@ Normative; subordinate to `INV-CORE-000` §III.1,3–6, `INV-CORE-001` §III, VI
     * Exists in `DOM-LED`.
     * Has no prior attributable compensation of any kind, as queried by Ledger under `DOM-LED-001` §VII.1A; accepted pending compensation counts. Exact reversal cannot coexist with prior partial/residual recovery.
     * Is not itself a terminal compensating transaction.
-2. **Authorization Guard**: Call `DOM-OPS.check_reversal_authorization(actor_id, original_transaction_id)` and resolve the explicit outcome (`REVERSE` or `REFUND`).
+2. **Positive Authorization**: An original is reversible only when its immutable, signed provenance (`feat_code` with the principal effect's `type`) matches a row below **and** its owning domain's current conditions hold. The transaction type alone proves nothing, and neither does the FEAT alone when it writes more than one kind of effect. Missing, ambiguous or unlisted provenance denies; a future FEAT or type is denied until this table is amended.
+
+    | Operation | Provenance | Current conditions | Reversed by |
+    | :--- | :--- | :--- | :--- |
+    | Store purchase | `FEAT-STOR-001` / `purchase` | Every grant is a delayed-use item, hall pass or collective-goal contribution; unused, not past its expiry (whether or not the expiry has been recorded), and with no request waiting. A contribution also follows `DOM-STORE-001` §VIII.E.5, including its unclaimed-seat rule | This FEAT, or `FEAT-SUP-001` from an issue |
+    | Teacher penalty | `FEAT-LED-006` / `penalty` | None beyond §VI.1.1 | This FEAT |
+    | Manual payment | `FEAT-PROD-003` / `manual_payment`, with exactly one `manual_credit` payroll event of mechanism `TEACHER` | None beyond §VI.1.1 | `FEAT-PROD-003`, so the payroll event is reversed with the money |
+
+    Everything else is final here, including automatic payroll (corrected only by interval invalidation, `FEAT-PROD-005`), platform-computed credits and insurance payouts that share the `manual_payment` type, interest, fees, transfers, obligation payments, immediate-use items and privileges. The automatic refund of an unmet collective goal at its deadline is a separate Store-domain authority (`FEAT-STOR-002`), limited to that goal's purchases.
+
+    The same decision determines whether a control is offered and whether the command proceeds; the command takes it again under lock. The Ledger boundary independently refuses a calling FEAT or an original outside this contract. Also call `DOM-OPS.check_reversal_authorization(actor_id, original_transaction_id)`.
 3. **Linked State Identification**: Resolve downstream Store entitlements through their owning-domain query. Any obligation-related monetary or grant provenance fails closed under `SPEC-OPS-001` §VII; it does not authorize reversal, void, or obligation status mutation.
 
 ### 2. Mutation Phase (Atomic Transaction)
@@ -79,7 +88,7 @@ Normative; subordinate to `INV-CORE-000` §III.1,3–6, `INV-CORE-001` §III, VI
 2. **Audit Finalization**:
     * Record the compensation as a new immutable ledger transaction linked through `correlation_id` and transaction type.
 3. **Linked State Resolution**:
-    * For `REVERSE`, invoke the Store domain command to append `REVOKED` for eligible linked active entitlements; for `REFUND`, retain them under `SPEC-OPS-001` §3.1A.
+    * Invoke the Store domain command to append `REVOKED` for every entitlement the purchase granted. Reversing a met collective goal does this for every contribution to it in one transaction, or for none.
     * Obligation provenance has already denied execution; no obligation void or status mutation is permitted.
 4. **Audit Trace**:
     * Emit `ACT-MONY-003` via `DOM-OPS`.
@@ -88,7 +97,7 @@ Normative; subordinate to `INV-CORE-000` §III.1,3–6, `INV-CORE-001` §III, VI
 
 ## VII. Invariants & Constraints
 
-1. **Exact Reversal**: A reversal or refund MUST counteract the exact integer amount of the original. Partial corrections require a separately authorized correction operation; they are not represented as a transaction void.
+1. **Exact Reversal**: A reversal MUST counteract the exact integer amount of the original. Partial corrections require a separately authorized correction operation; they are not represented as a transaction void.
 2. **Chain Integrity**: The original transaction record is permanent; it MUST NOT be updated to represent the reversal.
 3. **No Double-Resolution**: Idempotency MUST ensure that multiple resolution requests for the same transaction result in only one terminal compensating transaction. A compensating transaction itself cannot be voided or reversed.
 4. **Correlation Preservation**: The compensating transaction MUST use the original transaction's `correlation_id` and immutable `original_transaction_id`. Ledger derives reversal linkage through DOM-LED-001 §VII.0 and enforces one exact child even across distinct command keys. Neither pending nor posted reversal initializes an original-row pointer. The same lock and linkage rules apply to reversal of an original debit; positive-credit reversal additionally enforces §VII.1A compensation authority.
@@ -111,5 +120,7 @@ The `DOM-OPS` audit log MUST contain:
 **2.1 (2026-10-03)** supersedes 2.0's reversal-only prior-compensation check and nested FEAT call. Exact reversal is available only for uncompensated originals. Separately authorized partial/residual payroll correction belongs to `FEAT-PROD-003`/`FEAT-PROD-005`, uses proposed `payroll_correction` and is never REVERSAL or VOID. This document does not authorize partial Store refunds or change Store entitlement eligibility. Incorporates `SPEC-OPS-001` §III.3.8 and `SPEC-LED-002` §§III–VIII through `DOM-LED-001` §VII.1–1A.
 
 ## X. Amendment
+
+**2.3 (2026-12-23)** replaces eligibility by exclusion with the exhaustive list of §VI.1.2 (owner ruling 2026-12-23). It removes the `REFUND` outcome, which returned money while the student kept the item. Reversals already recorded stand; nothing is compensated or invalidated retroactively.
 
 Increment the version, effective date and supersedes fields and preserve exact reversal, terminality and the governing INV/DOM authority.

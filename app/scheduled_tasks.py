@@ -670,16 +670,9 @@ def run_collective_goal_expiry_job():
         class_id = product.class_id
         lineage = product.product_lineage_uuid
         try:
-            # Whether the goal was met is read through the shared authority, so
-            # this decision matches the progress bar both the student and the
-            # teacher were shown.
-            class_size = collective_goals.count_class_size(class_id)
-            target = collective_goals.resolve_goal_target(product, class_size)
-            participants = collective_goals.count_goal_participants(
-                class_id, [lineage]
-            ).get(lineage, 0)
-
-            if collective_goals.is_goal_met(participants, target):
+            # Once met, a goal stays met: a student who joined afterwards does
+            # not turn a reward the class earned into a refund.
+            if collective_goals.goal_was_met(product):
                 # Met before the deadline — the reward stands, fulfilment is manual.
                 skipped += 1
                 continue

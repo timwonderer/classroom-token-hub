@@ -445,7 +445,12 @@
                                     <span class="badge bg-secondary">{{ tx.posting_state.value|title }}</span>
                                 </td>
                                 <td>
-                                    {% if tx.id in reversible_transaction_ids %}
+                                    {% set reversal = reversible_transactions.get(tx.id) %}
+                                    {% if reversal and reversal.payroll_event_id %}
+                                    <button type="button" class="btn btn-sm btn-outline-danger" data-attendance-correction data-preview="{{ url_for('admin.payroll_recovery_preview', payroll_event_id=reversal.payroll_event_id) }}" data-post="{{ url_for('admin.reverse_payroll_event', payroll_event_id=reversal.payroll_event_id) }}">
+                                        <span class="material-symbols-outlined" aria-hidden="true">cancel</span> Reverse
+                                    </button>
+                                    {% elif reversal %}
                                     <button type="button" class="btn btn-sm btn-outline-danger void-btn" data-id="{{ tx.id }}">
                                         <span class="material-symbols-outlined" aria-hidden="true">cancel</span> Reverse
                                     </button>

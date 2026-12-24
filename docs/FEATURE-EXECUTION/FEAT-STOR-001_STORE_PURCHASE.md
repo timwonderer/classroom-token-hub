@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-STOR-001 | 3.2 | 2026-10-07 | 3.1 | Normative |
+| FEAT-STOR-001 | 3.3 | 2026-12-23 | 3.2 | Normative |
 
 ## I. Purpose
 
@@ -252,6 +252,8 @@ This FEAT only writes the resulting entitlement grant event when the upstream au
 
 ### E. Collective-goal capability
 
+A goal that has been redeemed for the class takes no further purchases (`DOM-STORE-001` §VIII.E.5).
+
 Collective-goal purchases use the ordinary purchase path.
 
 The FEAT SHALL NOT create a collective-progress record merely because the configured offering is collective.
@@ -271,11 +273,11 @@ Collective activation or exercisability remains a projection over:
 
 ## VIII. Purchase Reversal Boundary
 
-This FEAT does not itself reverse completed purchases.
+This FEAT does not itself reverse completed purchases. `FEAT-LED-002` §VI.1.2 lists when a purchase may be reversed.
 
 If a separate lawful reversal/refund FEAT exists, it may revoke the purchase outcome only when:
 
-- the entitlement remains unused;
+- the entitlement remains unused and is not past its expiry, whether or not the expiry has been recorded;
 - no authoritative terminal or cross-domain consumption event exists;
 - the configured capability is lawfully refundable;
 - the capability is not insurance;
@@ -399,6 +401,8 @@ On success:
 6. the result can be safely returned on idempotent retry without additional economic effects.
 
 ## XVI. Amendment
+
+**3.3 (2026-12-23)** §VIII points to the exhaustive reversal list and treats an item past its expiry as expired. §VII.E refuses purchases into a redeemed goal (owner ruling 2026-12-23).
 
 ### Economic Helper disclosure
 

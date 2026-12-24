@@ -17,11 +17,17 @@ from app.feats.attendance_interval_invalidation_feat import (
     preview_payroll_recovery,
     recover_payroll_payment,
 )
+from tests.helpers.payroll_fixture import allow_historical_payroll_recovery
 from tests.dom.prod.test_historical_v1_assessment import (
     CREATION,
     PREDECESSOR,
     REPOSITORY,
 )
+
+
+@pytest.fixture(autouse=True)
+def _historical_recovery(monkeypatch):
+    allow_historical_payroll_recovery(monkeypatch)
 
 
 def _create(app, tmp_path, *, scenario, rate=None):

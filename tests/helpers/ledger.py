@@ -119,6 +119,16 @@ def compensate_ledger_posted_transaction(
     idempotency_key: str | None = None,
     actor_seat_id: int | None = None,
 ):
+    """Post a compensation, including kinds no teacher may reverse any more.
+
+    Such rows exist in history, so readers must still handle them. The origin
+    authorization is skipped only for an origin it would refuse.
+    """
+    from contextlib import nullcontext
+    from unittest.mock import patch
+
+    from app.services.ledger_correction_service import reversible_operation
+
     inputs = {}
     if transaction.amount_cents > 0:
         from app.feats.ledger_proof_inputs import positive_reversal_inputs
@@ -126,14 +136,19 @@ def compensate_ledger_posted_transaction(
         if actor_seat_id is None:
             from app.services.identity_service import resolve_teacher_seat_for_class
             actor_seat_id = resolve_teacher_seat_for_class(transaction.class_id).id
-    return reverse_transaction(
-        transaction,
-        description=description,
-        compensation_type=compensation_type,
-        **inputs,
-        idempotency_key=idempotency_key,
-        actor_seat_id=actor_seat_id,
+    historical = (
+        nullcontext() if reversible_operation(transaction)
+        else patch("app.services.ledger_correction_service._authorize_reversal_origin")
     )
+    with historical:
+        return reverse_transaction(
+            transaction,
+            description=description,
+            compensation_type=compensation_type,
+            **inputs,
+            idempotency_key=idempotency_key,
+            actor_seat_id=actor_seat_id,
+        )
 
 
 def apply_ledger_savings_interest(seat, *, annual_rate: Decimal = Decimal("0.045")):

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-OBL-001 | 3.4 | 2026-11-04 | 3.3 | Constitutional |
+| DOM-OBL-001 | 3.5 | 2026-12-23 | 3.4 | Constitutional |
 
 ---
 
@@ -49,7 +49,7 @@ Insurance is not owned by Obligations as a product lifecycle. Store and Entitlem
 
 A non-sufficient-funds (NSF) or overdraft fee is not an obligation. It is a side effect of a negative ledger balance, owned by Ledger: one debit, never assessed and later satisfied, and so never waived. CTH charges no such fee (owner ruling 2026-10-07). A purchase the student cannot afford is refused before anything posts (`FEAT-STOR-001`). A payment toward an obligation that fails for insufficient funds leaves that obligation unpaid: it remains owed, accumulates with later assessments, and is subject to late fees under its own policy.
 
-`NSF_FEE` rows written to `assessment_events` before 3.3 were recorded through the assessment mechanism. They are history, not obligation facts: they confer no obligation provenance on the ledger debit they reference, which Ledger may reverse like any other fee.
+`NSF_FEE` rows written to `assessment_events` before 3.3 were recorded through the assessment mechanism. They are history, not obligation facts: they confer no obligation provenance on the ledger debit they reference. That debit is a historical fee and is not reversible (`FEAT-LED-002` §VI.1.2); a teacher may give a manual credit instead.
 
 ### D. Exclusions
 
@@ -406,6 +406,8 @@ resulting Store event.
 ---
 
 ## XI. Amendment
+
+> **v3.5 (2026-12-23).** §II.C: a historical NSF fee is no longer reversible, because fees are not among the operations listed in `FEAT-LED-002` §VI.1.2 (owner ruling 2026-12-23). It is still not an obligation.
 
 Revisions to this document must:
 

@@ -140,7 +140,7 @@ class TestStructuralGates:
         classroom = initialize("chemistry_p1", app)
         seat = classroom.students[0].seat
         with app.app_context():
-            with FEATContext("FEAT-TEST-SETUP", idempotency_key="insurance-loss:seed"):
+            with FEATContext("FEAT-STOR-001", idempotency_key="insurance-loss:seed"):
                 txn, _ = create_ledger_idempotent_transaction(
                     idempotency_key="insurance-loss:original",
                     class_id=classroom.class_id, seat_id=seat.id,

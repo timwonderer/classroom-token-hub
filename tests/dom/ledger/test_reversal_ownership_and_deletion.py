@@ -206,7 +206,7 @@ def test_a_reversal_cannot_itself_be_reversed(app, client):
 
 def _purchase_debit(classroom, *, key):
     student = classroom.students[0]
-    with FEATContext("FEAT-LED-001", idempotency_key=key):
+    with FEATContext("FEAT-STOR-001", idempotency_key=key):
         original, _ = create_ledger_idempotent_transaction(
             idempotency_key=key, seat_id=student.seat.id,
             target_seat_id=student.seat.id, class_id=classroom.class_id,
@@ -301,7 +301,7 @@ def test_reversal_link_distinguishes_originals_sharing_one_correlation(app):
     student = classroom.students[0]
     originals = []
     for index in range(2):
-        with FEATContext("FEAT-LED-001", correlation_id="corr_shared-economic-operation",
+        with FEATContext("FEAT-STOR-001", correlation_id="corr_shared-economic-operation",
                          idempotency_key=f"shared-source-{index}"):
             original, _ = create_ledger_idempotent_transaction(
                 idempotency_key=f"shared-source-{index}", seat_id=student.seat.id,

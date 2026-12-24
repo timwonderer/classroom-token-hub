@@ -366,6 +366,17 @@ def _execute_store_purchase_impl(
                 error_message="This collective goal has passed its deadline and is closed to new purchases",
             )
 
+    if policy_config.entitlement_type == 'COLLECTIVE_GOAL':
+        from app.services.store.collective_goals import GOAL_REDEEMED, goal_reversal_state
+        if goal_reversal_state(canonical_context.class_id, policy_config.product_id) == GOAL_REDEEMED:
+            return StorePurchaseResult(
+                success=False,
+                correlation_id="",
+                quantity_granted=0,
+                error_code="COLLECTIVE_GOAL_EXPIRED",
+                error_message="This collective goal has been redeemed and is closed to new purchases",
+            )
+
     # Each purchased unit is its own entitlement lifecycle (FEAT-STOR-001
     # §VII.E); DOM-STORE-001 forbids a remaining-units counter. There are no
     # bundles (SPEC-STORE-001): several units are bought as a quantity, priced

@@ -13,8 +13,14 @@ from app.models import AttendanceIntervalInvalidation, PayrollEvent, Transaction
 from app.services.attendance_invalidation_service import AttendanceCorrectionDenied
 from app.feats import prod
 from app.feats import attendance_interval_invalidation_feat as command
+from tests.helpers.payroll_fixture import allow_historical_payroll_recovery
 from tests.dom.prod.test_attendance_invalidation_command import _args, _paid_sources
 from tests.dom.prod.test_attendance_invalidation_lineage import _sources
+
+
+@pytest.fixture(autouse=True)
+def _historical_recovery(monkeypatch):
+    allow_historical_payroll_recovery(monkeypatch)
 
 
 def _ordered_race(app, monkeypatch, first, second, hooks):

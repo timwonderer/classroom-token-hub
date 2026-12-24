@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-PROD-001 | 1.5 | 2026-11-07 | 1.4 | Normative technical contract; incorporated authority only |
+| SPEC-PROD-001 | 1.6 | 2026-12-23 | 1.5 | Normative technical contract; incorporated authority only |
 
 ## I. Purpose
 
@@ -244,7 +244,7 @@ An unpaid interval produces only its invalidation and audit record. A paid inter
 
 Ledger owns immutable `compensation_origin_locator`, nonnegative `compensation_amount_cents`, and `correction_intent_locator` on its monetary effects. Only actual recovery is attributable compensation; savings/checking transfer legs contribute zero. For each original credit, full reversal plus interval and residual compensation must not exceed that credit. Ledger validates and serializes the aggregate cap. PROD must not infer remaining recoverable money by adding payroll rows.
 
-Exact full reversal is allowed only while the original credit is uncompensated. After partial compensation, `FEAT-PROD-003` uses a distinct residual `correction`: original credit minus all attributable prior compensation. Its summary has `correction_intent = RESIDUAL_RECOVERY` and original-event/intent provenance. It is neither a partial `REVERSAL` nor a `VOID`. Already fully recovered payments permit later eligibility invalidation with zero additional monetary recovery. Missing or inconsistent recovery history fails closed.
+A teacher may no longer recover an automatic payment as a whole (`FEAT-PROD-003` v1.9); the exact and residual rules here interpret recoveries already recorded and bound the shared cap. Exact full reversal is allowed only while the original credit is uncompensated. After partial compensation, `FEAT-PROD-003` uses a distinct residual `correction`: original credit minus all attributable prior compensation. Its summary has `correction_intent = RESIDUAL_RECOVERY` and original-event/intent provenance. It is neither a partial `REVERSAL` nor a `VOID`. Already fully recovered payments permit later eligibility invalidation with zero additional monetary recovery. Missing or inconsistent recovery history fails closed.
 
 Corrections and reversals do not advance payroll windows, scheduled occurrences, payroll-cycle completion, or economic-cycle boundaries. Neither invalidation nor recovery rewrites completed Interpretation materializations.
 
@@ -267,7 +267,7 @@ Target-seat destruction removes its invalidations and source business records un
 | Unpaid A is invalidated before payroll | Append decision; preserve both scans; A is excluded from future settlement. |
 | A=$10, B=$15, C=$20 settle as +$45; invalidate B | Preserve +$45; append −$15 with B/original-payment lineage; net +$30. |
 | Then invalidate A | Append −$10; total recovery $25, remaining original contribution $20; B cannot recover again. |
-| Then request whole-payment recovery | Distinct residual correction −$20; total recovery exactly $45; no partial reversal. |
+| Then request whole-payment recovery | Denied `AUTOMATIC_PAYROLL`; invalidating C recovers the remaining $20. |
 | Payment was already fully reversed or residually recovered | Later interval invalidation records eligibility; zero additional recovery. |
 | Three 20-second intervals at $0.05/minute | Quantized setting share is 5 cents; equal remainders allocate 2,2,1 cents using canonical tie order; invalidating the last recovers 1 cent, with no reallocation. |
 | A legitimate zero-duration interval | Allocate zero; append invalidation without a monetary effect or payroll correction row. |
@@ -287,6 +287,8 @@ Target-seat destruction removes its invalidations and source business records un
 | Target seat or class is lawfully destroyed | Remove dependent business records under existing lifecycle authority; no retained earnings archive. |
 
 ## IX. Amendment
+
+**Version 1.6 (2026-12-23)** §VII and §IX: whole-payment recovery of automatic payroll is denied; earlier recoveries keep their meaning (owner ruling 2026-12-23).
 
 Version 1.5 (2026-11-07) states that a share's seconds truncate once over its members' exact durations (`SPEC-TIME-001` v1.3) and that frozen membership is consistent by either the members' sum or that truncate-once total; allocation weights stay s_i / S. Corrects readers that demanded the members' sum alone and so refused every payroll written since v2.4.0 with a fractional carry (production incident 2026-11-02 to 2026-11-07). No record, schema or pricing rule changes.
 

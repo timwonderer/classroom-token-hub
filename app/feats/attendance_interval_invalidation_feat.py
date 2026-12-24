@@ -357,9 +357,23 @@ def invalidate_attendance_interval(*, ctx, target_seat_id, opening_event_id, clo
             'recovery_cents':preview.plan.allocated_cents if preview.plan else 0, 'disposition':preview.disposition}
 
 
+def _require_teacher_manual_credit(original):
+    """Only a teacher-entered credit is reversible here.
+
+    Automatic payroll is derived from attendance, so it is corrected by
+    invalidating the interval (FEAT-PROD-005), never by reversing the money.
+    """
+    from app.services.ledger_correction_service import resolve_manual_credit_origin
+    if original.payroll_event_type == 'payroll':
+        raise AttendanceCorrectionDenied('AUTOMATIC_PAYROLL')
+    if not resolve_manual_credit_origin(original):
+        raise AttendanceCorrectionDenied('NOT_REVERSIBLE')
+
+
 def preview_payroll_recovery(*, ctx, payroll_event_id):
     original = payroll_event_for_recovery(ctx=ctx, payroll_event_id=payroll_event_id)
     _authorize(ctx, original.target_seat_id)
+    _require_teacher_manual_credit(original)
     if original.lineage_event_id is None and (original.summary_json or {}).get('allocation_version') is None:
         settlement,observations,business_evidence = _historical_settlement(ctx,original.target_seat_id)
         origin = next((o for o in settlement.origins if o.event_id == original.id),None)

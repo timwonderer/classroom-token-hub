@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-STORE-001 | 5.11 | 2026-11-25 | 5.10 | Constitutional |
+| DOM-STORE-001 | 5.12 | 2026-12-23 | 5.11 | Constitutional |
 
 ## I. Purpose
 
@@ -445,6 +445,18 @@ Collective-goal entitlements SHALL:
 - record `EXPIRED` when the goal is not reached by the deadline and coordinate a lawful refund;
 - record `REVOKED` when the entitlement is withdrawn individually or classwide and coordinate a lawful refund.
 
+A goal has three states, derived from its events, its deadline and its target and never stored (owner ruling 2026-12-23):
+
+| State | Entered by | Reversal |
+| --- | --- | --- |
+| **Open** | Creation | One student's contribution may be reversed while the goal is unmet and before its deadline. |
+| **Met** | The final required contribution | No individual reversal. The teacher may reverse the goal for the whole class: every contribution is refunded and revoked, or none is. |
+| **Redeemed** | Class-wide redemption, which records `CONSUMED` for every contributor together | None, for one student or the class. |
+
+Meeting a goal settles it: a student who joins the class afterwards does not return a met goal to open or make it refundable at the deadline. An unmet goal that reaches its deadline is closed. Its contributions are no longer reversible, whether or not the automatic expiry refund has run. Redeeming a goal retires its product, so it accepts no further purchases. Deleting contributors afterwards, even all of them, does not reopen it: a surviving contribution is itself `CONSUMED`, and the retired product cannot be sold again.
+
+While any contributor's seat is unclaimed, the goal can be neither redeemed nor reversed for the class, and that seat's contribution cannot be reversed on its own (`DOM-IDEN-002` §VIII). Nothing is skipped and nothing is lost: the contribution stays on the seat, and the teacher's options return when the seat is claimed again.
+
 #### 6. Hall pass
 
 Hall-pass entitlements are granted here, but their authoritative exercise may be recorded by another domain.
@@ -615,6 +627,8 @@ This domain guarantees:
 ---
 
 ## XIII. Amendment
+
+> **v5.12 (2026-12-23), collective-goal finality (owner ruling 2026-12-23).** §VIII.E.5 defines the open, met and redeemed states and which reversal each allows, and makes redemption a single class-wide action.
 
 ### Revision History
 

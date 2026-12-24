@@ -20,3 +20,14 @@ def record_payroll_source_fixture(**business_fields):
     audit_protected("payroll_event", row, "INSERT", PROTECTED_FIELDS_BY_TABLE["payroll_event"])
     db.session.flush()
     return row
+
+
+def allow_historical_payroll_recovery(monkeypatch):
+    """Let a test build the state an automatic-payroll recovery left behind.
+
+    Teachers could recover automatic payroll until the owner ruling of
+    2026-12-23. Those records remain, and interval invalidation must still count
+    them, so tests recreate one through the command that wrote them.
+    """
+    import app.feats.attendance_interval_invalidation_feat as command
+    monkeypatch.setattr(command, "_require_teacher_manual_credit", lambda original: None)

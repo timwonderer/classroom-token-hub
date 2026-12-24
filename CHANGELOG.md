@@ -8,6 +8,35 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Security
+- <!-- notes: security-reliability -->
+
+  **Only listed entries can be reversed, and the server enforces it.** The reverse
+  request used to accept any entry that was not specifically refused, so a direct
+  request could reverse interest, fees, insurance payouts and payroll that the page
+  never offered. A teacher can now reverse an unused, unexpired delayed-use item or
+  hall pass, a contribution to an open goal, a fine, and a manual payment a teacher
+  entered. Eligibility comes from the signed record of what created the entry, and
+  anything unknown is refused. Past reversals are unchanged.
+
+### Added
+- <!-- notes: new -->
+
+  **Redeem or reverse a met class goal.** When a collective goal is met, its Store
+  card offers **Mark as redeemed** and **Reverse for class**. Reversing refunds
+  every student at once. Redeeming is final: the goal leaves the Store and nothing about
+  it can be reversed afterwards, even if contributors are later deleted. Neither is
+  offered while a contributor's seat is unclaimed. A student who joins later no longer turns a met whole-class goal back
+  into an unmet one.
+
+### Removed
+- <!-- notes: new, highlight -->
+
+  **Recover payment, and refunds that let the student keep the item.** Automatic
+  payroll is corrected by invalidating the work interval. **Reverse** replaces
+  **Recover payment** for manual payments. Resolving an issue can still reverse an
+  unused purchase, which also removes the item.
+
 ### Changed
 - <!-- notes: security-reliability -->
 

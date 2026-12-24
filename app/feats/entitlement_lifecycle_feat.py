@@ -155,6 +155,8 @@ def execute_approve_redemption(
     from app.services.redemption_query_service import APPROVAL_SOURCE
 
     pending_action = _lock_unresolved(pending_action, entitlement)
+    if store_item.item_type == "collective":
+        raise ValueError("A goal is redeemed for the whole class from the Store page.")
     if store_item.item_type == "hall_pass":
         # A hall pass is exercised by Productivity through hall_pass_logs, never
         # by a Store-owned CONSUMED (FEAT-STOR-002 §VII), and its requests are
@@ -179,6 +181,58 @@ def execute_approve_redemption(
     )
     db.session.delete(pending_action)
     db.session.flush()
+
+
+@requires_feat_context("FEAT-STOR-002")
+def execute_goal_redemption(
+    *,
+    class_id: str,
+    product_lineage_uuid: str,
+    ctx: Any,
+    correlation_id: str | None = None,
+    idempotency_key: str | None = None,
+) -> int:
+    """Redeem a met collective goal for the class: CONSUMED for every contributor.
+
+    The reward is shared, so there is no individual redemption (owner ruling
+    2026-12-23). Uses the locks a purchase and a reversal take, so neither can
+    run between the check and the writes. Returns the number redeemed.
+    """
+    from app.services.entitlement_service import consume_entitlement
+    from app.services.ledger_recovery_service import lock_ledger_seats, lock_recovery_scope
+    from app.services.store.collective_goals import (
+        GOAL_MET, frozen_contributor_refusal, goal_reversal_state, standing_contributions,
+    )
+    from app.services.store_service import retire_lineage
+
+    seat_ids = {g.target_seat_id for g in standing_contributions(class_id, product_lineage_uuid)}
+    lock_ledger_seats(class_id, seat_ids | {ctx.seat_id})
+    lock_recovery_scope(class_id, ctx.seat_id)
+    grants = standing_contributions(class_id, product_lineage_uuid)
+    if (
+        goal_reversal_state(class_id, product_lineage_uuid) != GOAL_MET
+        or {g.target_seat_id for g in grants} != seat_ids
+    ):
+        raise ValueError("Only a goal that has been met and not yet redeemed can be redeemed.")
+    frozen = frozen_contributor_refusal(class_id, seat_ids)
+    if frozen:
+        raise ValueError(frozen)
+    for grant in grants:
+        consume_entitlement(
+            entitlement_id=grant.entitlement_id,
+            class_id=class_id,
+            target_seat_id=grant.target_seat_id,
+            actor_seat_id=ctx.seat_id,
+            product_id=grant.product_id,
+            entitlement_type=grant.entitlement_type,
+            acquisition_type=grant.acquisition_type,
+            correlation_id=grant.correlation_id,
+            payload={"source": "class_goal_redemption", "item_type": "collective"},
+        )
+    # The product outlives its contributors: deleting every one of them removes
+    # their CONSUMED events, and the goal must not open for purchase again.
+    retire_lineage(class_id, product_lineage_uuid)
+    return len(grants)
 
 
 @requires_feat_context("FEAT-STOR-002")

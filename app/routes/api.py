@@ -438,6 +438,13 @@ def use_item():
             "message": "Hall passes are used from the Break button on your dashboard, once you have started work.",
         }), 400
 
+    if store_item.item_type == 'collective':
+        # The reward is shared: the teacher redeems it for the class at once.
+        return jsonify({
+            "status": "error",
+            "message": "A class goal is redeemed by your teacher for everyone at once.",
+        }), 400
+
     action_payload = {
         "action": "REQUEST",
         "item_type": store_item.item_type,

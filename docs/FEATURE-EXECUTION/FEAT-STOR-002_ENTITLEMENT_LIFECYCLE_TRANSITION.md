@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-STOR-002 | 2.5 | 2026-11-04 | 2.4 | Normative |
+| FEAT-STOR-002 | 2.6 | 2026-12-23 | 2.5 | Normative |
 
 ## I. Purpose
 
@@ -97,6 +97,10 @@ The created event SHALL reference the exact `entitlement_id`.
 
 An entitlement type may lawfully support multiple `CONSUMED` events when its lifecycle semantics permit repeated exercise.
 
+### Collective-goal redemption
+
+A teacher redeems a met collective goal for the whole class (`DOM-STORE-001` §VIII.E.5). In one transaction, holding every contributor's seat lock and then the class lock, this FEAT SHALL confirm the goal is met and not yet redeemed and record `CONSUMED` for every standing contribution and retire the product, or do nothing. A contributor whose seat is unclaimed refuses the whole redemption, because an unclaimed seat is the subject of no economic event (`DOM-IDEN-002` §VIII); it proceeds once the seat is claimed again or deleted. No individual student may request or be given a separate redemption.
+
 ## VII. Cross-Domain Consumption
 
 When exercising the entitlement produces an authoritative event owned by another domain, this FEAT SHALL NOT create a Store-owned `CONSUMED` event for the same exercise.
@@ -170,15 +174,12 @@ Reject teacher adjustment quantities outside 1–100 per student before mutation
 
 ### B. Ordinary purchase
 
-An ordinary purchased entitlement may be revoked only through a lawful
-coordinated `REVERSE` workflow when that entitlement remains unused or pending.
-An authorized `REFUND` workflow may compensate the purchase while retaining the
-entitlement. The two outcomes MUST NOT be collapsed into one generic
-"compensation" action.
+An ordinary purchased entitlement may be revoked only by reversing its purchase
+under `FEAT-LED-002` §VI.1.2. Money is never returned while the entitlement is kept.
 
 The FEAT SHALL require:
 
-- the entitlement remains unused;
+- the entitlement remains unused, is not past its expiry, and has no request waiting;
 - the capability is refundable;
 - the capability is not insurance or otherwise explicitly non-revocable;
 - the corresponding Ledger reversal is authorized;
@@ -310,6 +311,8 @@ On successful Store-owned termination:
 5. any required cross-domain coordinated effect has completed atomically.
 
 ## XVI. Amendment
+
+**2.6 (2026-12-23)** §VI adds class-wide collective-goal redemption. §IX.B removes the refund that retained the entitlement and requires an unexpired item with no request waiting (owner ruling 2026-12-23).
 
 **2.4 (2026-10-14)** §IX.C states what withdrawing and superseding an insurance offering do to existing holders (owner ruling 2026-10-14).
 

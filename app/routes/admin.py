@@ -240,10 +240,10 @@ from app.feats.direct_entitlement_grant_feat import execute_hall_pass_adjustment
 from app.feats.transaction_void_feat import (
     ObligationTransactionNotVoidable,
     TransactionNotReversible,
+    execute_goal_class_reversal,
     execute_void_transaction,
     execute_void_transactions,
 )
-from app.services.ledger_correction_service import REVERSAL_RECORD_TYPES
 from app.hash_utils import hash_username_lookup
 from app.services.ledger_balance_query_service import get_batch_balances_by_class_seat
 from app.services.attendance_service import calculate_unpaid_attendance_seconds, is_live_session
@@ -3387,46 +3387,16 @@ def set_current_class():
 # confirmation or re-set path.
 
 
-# Rows the student detail page never offers to reverse: compensations, payroll
-# (corrected through its own flow) and reversals themselves (SPEC-OPS-001 §3.6).
-_STUDENT_DETAIL_UNREVERSIBLE_TYPES = frozenset(
-    {"refund", "payroll", "manual_payment", "payroll_correction"}
-) | REVERSAL_RECORD_TYPES
+def _reversible_transactions(transactions):
+    """``{transaction id: eligibility}`` for the rows a teacher may reverse.
 
-
-def _reversible_transaction_ids(transactions):
-    """Ids of the rows whose Reverse control the reverse action would honour.
-
-    Read-only, so the GET may call it. A row is offered only when the action
-    would accept it: not already reversed, no obligation provenance
-    (SPEC-OPS-001 §VII), and, for a Store purchase, passing the same
-    eligibility gate the action enforces. A button that can only fail is
-    worse than no button.
+    Read-only, so the GET may call it. The commands gate on the same function,
+    so a control is offered only where the action would accept it.
     """
-    from app.services.ledger_correction_service import resolve_purchase_resolution_eligibility
-    from app.services.ledger_provenance_query_service import has_exact_reversal
+    from app.services.ledger_correction_service import resolve_reversal_eligibility
 
-    candidates = [tx for tx in transactions if tx.type not in _STUDENT_DETAIL_UNREVERSIBLE_TYPES]
-    if not candidates:
-        return frozenset()
-    from app.services.obligations_service import obligation_related_transaction_ids
-
-    obligation_related = frozenset().union(*(
-        obligation_related_transaction_ids(
-            (tx.id for tx in candidates if tx.class_id == class_id), class_id=class_id
-        )
-        for class_id in {tx.class_id for tx in candidates}
-    ))
-    reversible = set()
-    for tx in candidates:
-        if tx.id in obligation_related:
-            continue
-        if tx.type == "purchase":
-            if resolve_purchase_resolution_eligibility(tx).eligible:
-                reversible.add(tx.id)
-        elif not has_exact_reversal(tx):
-            reversible.add(tx.id)
-    return frozenset(reversible)
+    decisions = ((tx.id, resolve_reversal_eligibility(tx)) for tx in transactions)
+    return {tx_id: decision for tx_id, decision in decisions if decision.eligible}
 
 
 @admin_bp.route('/students/<string:actor_public_id>')
@@ -3497,7 +3467,7 @@ def student_detail_public(actor_public_id):
     transactions_query = Transaction.query.filter(tx_scope)
 
     transactions = transactions_query.order_by(Transaction.timestamp.desc()).all()
-    reversible_transaction_ids = _reversible_transaction_ids(transactions)
+    reversible_transactions = _reversible_transactions(transactions)
     _entitlement_query = (
         EntitlementEvent.query
         .filter(
@@ -3834,7 +3804,7 @@ def student_detail_public(actor_public_id):
                          join_codes=join_codes,
                          transactions=transactions,
                          transaction_time_displays=build_transaction_time_displays(detail_ctx, transactions),
-                         reversible_transaction_ids=reversible_transaction_ids,
+                         reversible_transactions=reversible_transactions,
                          entitlements=store_purchases,
                          entitlement_time_displays=build_entitlement_time_displays(detail_ctx, store_purchases),
                          latest_attendance_event=latest_attendance_event,
@@ -4818,6 +4788,9 @@ def store_management():
         ))
 
     collective_progress_by_item = {}
+    from app.services.ledger_correction_service import resolve_goal_class_reversal
+
+    met_goals = {}  # lineage -> why the class actions are blocked, or None
     collective_items = [item for item in items if item.item_type == 'collective']
     if collective_items:
         _ce = get_class_economy(selected_scope['class_id'])
@@ -4864,6 +4837,12 @@ def store_management():
                     'is_complete': collective_goals.is_goal_met(count, target),
                 })
             collective_progress_by_item[item.product_lineage_uuid] = per_class
+            if collective_goals.goal_reversal_state(
+                selected_scope['class_id'], item.product_lineage_uuid
+            ) == collective_goals.GOAL_MET:
+                met_goals[item.product_lineage_uuid] = resolve_goal_class_reversal(
+                    selected_scope['class_id'], item.product_lineage_uuid
+                ).reason
 
     # Which products this class's rent currently grants on payment. Read from
     # the rent policy, which is where the linkage lives now — the product no
@@ -4924,6 +4903,7 @@ def store_management():
         'admin_store.html',
         form=form,
         view=view,
+        met_goals=met_goals,
         current_page="store",
         item_type_field_rules=dict(view.form_contract.item_type_rules),
         rent_prevents_purchase_when_late=view.form_contract.rent_prevents_purchase_when_late,
@@ -5133,6 +5113,64 @@ def delete_store_item(product_lineage_uuid):
         retire_lineage(selected_scope['class_id'], product_lineage_uuid)
         _unlink_product_from_rent(selected_scope['class_id'], product_lineage_uuid)
     flash(f"'{item_name}' has been withdrawn and hidden from new purchases.", "success")
+    return redirect(url_for('admin.store_management'))
+
+
+@admin_bp.route('/store/goal/<product_lineage_uuid>/redeem', methods=['POST'])
+@admin_required
+def redeem_goal_for_class(product_lineage_uuid):
+    """Record that the class received a met goal's reward (FEAT-STOR-002)."""
+    from app.feats.entitlement_lifecycle_feat import execute_goal_redemption
+
+    class_id = require_admin_feature_scope(
+        'store', canonical_context=g.canonical_context,
+    )['class_id']
+    if not StoreProduct.query.filter_by(
+        class_id=class_id, product_lineage_uuid=product_lineage_uuid,
+    ).count():
+        abort(404)
+    try:
+        execute_goal_redemption(
+            class_id=class_id, product_lineage_uuid=product_lineage_uuid, ctx=g.canonical_context,
+            idempotency_key=f"feat:stor:goal-redeem:{class_id}:{product_lineage_uuid}",
+        )
+    except ValueError as exc:
+        db.session.rollback()
+        flash(str(exc), "error")
+    else:
+        flash("Goal marked as redeemed for the class.", "success")
+    return redirect(url_for('admin.store_management'))
+
+
+@admin_bp.route('/store/goal/<product_lineage_uuid>/reverse', methods=['POST'])
+@admin_required
+def reverse_goal_for_class(product_lineage_uuid):
+    """Refund and void every contribution to a met goal (FEAT-LED-002 §VI.1.2)."""
+    selected_scope = require_admin_feature_scope(
+        'store',
+        canonical_context=g.canonical_context,
+    )
+    class_id = selected_scope['class_id']
+    if not StoreProduct.query.filter_by(
+        class_id=class_id, product_lineage_uuid=product_lineage_uuid,
+    ).count():
+        abort(404)
+    command = f"feat:ledger:goal-reverse:{class_id}:{product_lineage_uuid}:{uuid.uuid4().hex}"
+    try:
+        reversed_count = len(execute_goal_class_reversal(
+            class_id=class_id, product_lineage_uuid=product_lineage_uuid,
+            actor_seat_id=g.canonical_context.seat_id,
+            correlation_id=command[-32:], idempotency_key=command,
+        ))
+    except TransactionNotReversible as exc:
+        db.session.rollback()
+        flash(str(exc), "error")
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Class goal reversal failed")
+        flash("The goal could not be reversed. No changes were made.", "error")
+    else:
+        flash(f"Goal reversed for the class. {reversed_count} student(s) refunded.", "success")
     return redirect(url_for('admin.store_management'))
 
 
@@ -7048,9 +7086,12 @@ def _build_payroll_event_display_rows(*, ctx, payroll_events, class_label=None):
             'account_type': "checking",
             'notes': summary.get("description") or event.payroll_event_type,
             'is_reversal': event.payroll_event_type == "reversal",
-            # A scoped pure preview determines full/residual recovery authority.
-            'can_reverse': (
-                event.payroll_event_type in {"payroll", "manual_credit"}
+            # Automatic payroll is corrected through its attendance interval.
+            'can_reverse': event.payroll_event_type == "manual_credit" and bool(
+                _reversible_transactions(
+                    tx for tx in ledger_by_event_key.get((event.correlation_id, event.target_seat_id), [])
+                    if tx.idempotency_key == event.idempotency_key
+                )
             ),
         })
     return payroll_records
@@ -7068,7 +7109,9 @@ def _correction_denial(exc):
     messages = {'UNAUTHORIZED_SCOPE':'This student is unavailable in this class.',
         'INCOMPLETE_INTERVAL':'Choose a completed work interval.', 'INVALID_REASON':'Choose a listed reason.',
         'ALREADY_INVALIDATED':'This interval has already been invalidated.',
-        'ALREADY_RECOVERED':'This payment has already been fully recovered.',
+        'ALREADY_RECOVERED':'This payment has already been fully reversed.',
+        'AUTOMATIC_PAYROLL':'Automatic payroll cannot be reversed. Invalidate the work interval on the student\'s attendance instead.',
+        'NOT_REVERSIBLE':'Only a manual payment a teacher entered can be reversed.',
         'PREVIEW_CHANGED':'The attendance or financial facts changed. Review a fresh preview.',
         'REPLAY_MISMATCH':'This command key belongs to a different request.',
         'PROVENANCE_UNAVAILABLE':'Original payment evidence cannot be verified. No changes were made.',
@@ -7153,7 +7196,7 @@ def payroll_recovery_preview(payroll_event_id):
 @admin_bp.route('/payroll/event/<int:payroll_event_id>/reverse', methods=['POST'])
 @admin_required
 def reverse_payroll_event(payroll_event_id):
-    """Confirm a signed full/residual recovery through the owning FEAT."""
+    """Confirm the reversal of a teacher-entered manual credit through the owning FEAT."""
     from app.feats.attendance_interval_invalidation_feat import recover_payroll_payment
     from app.services.attendance_invalidation_service import AttendanceCorrectionDenied
     from app.services.ledger_recovery_service import RecoveryIntegrityError
@@ -8950,11 +8993,10 @@ def banking():
         .offset((page - 1) * per_page)
         .all()
     )
-    from app.services.ledger_correction_service import resolve_purchase_resolution_eligibility
-
     from app.services.ledger_balance_query_service import project_posting_states
 
     posting_states = project_posting_states(tx for tx, _seat in rows)
+    reversible = _reversible_transactions(tx for tx, _seat in rows)
     transactions = []
     for (tx, seat), posting_state in zip(rows, posting_states):
         _ip = seat.identity_profile if seat else None
@@ -8968,7 +9010,7 @@ def banking():
             'description': tx.description,
             'type': tx.type,
             'posting_state': posting_state.value,
-            'can_reverse': resolve_purchase_resolution_eligibility(tx).eligible,
+            'reversal': reversible.get(tx.id),
         })
 
     transaction_types = sorted(
@@ -10655,7 +10697,7 @@ def view_issue(issue_ref):
     # Template checks resolution_actions count via len()
     issue_view['_resolution_actions_count'] = len(issue_view['resolution_actions'])
 
-    # Offer REVERSE/REFUND only where resolve_issue would accept them: the
+    # Offer a reversal only where resolve_issue would accept it: the
     # related transaction must be the submitter's, in this class, and an
     # eligible pre-use Store purchase.
     purchase_resolution = None
@@ -10755,7 +10797,7 @@ def resolve_issue(issue_ref):
             else None
         )
 
-        if action_type in {'reverse_transaction', 'refund_transaction'} and issue.related_transaction_id:
+        if action_type == 'reverse_transaction' and issue.related_transaction_id:
             transaction = db.session.get(Transaction, issue.related_transaction_id)
             if (
                 not transaction
@@ -10767,61 +10809,50 @@ def resolve_issue(issue_ref):
                 flash("The related transaction could not be resolved for this issue.", "error")
                 return redirect(url_for('admin.view_issue', issue_ref=issue_ref))
 
-            # Only an unused or pending Store purchase may take either outcome
+            # Only an eligible Store purchase may be reversed from an issue
             # (SPEC-OPS-001 §3.7, DOM-SUP-001 §IX). The same predicate decides
-            # which options the issue page offers, so the form cannot promise an
-            # outcome this handler would refuse.
+            # whether the issue page offers it.
             from app.services.ledger_correction_service import (
-                lock_and_resolve_purchase_eligibility,
+                lock_and_resolve_reversal_eligibility,
                 reverse_transaction,
             )
-            eligibility = lock_and_resolve_purchase_eligibility(transaction)
+            eligibility = lock_and_resolve_reversal_eligibility(transaction)
+            if eligibility.eligible and not eligibility.grants:
+                flash("Only a Store purchase can be reversed from an issue.", "error")
+                return redirect(url_for('admin.view_issue', issue_ref=issue_ref))
             if not eligibility.eligible:
                 flash(eligibility.reason, "error")
                 return redirect(url_for('admin.view_issue', issue_ref=issue_ref))
             item_events = eligibility.grants
 
             from app.utils.transaction_idempotency import build_transaction_idempotency_key
-            outcome = 'issue_reversal' if action_type == 'reverse_transaction' else 'issue_refund'
             reversal_tx = reverse_transaction(
                 transaction,
-                description=(
-                    f"Issue #{issue.id} reversal for transaction #{transaction.id}"
-                    if action_type == 'reverse_transaction'
-                    else f"Issue #{issue.id} refund for transaction #{transaction.id}"
-                ),
-                compensation_type=outcome,
+                description=f"Issue #{issue.id} reversal for transaction #{transaction.id}",
+                compensation_type='issue_reversal',
                 idempotency_key=build_transaction_idempotency_key(
                     "issue", action_type, issue.id, transaction.id
                 ),
                 actor_seat_id=acting_seat.id if acting_seat else None,
             )
 
-            if action_type == 'reverse_transaction':
-                # Same revocation and $0 item-removal row as the banking page's
-                # Reverse; a refund keeps the item (SPEC-OPS-001 §3.3).
-                from app.feats.transaction_void_feat import revoke_reversed_purchase
-                revoke_reversed_purchase(
-                    transaction,
-                    list(item_events),
-                    reason='issue_reversal',
-                    actor_seat_id=acting_seat.id,
-                )
-
-            issue.teacher_resolution = (
-                'Transaction Reversed' if action_type == 'reverse_transaction'
-                else 'Transaction Refunded'
+            # Same revocation and $0 item-removal row as the banking page's
+            # Reverse: the money is never returned while the item is kept.
+            from app.feats.transaction_void_feat import revoke_reversed_purchase
+            revoke_reversed_purchase(
+                transaction,
+                list(item_events),
+                reason='issue_reversal',
+                actor_seat_id=acting_seat.id,
             )
+
+            issue.teacher_resolution = 'Transaction Reversed'
             record_resolution_action(
                 issue,
                 action_type,
                 'teacher',
                 teacher_public_id,
-                action_description=(
-                    f"Reversed transaction #{transaction.id} with reversal #{reversal_tx.id}"
-                    if action_type == 'reverse_transaction'
-                    else f"Refunded transaction #{transaction.id} with reversal #{reversal_tx.id}"
-                ),
+                action_description=f"Reversed transaction #{transaction.id} with reversal #{reversal_tx.id}",
                 related_transaction_id=reversal_tx.id,
                 amount_changed=float(reversal_tx.amount),
                 before_value=str(transaction.amount),
