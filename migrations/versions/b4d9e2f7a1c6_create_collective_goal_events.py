@@ -60,7 +60,7 @@ def classify_goals(conn):
     """):
         goal(row)['versions'].append(row)
     for row in rows("""
-        SELECT g.class_id, g.product_id AS lineage, g.timestamp AS granted_at,
+        SELECT g.class_id, g.product_id AS lineage, g.target_seat_id AS seat_id, g.timestamp AS granted_at,
                e.event_type AS ended_by, e.timestamp AS ended_at, s.user_id IS NOT NULL AS claimed,
                (SELECT count(*) FROM ledger_transaction t
                  WHERE t.class_id = g.class_id AND t.seat_id = g.target_seat_id
@@ -103,19 +103,23 @@ def _classify(versions, grants, claims, now):
     if any(g['purchases'] != 1 or g['refunded'] for g in standing):
         return 'AMBIGUOUS', 'a standing contribution has no single unreversed payment'
 
+    def students(rows):
+        # A contributor, not a unit: one purchase could once buy several.
+        return len({g['seat_id'] for g in rows})
+
     def reached(count, version, class_size):
         target = class_size if version['kind'] == 'whole_class' else version['target']
         return bool(target) and count >= target
 
     if consumed:
-        if len(consumed) == len(standing) and not expired and reached(len(standing), newest, len(claims)):
+        if len(consumed) == len(standing) and not expired and reached(students(standing), newest, len(claims)):
             return 'REDEEMED', 'every standing contribution was redeemed'
         return 'AMBIGUOUS', 'only part of the goal was redeemed, or it was redeemed below its target'
     if expired:
         if not standing and (lapsed or withdrawn):
             return 'EXPIRED', 'every remaining contribution expired'
         return 'AMBIGUOUS', 'some contributions expired and the goal is still live or still held'
-    if standing and reached(sum(g['claimed'] for g in standing), newest, len(claims)):
+    if standing and reached(students(g for g in standing if g['claimed']), newest, len(claims)):
         if withdrawn:
             # Off the Store page, so nobody could redeem or reverse it afterwards.
             return 'AMBIGUOUS', 'met, then withdrawn without a record of whether the reward was delivered'
@@ -124,7 +128,8 @@ def _classify(versions, grants, claims, now):
     # Completed once and not now. Deleted contributors leave no trace, so this
     # cannot prove a goal was never met, only that this one appears to have been.
     for moment in (g['granted_at'] for g in grants):
-        held = sum(g['granted_at'] <= moment and (g['ended_at'] is None or g['ended_at'] > moment) for g in grants)
+        held = students(
+            g for g in grants if g['granted_at'] <= moment and (g['ended_at'] is None or g['ended_at'] > moment))
         enrolled = sum(claimed_at is not None and claimed_at <= moment for claimed_at in claims)
         if any(reached(held, version, enrolled) for version in versions):
             return 'AMBIGUOUS', 'the target appears to have been reached earlier but is not now'

@@ -7,6 +7,7 @@ from app.feats.base import requires_feat_context
 from app.models import EntitlementEvent, StoreProduct, Transaction
 from app.services import obligations_service
 from app.services.ledger_correction_service import (
+    check_reversal_authorization,
     lock_and_resolve_reversal_eligibility,
     resolve_goal_class_reversal,
     resolve_goal_purchases,
@@ -78,11 +79,21 @@ def execute_void_transactions(
             raise ValueError("Reversal batch must remain within one class.")
         from app.services.ledger_recovery_service import lock_ledger_seats
 
-        lock_ledger_seats(next(iter(class_ids)), [tx.seat_id for tx in transactions])
+        actor_seat_id = _reversing_seat_id(next(iter(class_ids)), actor_seat_id)
+        for tx in transactions:
+            check_reversal_authorization(actor_seat_id, tx)
+        lock_ledger_seats(next(iter(class_ids)), {tx.seat_id for tx in transactions} | {actor_seat_id})
     return [
         _execute_void_transaction_impl(tx, reason=reason, actor_seat_id=actor_seat_id)
         for tx in transactions
     ]
+
+
+def _reversing_seat_id(class_id: str, actor_seat_id: int | None) -> int:
+    """A reversal is teacher-directed: its rows name the class teacher seat, not
+    the purchaser (DOM-STORE-001). Resolved before locking, because it is locked too."""
+    from app.services.identity_service import resolve_teacher_seat_for_class
+    return actor_seat_id or resolve_teacher_seat_for_class(class_id).id
 
 
 def _execute_void_transaction_impl(
@@ -101,9 +112,10 @@ def _execute_void_transaction_impl(
             "independently authorized adjustment (INV-OPS-009)."
         )
 
+    actor_seat_id = _reversing_seat_id(tx.class_id, actor_seat_id)
     # The same decision the Reverse controls render from, taken under lock, so a
     # refusal comes before anything is written.
-    eligibility = lock_and_resolve_reversal_eligibility(tx)
+    eligibility = lock_and_resolve_reversal_eligibility(tx, actor_seat_id=actor_seat_id)
     if not eligibility.eligible:
         refusal = PurchaseNotReversible if tx.type == "purchase" else TransactionNotReversible
         raise refusal(eligibility.reason)
@@ -179,11 +191,6 @@ def _apply_reversal(tx, grants, *, reason, actor_seat_id) -> VoidTransactionResu
     # "Refund" is permitted as user-facing language for a reversal (§8.2);
     # "void" is not, because voiding money is the thing CTH does not do.
     void_description = f"Refund for transaction #{tx.id} ({reason}): {tx.description}"[:255]
-
-    # A reversal is teacher-directed: its entitlement events and ledger rows name
-    # the class teacher seat, not the purchaser (DOM-STORE-001).
-    from app.services.identity_service import resolve_teacher_seat_for_class
-    actor_seat_id = actor_seat_id or resolve_teacher_seat_for_class(tx.class_id).id
 
     # A purchase's grants are invalidated in the same operation
     # (SPEC-OPS-001 §3.5, INV-OPS-004).

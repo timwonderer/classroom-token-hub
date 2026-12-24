@@ -490,6 +490,103 @@ def test_DOM_IDEN_002__unclaim_racing_a_class_decision_never_loses_a_settlement(
         Decimal("100.00") if REFUNDED[action] else Decimal("95.00"))
 
 
+def _elsewhere(app, command):
+    """Run a command to commit in its own session while this one keeps its state."""
+    def run():
+        with app.app_context():
+            try:
+                command()
+                db.session.commit()
+            finally:
+                db.session.remove()
+    with ThreadPoolExecutor(1) as pool:
+        pool.submit(run).result(timeout=30)
+
+
+@pytest.mark.parametrize("action", ["redeem", "reverse"])
+def test_DOM_STORE_001__repricing_cannot_revive_a_goal_settled_meanwhile(app, classroom, action):
+    lineage, _p = _goal(classroom, classroom.students[:2])
+    settle = _commands(classroom, lineage)[action]
+    current = store_service.get_current_version(classroom.class_id, lineage)
+    definition = {f: getattr(current, f) for f in store_service._DEFINITION_FIELDS}
+    definition["price"] = Decimal("9.00")
+
+    _elsewhere(app, settle)
+
+    with pytest.raises(store_service.StoreServiceError):
+        with FEATContext("FEAT-SETTINGS-001", idempotency_key="goal:late-reprice"):
+            store_service.supersede_product(
+                current=current, definition=definition, actor_seat_id=classroom.teacher_seat_id)
+    db.session.rollback()
+    assert store_service.get_current_version(classroom.class_id, lineage) is None
+
+
+@pytest.mark.parametrize("batch", [False, True])
+def test_INV_LED_015__a_reversal_takes_every_seat_before_the_class(app, classroom, batch):
+    """Its writes reference the teacher's seat, which a settlement locks first."""
+    from app.feats.transaction_void_feat import execute_void_transaction, execute_void_transactions
+    lineage, purchases = _goal(classroom, classroom.students[:1])
+    transaction_id, teacher = purchases[0].id, classroom.teacher_seat_id
+    class_id = classroom.class_id
+    db.session.commit()
+    db.session.remove()
+
+    def reverse():
+        with app.app_context():
+            try:
+                tx = db.session.get(Transaction, transaction_id)
+                args = dict(actor_seat_id=teacher, correlation_id="lock-order", idempotency_key="lock:order")
+                if batch:
+                    execute_void_transactions([tx], **args)
+                else:
+                    execute_void_transaction(tx, **args)
+                db.session.commit()
+            finally:
+                db.session.remove()
+
+    waiting = sa.text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                      "AND wait_event_type = 'Lock'")
+    with ThreadPoolExecutor(1) as pool, db.engine.connect() as settlement, db.engine.connect() as watcher:
+        settlement.execute(sa.text("SELECT id FROM seats WHERE id = :s FOR UPDATE"), {"s": teacher})
+        reversal = pool.submit(reverse)
+        for _ in range(200):
+            if watcher.execute(waiting).scalar():
+                break
+            watcher.rollback()
+            watcher.execute(sa.text("SELECT pg_sleep(0.05)"))
+        else:
+            pytest.fail("the reversal never waited for the teacher's seat")
+        try:
+            settlement.execute(
+                sa.text("SELECT 1 FROM classes WHERE class_id = :c FOR UPDATE NOWAIT"), {"c": class_id})
+        finally:
+            settlement.rollback()
+        reversal.result(timeout=30)
+    assert _goal_events(classroom, lineage, "REVOKED") == 1
+
+
+@pytest.mark.parametrize("action", ["redeem", "reverse", "deadline"])
+def test_DOM_STORE_001__a_historical_multi_unit_purchase_settles_once(client, app, classroom, action):
+    """Before 2026-10-07 one purchase could buy several units under one charge."""
+    buyers = classroom.students[:2]
+    lineage, _p = _goal(classroom, buyers, collective_goal_target=3 if action == "deadline" else 2)
+    grant = EntitlementEvent.query.filter_by(
+        product_id=lineage, target_seat_id=buyers[0].seat_id, event_type="GRANTED").one()
+    with FEATContext("FEAT-TEST-SETUP", idempotency_key="goal:second-unit"):
+        db.session.add(EntitlementEvent(
+            entitlement_id="second-unit", event_type="GRANTED", **{c: getattr(grant, c) for c in (
+                "class_id", "target_seat_id", "actor_seat_id", "product_id", "entitlement_type",
+                "acquisition_type", "correlation_id", "payload")}))
+    db.session.commit()
+
+    _decide(classroom, lineage, action)
+
+    assert _outcomes(classroom, lineage) == RECORDED[action]
+    assert _goal_events(classroom, lineage, ENDED[action]) == 3
+    paid = Decimal("100.00") if REFUNDED[action] else Decimal("95.00")
+    assert _balances(classroom, buyers) == [paid, paid]
+
+
 # ---- migration b4d9e2f7a1c6 ------------------------------------------------
 
 MIGRATION = importlib.import_module("migrations.versions.b4d9e2f7a1c6_create_collective_goal_events")
@@ -552,8 +649,8 @@ def test_SOP_DB_003__migration_stops_before_any_change_on_an_ambiguous_goal(app,
     assert _outcomes(classroom, lineage) == ["MET", "REDEEMED"], "the rehearsal rolled back"
 
 
-def _grant(at, ended_by=None, ended_at=None, claimed=True, purchases=1, refunded=False):
-    return dict(granted_at=at, ended_by=ended_by, ended_at=ended_at, claimed=claimed,
+def _grant(at, ended_by=None, ended_at=None, claimed=True, purchases=1, refunded=False, seat=None):
+    return dict(seat_id=seat or f"seat-{at}", granted_at=at, ended_by=ended_by, ended_at=ended_at, claimed=claimed,
                 purchases=purchases, refunded=refunded)
 
 
@@ -584,6 +681,13 @@ def _goal_version(target=2, kind="fixed", deadline=100, state="IN_USE"):
     ([_goal_version(3, deadline=10)], [_grant(5)], [1], "UNDECIDED"),
     # met, then withdrawn: whether the class got its reward is not recorded anywhere
     ([_goal_version(state="RETIRED")], [_grant(5), _grant(6)], [1, 1], "AMBIGUOUS"),
+    # two units held by one student are one contributor: now, earlier, and when redeemed
+    ([_goal_version()], [_grant(5, seat="a"), _grant(5, seat="a")], [1, 1], "UNDECIDED"),
+    ([_goal_version()], [_grant(5, "REVOKED", 7, seat="a"), _grant(5, "REVOKED", 7, seat="a")],
+     [1, 1], "UNDECIDED"),
+    ([_goal_version()], [_grant(5, "CONSUMED", 8, seat="a"), _grant(5, "CONSUMED", 8, seat="a")],
+     [1, 1], "AMBIGUOUS"),
+    ([_goal_version()], [_grant(5, seat="a"), _grant(5, seat="a"), _grant(6, seat="b")], [1, 1], "MET"),
     ([], [_grant(5)], [1], "AMBIGUOUS"),
     ([_goal_version(None)], [_grant(5)], [1], "UNDECIDED"),
     ([_goal_version()], [], [1], "UNDECIDED"),

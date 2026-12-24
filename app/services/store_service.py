@@ -319,20 +319,22 @@ def supersede_product(
     the point. Two live versions of one product means two prices, and the index
     refuses to let that exist even briefly.
 
-    Changing a collective goal's terms can complete it, so that happens under the
-    class lock and records the outcome in the same transaction.
+    Every edit to a collective goal takes the class lock, so it cannot publish a
+    successor to a goal that was settled meanwhile. A change to its terms can also
+    complete it, and records that outcome in the same transaction.
     """
-    goal_terms_changed = current.item_type == 'collective' and any(
-        getattr(current, field) != definition.get(field) for field in _GOAL_TERMS
-    )
-    if goal_terms_changed:
+    goal_terms_changed = False
+    if current.item_type == 'collective':
         from app.services.ledger_recovery_service import lock_recovery_scope
-        from app.services.store.collective_goals import GOAL_MET, goal_reversal_state, record_goals_met, standing_contributions
+        from app.services.store.collective_goals import (
+            GOAL_MET, goal_reversal_state, record_goals_met, standing_contributions,
+        )
 
         lock_recovery_scope(current.class_id, actor_seat_id)
         db.session.refresh(current)
         if current.availability_state == RETIRED:
-            raise StoreServiceError("this goal has just closed")
+            raise StoreServiceError("this goal was just closed or changed")
+        goal_terms_changed = any(getattr(current, f) != definition.get(f) for f in _GOAL_TERMS)
         goal = (current.class_id, current.product_lineage_uuid)
         if definition.get('item_type') != 'collective' and (
             goal_reversal_state(*goal) == GOAL_MET or standing_contributions(*goal)

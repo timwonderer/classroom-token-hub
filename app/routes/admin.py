@@ -10826,7 +10826,9 @@ def resolve_issue(issue_ref):
                 lock_and_resolve_reversal_eligibility,
                 reverse_transaction,
             )
-            eligibility = lock_and_resolve_reversal_eligibility(transaction)
+            eligibility = lock_and_resolve_reversal_eligibility(
+                transaction, actor_seat_id=acting_seat.id if acting_seat else None,
+            )
             if eligibility.eligible and not eligibility.grants:
                 flash("Only a Store purchase can be reversed from an issue.", "error")
                 return redirect(url_for('admin.view_issue', issue_ref=issue_ref))

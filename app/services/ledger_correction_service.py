@@ -276,7 +276,7 @@ def resolve_goal_class_reversal(class_id: str, lineage_uuid: str) -> GoalClassRe
 
 def resolve_goal_purchases(contributions) -> GoalClassReversal:
     """The purchase behind each contribution, or the reason one cannot be reversed."""
-    purchases = []
+    purchases = {}  # by transaction: a historical purchase could buy several units
     for grant in contributions:
         charges = Transaction.query.filter_by(
             class_id=grant.class_id, seat_id=grant.target_seat_id,
@@ -287,21 +287,26 @@ def resolve_goal_purchases(contributions) -> GoalClassReversal:
         decision = resolve_purchase_resolution_eligibility(charges[0], for_whole_class=True)
         if not decision.eligible:
             return GoalClassReversal(False, decision.reason)
-        purchases.append((charges[0], decision.grants))
-    return GoalClassReversal(True, None, tuple(purchases))
+        purchases[charges[0].id] = (charges[0], decision.grants)
+    return GoalClassReversal(True, None, tuple(purchases.values()))
 
 
-def lock_and_resolve_reversal_eligibility(transaction) -> ReversalEligibility:
+def lock_and_resolve_reversal_eligibility(transaction, *, actor_seat_id) -> ReversalEligibility:
     """``resolve_reversal_eligibility`` for the commands that act on the answer.
 
     Takes the seat, class and original locks in the common Ledger order
-    (DOM-LED-001 §VII). The seat lock is the one hall-pass approval takes, so a
+    (DOM-LED-001 §VII). The actor's seat is included because the reversal's own
+    rows reference it, which would otherwise lock it after the class. The seat lock is the one hall-pass approval takes, so a
     pass cannot be used meanwhile; the class lock is the one a purchase takes, so
     another student's contribution cannot meet the goal meanwhile.
     """
-    from app.services.ledger_recovery_service import ledger_origin_locator, lock_recovery_scope
+    from app.services.ledger_recovery_service import (
+        ledger_origin_locator, lock_ledger_seats, lock_recovery_scope,
+    )
 
+    check_reversal_authorization(actor_seat_id, transaction)
     if transaction.seat_id and transaction.class_id:
+        lock_ledger_seats(transaction.class_id, {transaction.seat_id, actor_seat_id})
         lock_recovery_scope(
             transaction.class_id, transaction.seat_id, ledger_origin_locator(transaction)
         )
