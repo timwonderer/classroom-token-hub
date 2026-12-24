@@ -397,6 +397,13 @@ def use_item():
     if current_action:
         return jsonify({"status": "error", "message": "This item is already pending approval."}), 400
 
+    if entitlement.entitlement_type == 'COLLECTIVE_GOAL':
+        # The reward is shared: the teacher redeems it for the class at once.
+        return jsonify({
+            "status": "error",
+            "message": "A class goal is redeemed by your teacher for everyone at once.",
+        }), 400
+
     if store_item.item_type == 'immediate':
         terminal = entitlement_terminal_event(entitlement.entitlement_id)
         if terminal:
@@ -436,13 +443,6 @@ def use_item():
         return jsonify({
             "status": "error",
             "message": "Hall passes are used from the Break button on your dashboard, once you have started work.",
-        }), 400
-
-    if store_item.item_type == 'collective':
-        # The reward is shared: the teacher redeems it for the class at once.
-        return jsonify({
-            "status": "error",
-            "message": "A class goal is redeemed by your teacher for everyone at once.",
         }), 400
 
     action_payload = {

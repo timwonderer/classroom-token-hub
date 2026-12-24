@@ -206,7 +206,8 @@ def test_manual_payment_reversal_dialog_is_accessible_and_reverses(app,client,wc
             for url in (detail,'/admin/banking','/admin/payroll'):
                 page.goto(wcag_live_server+url,wait_until='networkidle')
                 assert page.locator('#attendanceCorrectionModal').count()==1
-                page.locator('[data-attendance-correction][data-preview*="recovery-preview"]').first.evaluate('button=>button.click()')
+                if url!=detail:page.locator('#history-tab' if url=='/admin/payroll' else '#transactions-tab').click()
+                page.locator('[data-attendance-correction][data-preview*="recovery-preview"]').first.click()
                 modal=page.locator('#attendanceCorrectionModal');modal.wait_for(state='visible')
                 page.wait_for_function("!document.getElementById('attendanceCorrectionConfirm').disabled")
                 page.wait_for_function("document.getElementById('attendanceCorrectionRefresh')===document.activeElement")

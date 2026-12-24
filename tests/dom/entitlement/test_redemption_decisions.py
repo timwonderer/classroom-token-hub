@@ -19,6 +19,7 @@ Before this, approval imported a module that does not exist and failed with a
 from __future__ import annotations
 
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
@@ -126,6 +127,23 @@ def requested(app, client):
             "entitlement_id": grant.entitlement_id,
             "request_id": pending.pending_action_id,
         }
+
+
+def test_the_item_bought_decides_whether_a_request_is_a_goal_share(app, client, monkeypatch):
+    """An older grant names no product version, so it resolves to whatever the item is now."""
+    from app.services import store_service
+
+    with app.app_context():
+        classroom = provision_classroom("chemistry_p1")
+        student = classroom.students[0]
+        _fund(classroom, student)
+        product = _publish_delayed(classroom, "Late Work Pass")
+        (grant,) = _buy(classroom, student, product)
+        now_a_goal = SimpleNamespace(
+            class_id=classroom.class_id, item_type="collective", name="Class Party",
+            product_lineage_uuid=product.product_lineage_uuid, policy_uuid=product.policy_uuid)
+        monkeypatch.setattr(store_service, "resolve_entitlement_product", lambda event: now_a_goal)
+        _request(client, student, grant.entitlement_id)
 
 
 def test_pending_request_carries_the_students_note(app, requested):

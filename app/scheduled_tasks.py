@@ -646,6 +646,7 @@ def run_collective_goal_expiry_job():
         recorded = {}
         for event in CollectiveGoalEvent.query.all():
             recorded.setdefault((event.class_id, event.product_lineage_uuid), set()).add(event.event_type)
+        unsettled = collective_goals.goals_with_unsettled_contributions()
     except Exception:
         db.session.rollback()
         logger.exception("Collective-goal expiry job could not enumerate goals")
@@ -657,20 +658,20 @@ def run_collective_goal_expiry_job():
             outcomes = recorded.get((class_id, lineage), set())
             if outcomes == {collective_goals.GOAL_MET}:
                 continue
+            if outcomes and (class_id, lineage) not in unsettled:
+                continue
             product = collective_goals.newest_goal_version(class_id, lineage)
-            if outcomes:
-                if not collective_goals.unsettled_contributions(class_id, lineage):
+            if not outcomes:
+                if (
+                    collective_goals.goal_became_another_item(class_id, lineage)
+                    and not collective_goals.standing_contributions(class_id, lineage)
+                ):
                     continue
-            elif (
-                collective_goals.goal_became_another_item(class_id, lineage)
-                and not collective_goals.standing_contributions(class_id, lineage)
-            ):
-                continue
-            elif not collective_goals.goal_has_lapsed(product) and (
-                product.availability_state == "RETIRED"
-                or not collective_goals.goal_conditions_hold(product)
-            ):
-                continue
+                if not collective_goals.goal_has_lapsed(product) and (
+                    product.availability_state == "RETIRED"
+                    or not collective_goals.goal_conditions_hold(product)
+                ):
+                    continue
 
             command = dict(
                 class_id=class_id, actor_seat_id=resolve_teacher_seat_for_class(class_id).id,

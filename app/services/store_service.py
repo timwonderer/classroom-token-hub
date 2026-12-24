@@ -341,17 +341,17 @@ def supersede_product(
             goal_reversal_state(*goal) == GOAL_MET or standing_contributions(*goal)
         ):
             raise InvalidDefinition("this goal has been met or has contributions, so it must stay a goal")
-        # Compared with the last goal version: an item that used to be a goal
-        # cannot become one again to escape the deadline that decided it.
+        # Compared with the last goal version: a goal cannot escape the deadline that
+        # decided it by becoming another item, nor by becoming a goal again.
         last = newest_goal_version(*goal)
         if (
-            goal_terms_changed and definition.get('item_type') == 'collective' and last is not None
+            goal_terms_changed and last is not None
             and goal_reversal_state(*goal) != GOAL_MET
             and (goal_outcomes(current.class_id, [current.product_lineage_uuid]) or (
                 goal_has_lapsed(last) and (current is last or standing_contributions(*goal))))
         ):
             raise InvalidDefinition(
-                "this goal's deadline has passed, so its target and deadline can't be changed. "
+                "this goal's deadline has passed, so its type, target and deadline can't be changed. "
                 "Create a new goal instead")
     retire_product(current)
     successor = publish_product(

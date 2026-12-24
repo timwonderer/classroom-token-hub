@@ -121,10 +121,23 @@ def _classify(versions, grants, claims, now):
         target = class_size if version['kind'] == 'whole_class' else version['target']
         return bool(target) and count >= target
 
+    def provably_reached_before(moment):
+        # Judged by who had contributed and what was asked then. A class that shrank
+        # since leaves no trace, so a whole-class goal is not provable.
+        terms = [v for v in versions if v['created_at'] < moment]
+        in_time = students(
+            g for g in standing if g['claimed'] and g['granted_at'] < moment
+            and g['claimed_at'] is not None and g['claimed_at'] < moment)
+        return bool(terms) and terms[-1]['kind'] != 'whole_class' and reached(in_time, terms[-1], None)
+
     if consumed:
-        if len(consumed) == len(standing) and not expired and reached(students(standing), newest, len(claims)):
-            return 'REDEEMED', 'every standing contribution was redeemed'
-        return 'AMBIGUOUS', 'only part of the goal was redeemed, or it was redeemed below its target'
+        # Students could redeem one by one before the goal was met, so redemption is not proof.
+        decided = min(g['ended_at'] for g in consumed)
+        if newest['deadline'] is not None:
+            decided = min(decided, newest['deadline'])
+        if len(consumed) == len(standing) and not expired and provably_reached_before(decided):
+            return 'REDEEMED', 'met, then every standing contribution was redeemed'
+        return 'AMBIGUOUS', 'only part of the goal was redeemed, or not provably after it was met'
     if expired:
         if not standing and (lapsed or withdrawn):
             return 'EXPIRED', 'every remaining contribution expired'
@@ -133,16 +146,8 @@ def _classify(versions, grants, claims, now):
         if withdrawn:
             # Off the Store page, so nobody could redeem or reverse it afterwards.
             return 'AMBIGUOUS', 'met, then withdrawn without a record of whether the reward was delivered'
-        if lapsed:
-            # The deadline decided it, so judge by who had contributed and what was asked then.
-            # A class that shrank since leaves no trace, so a whole-class goal is not provable.
-            deadline = newest['deadline']
-            terms = [v for v in versions if v['created_at'] <= deadline]
-            in_time = students(
-                g for g in standing if g['claimed'] and g['granted_at'] <= deadline
-                and g['claimed_at'] is not None and g['claimed_at'] <= deadline)
-            if not terms or terms[-1]['kind'] == 'whole_class' or not reached(in_time, terms[-1], None):
-                return 'AMBIGUOUS', 'the target is reached now but not provably by the deadline'
+        if lapsed and not provably_reached_before(newest['deadline']):
+            return 'AMBIGUOUS', 'the target is reached now but not provably by the deadline'
         return 'MET', 'claimed contributors reach the target'
 
     # Completed once and not now. Deleted contributors leave no trace, so this

@@ -363,11 +363,15 @@ def _require_teacher_manual_credit(original):
     Automatic payroll is derived from attendance, so it is corrected by
     invalidating the interval (FEAT-PROD-005), never by reversing the money.
     """
-    from app.services.ledger_correction_service import resolve_manual_credit_origin
+    from app.services.ledger_correction_service import is_compensated, resolve_manual_credit_origin
     if original.payroll_event_type == 'payroll':
         raise AttendanceCorrectionDenied('AUTOMATIC_PAYROLL')
-    if not resolve_manual_credit_origin(original):
+    credit = resolve_manual_credit_origin(original)
+    if credit is None:
         raise AttendanceCorrectionDenied('NOT_REVERSIBLE')
+    # Only an exact reversal is authorized, and it cannot follow a partial one.
+    if is_compensated(credit):
+        raise AttendanceCorrectionDenied('ALREADY_RECOVERED')
 
 
 def preview_payroll_recovery(*, ctx, payroll_event_id):

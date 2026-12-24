@@ -333,6 +333,21 @@ def test_DOM_STORE_001__goal_terms_are_fixed_once_the_deadline_passes(app, class
     assert _balances(classroom, buyers) == [Decimal("100.00")] * 2
 
 
+def test_DOM_STORE_001__a_lapsed_goal_nobody_joined_cannot_be_revived_through_another_type(app, classroom):
+    """Turning it into an ordinary item, then back into a goal, would have given it a new deadline."""
+    lineage, _p = _goal(classroom, [])
+    with _after_deadline(classroom):
+        with pytest.raises(store_service.InvalidDefinition, match="deadline has passed"):
+            _edit(classroom, lineage, **ORDINARY)
+        run_collective_goal_expiry_job()
+    assert _outcomes(classroom, lineage) == ["EXPIRED"]
+    converted_in_time, _p = _goal(classroom, [])
+    _edit(classroom, converted_in_time, **ORDINARY)
+    with _after_deadline(classroom):
+        _edit(classroom, converted_in_time, **_goal_again(20))
+    assert _version(converted_in_time).item_type == "collective"
+
+
 def test_DOM_STORE_001__a_contribution_accepted_before_the_deadline_counts_if_the_clock_passes_it(
     app, classroom, monkeypatch,
 ):
@@ -408,6 +423,19 @@ def test_DOM_STORE_001__an_old_deadline_does_not_withdraw_the_item_a_goal_became
     assert store_service.get_live_product(classroom.class_id, lineage).item_type == "delayed"
     assert _balances(classroom, buyers) == [Decimal("100.00")] * len(buyers)
     assert _outcomes(classroom, lineage) == (["EXPIRED"] if historical_contribution else [])
+
+
+def test_DOM_STORE_001__the_hourly_job_does_not_revisit_a_settled_goal(app, classroom, monkeypatch):
+    settled, _p = _goal(classroom, classroom.students[:2])
+    _redeem(classroom, settled)
+    still_open, _p = _goal(classroom, classroom.students[:1])
+    looked_at, real = [], collective_goals.newest_goal_version
+    monkeypatch.setattr(collective_goals, "newest_goal_version",
+                        lambda class_id, lineage: looked_at.append(lineage) or real(class_id, lineage))
+    monkeypatch.setattr(collective_goals, "unsettled_contributions",
+                        lambda class_id, lineage: looked_at.append(lineage) or [])
+    run_collective_goal_expiry_job()
+    assert looked_at == [still_open]
 
 
 def _once_a_goal(room, lineage, monkeypatch):
@@ -836,6 +864,7 @@ def test_DOM_STORE_001__a_historical_multi_unit_purchase_settles_once(client, ap
     grant = EntitlementEvent.query.filter_by(
         product_id=lineage, target_seat_id=buyers[0].seat_id, event_type="GRANTED").one()
     with FEATContext("FEAT-TEST-SETUP", idempotency_key="goal:second-unit"):
+        # Written directly: every command now refuses to create this historical state.
         db.session.add(EntitlementEvent(
             entitlement_id="second-unit", event_type="GRANTED", **{c: getattr(grant, c) for c in (
                 "class_id", "target_seat_id", "actor_seat_id", "product_id", "entitlement_type",
@@ -966,6 +995,19 @@ def _goal_version(target=2, kind="fixed", deadline=100, state="IN_USE", created=
     ([_goal_version()], [_grant(5), _grant(6, purchases=0)], [1, 1], "AMBIGUOUS"),
     # redeemed below target
     ([_goal_version(3)], [_grant(5, "CONSUMED", 8)], [1], "AMBIGUOUS"),
+    # students could once redeem before the goal was met; lowering the target afterwards proves nothing
+    ([_goal_version(3), _goal_version(2, created=9)],
+     [_grant(5, "CONSUMED", 7), _grant(6, "CONSUMED", 8)], [1, 1], "AMBIGUOUS"),
+    # redeemed after the deadline: judged by the terms and contributors before it
+    ([_goal_version(3, deadline=10), _goal_version(2, deadline=10, created=12)],
+     [_grant(5, "CONSUMED", 14), _grant(6, "CONSUMED", 15)], [1, 1], "AMBIGUOUS"),
+    ([_goal_version(deadline=10)], [_grant(5, "CONSUMED", 14), _grant(6, "CONSUMED", 15)], [1, 1], "REDEEMED"),
+    ([_goal_version()], [_grant(5, "CONSUMED", 7), _grant(6, "CONSUMED", 8)], [1, 1], "REDEEMED"),
+    # the second contributor paid only after the first had already redeemed
+    ([_goal_version()], [_grant(5, "CONSUMED", 6), _grant(7, "CONSUMED", 8)], [1, 1], "AMBIGUOUS"),
+    # the class at the time is not on record
+    ([_goal_version(None, "whole_class")], [_grant(5, "CONSUMED", 7), _grant(6, "CONSUMED", 8)],
+     [1, 1], "AMBIGUOUS"),
     # an unresolved refund: one expired, one still held
     ([_goal_version(3, deadline=10)], [_grant(5, "EXPIRED", 11), _grant(6)], [1, 1], "AMBIGUOUS"),
     # past the deadline with money still in it: a deleted contributor would have left no trace
@@ -989,6 +1031,11 @@ def _goal_version(target=2, kind="fixed", deadline=100, state="IN_USE", created=
     ([_goal_version(3, deadline=10), _goal_version(2, deadline=10, created=12)], [_grant(5), _grant(6)],
      [1, 1], "AMBIGUOUS"),
     ([_goal_version(deadline=10)], [_grant(5), _grant(6, claimed_at=12)], [1, 12], "AMBIGUOUS"),
+    # at the very instant of the deadline is too late, for the terms, a payment and a claim alike
+    ([_goal_version(3, deadline=10), _goal_version(2, deadline=10, created=10)], [_grant(5), _grant(6)],
+     [1, 1], "AMBIGUOUS"),
+    ([_goal_version(deadline=10)], [_grant(5), _grant(10)], [1, 1], "AMBIGUOUS"),
+    ([_goal_version(deadline=10)], [_grant(5), _grant(6, claimed_at=10)], [1, 10], "AMBIGUOUS"),
     ([], [_grant(5)], [1], "AMBIGUOUS"),
     ([_goal_version(None)], [_grant(5)], [1], "UNDECIDED"),
     ([_goal_version()], [], [1], "UNDECIDED"),

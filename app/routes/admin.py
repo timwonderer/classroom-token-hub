@@ -7121,7 +7121,7 @@ def _correction_denial(exc):
     messages = {'UNAUTHORIZED_SCOPE':'This student is unavailable in this class.',
         'INCOMPLETE_INTERVAL':'Choose a completed work interval.', 'INVALID_REASON':'Choose a listed reason.',
         'ALREADY_INVALIDATED':'This interval has already been invalidated.',
-        'ALREADY_RECOVERED':'This payment has already been fully reversed.',
+        'ALREADY_RECOVERED':'This payment has already been reversed.',
         'AUTOMATIC_PAYROLL':'Automatic payroll cannot be reversed. Invalidate the work interval on the student\'s attendance instead.',
         'NOT_REVERSIBLE':'Only a manual payment a teacher entered can be reversed.',
         'PREVIEW_CHANGED':'The attendance or financial facts changed. Review a fresh preview.',

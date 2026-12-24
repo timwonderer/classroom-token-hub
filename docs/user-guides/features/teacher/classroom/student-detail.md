@@ -55,7 +55,7 @@ To reverse one entry:
 
 1. Find the row.
 2. Select **Reverse** in the **Actions** column.
-3. Confirm at *Are you sure you want to reverse this transaction?*
+3. For a manual payment, review the **Reverse manual payment** preview and select **Confirm correction**. For anything else, confirm at *Are you sure you want to reverse this transaction?*
 
 A reversal adds a refund entry that cancels the original amount. The original stays in the history: a reversal is a correction on the record, not a deletion of it.
 

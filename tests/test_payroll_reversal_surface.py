@@ -1,6 +1,7 @@
 """Reversing a teacher's manual payment (FEAT-PROD-003); automatic payroll is refused."""
 from datetime import datetime,timezone
 from decimal import Decimal
+from app.extensions import db
 from app.models import PayrollEvent,Transaction
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.dom.prod.test_attendance_invalidation_command import _paid_sources
@@ -103,6 +104,25 @@ def test_a_platform_credit_sharing_the_manual_type_is_not_reversible(app,client,
     _,event=_credit(app,client,mechanism='SYSTEM')
     assert Transaction.query.filter_by(idempotency_key='manual-credit').one().type=='manual_payment'
     _refused(client,monkeypatch,event,'NOT_REVERSIBLE')
+
+
+def test_a_partly_recovered_manual_payment_is_refused_by_page_and_command(app,client):
+    """Only an exact reversal is authorized, and it cannot follow a partial one (FEAT-LED-002 VI.1.1)."""
+    from app.feats.base import FEATContext
+    from app.services.ledger_posting_service import create_pending_transaction
+    from app.services.ledger_recovery_service import ledger_origin_locator
+    classroom,event=_credit(app,client)
+    credit=Transaction.query.filter_by(idempotency_key='manual-credit').one()
+    with FEATContext('FEAT-LED-002',idempotency_key='partial-recovery'):
+        create_pending_transaction(seat_id=credit.seat_id,class_id=credit.class_id,actor_seat_id=classroom.teacher_seat_id,
+            target_seat_id=credit.seat_id,mechanism='teacher',amount=Decimal('-1.00'),account_type='checking',
+            type='payroll_correction',description='Partial recovery',idempotency_key='partial-recovery',
+            compensation_origin_locator=ledger_origin_locator(credit),correction_intent_locator='partial-recovery',
+            compensation_amount_cents=100)
+    db.session.commit()
+    assert f'/admin/payroll/event/{event.id}/recovery-preview' not in client.get('/admin/payroll').get_data(as_text=True)
+    response=_preview(client,event)
+    assert response.status_code==409 and response.json['code']=='ALREADY_RECOVERED'
 
 
 def test_a_manual_payment_is_not_reversed_by_the_generic_ledger_route(app,client):

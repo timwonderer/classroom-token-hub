@@ -46,7 +46,7 @@ Set **Item Type** to **Collective Goal**, then choose a **Collective Goal Type**
 
 Both your card and the student's browse card show a *count/target* bar, counted as **distinct students who have purchased**, scoped to the class you are viewing — so a student buying twice moves the bar once, and one class's progress never bleeds into another's.
 
-**The deadline closes the item.** Once the expiration date passes, a student attempting to buy is refused and told the goal has closed. This is the point of the date: past it the goal can no longer be reached, so taking more money for a share in it would be taking money for an outcome that cannot happen. The deadline also settles the result: if the goal is not met by then, removing a student or lowering the target afterwards cannot make it met, and its target and deadline can no longer be changed.
+**The deadline closes the item.** Once the expiration date passes, a student attempting to buy is refused and told the goal has closed. This is the point of the date: past it the goal can no longer be reached, so taking more money for a share in it would be taking money for an outcome that cannot happen. The deadline also settles the result: if the goal is not met by then, removing a student or lowering the target afterwards cannot make it met, and its type, target and deadline can no longer be changed.
 
 The item does not disappear from your catalogue, and its bar keeps showing the progress it reached. Nothing else changes on its own — in particular:
 

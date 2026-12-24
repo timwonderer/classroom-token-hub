@@ -34,7 +34,7 @@ An empty tab reads *No payroll records found.*
 
 Select **Reverse** beside a manual payment you entered, review the preview, and confirm. The original payment stays in the history beside the reversal.
 
-A payroll run has no **Reverse** button. If a student was paid for time that shouldn't count, invalidate that work interval on the **Attendance** tab of [Student Detail](../classroom/student-detail.md). The app takes back what the interval paid.
+A payroll run has no **Reverse** button. If a student was paid for time that shouldn't count, invalidate that work interval on the **Attendance** tab of [Student Detail](../classroom/student-detail.md). The app takes back what the interval paid, up to what is left of that payment. If the payment was already fully taken back, nothing more is taken.
 
 ## Filtering by date range
 

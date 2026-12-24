@@ -83,7 +83,7 @@ def resolve_reversal_eligibility(transaction) -> ReversalEligibility:
         return ReversalEligibility(False, "This kind of transaction can't be reversed.")
     if operation == STORE_PURCHASE:
         return resolve_purchase_resolution_eligibility(transaction)
-    if _is_compensated(transaction):
+    if is_compensated(transaction):
         return ReversalEligibility(False, "This transaction has already been reversed.")
     if obligations_service.is_obligation_related_transaction(
         transaction.id, class_id=transaction.class_id
@@ -103,8 +103,8 @@ def resolve_reversal_eligibility(transaction) -> ReversalEligibility:
     return ReversalEligibility(True, payroll_event_id=event_id)
 
 
-def resolve_manual_credit_origin(event) -> bool:
-    """Whether a payroll event and its Ledger credit both prove a teacher's manual credit.
+def resolve_manual_credit_origin(event) -> Transaction | None:
+    """The Ledger credit, if it and its payroll event both prove a teacher's manual credit.
 
     The provenance half of ``resolve_reversal_eligibility`` entered from the
     payroll side; FEAT-PROD-003 proves the remaining amount itself, under lock.
@@ -116,7 +116,7 @@ def resolve_manual_credit_origin(event) -> bool:
         correlation_id=event.correlation_id, idempotency_key=event.idempotency_key,
         type="manual_payment",
     ).all()
-    return (
+    proven = (
         len(credits) == 1
         and reversible_operation(credits[0]) == MANUAL_CREDIT
         and teacher_manual_credit_event_id(
@@ -124,9 +124,10 @@ def resolve_manual_credit_origin(event) -> bool:
             correlation_id=event.correlation_id, idempotency_key=event.idempotency_key,
         ) == event.id
     )
+    return credits[0] if proven else None
 
 
-def _is_compensated(transaction) -> bool:
+def is_compensated(transaction) -> bool:
     """Any accepted compensation, pending or posted, full or partial (DOM-LED-001 §VII.1A)."""
     from app.services.ledger_recovery_service import ledger_origin_locator
 

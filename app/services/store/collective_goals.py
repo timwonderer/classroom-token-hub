@@ -261,7 +261,9 @@ def record_goals_met(class_id: str, *, accepted_at=None) -> None:
 
 def standing_contributions(class_id: str, lineage_uuid: str) -> list[EntitlementEvent]:
     """Purchased buy-ins not withdrawn, oldest first, whoever holds the seat now."""
-    return _contributions(class_id, lineage_uuid, ("EXPIRED", "REVOKED")).all()
+    return _contributions(("EXPIRED", "REVOKED")).filter(
+        EntitlementEvent.class_id == class_id, EntitlementEvent.product_id == lineage_uuid,
+    ).all()
 
 
 def unsettled_contributions(class_id: str, lineage_uuid: str) -> list[EntitlementEvent]:
@@ -270,25 +272,35 @@ def unsettled_contributions(class_id: str, lineage_uuid: str) -> list[Entitlemen
     An unclaimed seat is the subject of no economic event (DOM-IDEN-002 §VIII).
     Its buy-in is left out here and appears once the seat is claimed again.
     """
+    return _unsettled().filter(
+        EntitlementEvent.class_id == class_id, EntitlementEvent.product_id == lineage_uuid,
+    ).all()
+
+
+def goals_with_unsettled_contributions() -> set[tuple[str, str]]:
+    """Every (class, goal) an unsettled buy-in belongs to. For the hourly job only."""
+    return {tuple(row) for row in _unsettled().order_by(None).with_entities(
+        EntitlementEvent.class_id, EntitlementEvent.product_id).distinct()}
+
+
+def _unsettled():
     return (
-        _contributions(class_id, lineage_uuid, ("CONSUMED", "EXPIRED", "REVOKED"))
+        _contributions(("CONSUMED", "EXPIRED", "REVOKED"))
         .join(Seat, Seat.id == EntitlementEvent.target_seat_id)
         .filter(Seat.user_id.isnot(None))
-        .all()
     )
 
 
-def _contributions(class_id: str, lineage_uuid: str, ended_by: Collection[str]):
+def _contributions(ended_by: Collection[str]):
+    """Buy-ins without one of these terminal events, in every class: the caller adds the scope."""
     ended = aliased(EntitlementEvent)
     return (
         EntitlementEvent.query.filter(
-            EntitlementEvent.class_id == class_id,
-            EntitlementEvent.product_id == lineage_uuid,
             EntitlementEvent.event_type == "GRANTED",
             EntitlementEvent.acquisition_type == "PURCHASE",
             EntitlementEvent.entitlement_type == "COLLECTIVE_GOAL",
             ~db.session.query(ended.event_id).filter(
-                ended.class_id == class_id,
+                ended.class_id == EntitlementEvent.class_id,
                 ended.entitlement_id == EntitlementEvent.entitlement_id,
                 ended.event_type.in_(ended_by),
             ).correlate(EntitlementEvent).exists(),
