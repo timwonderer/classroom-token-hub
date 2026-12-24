@@ -136,7 +136,7 @@ Expiration SHALL NOT rewrite the grant.
 
 ### Collective-goal expiration
 
-For a goal whose deadline has passed, whether or not it is still on sale, this FEAT SHALL decide under the class lock. If the goal has an outcome, it is not expired. If its completion conditions hold and it is on sale, it records `MET`. Otherwise it records `EXPIRED` for the class, retires the product, and for every claimed contributor refunds the purchase and records `EXPIRED` together. A purchase that cannot be identified is left untouched and reported, never expired unrefunded. A contributor whose seat was unclaimed is refunded once, after the seat is claimed again; the refund is not forfeited.
+For a goal whose deadline has passed, whether or not it is still on sale, this FEAT SHALL decide under the class lock. If the goal has an outcome, it is not expired. Otherwise it does not evaluate the completion conditions, because no change after the deadline can meet the goal (`DOM-STORE-001` §VIII.E.5). It records `EXPIRED` for the class, retires the product, and for every claimed contributor refunds the purchase and records `EXPIRED` together. A purchase that cannot be identified is left untouched and reported, never expired unrefunded. A contributor whose seat was unclaimed is refunded once, after the seat is claimed again; the refund is not forfeited.
 
 ### Insurance expiration
 

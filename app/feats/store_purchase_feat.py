@@ -345,8 +345,9 @@ def _execute_store_purchase_impl(
     # be reached, so selling into it would take money for an outcome that cannot
     # occur. The deadline was configured, published, and displayed but never
     # consulted; this is where it binds.
+    goal_accepted_at = None
     if policy_config.collective_goal_expires_at is not None:
-        temporal_now = canonical_temporal_resolver(
+        temporal_now = goal_accepted_at = canonical_temporal_resolver(
             CLASS_LEVEL_EVALUATION,
             canonical_execution_context=canonical_context,
             primitive="current_time",
@@ -555,7 +556,7 @@ def _execute_store_purchase_impl(
 
     if policy_config.entitlement_type == 'COLLECTIVE_GOAL':
         from app.services.store.collective_goals import record_goals_met
-        record_goals_met(canonical_context.class_id)
+        record_goals_met(canonical_context.class_id, accepted_at=goal_accepted_at)
 
     # =========================================================================
     # PHASE 4: Instant-Use Coordination (if applicable)

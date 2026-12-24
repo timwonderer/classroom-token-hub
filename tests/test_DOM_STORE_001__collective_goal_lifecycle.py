@@ -283,7 +283,7 @@ def test_DOM_STORE_001__deleting_a_contributor_before_completion_leaves_the_goal
     assert goal_reversal_state(classroom.class_id, lineage) == "MET"
 
 
-def test_DOM_STORE_001__the_deadline_job_records_a_missed_completion_instead_of_refunding(
+def test_DOM_STORE_001__the_hourly_job_records_a_completion_missed_before_the_deadline(
     app, classroom, monkeypatch,
 ):
     """What the previous release may leave behind while this one is being deployed."""
@@ -293,10 +293,71 @@ def test_DOM_STORE_001__the_deadline_job_records_a_missed_completion_instead_of_
         previous_release.setattr(collective_goals, "record_goals_met", lambda class_id: None)
         _edit(classroom, lineage, collective_goal_target=2)
     assert _outcomes(classroom, lineage) == []
-    with _after_deadline(classroom):
-        run_collective_goal_expiry_job()
+    run_collective_goal_expiry_job()
     assert _outcomes(classroom, lineage) == ["MET"]
     assert _balances(classroom, buyers) == [Decimal("95.00")] * 2
+
+
+# ---- the deadline decides, the job only settles (owner ruling 2026-12-24) ---
+
+@pytest.mark.parametrize("change", ["unclaim", "delete"])
+def test_DOM_STORE_001__a_roster_change_after_the_deadline_cannot_complete_the_goal(
+    client, app, classroom, change,
+):
+    *payers, holdout = classroom.students
+    lineage, _p = _goal(classroom, payers, collective_goal_type="whole_class",
+                        collective_goal_expires_at=temporal.shifted(temporal.now(), minutes=30))
+    with temporal.pinned_clock(temporal.shifted(temporal.now(), minutes=31)):
+        _unclaim(client, holdout) if change == "unclaim" else _delete(classroom, holdout)
+        assert collective_goals.goal_conditions_hold(_version(lineage)), "the smaller class would satisfy it"
+        assert _outcomes(classroom, lineage) == []
+        run_collective_goal_expiry_job()
+    assert _outcomes(classroom, lineage) == ["EXPIRED"]
+    assert _balances(classroom, payers) == [Decimal("100.00")] * len(payers)
+
+
+@pytest.mark.parametrize("change", ["target", "deadline"])
+def test_DOM_STORE_001__goal_terms_are_fixed_once_the_deadline_passes(app, classroom, change):
+    buyers = classroom.students[:2]
+    lineage, _p = _goal(classroom, buyers, collective_goal_target=3)
+    deadline = _version(lineage).collective_goal_expires_at
+    with _after_deadline(classroom):
+        changes = dict(collective_goal_target=2) if change == "target" else dict(
+            collective_goal_target=2, collective_goal_expires_at=temporal.shifted(temporal.now(), hours=48))
+        with pytest.raises(store_service.InvalidDefinition, match="deadline has passed"):
+            _edit(classroom, lineage, **changes)
+        _edit(classroom, lineage, price=Decimal("6.00"))
+        assert _version(lineage).collective_goal_expires_at == deadline
+        run_collective_goal_expiry_job()
+    assert _outcomes(classroom, lineage) == ["EXPIRED"]
+    assert _balances(classroom, buyers) == [Decimal("100.00")] * 2
+
+
+def test_DOM_STORE_001__a_contribution_accepted_before_the_deadline_counts_if_the_clock_passes_it(
+    app, classroom, monkeypatch,
+):
+    early, late = classroom.students[:2]
+    lineage, _p = _goal(classroom, [early])
+    deadline = _version(lineage).collective_goal_expires_at
+    _fund(classroom, late)
+    real = collective_goals.record_goals_met
+    with temporal.movable_clock(temporal.shifted(deadline, seconds=-1)) as clock:
+        def deadline_passes_first(*args, **kwargs):
+            clock.now = temporal.shifted(deadline, seconds=1)
+            return real(*args, **kwargs)
+        monkeypatch.setattr(collective_goals, "record_goals_met", deadline_passes_first)
+        _buy(classroom, late, _version(lineage))
+        run_collective_goal_expiry_job()
+    assert _outcomes(classroom, lineage) == ["MET"]
+
+
+def test_DOM_STORE_001__the_student_card_reads_the_recorded_outcome(app, classroom):
+    from app.services.store.builders import build_collective_progress_view
+    lineage, _p = _goal(classroom, classroom.students[:1])
+    view = lambda met: build_collective_progress_view(  # noqa: E731
+        item=_version(lineage), purchase_count=2, class_size=3, goal_met=met)
+    assert not view(False).is_complete, "enough contributors after the deadline is not a met goal"
+    assert view(True).is_complete
 
 
 # ---- withdrawing, editing, isolation, destruction --------------------------
@@ -508,13 +569,12 @@ def test_DOM_STORE_001__a_final_contribution_racing_the_deadline_is_all_met_or_a
     lineage, _p = _goal(classroom, [early])
     _fund(classroom, late)
     commands = _commands(classroom, lineage)
-    # The buyer passed the deadline check an instant before it; the job starts an instant after.
-    monkeypatch.setattr(collective_goals, "goal_has_lapsed", lambda product: True)
-    monkeypatch.setattr(collective_goals, "record_goals_met", lambda class_id: None)
+    # The buyer is accepted an instant before the deadline; the job starts an instant after.
+    monkeypatch.setattr(collective_goals, "goal_has_lapsed", lambda product, now=None: now is None)
     results = _race(app, commands["buyer"](late), commands["expire"])
     monkeypatch.undo()
     if _outcomes(classroom, lineage) == ["MET"]:
-        assert results == ["ok", "ok"]
+        assert results[0] == "ok"
         assert _balances(classroom, [early, late]) == [Decimal("95.00")] * 2
     else:
         assert _outcomes(classroom, lineage) == ["EXPIRED"]
@@ -707,8 +767,10 @@ def test_SOP_DB_003__migration_stops_before_any_change_on_an_ambiguous_goal(app,
     assert _outcomes(classroom, lineage) == ["MET", "REDEEMED"], "the rehearsal rolled back"
 
 
-def _grant(at, ended_by=None, ended_at=None, claimed=True, purchases=1, refunded=False, seat=None):
+def _grant(at, ended_by=None, ended_at=None, claimed=True, purchases=1, refunded=False, seat=None,
+           claimed_at=1):
     return dict(seat_id=seat or f"seat-{at}", granted_at=at, ended_by=ended_by, ended_at=ended_at, claimed=claimed,
+                claimed_at=claimed_at,
                 purchases=purchases, refunded=refunded)
 
 
@@ -750,6 +812,14 @@ def _goal_version(target=2, kind="fixed", deadline=100, state="IN_USE", created=
     ([_goal_version()], [_grant(5, "CONSUMED", 8, seat="a"), _grant(5, "CONSUMED", 8, seat="a")],
      [1, 1], "AMBIGUOUS"),
     ([_goal_version()], [_grant(5, seat="a"), _grant(5, seat="a"), _grant(6, seat="b")], [1, 1], "MET"),
+    # past the deadline, a fixed goal whose contributors all counted by then was met
+    ([_goal_version(deadline=10)], [_grant(5), _grant(6)], [1, 1], "MET"),
+    ([_goal_version(deadline=10), _goal_version(deadline=10, created=12)], [_grant(5), _grant(6)], [1, 1], "MET"),
+    # the class may have shrunk after the deadline; the target was lowered, or a contributor returned, after it
+    ([_goal_version(None, "whole_class", deadline=10)], [_grant(5), _grant(6)], [1, 1], "AMBIGUOUS"),
+    ([_goal_version(3, deadline=10), _goal_version(2, deadline=10, created=12)], [_grant(5), _grant(6)],
+     [1, 1], "AMBIGUOUS"),
+    ([_goal_version(deadline=10)], [_grant(5), _grant(6, claimed_at=12)], [1, 12], "AMBIGUOUS"),
     ([], [_grant(5)], [1], "AMBIGUOUS"),
     ([_goal_version(None)], [_grant(5)], [1], "UNDECIDED"),
     ([_goal_version()], [], [1], "UNDECIDED"),

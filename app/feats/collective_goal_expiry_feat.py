@@ -97,8 +97,9 @@ def expire_lapsed_collective_goal(
     """Record that a lapsed goal went unmet, and refund every claimed contributor.
 
     Decides under the class lock, so a contribution or a roster change that
-    commits first is seen. If the conditions hold after all, the goal is recorded
-    as met and nobody is refunded. Runs again for a goal already recorded as
+    commits first is seen. A goal past its deadline with no outcome is expired,
+    whatever its roster has become since. Before the deadline, a completion that
+    was missed is recorded as met and nobody is refunded. Runs again for a goal already recorded as
     expired: it then refunds only what is still owed, which is how a contributor
     whose seat was unclaimed at the deadline is paid once it is claimed again.
 
@@ -117,12 +118,13 @@ def expire_lapsed_collective_goal(
         product = collective_goals.newest_goal_version(class_id, lineage_uuid)
         if collective_goals.goal_became_another_item(class_id, lineage_uuid) and not open_grants:
             return result
-        # A withdrawn goal cannot be redeemed, so it is never met: it is refunded.
-        if product.availability_state != "RETIRED" and collective_goals.goal_conditions_hold(product):
-            collective_goals.record_goal_outcome(class_id, lineage_uuid, collective_goals.GOAL_MET)
-            return result
         if not collective_goals.goal_has_lapsed(product):
+            # A withdrawn goal cannot be redeemed, so it is never met: it is refunded.
+            if product.availability_state != "RETIRED" and collective_goals.goal_conditions_hold(product):
+                collective_goals.record_goal_outcome(class_id, lineage_uuid, collective_goals.GOAL_MET)
             return result
+        # The deadline decided this goal when it passed without MET on record. Who is
+        # in the class now is not evidence of who was then, so it is not consulted.
         collective_goals.record_goal_outcome(class_id, lineage_uuid, "EXPIRED")
         # Terminal at the product level too: it must stop appearing as sellable.
         # An ordinary item the goal was turned into is not the goal, and stays.

@@ -406,7 +406,7 @@ def build_collective_progress_view(
 
     remaining = max(0, target - purchase_count)
     progress_percent = min(100, (purchase_count * 100) // target) if target > 0 else 100
-    is_complete = purchase_count >= target
+    is_complete = goal_met  # the recorded outcome, never the count: after the deadline they can differ
 
     # Pre-format expiry date (no strftime in template)
     display_expires_at = None

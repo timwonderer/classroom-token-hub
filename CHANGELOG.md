@@ -27,7 +27,8 @@ and this project follows semantic versioning principles.
   every student at once. Redeeming is final: the goal leaves the Store and nothing about
   it can be reversed afterwards. Once met, a goal stays met and takes no more
   contributions, whoever later joins, leaves or is removed. It can also be met when
-  you lower the target or when the last student who had not paid leaves. A student with
+  you lower the target or when the last student who had not paid leaves, but only before
+  its deadline. After that, an unmet goal is refunded whatever changes. A student with
   an unclaimed seat does not hold up the class: their share or refund follows
   after the seat is claimed again.
 

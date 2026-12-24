@@ -327,7 +327,7 @@ def supersede_product(
     if current.item_type == 'collective':
         from app.services.ledger_recovery_service import lock_recovery_scope
         from app.services.store.collective_goals import (
-            GOAL_MET, goal_reversal_state, record_goals_met, standing_contributions,
+            GOAL_MET, goal_has_lapsed, goal_reversal_state, record_goals_met, standing_contributions,
         )
 
         lock_recovery_scope(current.class_id, actor_seat_id)
@@ -340,6 +340,13 @@ def supersede_product(
             goal_reversal_state(*goal) == GOAL_MET or standing_contributions(*goal)
         ):
             raise InvalidDefinition("this goal has been met or has contributions, so it must stay a goal")
+        if (
+            goal_terms_changed and definition.get('item_type') == 'collective'
+            and goal_has_lapsed(current) and goal_reversal_state(*goal) != GOAL_MET
+        ):
+            raise InvalidDefinition(
+                "this goal's deadline has passed, so its target and deadline can't be changed. "
+                "Create a new goal instead")
     retire_product(current)
     successor = publish_product(
         class_id=current.class_id,

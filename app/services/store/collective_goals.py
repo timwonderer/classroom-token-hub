@@ -200,11 +200,12 @@ def goal_became_another_item(class_id: str, lineage_uuid: str) -> bool:
     return current is not None and current.item_type != "collective"
 
 
-def goal_has_lapsed(product: StoreProduct) -> bool:
+def goal_has_lapsed(product: StoreProduct, now=None) -> bool:
+    """Whether the deadline has passed, now or at the instant a command was accepted."""
     if product.collective_goal_expires_at is None:
         return False
     context = SimpleNamespace(class_id=product.class_id)
-    now = canonical_temporal_resolver(
+    now = now or canonical_temporal_resolver(
         CLASS_LEVEL_EVALUATION, canonical_execution_context=context, primitive="current_time",
     ).canonical_now_utc
     return not canonical_temporal_resolver(
@@ -231,13 +232,17 @@ def record_goal_outcome(class_id: str, lineage_uuid: str, event_type: str) -> No
     db.session.flush()
 
 
-def record_goals_met(class_id: str) -> None:
+def record_goals_met(class_id: str, *, accepted_at=None) -> None:
     """Record MET for every current goal whose conditions now hold.
 
     Called inside each command that can complete a goal: a contribution, an edit
     to its terms, or a claim, unclaim or removal of a student. The caller holds
     the class lock and has flushed its change. A withdrawn goal is not current: it
     has nowhere to be redeemed from, so it is refunded at its deadline instead.
+
+    A goal past its deadline is never met. ``accepted_at`` is the instant the
+    command itself passed the deadline check, so one accepted in time still counts
+    if the clock passes the deadline before it reaches here.
     """
     db.session.flush()
     current = StoreProduct.query.filter(
@@ -248,7 +253,7 @@ def record_goals_met(class_id: str) -> None:
     for product in current:
         if (
             product.product_lineage_uuid not in decided
-            and not goal_has_lapsed(product)
+            and not goal_has_lapsed(product, accepted_at)
             and goal_conditions_hold(product)
         ):
             record_goal_outcome(class_id, product.product_lineage_uuid, GOAL_MET)

@@ -70,7 +70,7 @@ def classify_goals(conn):
         goal(row)['versions'].append(row)
     for row in rows("""
         SELECT g.class_id, g.product_id AS lineage, g.target_seat_id AS seat_id, g.timestamp AS granted_at,
-               e.event_type AS ended_by, e.timestamp AS ended_at, s.user_id IS NOT NULL AS claimed,
+               e.event_type AS ended_by, e.timestamp AS ended_at, s.user_id IS NOT NULL AS claimed, s.claimed_at,
                (SELECT count(*) FROM ledger_transaction t
                  WHERE t.class_id = g.class_id AND t.seat_id = g.target_seat_id
                    AND t.correlation_id = g.correlation_id AND t.type = 'purchase') AS purchases,
@@ -132,6 +132,16 @@ def _classify(versions, grants, claims, now):
         if withdrawn:
             # Off the Store page, so nobody could redeem or reverse it afterwards.
             return 'AMBIGUOUS', 'met, then withdrawn without a record of whether the reward was delivered'
+        if lapsed:
+            # The deadline decided it, so judge by who had contributed and what was asked then.
+            # A class that shrank since leaves no trace, so a whole-class goal is not provable.
+            deadline = newest['deadline']
+            terms = [v for v in versions if v['created_at'] <= deadline]
+            in_time = students(
+                g for g in standing if g['claimed'] and g['granted_at'] <= deadline
+                and g['claimed_at'] is not None and g['claimed_at'] <= deadline)
+            if not terms or terms[-1]['kind'] == 'whole_class' or not reached(in_time, terms[-1], None):
+                return 'AMBIGUOUS', 'the target is reached now but not provably by the deadline'
         return 'MET', 'claimed contributors reach the target'
 
     # Completed once and not now. Deleted contributors leave no trace, so this

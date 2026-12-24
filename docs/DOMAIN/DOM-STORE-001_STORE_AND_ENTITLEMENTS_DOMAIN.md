@@ -468,7 +468,9 @@ A goal's outcome is a class-level fact recorded in `collective_goal_events` (§V
 | **Reversed** (`REVERSED`) | Class-wide reversal of a met goal | None further. |
 | **Expired** (`EXPIRED`) | The deadline passing unmet | None; contributions are refunded automatically. |
 
-**Completion.** A goal is met when its claimed contributors reach its target. A contribution can cause that; so can a change to the goal's terms, or a student being claimed, unclaimed or removed. The FEAT that owns the change SHALL invoke the Store command that records `MET` in the same transaction, under the class lock. The deadline process makes the same check once more, on the facts when it runs, before it records `EXPIRED`. Between the deadline and that decision, no other command records `MET`. A goal withdrawn from sale is not newly met; it is refunded at its deadline.
+**Completion.** A goal is met when its claimed contributors reach its target. A contribution can cause that; so can a change to the goal's terms, or a student being claimed, unclaimed or removed. The FEAT that owns the change SHALL invoke the Store command that records `MET` in the same transaction, under the class lock. A goal withdrawn from sale is not newly met; it is refunded at its deadline.
+
+**Deadline.** The deadline determines the outcome; the scheduled process only records and settles it. A goal with no `MET` on record when its deadline passes is unmet, and SHALL be recorded as `EXPIRED` however late the process runs. No change after the deadline, to the roster, the contributors or the terms, can establish `MET`, and the goal's type, target and deadline SHALL NOT be changed. A contribution is judged at the instant it was accepted.
 
 **Finality.** `MET` closes the goal to further contributions. No later change to the roster, the contributors, the target or the product reopens it, returns individual reversal, or makes it refundable at the deadline. A met goal SHALL NOT be withdrawn from sale until it is redeemed or reversed, and a goal that is met or holds contributions SHALL remain a collective goal. Redemption, reversal and expiry retire the product. Retirement alone is never evidence of an outcome.
 
@@ -647,7 +649,7 @@ This domain guarantees:
 
 ## XIII. Amendment
 
-> **v5.13 (2026-12-24), class-owned collective-goal outcomes (owner ruling 2026-12-24).** §VII.E adds `collective_goal_events`. §VIII.E.5 replaces the derived states of v5.12 with recorded outcomes, lets a change of terms or roster complete a goal, and replaces the rule that one unclaimed contributor blocked the class with settlement after the seat is claimed again.
+> **v5.13 (2026-12-24), class-owned collective-goal outcomes (owner ruling 2026-12-24).** §VII.E adds `collective_goal_events`. §VIII.E.5 replaces the derived states of v5.12 with recorded outcomes, lets a change of terms or roster complete a goal before its deadline, makes the deadline and not the scheduled process decide an unmet goal, and replaces the rule that one unclaimed contributor blocked the class with settlement after the seat is claimed again.
 
 > **v5.12 (2026-12-23), collective-goal finality (owner ruling 2026-12-23).** §VIII.E.5 defines the open, met and redeemed states and which reversal each allows, and makes redemption a single class-wide action.
 
