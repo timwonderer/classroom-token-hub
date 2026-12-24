@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.87 | 2026-12-22 | 3.86 | Normative |
+| SOP-DOC-001 | 3.88 | 2026-12-23 | 3.87 | Normative |
 
 ---
 
@@ -291,6 +291,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.88 (2026-12-23):**
+- Register the owner ruling that checking/savings transfers cannot be reversed: FEAT-LED-002 v2.3, FEAT-LED-005 v1.5 and SPEC-OPS-001 v1.4.
 
 **Version 3.87 (2026-12-22):**
 - Register the owner-approved local WebAuthn amendments to Identity invariants, credential contracts and database restore procedures, including DOM-OPS-001 v2.21.

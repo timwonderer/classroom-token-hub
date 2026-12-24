@@ -3388,7 +3388,7 @@ def set_current_class():
 
 
 # Rows the student detail page never offers to reverse: compensations, payroll
-# (corrected through its own flow), account transfers (FEAT-LED-002 §VI.2) and
+# (corrected through its own flow), account transfers (FEAT-LED-002 §VI.1) and
 # reversals themselves (SPEC-OPS-001 §3.6).
 _STUDENT_DETAIL_UNREVERSIBLE_TYPES = frozenset(
     {"refund", "payroll", "manual_payment", "payroll_correction"}

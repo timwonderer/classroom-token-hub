@@ -27,9 +27,7 @@ REVERSAL_RECORD_TYPES = frozenset({REVERSAL_TRANSACTION_TYPE, "void_item_removed
 
 # Both spellings of an account transfer's legs (DOM-LED-001 INV-LED-017). A
 # transfer is two rows summing to zero (INV-LED-014), so reversing one row alone
-# creates or destroys money. No domain authorizes reversing a transfer
-# (FEAT-LED-002 §VI.2), and absence of prohibition is not authorization
-# (SPEC-OPS-001 §3.7).
+# creates or destroys money. Transfers are not reversible (FEAT-LED-002 §VI.1).
 TRANSFER_LEG_TYPES = frozenset(
     {"Withdrawal", "Deposit", "withdrawal", "deposit", "internal_transfer"}
 )

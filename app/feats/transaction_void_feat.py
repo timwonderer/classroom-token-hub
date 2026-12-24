@@ -96,7 +96,7 @@ def _execute_void_transaction_impl(
     if tx.type in TRANSFER_LEG_TYPES:
         raise TransactionNotReversible(
             "This entry is one side of a transfer between checking and savings "
-            "and can't be reversed. The money can be transferred back instead."
+            "and can't be reversed."
         )
 
     # SPEC-OPS-001 §VII / INV-OPS-008: obligation-related monetary transactions are
