@@ -26,6 +26,12 @@ and this project follows semantic versioning principles.
   undid only that half, so the student's total went up or down by the transfer
   amount. The Ledger now refuses to reverse either half, and the student page no
   longer offers it. Existing balances are not changed.
+- <!-- notes: internal -->
+
+  **The full test suite passes again after the passkey change (#2017).** Tests
+  that replay older releases get the `passwordless` package as a test-only
+  requirement, and the hall-pass verification tests run at a fixed midday clock
+  instead of failing just after midnight class time.
 
 ## [2.8.1] - 2026-12-23 — Login page notices with levels
 
