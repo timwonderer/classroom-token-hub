@@ -1,4 +1,8 @@
 """Actual ad957 runtime produces v1 evidence; no synthetic version overrides."""
+import pytest
+
+# Migrations run as the schema owner (RLS plan D3).
+pytestmark = pytest.mark.schema_owner
 import json
 import os
 from pathlib import Path

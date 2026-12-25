@@ -1,4 +1,8 @@
 """Forward-only insurance migration preserves payloads and explicit coverage continuity."""
+import pytest
+
+# Migrations run as the schema owner (RLS plan D3).
+pytestmark = pytest.mark.schema_owner
 from importlib.util import spec_from_file_location, module_from_spec
 from pathlib import Path
 from alembic.migration import MigrationContext
