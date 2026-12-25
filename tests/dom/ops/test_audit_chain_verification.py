@@ -12,10 +12,12 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import text
 
+from app import rls
 from app.extensions import db
 from app.models import ChainHead
 from app.services.audit_service import emit_audit_event, system_audit_authority
 from app.utils import audit_verifier as verifier
+from tests.helpers import runtime_role
 
 CLASS_LONG = "aaaaaaaa-0000-4000-8000-00000000000a"
 CLASS_SHORT = "bbbbbbbb-0000-4000-8000-00000000000b"
@@ -23,19 +25,22 @@ CLASS_SHORT = "bbbbbbbb-0000-4000-8000-00000000000b"
 
 def _build_chain(class_id, count):
     """Synthetic chain through the lawful system emit path (no business rows)."""
-    with system_audit_authority("synthetic chain for verifier tests"):
-        for index in range(count):
-            emit_audit_event("verifier_test", index + 1, "INSERT", {"n": index + 1}, class_id=class_id)
-            if index % 250 == 249:
-                db.session.commit()
-        db.session.commit()
-    return f"class:{class_id}"
+    # A class's chain is written inside that class (app/rls.py).
+    with rls.class_context(db.session, class_id):
+        with system_audit_authority("synthetic chain for verifier tests"):
+            for index in range(count):
+                emit_audit_event("verifier_test", index + 1, "INSERT", {"n": index + 1}, class_id=class_id)
+                if index % 250 == 249:
+                    db.session.commit()
+            db.session.commit()
+        return f"class:{class_id}"
 
 
 def _privileged_sql(statement, **params):
     """Corrupt an isolated test database the way a privileged actor could."""
     assert "test" in db.engine.url.database
-    with db.engine.begin() as connection:
+    # The privileged actor is the schema owner; the runtime role cannot do this.
+    with runtime_role.owner_engine().begin() as connection:
         connection.execute(text("ALTER TABLE audit_events DISABLE TRIGGER USER"))
         connection.execute(text(statement), params)
         connection.execute(text("ALTER TABLE audit_events ENABLE TRIGGER USER"))
@@ -82,7 +87,7 @@ def test_INV_ARC_016__event_beyond_the_head_is_invalid(app):
     ).scalar_one()
     head = db.session.get(ChainHead, scope)
     # Synthetic corruption fixture: the head understates the chain by one event.
-    with system_audit_authority("synthetic understated head"):
+    with rls.class_context(db.session, CLASS_SHORT), system_audit_authority("synthetic understated head"):
         head.latest_sequence, head.event_count, head.latest_hash = 4, 4, fourth_hash
         db.session.commit()
     result = verifier.verify_chain(scope)
@@ -92,7 +97,7 @@ def test_INV_ARC_016__event_beyond_the_head_is_invalid(app):
 def test_INV_ARC_016__inconsistent_head_count_is_invalid(app):
     scope = _build_chain(CLASS_SHORT, 4)
     head = db.session.get(ChainHead, scope)
-    with system_audit_authority("synthetic inconsistent head"):
+    with rls.class_context(db.session, CLASS_SHORT), system_audit_authority("synthetic inconsistent head"):
         head.event_count += 1
         db.session.commit()
     result = verifier.verify_chain(scope)

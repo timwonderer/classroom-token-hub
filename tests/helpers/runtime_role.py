@@ -81,6 +81,22 @@ def as_owner():
         _STATE["enabled"] = previous
 
 
+_OWNER_ENGINE = {}
+
+
+def owner_engine():
+    """Harness-only: an engine that stays the schema owner, for tests that act as a
+    privileged database actor on purpose (DDL, trigger bypass, impossible rows)."""
+    import os
+
+    from sqlalchemy.pool import NullPool
+
+    url = os.environ["TEST_DATABASE_URL"]
+    if url not in _OWNER_ENGINE:
+        _OWNER_ENGINE[url] = sa.create_engine(url, poolclass=NullPool)
+    return _OWNER_ENGINE[url]
+
+
 def runtime_login_url(test_db_url: str) -> str:
     """A URL that logs in as the runtime role itself (no SET ROLE), for the acceptance tests."""
     url = sa.engine.make_url(test_db_url).set(username=RUNTIME_ROLE, password=RUNTIME_PASSWORD)
