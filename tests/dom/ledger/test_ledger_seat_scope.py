@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 
 from tests.helpers.ledger import record_ledger_fixture
-from app import db
+from app import db, rls
 from app.feats.base import FEATContext
 from app.models import Transaction, TransactionStatus
 from app.services.ledger_posting_service import create_pending_transaction
@@ -78,15 +78,18 @@ def test_DOM_LED_001__idempotent_posting_rejects_cross_class_actor_or_target(cli
     classroom_b = provision_ledger_classroom("ap_csp_p3", app)
     student_a = classroom_a.students[0].seat
     student_b = classroom_b.students[0].seat
+    student_a_id, student_b_id = student_a.id, student_b.id
 
-    with FEATContext("FEAT-LED-001", idempotency_key="ledger-seat-scope:idempotent-cross-class"):
+    # The posting request runs in class A (app/rls.py).
+    with rls.class_context(db.session, classroom_a.class_id), \
+            FEATContext("FEAT-LED-001", idempotency_key="ledger-seat-scope:idempotent-cross-class"):
         with pytest.raises(ValueError, match="all belong to the provided class_id"):
             create_pending_transaction_idempotent(
                 idempotency_key="ledger-seat-scope:idempotent-cross-class",
-                seat_id=student_a.id,
+                seat_id=student_a_id,
                 class_id=classroom_a.class_id,
-                target_seat_id=student_b.id,
-                actor_seat_id=student_a.id,
+                target_seat_id=student_b_id,
+                actor_seat_id=student_a_id,
                 mechanism="self",
                 amount=Decimal("5.00"),
                 account_type="checking",

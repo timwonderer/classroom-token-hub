@@ -299,23 +299,17 @@ def test_DOM_CLASS_001__settlement_sweep_processes_each_pending_context_once(cli
         assert tx.posting_state == TransactionStatus.POSTED
 
 
-def test_DOM_CLASS_001__settlement_script_returns_nonzero_when_failures(monkeypatch):
+def test_DOM_CLASS_001__settlement_script_returns_nonzero_when_failures(monkeypatch, app):
     script_path = Path(__file__).resolve().parents[3] / "scripts" / "settle_pending_transactions.py"
     spec = importlib.util.spec_from_file_location("settle_pending_transactions_script", script_path)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
 
-    class DummyAppContext:
-        def __enter__(self):
-            return None
-
-        def __exit__(self, exc_type, exc, tb):
-            return False
-
     class DummyApp:
+        # The script enters system scope on the app's database session (app/rls.py).
         def app_context(self):
-            return DummyAppContext()
+            return app.app_context()
 
     monkeypatch.setattr(module, "create_app", lambda: DummyApp())
     monkeypatch.setattr(

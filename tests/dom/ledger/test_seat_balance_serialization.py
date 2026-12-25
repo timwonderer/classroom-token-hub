@@ -78,6 +78,10 @@ def _recorded_statements():
     statements: list[str] = []
 
     def record(_conn, _cursor, statement, *_args):
+        # A transaction's opening statement sets its row-level security context
+        # (app/rls.py); it reads nothing.
+        if statement.startswith("SELECT set_config('app."):
+            return
         statements.append(" ".join(statement.split()))
 
     event.listen(db.engine, "before_cursor_execute", record)
@@ -116,6 +120,8 @@ def test_INV_LED_015__settlement_waits_for_a_debit_holding_the_seat_lock(app):
         holder = db.engine.connect()
         holder_tx = holder.begin()
         try:
+            # The other request works in the same class (app/rls.py).
+            holder.execute(text("SELECT set_config('app.class_id', :c, true)"), {"c": class_id})
             holder.execute(
                 text("SELECT id FROM seats WHERE id = :seat_id FOR UPDATE"),
                 {"seat_id": seat_id},

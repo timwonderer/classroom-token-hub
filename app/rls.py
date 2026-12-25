@@ -178,6 +178,14 @@ def _scoped(session, name: str, value):
         except Exception:  # the transaction is aborted; its rollback clears the setting
             logger.debug("RLS setting not restored on an aborted transaction", exc_info=True)
         raise
+    # Changes made inside the block belong to its context: write them now, before the
+    # previous context returns, or a later flush would run them under the wrong class.
+    if session.new or session.dirty or session.deleted:
+        try:
+            session.flush()
+        except BaseException:
+            values[name] = previous
+            raise
     # A setting changed inside a savepoint that is later rolled back returns to its
     # earlier value, so leaving under another savepoint than the one this block began
     # in could bring the inner value back. Refuse it.
