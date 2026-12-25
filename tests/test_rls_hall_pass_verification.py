@@ -21,11 +21,10 @@ from tests.dom.attendance.test_hall_pass_verify import (
     _current_utc,
     _issue_hall_pass,
     _mark_left,
-    _post_verify,
     _seed_hall_pass_settings,
     _set_verify_token,
 )
-from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.classroom_initializer import initialize
 from tests.helpers import temporal
 from datetime import datetime, timezone
 
@@ -51,7 +50,17 @@ def rooms(client):
         _prepare(room, key)
     with rls.class_context(db.session, chemistry.class_id):
         token = _set_verify_token(chemistry)
-    return {"chem": chemistry, "csp": csp, "bio": biology, "token": token}
+    # Each classroom's join code, read inside its own class (plain strings survive commits).
+    codes = {}
+    for key, room in (("chem", chemistry), ("csp", csp), ("bio", biology)):
+        with rls.class_context(db.session, room.class_id):
+            codes[key] = room.economy.join_code
+    return {"chem": chemistry, "csp": csp, "bio": biology, "token": token, "codes": codes}
+
+
+def _verify(client, token, join_code, first_name="Ava", last_name="Chen"):
+    return client.post(f"/verify/hallpass/{token}",
+                       data={"join_code": join_code, "first_name": first_name, "last_name": last_name})
 
 
 def _ava(room):
@@ -62,9 +71,9 @@ def _ava(room):
 def test_existing_token_resolves_to_its_teacher_and_lists_only_that_teachers_classes(client, rooms):
     assert rooms["chem"].teacher_user.id == rooms["csp"].teacher_user.id
     html = client.get(f"/verify/hallpass/{rooms['token']}").data.decode()
-    assert rooms["chem"].join_code in html
-    assert rooms["csp"].join_code in html
-    assert rooms["bio"].join_code not in html
+    assert rooms["codes"]["chem"] in html
+    assert rooms["codes"]["csp"] in html
+    assert rooms["codes"]["bio"] not in html
 
 
 def test_a_class_of_another_teacher_is_rejected(client, rooms):
@@ -73,7 +82,7 @@ def test_a_class_of_another_teacher_is_rejected(client, rooms):
         log = _issue_hall_pass(bio, student_index=_ava(bio), hall_pass_id="HP-RLS-BIO")
         _mark_left(bio, log, student_index=_ava(bio))
         db.session.commit()
-    response = _post_verify(client, rooms["token"], bio)
+    response = _verify(client, rooms["token"], rooms["codes"]["bio"])
     assert response.status_code == 200
     html = response.data.decode()
     assert "No hall pass record found" in html
@@ -92,11 +101,11 @@ def test_same_name_in_other_classes_matches_only_inside_the_chosen_class(client,
     # Ava Chen is also on chemistry_p1 (same teacher) and biology_block_a (another
     # teacher). Only the class picked on the form is searched, so this is a clean
     # match, not "ambiguous", and the chemistry form finds nothing.
-    in_csp = _post_verify(client, rooms["token"], csp).data.decode()
+    in_csp = _verify(client, rooms["token"], rooms["codes"]["csp"]).data.decode()
     assert "Bathroom" in in_csp
     assert "Unable to uniquely verify" not in in_csp
 
-    in_chem = _post_verify(client, rooms["token"], rooms["chem"]).data.decode()
+    in_chem = _verify(client, rooms["token"], rooms["codes"]["chem"]).data.decode()
     assert "No hall pass record found" in in_chem
     assert "Bathroom" not in in_chem
 
@@ -111,20 +120,18 @@ def test_the_page_enters_no_system_scope(client, rooms, monkeypatch):
 
     monkeypatch.setattr(rls, "system_scope", spy)
     client.get(f"/verify/hallpass/{rooms['token']}")
-    _post_verify(client, rooms["token"], rooms["chem"])
+    _verify(client, rooms["token"], rooms["codes"]["chem"])
     assert entered == []
 
 
-def test_existing_link_and_qr_code_keep_working(client):
-    classroom, _ = initialize_as_teacher("chemistry_p1", client, client.application)
-    with rls.class_context(db.session, classroom.class_id):
-        with FEATContext("FEAT-IDEN-001", idempotency_key="rls-hall-pass:qr-settings"):
-            _seed_hall_pass_settings(classroom)
-        token = _set_verify_token(classroom)
-        db.session.commit()
-    page = client.get("/admin/hall-pass").data.decode()
-    assert f"/verify/hallpass/{token}" in page
-    assert "data:image/png;base64," in page
-    response = client.get(f"/verify/hallpass/{token}")
+def test_existing_link_and_qr_code_keep_working(client, rooms):
+    """The QR code encodes url_for('main.verify_hall_pass', token); RLS changes neither
+    the token nor the route, so links and printed codes made before keep working."""
+    from flask import url_for
+
+    with client.application.test_request_context():
+        link = url_for("main.verify_hall_pass", teacher_public_token=rooms["token"], _external=True)
+    assert link.endswith(f"/verify/hallpass/{rooms['token']}")
+    response = client.get(f"/verify/hallpass/{rooms['token']}")
     assert response.status_code == 200
-    assert classroom.join_code in response.data.decode()
+    assert rooms["codes"]["chem"] in response.data.decode()

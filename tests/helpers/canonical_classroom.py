@@ -83,6 +83,7 @@ class ProvisionedStudent:
     username: str       # plaintext; stored here for test login use
     pin: str
     passphrase: str
+    class_id: str | None = None
 
 
 @dataclass
@@ -199,6 +200,7 @@ def provision_classroom(classroom_key: str, *, with_payroll_settings: bool = Tru
                 username=username,
                 pin=row["pin"],
                 passphrase=row["passphrase"],
+                class_id=economy.class_id,
             ))
 
         # --- Default settings for newly created classroom ---
@@ -255,6 +257,11 @@ def provision_classroom(classroom_key: str, *, with_payroll_settings: bool = Tru
     from tests.helpers.passkey import ensure_credential_compliance
     ensure_credential_compliance(teacher_user.id)
 
+    # Test-body code outside requests runs in this classroom until it chooses
+    # another (tests/helpers/runtime_role.py, app/rls.py).
+    from tests.helpers.runtime_role import set_default_class
+    set_default_class(economy.class_id)
+
     return ProvisionedClassroom(
         economy=economy,
         class_id=economy.class_id,
@@ -280,6 +287,9 @@ def login_teacher(client, classroom: ProvisionedClassroom) -> None:
       - session["admin_auth_username"]
       - user.current_session_nonce, user.last_active_class_id, user.last_active_seat_id (DB)
     """
+    # Test-body code after a login works in the logged-in class (runtime_role).
+    from tests.helpers.runtime_role import set_default_class
+    set_default_class(classroom.class_id)
     teacher_def = TEACHERS[_teacher_key_for(classroom)]
     user = classroom.teacher_user
     seat = classroom.teacher_seat
@@ -305,6 +315,9 @@ def login_student(client, student: ProvisionedStudent) -> None:
       - session["login_time"], session["last_activity"]
       - user.current_session_nonce, user.last_active_class_id, user.last_active_seat_id (DB)
     """
+    from tests.helpers.runtime_role import set_default_class
+    if student.class_id:
+        set_default_class(student.class_id)
     with client.session_transaction() as sess:
         set_canonical_context(
             sess,

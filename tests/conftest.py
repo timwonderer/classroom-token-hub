@@ -668,6 +668,15 @@ with flask_app.app_context():
     if "postgresql" in str(db.engine.url):
         runtime_role.install(db.engine)
         runtime_role.enable()
+        from sqlalchemy.orm import Session as _OrmSession
+
+        runtime_role.install_default_class(_OrmSession)
+
+@pytest.fixture(autouse=True)
+def _rls_default_class_per_test():
+    runtime_role.clear_default_class()
+    yield
+    runtime_role.clear_default_class()
 
 
 @pytest.fixture

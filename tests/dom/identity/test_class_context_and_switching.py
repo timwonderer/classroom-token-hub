@@ -14,6 +14,8 @@ seat construction with IdentityProfile and claim hashes.
 import warnings
 
 import pytest
+
+from app import rls
 from sqlalchemy.exc import SAWarning
 
 from app.extensions import db
@@ -85,12 +87,14 @@ def _bind_user_to_class_seat(user, classroom, classroom_key, roster_row_index=0)
     fingerprint via _provision_roster_seat, then binds the user to it.
     """
     roster_row = CLASSROOMS[classroom_key]["roster"][roster_row_index]
-    seat = _provision_roster_seat(classroom.class_id, roster_row)
-    seat.user_id = user.id
-    seat.claimed_at = canonical_temporal_resolver(
-        SYSTEM_LEVEL_EVALUATION, primitive="current_time",
-    ).canonical_now_utc
-    db.session.flush()
+    # The binding happens inside that class, as the production claim does (app/rls.py).
+    with rls.class_context(db.session, classroom.class_id):
+        seat = _provision_roster_seat(classroom.class_id, roster_row)
+        seat.user_id = user.id
+        seat.claimed_at = canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="current_time",
+        ).canonical_now_utc
+        db.session.flush()
     return seat
 
 

@@ -375,13 +375,13 @@ def create_app():
     @app.before_request
     def reset_rls_context():
         from app import rls
-        rls.reset(db.session)
+        rls.begin_request(db.session)
 
     @app.teardown_request
     def clear_rls_context(exc):
         from app import rls
         try:
-            rls.reset(db.session)
+            rls.end_request(db.session)
         except Exception:
             app.logger.warning("Failed to clear RLS context", exc_info=True)
 

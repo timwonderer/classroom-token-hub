@@ -88,7 +88,7 @@ def _apply(connection, values: dict) -> None:
 @event.listens_for(Session, "after_begin")
 def _apply_on_begin(session, transaction, connection):
     """Every transaction starts with the unit of work's current settings."""
-    _apply(connection, _values(session))
+    _apply(connection, session.info.get(_INFO_KEY) or {})
 
 
 def _set(session, name: str, value) -> None:
@@ -101,7 +101,7 @@ def _set(session, name: str, value) -> None:
 
 
 def current(session, name: str):
-    return _values(_real_session(session)).get(name)
+    return (_real_session(session).info.get(_INFO_KEY) or {}).get(name)
 
 
 def reset(session) -> None:
@@ -111,6 +111,27 @@ def reset(session) -> None:
     _values(session).clear()
     if session.in_transaction():
         _apply(session.connection(), {})
+
+
+_REQUEST_KEY = "cth_rls_request"
+
+
+def begin_request(session) -> None:
+    """A request starts: no class, user or scope until the request establishes them."""
+    _real_session(session).info[_REQUEST_KEY] = True
+    reset(session)
+
+
+def end_request(session) -> None:
+    """A request ends: forget its settings. Its session is removed with its application
+    context in production; tests that keep one session across requests rely on this."""
+    session = _real_session(session)
+    session.info.pop(_REQUEST_KEY, None)
+    reset(session)
+
+
+def in_request(session) -> bool:
+    return bool(_real_session(session).info.get(_REQUEST_KEY))
 
 
 def set_class_context(session, class_id) -> None:

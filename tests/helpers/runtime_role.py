@@ -30,7 +30,7 @@ REVIEWED_GRANTS = (
     "GRANT EXECUTE ON FUNCTION public.cth_class_id_for_join_code(text) TO {role}",
 )
 
-_STATE = {"enabled": False}
+_STATE = {"enabled": False, "default_class": None}
 
 
 def ensure_runtime_role(conn) -> None:
@@ -85,3 +85,63 @@ def runtime_login_url(test_db_url: str) -> str:
     """A URL that logs in as the runtime role itself (no SET ROLE), for the acceptance tests."""
     url = sa.engine.make_url(test_db_url).set(username=RUNTIME_ROLE, password=RUNTIME_PASSWORD)
     return url.render_as_string(hide_password=False)
+
+
+# --------------------------------------------------------------------------- #
+# Test-body default class                                                     #
+# --------------------------------------------------------------------------- #
+# Code a test runs outside any request or job (arrange, direct domain calls,
+# assertions) stands in for a request in the classroom under test. Until that
+# code sets a context itself, its transactions run in the class of the classroom
+# the test provisioned most recently (or logged in to). Requests never use this
+# default (rls.begin_request marks them), and jobs enter system scope, exactly as
+# in production. Tests that work across classes set the
+# class explicitly with app.rls.class_context.
+
+
+def set_default_class(class_id) -> None:
+    _STATE["default_class"] = class_id
+
+
+def clear_default_class() -> None:
+    _STATE["default_class"] = None
+
+
+def _wants_default(session) -> bool:
+    from app import rls
+
+    if not _STATE["default_class"] or rls.in_request(session):
+        return False
+    values = session.info.get(rls._INFO_KEY) or {}
+    return not (values.get(rls.CLASS_ID) or values.get(rls.SCOPE))
+
+
+def _apply_default(connection) -> None:
+    # Only the application's own sessions; a test that logs in as the runtime role
+    # itself (runtime_login_url) gets exactly the settings it makes.
+    if connection.dialect.name == "postgresql" and connection.engine.url.username != RUNTIME_ROLE:
+        connection.execute(sa.text("SELECT set_config('app.class_id', :c, true)"),
+                           {"c": _STATE["default_class"]})
+
+
+def install_default_class(session_class) -> None:
+    from app import rls
+
+    @event.listens_for(session_class, "after_begin")
+    def _default_class(session, transaction, connection):
+        if _wants_default(session):
+            _apply_default(connection)
+
+    # A context cleared inside an open transaction (a request ending, a class block
+    # leaving) falls back to the default at once, as a new transaction would.
+    def _with_default(original):
+        def wrapper(session, *args, **kwargs):
+            result = original(session, *args, **kwargs)
+            real = rls._real_session(session)
+            if real.in_transaction() and _wants_default(real):
+                _apply_default(real.connection())
+            return result
+        return wrapper
+
+    rls._set = _with_default(rls._set)
+    rls.reset = _with_default(rls.reset)
