@@ -36,14 +36,13 @@ from tests.test_obligation_reads_class_scoped import CLASSROOMS, KEYS, _populate
 @pytest.fixture
 def world(app):
     rooms = {k: initialize(CLASSROOMS[k], app) for k in KEYS}
-    with app.app_context():
-        now = utc_now()
-        bounds = {}
-        for key in KEYS:
-            # Arrange as a teacher request in that class would: inside the class.
-            with rls.class_context(db.session, rooms[key].class_id):
-                bounds[key] = _populate(rooms[key], now)
-        yield bounds
+    now = utc_now()
+    bounds = {}
+    for key in KEYS:
+        # Arrange as a teacher request in that class would: inside the class.
+        with rls.class_context(db.session, rooms[key].class_id):
+            bounds[key] = _populate(rooms[key], now)
+    yield bounds
 
 
 @pytest.fixture
@@ -216,7 +215,7 @@ def test_system_scope_never_widens_writes(world, app):
                 db.session.execute(sa.text(
                     "INSERT INTO class_features (class_id, feature, effective_at, created_at) "
                     "VALUES (:c, 'store', now(), now())"), {"c": world["B"].class_id})
-        db.session.rollback()
+            db.session.rollback()
         rls.reset(db.session)
 
 
