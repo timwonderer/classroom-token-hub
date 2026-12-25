@@ -3351,9 +3351,14 @@ def set_current_class():
         return jsonify({'status': 'error', 'message': 'Class ID required'}), 400
 
     user_id = g.canonical_context.user_id
+    # Ownership is checked with no class active, where a teacher sees only the
+    # classes they own; the target then becomes the active class (app/rls.py).
+    from app import rls
+    rls.set_class_context(db.session, None)
     class_row = verify_teacher_owns_class(class_id, user_id)
     if class_row is None:
         return jsonify({'status': 'error', 'message': 'Access denied'}), 403
+    rls.set_class_context(db.session, class_id)
 
     # Resolve the teacher's canonical seat in the target class. Both pointers must
     # move together: setting last_active_class_id without last_active_seat_id leaves

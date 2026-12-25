@@ -104,18 +104,19 @@ def runtime_login_url(test_db_url: str) -> str:
 
 
 # --------------------------------------------------------------------------- #
-# Test-body default class                                                     #
+# Test-body code: the fixture's own database access                           #
 # --------------------------------------------------------------------------- #
-# Code a test runs outside any request or job (arrange, direct domain calls,
-# assertions) is the test observing and arranging, not a request. Until that code
-# sets a context itself, its transactions read every class (as the operator's
-# system scope does) and write in the class of the classroom the test provisioned
-# most recently (or logged in to): system scope never widens writes, so a write
-# to another class still needs app.rls.class_context. Requests never use this
-# default (rls.begin_request marks them), and jobs enter system scope themselves,
-# exactly as in production. Before any classroom is provisioned, test-body code
-# reads every class and writes none. tests/test_rls_*.py turn this off
-# (disable_observer) to test enforcement itself.
+# Code a test runs outside any request, job or context block (arranging rows,
+# inspecting results, direct domain calls) is the test acting as its own fixture
+# loader, not as the application. While no context is set, its transactions run
+# as the schema owner, which row-level security does not filter, so arrange and
+# assertions see and write exactly what they name; nothing is silently filtered.
+# The moment a context is set (a request begins, app.rls.class_context or
+# system_scope is entered, as every production path does) the transaction
+# switches to the restricted runtime role, and back when the context ends.
+# Requests never use this (rls.begin_request marks them), exactly as in
+# production. tests/test_rls_*.py turn it off (disable_observer) to test
+# enforcement itself.
 
 
 def set_default_class(class_id) -> None:
@@ -127,7 +128,7 @@ def clear_default_class() -> None:
 
 
 def disable_observer() -> None:
-    """For tests of enforcement itself: test-body code gets no default at all."""
+    """For tests of enforcement itself: test-body code runs as the runtime role too."""
     _STATE["observer"] = False
 
 
@@ -144,52 +145,49 @@ def _wants_default(session) -> bool:
     return not (values.get(rls.CLASS_ID) or values.get(rls.SCOPE))
 
 
-def _apply_default(connection) -> None:
-    # Only the application's own sessions; a test that logs in as the runtime role
-    # itself (runtime_login_url) gets exactly the settings it makes.
-    if connection.dialect.name == "postgresql" and connection.engine.url.username != RUNTIME_ROLE:
-        connection.execute(sa.text("SELECT set_config('app.class_id', :c, true),"
-                                   " set_config('app.rls_scope', 'system', true)"),
-                           {"c": _STATE["default_class"] or ""})
+def _switchable(connection) -> bool:
+    # Only the application's own engine (owner login, SET ROLE to the runtime role);
+    # a test that logs in as the runtime role itself (runtime_login_url) is left alone.
+    return connection.dialect.name == "postgresql" and connection.engine.url.username != RUNTIME_ROLE
+
+
+def _set_role(connection, owner: bool) -> None:
+    if _switchable(connection):
+        with connection.connection.cursor() as cursor:
+            cursor.execute("SET LOCAL ROLE NONE" if owner else f'SET LOCAL ROLE "{RUNTIME_ROLE}"')
 
 
 def install_default_class(session_class) -> None:
     from app import rls
 
     @event.listens_for(session_class, "after_begin")
-    def _default_class(session, transaction, connection):
-        if _wants_default(session):
-            _apply_default(connection)
+    def _role_for_transaction(session, transaction, connection):
+        _set_role(connection, owner=_wants_default(session))
 
-    # A context cleared inside an open transaction (a request ending, a class block
-    # leaving) falls back to the default at once, as a new transaction would.
-    def _with_default(original):
+    # A context set or cleared inside an open transaction switches the role at once,
+    # as a new transaction would.
+    def _with_role(original):
         def wrapper(session, *args, **kwargs):
             result = original(session, *args, **kwargs)
             real = rls._real_session(session)
-            if real.in_transaction() and _wants_default(real):
-                _apply_default(real.connection())
+            if real.in_transaction():
+                _set_role(real.connection(), owner=_wants_default(real))
             return result
         return wrapper
 
-    rls._set = _with_default(rls._set)
-    rls.reset = _with_default(rls.reset)
+    rls._set = _with_role(rls._set)
+    rls.reset = _with_role(rls.reset)
 
 
 def install_core_default(engine) -> None:
     """Test code that opens its own Core connection on the application's engine (a
-    lock holder or probe standing in for another request) gets the test-body
-    default too. The application's sessions set their own context on top of it at
-    every transaction start (app/rls.py), so this reaches only those connections."""
+    lock holder or probe standing in for another session) is test code too. The
+    application's sessions set their own role at every transaction start."""
 
     @event.listens_for(engine, "begin")
-    def _core_default(connection):
-        if not _STATE.get("observer", True) or connection.engine.url.username == RUNTIME_ROLE:
-            return
-        with connection.connection.cursor() as cursor:
-            cursor.execute("SELECT set_config('app.class_id', %s, true),"
-                           " set_config('app.rls_scope', 'system', true)",
-                           (_STATE["default_class"] or "",))
+    def _core_owner(connection):
+        if _STATE.get("observer", True):
+            _set_role(connection, owner=True)
 
 
 def acts_in_class(helper):

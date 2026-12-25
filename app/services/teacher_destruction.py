@@ -275,7 +275,8 @@ def lock_teacher_scope(user_id, *, class_id=None):
     locked = []
     for seat_id, seat_class_id in scoped.with_entities(Seat.id, Seat.class_id).all():
         with rls.class_context(db.session, seat_class_id):
-            locked.extend(Seat.query.filter(Seat.id == seat_id).populate_existing().with_for_update().all())
+            locked.extend(Seat.query.filter(Seat.id == seat_id, Seat.class_id == seat_class_id)
+                          .populate_existing().with_for_update().all())
     classes = []
     for owned_class_id in [row.class_id for row in owned.with_entities(ClassEconomy.class_id).all()]:
         with rls.class_context(db.session, owned_class_id):
