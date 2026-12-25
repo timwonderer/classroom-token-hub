@@ -244,9 +244,8 @@ def test_a_block_that_cannot_start_leaves_the_previous_class(world, app):
         rls.set_class_context(db.session, world["A"].class_id)
         with pytest.raises(sa.exc.DBAPIError):
             db.session.execute(sa.text("SELECT 1/0"))
-        with pytest.raises(sa.exc.DBAPIError):
-            with rls.class_context(db.session, world["B"].class_id):
-                pass  # never reached
+        with pytest.raises(sa.exc.DBAPIError), rls.class_context(db.session, world["B"].class_id):
+            pass  # never reached
         assert rls.current(db.session, rls.CLASS_ID) == world["A"].class_id
         db.session.rollback()
         seen = set(db.session.execute(sa.text("SELECT DISTINCT class_id FROM seats")).scalars())

@@ -10,7 +10,7 @@ teacher_brian owns biology_block_a. Ava Chen is on all three rosters.
 """
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -24,9 +24,8 @@ from tests.dom.attendance.test_hall_pass_verify import (
     _seed_hall_pass_settings,
     _set_verify_token,
 )
-from tests.helpers.classroom_initializer import initialize
 from tests.helpers import temporal
-from datetime import datetime, timezone
+from tests.helpers.classroom_initializer import initialize
 
 
 @pytest.fixture(autouse=True)
@@ -36,9 +35,9 @@ def _class_midday():
 
 
 def _prepare(classroom, key):
-    with rls.class_context(db.session, classroom.class_id):
-        with FEATContext("FEAT-IDEN-001", idempotency_key=f"rls-hall-pass:settings:{key}"):
-            _seed_hall_pass_settings(classroom)
+    with rls.class_context(db.session, classroom.class_id), \
+            FEATContext("FEAT-IDEN-001", idempotency_key=f"rls-hall-pass:settings:{key}"):
+        _seed_hall_pass_settings(classroom)
 
 
 @pytest.fixture
