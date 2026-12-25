@@ -8,17 +8,6 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
-### Security
-- <!-- notes: security-reliability -->
-
-  **Only listed entries can be reversed, and the server enforces it.** The reverse
-  request used to accept any entry that was not specifically refused, so a direct
-  request could reverse interest, fees, insurance payouts and payroll that the page
-  never offered. A teacher can now reverse an unused, unexpired delayed-use item or
-  hall pass, a contribution to an open goal, a fine, and a manual payment a teacher
-  entered. Eligibility comes from the signed record of what created the entry, and
-  anything unknown is refused. Past reversals are unchanged.
-
 ### Added
 - <!-- notes: new -->
 
@@ -32,14 +21,6 @@ and this project follows semantic versioning principles.
   an unclaimed seat does not hold up the class: their share or refund follows
   after the seat is claimed again.
 
-### Removed
-- <!-- notes: new, highlight -->
-
-  **Recover payment, and refunds that let the student keep the item.** Automatic
-  payroll is corrected by invalidating the work interval. **Reverse** replaces
-  **Recover payment** for manual payments. Resolving an issue can still reverse an
-  unused purchase, which also removes the item.
-
 ### Changed
 - <!-- notes: internal -->
 
@@ -50,9 +31,31 @@ and this project follows semantic versioning principles.
   is read-only and reports the same classification. The deadline job now also refunds
   goals withdrawn before their deadline.
 
+### Removed
+- <!-- notes: new, highlight -->
+
+  **Recover payment, and refunds that let the student keep the item.** Automatic
+  payroll is corrected by invalidating the work interval. **Reverse** replaces
+  **Recover payment** for manual payments. Resolving an issue can still reverse an
+  unused purchase, which also removes the item.
+
+### Security
 - <!-- notes: security-reliability -->
 
-  **Passkeys move to CTH-owned WebAuthn.** Teachers and system administrators
+  **Only listed entries can be reversed, and the server enforces it.** The reverse
+  request used to accept any entry that was not specifically refused, so a direct
+  request could reverse interest, fees, insurance payouts and payroll that the page
+  never offered. A teacher can now reverse an unused, unexpired delayed-use item or
+  hall pass, a contribution to an open goal, a fine, and a manual payment a teacher
+  entered. Eligibility comes from the signed record of what created the entry, and
+  anything unknown is refused. Past reversals are unchanged.
+
+## [2.9.0] - 2026-12-26 — Local passkeys
+
+### Changed
+- <!-- notes: security-reliability -->
+
+  **Passkeys move to CTH-owned WebAuthn (#2013).** Teachers and system administrators
   sign in with their current authenticator code after the one-time passkey reset,
   then enroll a new passkey. Recovery backups retain the schema and omit passkey
   and transient credential-operation rows. Full database restore requires
@@ -62,7 +65,7 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: security-reliability -->
 
-  **One side of a checking and savings transfer can no longer be reversed.**
+  **One side of a checking and savings transfer can no longer be reversed (#2015).**
   Teachers were offered Reverse on each half of a student's transfer. Using it
   undid only that half, so the student's total went up or down by the transfer
   amount. The Ledger now refuses to reverse either half, and the student page no
