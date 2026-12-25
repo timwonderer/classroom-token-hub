@@ -30,6 +30,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 
+from app import rls
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import EntitlementEvent, HallPassLog, HallPassSettings, PendingAction, Seat
@@ -157,29 +158,33 @@ def second_worker():
 
 
 def _seed_hall_pass_policy(class_id: str) -> None:
-    with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"hall_pass_policy:{class_id}"):
-        predecessor = (
-            HallPassSettings.query
-            .filter_by(class_id=class_id, availability_state="IN_USE")
-            .first()
-        )
-        if predecessor is not None:
-            predecessor.availability_state = "RETIRED"
+    # The teacher sets the class's policy inside that class (app/rls.py).
+    with rls.class_context(db.session, class_id):
+        with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"hall_pass_policy:{class_id}"):
+            predecessor = (
+                HallPassSettings.query
+                .filter_by(class_id=class_id, availability_state="IN_USE")
+                .first()
+            )
+            if predecessor is not None:
+                predecessor.availability_state = "RETIRED"
+                db.session.flush()
+            db.session.add(HallPassSettings(
+                class_id=class_id,
+                # Requests are submitted at REQUESTED_AT, and submission and approval
+                # both require settings already in effect (FEAT-PROD-002 §III).
+                effective_date=REQUESTED_AT - timedelta(hours=1),
+                max_queue_limit=10,
+                pass_type_payload=[{"pass_name": "Bathroom", "max_queue": 10, "consume_pass": True}],
+            ))
             db.session.flush()
-        db.session.add(HallPassSettings(
-            class_id=class_id,
-            # Requests are submitted at REQUESTED_AT, and submission and approval
-            # both require settings already in effect (FEAT-PROD-002 §III).
-            effective_date=REQUESTED_AT - timedelta(hours=1),
-            max_queue_limit=10,
-            pass_type_payload=[{"pass_name": "Bathroom", "max_queue": 10, "consume_pass": True}],
-        ))
-        db.session.flush()
 
 
 def _grant(student, passes: int, tag: str = "grant") -> None:
-    with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"{tag}:{student.seat.id}"):
-        grant_hall_passes(student.seat, passes, correlation_id=f"corr-{tag}-{student.seat.id}")
+    # Passes are granted inside the student's class (app/rls.py).
+    with rls.class_context(db.session, student.seat.class_id):
+        with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"{tag}:{student.seat.id}"):
+            grant_hall_passes(student.seat, passes, correlation_id=f"corr-{tag}-{student.seat.id}")
 
 
 def _ready_class(classroom, *, passes: int = 1) -> None:
@@ -381,21 +386,23 @@ def test_concurrent_approvals_in_two_sessions_issue_one_pass(app):
 
         second = threading.Thread(target=approve, args=("approve-2",), name="approve-2")
         second.start()
-        with app.app_context():
+        # The probe reads other backends' query text, which only their own login
+        # role may see; the runtime role is not it (tests/helpers/runtime_role.py).
+        from tests.helpers import runtime_role
+        with runtime_role.owner_engine().connect() as probe:
             waiting = 0
             for _ in range(300):
                 # Approval now locks the seat before the pending-request row
                 # (PR #1550 review), so the second approval blocks on the
                 # seat lock, not the pending_actions one.
-                waiting = db.session.execute(text(
+                waiting = probe.execute(text(
                     "SELECT count(*) FROM pg_stat_activity "
                     "WHERE wait_event_type = 'Lock' AND query ILIKE '%seats%'"
                 )).scalar()
-                db.session.rollback()
+                probe.rollback()
                 if waiting:
                     break
                 time.sleep(0.05)
-            db.session.remove()
         assert waiting == 1, "the second approval must be blocked on the first one's row lock"
         assert "approve-2" not in results
 
