@@ -176,6 +176,22 @@ def install_default_class(session_class) -> None:
     rls.reset = _with_default(rls.reset)
 
 
+def install_core_default(engine) -> None:
+    """Test code that opens its own Core connection on the application's engine (a
+    lock holder or probe standing in for another request) gets the test-body
+    default too. The application's sessions set their own context on top of it at
+    every transaction start (app/rls.py), so this reaches only those connections."""
+
+    @event.listens_for(engine, "begin")
+    def _core_default(connection):
+        if not _STATE.get("observer", True) or connection.engine.url.username == RUNTIME_ROLE:
+            return
+        with connection.connection.cursor() as cursor:
+            cursor.execute("SELECT set_config('app.class_id', %s, true),"
+                           " set_config('app.rls_scope', 'system', true)",
+                           (_STATE["default_class"] or "",))
+
+
 def acts_in_class(helper):
     """A canonical setup helper that names a class acts inside that class, as the
     teacher's or student's request there would (app/rls.py)."""

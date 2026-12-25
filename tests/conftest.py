@@ -671,6 +671,7 @@ with flask_app.app_context():
         from sqlalchemy.orm import Session as _OrmSession
 
         runtime_role.install_default_class(_OrmSession)
+        runtime_role.install_core_default(db.engine)
 
 @pytest.fixture(autouse=True)
 def _rls_default_class_per_test():
