@@ -147,3 +147,25 @@ def install_default_class(session_class) -> None:
 
     rls._set = _with_default(rls._set)
     rls.reset = _with_default(rls.reset)
+
+
+def acts_in_class(helper):
+    """A canonical setup helper that names a class acts inside that class, as the
+    teacher's or student's request there would (app/rls.py)."""
+    import functools
+    import inspect
+
+    signature = inspect.signature(helper)
+
+    @functools.wraps(helper)
+    def wrapper(*args, **kwargs):
+        from app import rls
+        from app.extensions import db
+
+        class_id = signature.bind_partial(*args, **kwargs).arguments.get("class_id")
+        if not class_id:
+            return helper(*args, **kwargs)
+        with rls.class_context(db.session, class_id):
+            return helper(*args, **kwargs)
+
+    return wrapper

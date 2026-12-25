@@ -236,6 +236,7 @@ def test_migration_preflight_accepts_proven_admission_without_rewriting_data(app
         assert conn.execute(text("SELECT * FROM ledger_transaction ORDER BY posting_sequence")).all() == before
 
 
+@pytest.mark.schema_owner  # migrations run as the schema owner (RLS plan D3)
 @pytest.mark.parametrize("populated",[False,True])
 def test_actual_migration_upgrade_preserves_evidence_and_enforces_creation_guard(app,monkeypatch,populated):
     from importlib import import_module

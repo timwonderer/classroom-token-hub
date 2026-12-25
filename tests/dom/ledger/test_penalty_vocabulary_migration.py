@@ -12,6 +12,9 @@ import uuid
 from pathlib import Path
 
 import pytest
+
+# Migrations run as the schema owner (RLS plan D3).
+pytestmark = pytest.mark.schema_owner
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations

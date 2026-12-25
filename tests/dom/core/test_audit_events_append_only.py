@@ -30,6 +30,7 @@ def audit_row(app):
     return event.id
 
 
+@pytest.mark.schema_owner  # the trigger binds even the owner; the runtime role has no UPDATE/DELETE at all (tests/test_rls_catalog.py)
 def test_INV_ARC_016__audit_events_cannot_be_updated(app, audit_row):
     with pytest.raises((InternalError, ProgrammingError), match="append-only"):
         db.session.execute(
@@ -39,6 +40,7 @@ def test_INV_ARC_016__audit_events_cannot_be_updated(app, audit_row):
     db.session.rollback()
 
 
+@pytest.mark.schema_owner  # the trigger binds even the owner; the runtime role has no UPDATE/DELETE at all (tests/test_rls_catalog.py)
 def test_INV_ARC_016__audit_events_cannot_be_deleted(app, audit_row):
     with pytest.raises((InternalError, ProgrammingError), match="append-only"):
         db.session.execute(
@@ -48,6 +50,7 @@ def test_INV_ARC_016__audit_events_cannot_be_deleted(app, audit_row):
     db.session.rollback()
 
 
+@pytest.mark.schema_owner  # the trigger binds even the owner; the runtime role has no UPDATE/DELETE at all (tests/test_rls_catalog.py)
 def test_INV_ARC_016__universe_destruction_flag_does_not_exempt_audit_events(app, audit_row):
     """The class-destruction escape hatch stops at the audit chain.
 

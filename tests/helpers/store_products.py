@@ -31,6 +31,7 @@ from app.extensions import db
 from app.models import Seat
 from app.services import store_service
 from app.services.store_policy_resolver import StorePolicyResolver
+from tests.helpers.runtime_role import acts_in_class
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,7 @@ ENTITLEMENT_TYPE_TO_ITEM_TYPE = {
 }
 
 
+@acts_in_class
 def publish_store_product(
     *,
     class_id: str,

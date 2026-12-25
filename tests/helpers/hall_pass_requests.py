@@ -20,8 +20,10 @@ from app.services.hall_pass_request_queue import (
     enqueue_hall_pass_request,
 )
 from tests.helpers import temporal
+from tests.helpers.runtime_role import acts_in_class
 
 
+@acts_in_class
 def seed_pending_hall_pass_request(
     *,
     class_id: str,

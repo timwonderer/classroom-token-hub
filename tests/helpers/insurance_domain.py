@@ -31,8 +31,10 @@ from app.services.insurance_coverage_service import (
 from app.services.insurance_definition_service import get_insurance_definition
 from tests.helpers import temporal
 from tests.helpers.ledger import create_ledger_idempotent_transaction
+from tests.helpers.runtime_role import acts_in_class
 
 
+@acts_in_class
 def establish_paid_premium_lineage(
     *,
     class_id: str,
@@ -103,6 +105,7 @@ def establish_paid_premium_lineage(
         n += 1
 
 
+@acts_in_class
 def provision_tier_group(class_id, key):
     """Stable explicit test identity; labels are never queried for membership."""
     from uuid import uuid5, NAMESPACE_URL
