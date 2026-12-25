@@ -2977,12 +2977,12 @@ def recover():
 @admin_bp.route('/recovery/select-class', methods=['POST'])
 @limiter.limit('30 per hour')
 def recovery_select_class():
-    from app.feats.teacher_recovery_feat import select_class_recipients
+    from app.feats.teacher_recovery_feat import class_id_for_ref, select_class_recipients
     data = request.get_json(silent=True)
     data = data if isinstance(data, dict) else {}
-    classroom = ClassEconomy.query.filter_by(class_public_id=str(data.get('class_ref', ''))).first()
+    class_id = class_id_for_ref(request_id=session.get('recovery_request_id'), class_ref=str(data.get('class_ref', '')))
     success = select_class_recipients(request_id=session.get('recovery_request_id'),
-        attempt_nonce=session.get('teacher_recovery_attempt_nonce'), class_id=classroom.class_id if classroom else None,
+        attempt_nonce=session.get('teacher_recovery_attempt_nonce'), class_id=class_id,
         correlation_id=generate_correlation_id(), idempotency_key='teacher-recovery:select-class')
     return jsonify(ready=success)
 
@@ -2990,12 +2990,12 @@ def recovery_select_class():
 @admin_bp.route('/recovery/submit-class-code', methods=['POST'])
 @limiter.limit('10 per hour')
 def recovery_submit_class_code():
-    from app.feats.teacher_recovery_feat import confirm_class
+    from app.feats.teacher_recovery_feat import class_id_for_ref, confirm_class
     data = request.get_json(silent=True)
     data = data if isinstance(data, dict) else {}
-    classroom = ClassEconomy.query.filter_by(class_public_id=str(data.get('class_ref', ''))).first()
+    class_id = class_id_for_ref(request_id=session.get('recovery_request_id'), class_ref=str(data.get('class_ref', '')))
     received = confirm_class(request_id=session.get('recovery_request_id'),
-        attempt_nonce=session.get('teacher_recovery_attempt_nonce'), class_id=classroom.class_id if classroom else None,
+        attempt_nonce=session.get('teacher_recovery_attempt_nonce'), class_id=class_id,
         code=str(data.get('code','')).strip(), correlation_id=generate_correlation_id(),
         idempotency_key='teacher-recovery:submit-class-code')
     return jsonify(received=received)

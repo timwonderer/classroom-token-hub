@@ -30,7 +30,7 @@ REVIEWED_GRANTS = (
     "GRANT EXECUTE ON FUNCTION public.cth_class_id_for_join_code(text) TO {role}",
 )
 
-_STATE = {"enabled": False, "default_class": None}
+_STATE = {"enabled": False, "default_class": None, "observer": True}
 
 
 def ensure_runtime_role(conn) -> None:
@@ -97,7 +97,9 @@ def runtime_login_url(test_db_url: str) -> str:
 # most recently (or logged in to): system scope never widens writes, so a write
 # to another class still needs app.rls.class_context. Requests never use this
 # default (rls.begin_request marks them), and jobs enter system scope themselves,
-# exactly as in production. tests/test_rls_*.py clear it to test enforcement.
+# exactly as in production. Before any classroom is provisioned, test-body code
+# reads every class and writes none. tests/test_rls_*.py turn this off
+# (disable_observer) to test enforcement itself.
 
 
 def set_default_class(class_id) -> None:
@@ -108,10 +110,19 @@ def clear_default_class() -> None:
     _STATE["default_class"] = None
 
 
+def disable_observer() -> None:
+    """For tests of enforcement itself: test-body code gets no default at all."""
+    _STATE["observer"] = False
+
+
+def reset_observer() -> None:
+    _STATE["observer"] = True
+
+
 def _wants_default(session) -> bool:
     from app import rls
 
-    if not _STATE["default_class"] or rls.in_request(session):
+    if not _STATE.get("observer", True) or rls.in_request(session):
         return False
     values = session.info.get(rls._INFO_KEY) or {}
     return not (values.get(rls.CLASS_ID) or values.get(rls.SCOPE))
@@ -123,7 +134,7 @@ def _apply_default(connection) -> None:
     if connection.dialect.name == "postgresql" and connection.engine.url.username != RUNTIME_ROLE:
         connection.execute(sa.text("SELECT set_config('app.class_id', :c, true),"
                                    " set_config('app.rls_scope', 'system', true)"),
-                           {"c": _STATE["default_class"]})
+                           {"c": _STATE["default_class"] or ""})
 
 
 def install_default_class(session_class) -> None:

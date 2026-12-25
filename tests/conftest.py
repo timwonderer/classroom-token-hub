@@ -675,8 +675,10 @@ with flask_app.app_context():
 @pytest.fixture(autouse=True)
 def _rls_default_class_per_test():
     runtime_role.clear_default_class()
+    runtime_role.reset_observer()
     yield
     runtime_role.clear_default_class()
+    runtime_role.reset_observer()
 
 
 @pytest.fixture(autouse=True)

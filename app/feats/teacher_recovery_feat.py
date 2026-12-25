@@ -86,6 +86,22 @@ def _coverage(user, row, *, confirmed=False):
                 and (not confirmed or all(p.satisfied_at is not None and p.satisfied_round == row.submission_round for p in proofs)))
 
 
+@_in_recovery_scope
+def class_id_for_ref(*, request_id, class_ref):
+    """The class a recovery page names by its public id, found only among this
+    attempt's own classes (before sign-in no class is active, app/rls.py)."""
+    if not request_id or not isinstance(class_ref, str) or not class_ref:
+        return None
+    requests, _ = _tables()
+    required = db.session.execute(
+        sa.select(requests.c.required_class_ids).where(requests.c.id == request_id)
+    ).scalar_one_or_none() or []
+    match = (ClassEconomy.query.with_entities(ClassEconomy.class_id)
+             .filter(ClassEconomy.class_public_id == class_ref, ClassEconomy.class_id.in_(required))
+             .first())
+    return match.class_id if match else None
+
+
 def _class_row(row, class_id):
     if class_id not in (row.required_class_ids or []):
         return None

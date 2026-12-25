@@ -172,6 +172,7 @@ def test_the_application_session_carries_context_per_transaction(world, app):
     """The app's own session (runtime role through the harness) applies the class at
     every transaction start and forgets it at reset, as a request boundary does."""
     runtime_role.clear_default_class()
+    runtime_role.disable_observer()
     with app.app_context():
         rls.reset(db.session)
         db.session.rollback()
