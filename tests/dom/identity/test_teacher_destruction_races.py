@@ -79,7 +79,11 @@ def _race(app, left, right, reverse):
         table = first[0]
         if isinstance(table, tuple):
             table, target = table
-            if str(target).replace("-", "") not in str(params).replace("-", ""):
+            if isinstance(target, int):
+                # A row id: match the bound value itself, not a digit inside a uuid.
+                if target not in (params.values() if isinstance(params, dict) else ()):
+                    return
+            elif str(target).replace("-", "") not in str(params).replace("-", ""):
                 return
         locked = " for update " in sql or " for share " in sql or sql.startswith(" delete from ")
         if not locked or f" from {table} " not in sql:
