@@ -624,10 +624,13 @@ def has_personalized_class(teacher_user_id: int) -> bool:
     Returns:
         True if any class owned by this teacher has a non-null display_name
     """
-    return ClassEconomy.query.filter(
-        ClassEconomy.teacher_user_id == teacher_user_id,
-        ClassEconomy.display_name.isnot(None),
-    ).first() is not None
+    # Spans the teacher's own classes: read as class metadata in discovery (app/rls.py).
+    from app import rls
+    with rls.class_context(db.session, None):
+        return ClassEconomy.query.filter(
+            ClassEconomy.teacher_user_id == teacher_user_id,
+            ClassEconomy.display_name.isnot(None),
+        ).first() is not None
 
 
 def get_class_by_public_id(class_public_id: str) -> Optional[ClassEconomy]:

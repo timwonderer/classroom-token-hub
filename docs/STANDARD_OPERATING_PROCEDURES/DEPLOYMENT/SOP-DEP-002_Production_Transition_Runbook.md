@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DEP-002 | 1.32 | 2026-12-22 | 1.31 | Normative |
+| SOP-DEP-002 | 1.33 | 2026-12-25 | 1.32 | Normative |
 
 ## I. Purpose
 
@@ -169,7 +169,9 @@ advisory and are recorded as such, never as the independent verifier.
 4. **Restrict access** with Cloudflare Access (§VI gate verification).
 5. **Backup.** `bash infra/db-backup/prerelease.sh backup` stops the application, takes one point into
    `~/cth-backup/prerelease-<UTC date>/` and verifies it. The source URL comes from `~/cth-backup/source_url`; no
-   one types a credential. The application stays stopped until the release workflow restarts it.
+   one types a credential. That URL names `cth_backup_reader` (read-only, BYPASSRLS) and carries
+   `options=-c%20row_security%3Doff`, so steps 5-8 read every row, and a role that row-level security would
+   filter fails with an error instead of returning fewer rows (§VII.D). The application stays stopped until the release workflow restarts it.
 6. **Point against live.** `bash infra/db-backup/prerelease.sh counts` must report `manifest == live`.
 7. **Restore check.** The owner copies the `age` key to the clipboard and runs
    `umask 077; pbpaste > ~/cth-backup/identity.txt`. Then `bash infra/db-backup/prerelease.sh restore` checks
@@ -211,6 +213,8 @@ advisory and are recorded as such, never as the independent verifier.
    FROM r;
    ```
 
+   It runs over the same `source_url` as step 5. `classes` must equal the classes row count, and `txns` the
+   ledger_transaction row count, in step 5's backup manifest. Matching empty baselines therefore never pass.
    `mismatched_rows` is 0; keep the row, including `pending_cents` and the fingerprint, for the record. When it is
    not 0, find the rows by rerunning `r` with `WHERE NOT posted_matches`, joined to `classes` for
    `class_public_id`; the record names those classes by `class_public_id` only.
@@ -373,6 +377,49 @@ decision under §VII.A, not a stage of a credential migration.
 No retention rule, deadline, destruction mechanism or compatibility bridge may be
 introduced to accelerate a credential migration.
 
+### VII.D Database roles for row-level security (one time)
+
+Class isolation is enforced in the database by row-level security (migration `a7c3e1f9b2d4`). Policies bind every
+role that is neither the table owner nor BYPASSRLS. Before that release the application role `classroom_user` owns
+the schema, so the policies would not apply to it. The release that first carries `a7c3e1f9b2d4` therefore includes
+these steps, once, as `postgres`, inside the window after step 7 and before step 9:
+
+1. `CREATE ROLE classroom_owner LOGIN PASSWORD '<new>' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;`
+   then `ALTER ROLE classroom_owner SET lock_timeout = '10s';`, so migrations keep the limit they have today.
+2. `REASSIGN OWNED BY classroom_user TO classroom_owner;` in `classroom_economy`. That moves the database, the
+   `public` schema, the tables, the sequences and the functions.
+3. Grant the reviewed runtime privileges, the same ones the self-hosting profile uses:
+   ```sql
+   GRANT CONNECT ON DATABASE classroom_economy TO classroom_user;
+   GRANT USAGE ON SCHEMA public TO classroom_user;
+   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO classroom_user;
+   REVOKE INSERT, UPDATE, DELETE ON public.alembic_version FROM classroom_user;
+   REVOKE UPDATE, DELETE ON public.audit_events FROM classroom_user;
+   GRANT SELECT, USAGE ON ALL SEQUENCES IN SCHEMA public TO classroom_user;
+   ```
+   There are no default privileges: a later release that adds a table or function grants that object's reviewed
+   privileges in its own steps, as self-hosting does. The migration grants EXECUTE on its join-code function to the
+   role that holds these grants, so step 9 needs nothing more.
+4. `ALTER ROLE cth_backup_reader BYPASSRLS;`. It keeps `pg_read_all_data` and `default_transaction_read_only`, and
+   gains no write privilege.
+5. Save the owner URL at `/root/.config/cth/owner_database_url`, mode 0600. The installed gate's migration command
+   runs with `DATABASE_URL` taken from that file. The app's `.env` still names `classroom_user`. The file only
+   keeps the runtime login from changing the schema or the policies. It is no protection against a compromised
+   process that runs as root.
+6. On the Mac, point `~/cth-backup/source_url` at `cth_backup_reader`, with `options=-c%20row_security%3Doff`.
+
+Verification after the release, connected as `classroom_user`:
+- it owns nothing, is not superuser, has no BYPASSRLS, CREATEROLE or CREATEDB, and is a member of no role;
+- it has no TRUNCATE, REFERENCES or TRIGGER, no CREATE on `public`, and SELECT on every table;
+- PUBLIC has no privilege on `public`;
+- every class-scoped table shows row-level security enabled, not forced, with its policies;
+- with no class set, `SELECT count(*) FROM seats` is 0; with one known class set through
+  `set_config('app.class_id', ..., true)`, seats and identity profiles come back only for that class.
+
+Rollback: the migration's downgrade, run as `classroom_owner`, drops the policies, the join-code function and row-level
+security. Ownership can stay split. A rollback to a release before `a7c3e1f9b2d4` restores the backup as usual
+(§IX).
+
 ## VIII. Post-Release Verification
 
 Verify on the host:
@@ -488,6 +535,11 @@ Record:
 > **v1.11 (2026-10-14), documentation modernization.** §VIII and §X's verification checklist cited verification routes by `join_code`: `/admin/export-students?join_code=<owned-join-code>` and `POST /student/switch-class/<join_code>`. Checked against the live routes — `/admin/export-students` takes no query parameter at all (the class comes from the admin's session/sidebar context via `_resolve_admin_class_context`), and `/student/switch-class/<class_id>` takes `class_id` as its path parameter, not `join_code`. Corrected both to match, bringing this document in line with `SOP-DEP-001` §XI, which already states the canonical route takes `class_id` and that `join_code` there is the retired alias form.
 
 Revisions to this document require incrementing the version number, updating the Effective Date, and populating the Supersedes field. Subordinate to CORE changes.
+
+**Version 1.33 (2026-12-25):** new §VII.D, the one-time database role separation for row-level security: an owner
+role, the reviewed runtime grants, BYPASSRLS for the read-only backup reader, the owner URL for migrations, and
+verification as the runtime role. Step 5's `source_url` names the backup reader with `row_security=off`. Step 8's
+baseline must match the backup manifest's class and ledger counts. Owner direction, 2026-12-25 (RLS initiative).
 
 **Version 1.32 (2026-12-22):** §VI: `guarded-ci.sh` also accepts the login notice with levels
 (`login-page-notice.yml`, DOM-OPS-001 §Login Page Notice) beside the previous one, until the previous one is

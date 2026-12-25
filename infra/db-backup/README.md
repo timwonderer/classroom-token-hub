@@ -44,7 +44,7 @@ Run as root. Replace every `CHANGE_ME` and `<live-db>`.
 
    ```sql
    -- psql as postgres
-   CREATE ROLE cth_backup_reader LOGIN PASSWORD 'CHANGE_ME' IN ROLE pg_read_all_data;
+   CREATE ROLE cth_backup_reader LOGIN PASSWORD 'CHANGE_ME' BYPASSRLS IN ROLE pg_read_all_data;
    ALTER ROLE cth_backup_reader SET default_transaction_read_only = on;
    CREATE ROLE cth_backup_verify LOGIN PASSWORD 'CHANGE_ME';
    CREATE DATABASE cth_backup_verify OWNER cth_backup_verify;
@@ -187,8 +187,12 @@ Settings are environment variables, or `KEY=VALUE` lines in `~/cth-backup/schedu
    `grep -c '^age1' ~/cth-backup/recipients.txt` prints `2`, and delete any other `age1yubikey1…` line.
 
 2. **Read-only role on the droplet.** Only the first statement of step 3 above: `cth_backup_reader` with
-   `pg_read_all_data` and `default_transaction_read_only`. The scratch database runs on the computer, so skip
-   `cth_backup_verify`. Do not reuse the pre-release URL: it names the application role, which can write.
+   `pg_read_all_data`, `default_transaction_read_only` and BYPASSRLS. Row-level security binds every other
+   non-owner role, so a dump or count without BYPASSRLS would fail or come back short. BYPASSRLS adds no write
+   privilege. The scratch database runs on the computer, so skip `cth_backup_verify`. Both URLs, this one and
+   `~/cth-backup/source_url` for the pre-release run, name `cth_backup_reader` and end in
+   `options=-c%20row_security%3Doff`. With that option a query that a policy would filter fails with an error,
+   so no check can pass on an empty or partial dataset. Neither URL names the application role, which can write.
 
 3. **Drive.** Name the volume `CTH-DR` and encrypt it: APFS (Encrypted) in Disk Utility on macOS, LUKS on Linux
    (`gnome-disks`, "Encrypt with LUKS + ext4"). Let it unlock unattended (`SOP-DB-005` D3): on macOS

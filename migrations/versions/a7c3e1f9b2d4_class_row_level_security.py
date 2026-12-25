@@ -133,6 +133,29 @@ def upgrade():
         """
     ))
     op.execute(sa.text("REVOKE ALL ON FUNCTION public.cth_class_id_for_join_code(text) FROM PUBLIC"))
+    # Only the runtime role may call it. Its name differs between installations, so the
+    # grant goes to whichever non-owner roles already hold the reviewed write grant on
+    # seats (production's classroom_user, self-hosting's cthapp). The backup reader
+    # holds no write grant and is not included.
+    op.execute(sa.text(
+        """
+        DO $$
+        DECLARE runtime_role text;
+        BEGIN
+            FOR runtime_role IN
+                SELECT DISTINCT pg_get_userbyid(a.grantee)
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace,
+                LATERAL aclexplode(c.relacl) a
+                WHERE n.nspname = 'public' AND c.relname = 'seats'
+                  AND a.privilege_type = 'INSERT' AND a.grantee <> 0 AND a.grantee <> c.relowner
+            LOOP
+                EXECUTE format('GRANT EXECUTE ON FUNCTION public.cth_class_id_for_join_code(text) TO %I',
+                               runtime_role);
+            END LOOP;
+        END $$
+        """
+    ))
 
 
 def downgrade():
