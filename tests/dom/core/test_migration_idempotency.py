@@ -5,6 +5,9 @@ These tests run against the shared Postgres test database rather than SQLite.
 """
 
 import pytest
+
+# Migrations run as the schema owner (RLS plan D3).
+pytestmark = pytest.mark.schema_owner
 from sqlalchemy import inspect, text
 
 from app import db

@@ -22,6 +22,9 @@ import uuid
 from datetime import datetime, timezone
 
 import pytest
+
+# Migrations run as the schema owner (RLS plan D3).
+pytestmark = pytest.mark.schema_owner
 from alembic import command
 from flask import current_app
 from flask_migrate import downgrade as alembic_downgrade

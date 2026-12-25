@@ -455,6 +455,11 @@ def _get_credential_setup_state():
         if not recovery_setup_is_valid(user, session.get('recovery_setup_authorization')):
             return None, None
         return None, user
+    if seat_ref is not None:
+        # The seat lives in the class the claim resolved through its join code; the
+        # claim request put that class beside the seat reference (app/rls.py).
+        from app import rls
+        rls.set_class_context(db.session, session.get('onboarding_class_ref'))
     seat = db.session.get(Seat, seat_ref) if seat_ref is not None else None
     if (not seat or seat.user_id is not None or seat.claimed_at is not None
             or session.get('onboarding_claim_generation') != seat.claim_generation):
@@ -798,6 +803,7 @@ def claim_account():
         seat = db.session.get(Seat, result.seat_id)
         if seat.claim_generation != result.claim_generation or seat.user_id is not None:
             raise student_setup.SetupExpired('Setup expired.')
+        session['onboarding_class_ref'] = seat.class_id
         _begin_username_setup(seat, None)
         session.pop('theme_prompt', None)
         session.pop('theme_slug', None)
@@ -975,6 +981,7 @@ def setup_pin_passphrase():
 
         # Clear session onboarding keys
         session.pop('onboarding_seat_ref', None)
+        session.pop('onboarding_class_ref', None)
         session.pop('onboarding_claim_generation', None)
         session.pop('onboarding_user_ref', None)
         session.pop('recovery_setup_authorization', None)
@@ -3116,6 +3123,7 @@ def _complete_student_login(form):
     # Clear old student-specific session keys without wiping the CSRF token.
     _reset_student_login_session()
     session.pop('onboarding_seat_ref', None)
+    session.pop('onboarding_class_ref', None)
     session.pop('onboarding_claim_generation', None)
     session.pop('onboarding_user_ref', None)
     session.pop('recovery_setup_authorization', None)

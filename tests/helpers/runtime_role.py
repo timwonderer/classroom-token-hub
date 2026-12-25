@@ -91,12 +91,13 @@ def runtime_login_url(test_db_url: str) -> str:
 # Test-body default class                                                     #
 # --------------------------------------------------------------------------- #
 # Code a test runs outside any request or job (arrange, direct domain calls,
-# assertions) stands in for a request in the classroom under test. Until that
-# code sets a context itself, its transactions run in the class of the classroom
-# the test provisioned most recently (or logged in to). Requests never use this
-# default (rls.begin_request marks them), and jobs enter system scope, exactly as
-# in production. Tests that work across classes set the
-# class explicitly with app.rls.class_context.
+# assertions) is the test observing and arranging, not a request. Until that code
+# sets a context itself, its transactions read every class (as the operator's
+# system scope does) and write in the class of the classroom the test provisioned
+# most recently (or logged in to): system scope never widens writes, so a write
+# to another class still needs app.rls.class_context. Requests never use this
+# default (rls.begin_request marks them), and jobs enter system scope themselves,
+# exactly as in production. tests/test_rls_*.py clear it to test enforcement.
 
 
 def set_default_class(class_id) -> None:
@@ -120,7 +121,8 @@ def _apply_default(connection) -> None:
     # Only the application's own sessions; a test that logs in as the runtime role
     # itself (runtime_login_url) gets exactly the settings it makes.
     if connection.dialect.name == "postgresql" and connection.engine.url.username != RUNTIME_ROLE:
-        connection.execute(sa.text("SELECT set_config('app.class_id', :c, true)"),
+        connection.execute(sa.text("SELECT set_config('app.class_id', :c, true),"
+                                   " set_config('app.rls_scope', 'system', true)"),
                            {"c": _STATE["default_class"]})
 
 

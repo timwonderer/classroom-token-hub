@@ -259,8 +259,11 @@ def provision_classroom(classroom_key: str, *, with_payroll_settings: bool = Tru
 
     # Test-body code outside requests runs in this classroom until it chooses
     # another (tests/helpers/runtime_role.py, app/rls.py).
+    # The context provisioning set for itself ends with it.
+    from app import rls
     from tests.helpers.runtime_role import set_default_class
     set_default_class(economy.class_id)
+    rls.reset(db.session)
 
     return ProvisionedClassroom(
         economy=economy,
@@ -288,8 +291,10 @@ def login_teacher(client, classroom: ProvisionedClassroom) -> None:
       - user.current_session_nonce, user.last_active_class_id, user.last_active_seat_id (DB)
     """
     # Test-body code after a login works in the logged-in class (runtime_role).
+    from app import rls
     from tests.helpers.runtime_role import set_default_class
     set_default_class(classroom.class_id)
+    rls.reset(db.session)
     teacher_def = TEACHERS[_teacher_key_for(classroom)]
     user = classroom.teacher_user
     seat = classroom.teacher_seat
@@ -315,9 +320,11 @@ def login_student(client, student: ProvisionedStudent) -> None:
       - session["login_time"], session["last_activity"]
       - user.current_session_nonce, user.last_active_class_id, user.last_active_seat_id (DB)
     """
+    from app import rls
     from tests.helpers.runtime_role import set_default_class
     if student.class_id:
         set_default_class(student.class_id)
+        rls.reset(db.session)
     with client.session_transaction() as sess:
         set_canonical_context(
             sess,

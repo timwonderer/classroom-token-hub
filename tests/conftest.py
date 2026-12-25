@@ -679,6 +679,22 @@ def _rls_default_class_per_test():
     runtime_role.clear_default_class()
 
 
+@pytest.fixture(autouse=True)
+def _schema_owner_for_migration_tests(request):
+    """Tests marked ``schema_owner`` migrate or change DDL, which production does with
+    the owner credential (RLS plan D3); every other test runs as the runtime role."""
+    if request.node.get_closest_marker("schema_owner") is None:
+        yield
+        return
+    request.getfixturevalue("app")
+    db.session.remove()
+    db.engine.dispose()
+    with runtime_role.as_owner():
+        yield
+        db.session.remove()
+        db.engine.dispose()
+
+
 @pytest.fixture
 def owner_connection(app):
     """A connection as the schema owner, for tests that change DDL or triggers on purpose.
