@@ -3216,6 +3216,10 @@ def select_class_context():
     if not linked_user:
         return redirect(url_for('student.login'))
 
+    # Choosing a class happens with no class active (discovery): the student's own
+    # seats only. The chosen class then becomes the active class (app/rls.py).
+    from app import rls
+    rls.set_class_context(db.session, None)
     seat_options = _get_identity_bound_seat_options(linked_user.id)
     if not seat_options:
         current_app.logger.critical(
@@ -3251,6 +3255,7 @@ def select_class_context():
 
         # Update canonical DB pointers so resolve_canonical_context() succeeds on next request.
         from app.auth import switch_student_session_context
+        rls.set_class_context(db.session, selected_class_id)
         with FEATContext(
             "FEAT-IDEN-009",
             idempotency_key=f"feat:iden:select-class-context:{linked_user.id}:{selected_class_id}",

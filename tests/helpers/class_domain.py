@@ -3,6 +3,9 @@
 Every helper in this module performs exactly one production action by calling a
 real FEAT route. No helper mutates DB state directly.
 
+A helper that names a class acts inside that class, as the teacher's request
+in that class does (app/rls.py).
+
 Tests should pair these wrappers with the canonical classroom initializer from
 tests.helpers.classroom_initializer.
 """
@@ -11,6 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app import rls
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import ClassFeature
@@ -29,7 +33,7 @@ def enable_class_feature(*, class_id: str, feature_name: str = None, feature: st
     if not feature_value:
         raise ValueError("Either 'feature' or 'feature_name' parameter must be provided")
 
-    with FEATContext("FEAT-SETTINGS-001", idempotency_key=f"class_feature:enable:{class_id}:{feature_value}"):
+    with rls.class_context(db.session, class_id), FEATContext("FEAT-SETTINGS-001", idempotency_key=f"class_feature:enable:{class_id}:{feature_value}"):
         # Phase 2 semantic: Feature is enabled by linking to current EconomicEngine version
         from app.models import EconomicEngine
         from sqlalchemy import desc
@@ -83,7 +87,7 @@ def disable_class_feature(*, class_id: str, feature_name: str = None, feature: s
     if not feature_value:
         raise ValueError("Either 'feature' or 'feature_name' parameter must be provided")
 
-    with FEATContext("FEAT-SETTINGS-001", idempotency_key=f"class_feature:disable:{class_id}:{feature_value}"):
+    with rls.class_context(db.session, class_id), FEATContext("FEAT-SETTINGS-001", idempotency_key=f"class_feature:disable:{class_id}:{feature_value}"):
         # Check if feature currently exists as enabled
         existing = ClassFeature.query.filter_by(
             class_id=class_id,
@@ -169,7 +173,7 @@ def customize_rent_settings(class_id: str, **fields: Any):
     from app.services.admin_settings_service import supersede_rent_settings
     from app.services.class_configuration_query_service import get_rent_settings
 
-    with FEATContext(
+    with rls.class_context(db.session, class_id), FEATContext(
         "FEAT-TEST-SETUP",
         idempotency_key=f"rent_settings:customize:{class_id}",
     ):
@@ -264,7 +268,7 @@ def put_payroll_setting_in_force(class_id: str, **overrides):
     data = {field: getattr(current, field) for field in PayrollSettings.SETTING_FIELDS} if current else {}
     data.update(overrides)
     now = utc_now()
-    with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"payroll-setting-in-force:{class_id}:{now.isoformat()}"):
+    with rls.class_context(db.session, class_id), FEATContext("FEAT-TEST-SETUP", idempotency_key=f"payroll-setting-in-force:{class_id}:{now.isoformat()}"):
         row = append_payroll_setting(class_id=class_id, settings_data=data, effective_date=now, created_at=now)
     db.session.commit()
     return row

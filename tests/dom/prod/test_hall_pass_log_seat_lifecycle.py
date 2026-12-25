@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import sqlalchemy as sa
 
+from app import rls
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.feats.class_configuration.feat_class_002_modify_class_boundary import (
@@ -181,7 +182,9 @@ def test_INV_PROD_007__removing_a_previously_claimed_now_unclaimed_seat_succeeds
 def test_INV_PROD_007__class_destruction_destroys_every_log_and_spares_other_classes(client, app):
     other = initialize("ap_csp_p3", app)
     classroom = initialize_as_teacher("chemistry_p1", client, app)
-    other_log = _seed_hall_pass(other, other.students[0].seat.id, "other-class")
+    # The other period's log is made inside that period (app/rls.py).
+    with rls.class_context(db.session, other.class_id):
+        other_log = _seed_hall_pass(other, other.students[0].seat.id, "other-class")
     for i, student in enumerate(classroom.students):
         _seed_hall_pass(classroom, student.seat.id, f"class-{i}")
     seat_ids = [s.id for s in Seat.query.filter_by(class_id=classroom.class_id, role="student")]
@@ -194,7 +197,8 @@ def test_INV_PROD_007__class_destruction_destroys_every_log_and_spares_other_cla
     db.session.expire_all()
     assert db.session.get(ClassEconomy, classroom.class_id) is None
     assert _logs(class_id=classroom.class_id) == 0
-    assert db.session.get(HallPassLog, other_log) is not None
+    with rls.class_context(db.session, other.class_id):
+        assert db.session.get(HallPassLog, other_log) is not None
 
 
 def test_INV_PROD_007__teacher_account_destruction_destroys_its_logs(client, app):

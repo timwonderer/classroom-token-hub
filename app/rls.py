@@ -165,11 +165,11 @@ def _scoped(session, name: str, value):
     values = _values(session)
     previous = values.get(name)
     entered_under = _savepoint(session)
-    _set(session, name, value)
     try:
+        _set(session, name, value)
         yield
     except BaseException:
-        # The block failed. Restore the previous value in memory and, if the
+        # The block (or setting the value on entry) failed. Restore the previous value in memory and, if the
         # transaction can still run statements, in the database too. A transaction
         # that can't is aborted, and its rollback clears the setting anyway.
         values[name] = previous

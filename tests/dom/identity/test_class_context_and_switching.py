@@ -185,16 +185,18 @@ def test_select_class_context_route_actually_commits_the_switch(client, app, mul
     assert response.status_code == 302
     assert response.headers['Location'].endswith('/student/dashboard')
 
-    target_seat = Seat.query.filter_by(
-        class_id=target_class_id, user_id=student.user.id,
-    ).one()
+    with rls.class_context(db.session, target_class_id):
+        target_seat = Seat.query.filter_by(
+            class_id=target_class_id, user_id=student.user.id,
+        ).one()
+        target_seat_id = target_seat.id
 
     # Force a genuinely fresh read -- an in-memory-only mutation would still
     # pass an assertion against the same, already-mutated Python object.
     db.session.expire_all()
     refreshed_user = db.session.get(User, student.user.id)
     assert refreshed_user.last_active_class_id == target_class_id
-    assert refreshed_user.last_active_seat_id == target_seat.id
+    assert refreshed_user.last_active_seat_id == target_seat_id
 
 
 def test_switch_class_success(client, app, multi_class_student):
@@ -261,8 +263,11 @@ def test_switch_class_between_all_classes(client, app, multi_class_student):
 def test_switch_class_rejects_missing_runtime_seat(client, app, multi_class_student):
     """If all seats are deleted, switching should fail."""
     student = multi_class_student["student"]
-    Seat.query.filter_by(user_id=student.user.id).delete(synchronize_session=False)
-    db.session.flush()
+    # Every class's seat is deleted inside that class (app/rls.py).
+    for room in multi_class_student["classrooms"].values():
+        with rls.class_context(db.session, room.class_id):
+            Seat.query.filter_by(user_id=student.user.id).delete(synchronize_session=False)
+            db.session.flush()
     # Bulk delete with synchronize_session=False leaves stale Seat/User objects in
     # the identity map. A real production switch is a fresh request with a fresh
     # session, so it would observe the committed post-delete state (including the

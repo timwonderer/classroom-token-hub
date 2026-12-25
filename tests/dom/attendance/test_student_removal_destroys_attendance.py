@@ -24,6 +24,8 @@ on internal trigger names. Every real student clock-in writes such a row.
 from __future__ import annotations
 
 import pytest
+
+from app import rls
 import sqlalchemy as sa
 from sqlalchemy.exc import DBAPIError
 
@@ -58,8 +60,14 @@ def _seed_attendance_history(classroom, student, tag):
     """A closed attendance session: teacher taps the student in, student taps out.
 
     The tap-out is a ``self`` row whose actor is the student's own seat — the
-    shape every real student clock action produces.
+    shape every real student clock action produces. It all happens inside
+    that class, as the teacher's and student's requests there do (app/rls.py).
     """
+    with rls.class_context(db.session, classroom.class_id):
+        return _seed_attendance_history_in_class(classroom, student, tag)
+
+
+def _seed_attendance_history_in_class(classroom, student, tag):
     enable_class_feature(class_id=classroom.class_id, feature="payroll")
     record_attendance_session(
         ctx=_teacher_ctx(classroom),
@@ -226,9 +234,10 @@ def test_INV_PROD_001__removing_a_student_leaves_another_classs_attendance_untou
     assert response.status_code == 200, response.get_data(as_text=True)
 
     db.session.expire_all()
-    assert _count(
-        "SELECT count(*) FROM attendance_sessions WHERE id = ANY(:ids)", ids=other_ids
-    ) == len(other_ids)
+    with rls.class_context(db.session, other.class_id):
+        assert _count(
+            "SELECT count(*) FROM attendance_sessions WHERE id = ANY(:ids)", ids=other_ids
+        ) == len(other_ids)
     assert _count(
         "SELECT count(*) FROM attendance_sessions WHERE id = ANY(:ids)", ids=classmate_ids
     ) == len(classmate_ids)

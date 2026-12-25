@@ -9,6 +9,7 @@ import uuid
 import sqlalchemy as sa
 from flask import has_request_context, request, current_app
 
+from app import rls
 from app.extensions import db
 from app.models import ActorRequestTrace, ClassEconomy, Seat
 from app.services.context_resolver import CanonicalContext
@@ -99,7 +100,10 @@ def _class_public_id(class_id: str | None) -> str | None:
     if not class_id:
         return None
     try:
-        return db.session.query(ClassEconomy.class_public_id).filter_by(class_id=class_id).scalar()
+        # A class's own row is visible only inside that class (app/rls.py); read the
+        # one alias there and return to the request's context.
+        with rls.class_context(db.session, class_id):
+            return db.session.query(ClassEconomy.class_public_id).filter_by(class_id=class_id).scalar()
     except sa.exc.SQLAlchemyError:
         return None
 

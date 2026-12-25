@@ -108,10 +108,15 @@ def student_setup_pin_passphrase(
 
 def student_switch_class(client: FlaskClient, class_id: str):
     """POST the switch for ``class_id``, addressed by its public id as the switcher does."""
+    from app import rls
+    from app.extensions import db
     from app.models import ClassEconomy
 
-    class_row = ClassEconomy.query.filter_by(class_id=class_id).first()
-    return client.post(f"/student/switch-class/{class_row.class_public_id if class_row else class_id}")
+    # The switcher shows the public id of a class the student sits in; read it inside that class.
+    with rls.class_context(db.session, class_id):
+        class_row = ClassEconomy.query.filter_by(class_id=class_id).first()
+        public_id = class_row.class_public_id if class_row else class_id
+    return client.post(f"/student/switch-class/{public_id}")
 
 
 def admin_set_current_class(client: FlaskClient, class_id: str):
