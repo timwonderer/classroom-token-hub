@@ -580,9 +580,6 @@ def create_app():
         if context:
             try:
                 with Session(db.engine) as tlcp_session:
-                    # The trace row belongs to the request's class (app/rls.py).
-                    from app import rls
-                    rls.set_class_context(tlcp_session, getattr(context, "class_id", None))
                     with tlcp_session.begin():
                         # Whatever this writer meets, a lock wait ends in an
                         # error that is logged below; the response still goes.

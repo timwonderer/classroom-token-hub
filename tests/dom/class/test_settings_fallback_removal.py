@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from app import rls
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import ClassFeature, FeatureSettings, RentSettings
@@ -59,12 +60,14 @@ def two_class_ctx(client):
 def test_DOM_IDEN_006__rent_settings_returns_scoped_row(client, two_class_ctx):
     """When a class-scoped RentSettings exists for ctx1, helper returns it."""
     data = two_class_ctx
-    db.session.add(RentSettings(
-        class_id=data["class_id"],
-        rent_amount=50.0,
-    ))
-    with FEATContext("FEAT-IDEN-001", idempotency_key="settings_rent_row"):
-        db.session.flush()
+    # The teacher saves the class's rent settings inside that class (app/rls.py).
+    with rls.class_context(db.session, data["class_id"]):
+        db.session.add(RentSettings(
+            class_id=data["class_id"],
+            rent_amount=50.0,
+        ))
+        with FEATContext("FEAT-IDEN-001", idempotency_key="settings_rent_row"):
+            db.session.flush()
 
     context = {"class_id": data["class_id"]}
     result = get_rent_settings_for_context(context)

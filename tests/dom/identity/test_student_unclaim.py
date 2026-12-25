@@ -2,7 +2,7 @@
 from decimal import Decimal
 
 import pytest
-from app import db
+from app import db, rls
 from app.feats.base import FEATContext
 from app.feats.identity_feat import activate_student_credentials, bind_authenticated_student_to_class, resolve_seat_claim
 from app.models import AttendanceSession, ClassEconomy, IdentityProfile, Seat, Transaction, User
@@ -75,8 +75,9 @@ def test_unclaim_preserves_multi_class_user_and_allows_consolidation(client, app
     with FEATContext('FEAT-TEST-SETUP', idempotency_key='unclaim:multi-class'):
         # Attach a second-class position to this principal.
         previous = sibling_seat.user_id
-        sibling_seat.user_id = old_user_id
-        db.session.flush()
+        with rls.class_context(db.session, sibling.class_id):  # inside the sibling class (app/rls.py)
+            sibling_seat.user_id = old_user_id
+            db.session.flush()
         from app.utils.student_deletion import delete_user_if_orphaned
         delete_user_if_orphaned(previous)
     assert _unclaim(client, seat).get_json()['account_deleted'] is False

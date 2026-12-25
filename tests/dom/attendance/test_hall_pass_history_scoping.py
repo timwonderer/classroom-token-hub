@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+from app import rls
+from app.extensions import db
 from app.feats.base import FEATContext
 from app.feats.prod import record_hall_pass_log
 from app.models import HallPassSettings
@@ -31,45 +33,47 @@ def _seed_hall_pass_settings(classroom) -> None:
     (DOM-POL-001 §VI.1), so the initializer's policy must be retired in the same
     transaction rather than shadowed by a second live row.
     """
-    from app.extensions import db
+    # The teacher sets each class's hall pass policy inside that class (app/rls.py).
+    with rls.class_context(db.session, classroom.class_id):
+        predecessor = (
+            HallPassSettings.query
+            .filter_by(class_id=classroom.class_id, availability_state='IN_USE')
+            .first()
+        )
+        if predecessor is not None:
+            predecessor.availability_state = 'RETIRED'
+            db.session.flush()
 
-    predecessor = (
-        HallPassSettings.query
-        .filter_by(class_id=classroom.class_id, availability_state='IN_USE')
-        .first()
-    )
-    if predecessor is not None:
-        predecessor.availability_state = 'RETIRED'
+        db.session.add(HallPassSettings(
+            class_id=classroom.class_id,
+            # A pass is issued only under settings already in effect (FEAT-PROD-002
+            # §III); the passes below are issued at ISSUED_AT, not at insert time.
+            effective_date=ISSUED_AT - timedelta(hours=1),
+            max_queue_limit=10,
+            pass_type_payload=[{"pass_name": "Bathroom", "max_queue": 10, "consume_pass": True}],
+        ))
         db.session.flush()
-
-    db.session.add(HallPassSettings(
-        class_id=classroom.class_id,
-        # A pass is issued only under settings already in effect (FEAT-PROD-002
-        # §III); the passes below are issued at ISSUED_AT, not at insert time.
-        effective_date=ISSUED_AT - timedelta(hours=1),
-        max_queue_limit=10,
-        pass_type_payload=[{"pass_name": "Bathroom", "max_queue": 10, "consume_pass": True}],
-    ))
-    db.session.flush()
 
 
 def _issue_hall_pass(classroom, *, hall_pass_id: str, correlation_id: str):
-    student = classroom.students[0]
-    with FEATContext("FEAT-BYPASS-LEGACY", correlation_id=f"bypass:{correlation_id}"):
-        grant_hall_passes(
-            student.seat,
-            1,
-            correlation_id=correlation_id,
-        )
+    # The pass is granted and issued inside its class (app/rls.py).
+    with rls.class_context(db.session, classroom.class_id):
+        student = classroom.students[0]
+        with FEATContext("FEAT-BYPASS-LEGACY", correlation_id=f"bypass:{correlation_id}"):
+            grant_hall_passes(
+                student.seat,
+                1,
+                correlation_id=correlation_id,
+            )
 
-    return record_hall_pass_log(
-        ctx=_teacher_ctx(classroom),
-        requested_by_seat_id=student.seat.id,
-        destination="Bathroom",
-        reason="teacher_approved",
-        idempotency_key=f"hall-pass-history:{hall_pass_id}",
-        reference_time_utc=ISSUED_AT,
-    ).hall_pass_log
+        return record_hall_pass_log(
+            ctx=_teacher_ctx(classroom),
+            requested_by_seat_id=student.seat.id,
+            destination="Bathroom",
+            reason="teacher_approved",
+            idempotency_key=f"hall-pass-history:{hall_pass_id}",
+            reference_time_utc=ISSUED_AT,
+        ).hall_pass_log
 
 
 def test_DOM_PROD_002__hall_pass_history_requires_admin_login(client):

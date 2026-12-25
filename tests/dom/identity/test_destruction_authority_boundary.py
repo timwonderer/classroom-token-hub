@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import pytest
 
+from app import rls
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import ClassEconomy, IdentityProfile, Seat, User
@@ -64,17 +65,19 @@ def _account_form(phrase: str) -> dict:
 
 
 def _give_teacher_profile(classroom, first_name="Dana", last_name="Okonkwo"):
-    seat = _teacher_seat(classroom)
-    with FEATContext("FEAT-IDEN-001", idempotency_key=f"destruction-boundary:profile:{seat.id}"):
-        db.session.add(IdentityProfile(
-            seat_id=seat.id,
-            class_id=classroom.class_id,
-            profile_type="teacher",
-            first_name=first_name,
-            last_name=last_name,
-        ))
-        db.session.flush()
-    return f"DELETE {first_name} {last_name}'S ACCOUNT".upper()
+    # The profile is added inside its class (app/rls.py).
+    with rls.class_context(db.session, classroom.class_id):
+        seat = _teacher_seat(classroom)
+        with FEATContext("FEAT-IDEN-001", idempotency_key=f"destruction-boundary:profile:{seat.id}"):
+            db.session.add(IdentityProfile(
+                seat_id=seat.id,
+                class_id=classroom.class_id,
+                profile_type="teacher",
+                first_name=first_name,
+                last_name=last_name,
+            ))
+            db.session.flush()
+        return f"DELETE {first_name} {last_name}'S ACCOUNT".upper()
 
 
 # ---------------------------------------------------------------------------

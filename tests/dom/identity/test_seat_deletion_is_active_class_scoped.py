@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from app import db
+from app import db, rls
 from app.feats.base import FEATContext
 from app.models import Seat
 from app.utils.student_deletion import remove_student_from_teacher_scope
@@ -54,6 +54,8 @@ def test_INV_ARC_004__removal_still_deletes_a_seat_of_the_active_class(app, room
     own = rooms[0]
     with app.app_context():
         seat_id = _student_seat(own.class_id)
-        with FEATContext("FEAT-IDEN-006", idempotency_key="scope:own"):
+        # The teacher's removal request is in the class being acted in (app/rls.py).
+        with rls.class_context(db.session, own.class_id), \
+                FEATContext("FEAT-IDEN-006", idempotency_key="scope:own"):
             remove_student_from_teacher_scope(seat_id, own.teacher_user_id, own.class_id)
         assert db.session.get(Seat, seat_id) is None

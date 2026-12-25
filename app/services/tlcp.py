@@ -485,6 +485,12 @@ def persist_request_trace(
         return
 
     sess = _session if _session is not None else db.session
+    # The trace row belongs to the request's own class, and is written there (app/rls.py).
+    with rls.class_context(sess, context["class_id"]):
+        _persist_request_trace_rows(sess, context, request_id, status_code)
+
+
+def _persist_request_trace_rows(sess, context: dict, request_id: str | None, status_code: int | None) -> None:
     # after_request may run after this request destroyed its own class/seat.
     # Never recreate a trace from the pre-deletion cached request context.
     # Share-lock the seat so a concurrent seat deletion cannot miss this trace.

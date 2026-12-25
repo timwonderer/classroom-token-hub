@@ -20,6 +20,7 @@ ALLOWED = {
     ("app/feats/teacher_recovery_feat.py", "wrapper", "TEACHER_RECOVERY"),
     # Account and class deletion: existence checks that span classes.
     ("app/services/teacher_destruction.py", "_destroy_teacher_account_rows", "ACCOUNT_DELETION"),
+    ("app/services/teacher_destruction_proof.py", "destruction_scope", "ACCOUNT_DELETION"),
     ("app/utils/student_deletion.py", "delete_orphaned_users", "ACCOUNT_DELETION"),
     ("app/routes/admin.py", "_class_deletion_destroys_principal", "ACCOUNT_DELETION"),
 }

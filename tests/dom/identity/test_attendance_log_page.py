@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from app import db
+from app import db, rls
 from app.feats.base import FEATContext
 from app.models import AttendanceSession, Seat, User
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
@@ -79,11 +79,17 @@ def test_DOM_IDEN_006__attendance_log_tenant_scoping(client):
     seat2 = class2.students[0].seat
 
     teacher_seat1 = Seat.query.filter_by(class_id=class1.class_id, role="teacher").first()
+    seat1_id, seat2_id, teacher_seat1_id = seat1.id, seat2.id, teacher_seat1.id
     with FEATContext("FEAT-IDEN-001", idempotency_key="attendance_log_page:tenant_scoping"):
-        tap1 = AttendanceSession(target_seat_id=seat1.id, class_id=class1.class_id,  actor_seat_id=teacher_seat1.id, reason_code="tap_in", timestamp=datetime.now(timezone.utc))
-        tap2 = AttendanceSession(target_seat_id=seat2.id, class_id=class2.class_id,  actor_seat_id=seat2.id, reason_code="tap_in", timestamp=datetime.now(timezone.utc))
-        db.session.add_all([tap1, tap2])
-        db.session.flush()
+        # Each tap is recorded inside its own class (app/rls.py).
+        with rls.class_context(db.session, class1.class_id):
+            tap1 = AttendanceSession(target_seat_id=seat1_id, class_id=class1.class_id,  actor_seat_id=teacher_seat1_id, reason_code="tap_in", timestamp=datetime.now(timezone.utc))
+            db.session.add(tap1)
+            db.session.flush()
+        with rls.class_context(db.session, class2.class_id):
+            tap2 = AttendanceSession(target_seat_id=seat2_id, class_id=class2.class_id,  actor_seat_id=seat2_id, reason_code="tap_in", timestamp=datetime.now(timezone.utc))
+            db.session.add(tap2)
+            db.session.flush()
 
     response = admin_get_attendance_log(client)
 
