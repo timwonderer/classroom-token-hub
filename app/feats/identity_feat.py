@@ -213,10 +213,10 @@ def resolve_seat_claim(
     Per DOM-IDEN-005 §VII: unauthenticated claim SHALL NOT search for or
     infer existing User identities.
     """
-    from app.services.class_configuration_query_service import get_class_economy_by_join_code
+    from app.services.class_configuration_query_service import enter_class_by_join_code
 
-    # Step 1: Resolve class
-    class_row = get_class_economy_by_join_code(join_code)
+    # Step 1: Resolve class; the claim then runs inside that class (app/rls.py)
+    class_row = enter_class_by_join_code(join_code)
     if not class_row:
         return SeatClaimResult(
             success=False,
@@ -588,10 +588,10 @@ def bind_authenticated_student_to_class(
     (already authenticated) to a new unclaimed Seat in a different class.
     No new User creation — reuses the authenticated principal.
     """
-    from app.services.class_configuration_query_service import get_class_economy_by_join_code
+    from app.services.class_configuration_query_service import enter_class_by_join_code
 
-    # Step 1: Resolve class
-    class_row = get_class_economy_by_join_code(join_code)
+    # Step 1: Resolve class; the claim then runs inside that class (app/rls.py)
+    class_row = enter_class_by_join_code(join_code)
     if not class_row:
         return ClassBindingResult(
             success=False,

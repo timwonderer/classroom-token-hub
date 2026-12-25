@@ -69,9 +69,12 @@ def settle_pending_transaction_contexts(limit: int | None = None) -> dict:
     # independently, which invalidates server-side cursors on PostgreSQL.
     pending_contexts = context_query.all()
 
+    from app import rls
+
     for seat_id, class_id in pending_contexts:
         try:
-            with FEATContext(
+            # Each context settles inside its own class (app/rls.py).
+            with rls.class_context(db.session, class_id), FEATContext(
                 "FEAT-LED-003",
                 idempotency_key=f"settlement-sweep:{class_id}:{seat_id}",
             ):

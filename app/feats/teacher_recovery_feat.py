@@ -6,7 +6,7 @@ import secrets
 import pyotp
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
-from app import db
+from app import db, rls
 from app.feats.base import requires_feat_context
 from app.hash_utils import _get_pepper, verify_password, hash_username_lookup
 from app.models import User, Seat, ClassEconomy, PasskeyCredential
@@ -15,6 +15,18 @@ from app.services.recovery_service import _tables
 from app.utils.auth_username import build_hashed_username_fields, normalize_auth_username
 from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
 from app.utils.encryption import encrypt_totp, decrypt_totp
+
+
+def _in_recovery_scope(fn):
+    """Teacher recovery reads across the teacher's classes before sign-in; it writes
+    each class's challenge rows inside that class (app/rls.py, RLS plan 3.6)."""
+    from functools import wraps
+
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        with rls.system_scope(db.session, rls.SystemOperation.TEACHER_RECOVERY):
+            return fn(*args, **kwargs)
+    return wrapper
 
 
 def _challenges():
@@ -121,6 +133,7 @@ def _proof_holds(owned_class_ids, usernames_by_class):
 
 
 @requires_feat_context('FEAT-IDEN-103')
+@_in_recovery_scope
 def begin_attempt(*, pairs, current_request_id=None, attempt_nonce=None, correlation_id, idempotency_key):
     """Authorize a recovery attempt from one complete join-code/username proof set.
 
@@ -157,99 +170,111 @@ def begin_attempt(*, pairs, current_request_id=None, attempt_nonce=None, correla
         expires_at=canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="shift_timestamp",
             timestamp=now, elapsed_seconds=5 * 86400).shifted_timestamp_utc, required_class_ids=owned,
         attempt_nonce_hash=_attempt_digest(nonce)).returning(requests.c.id)).scalar_one()
-    db.session.execute(sa.insert(_challenges()), [
-        dict(recovery_request_id=request_id, class_id=class_id, proof_verified_at=now) for class_id in owned])
+    for class_id in owned:
+        with rls.class_context(db.session, class_id):
+            db.session.execute(sa.insert(_challenges()), [
+                dict(recovery_request_id=request_id, class_id=class_id, proof_verified_at=now)])
     return dict(id=request_id, nonce=nonce, existing=False,
                 class_refs=[c.class_public_id for c in classrooms.values()])
 
 
 @requires_feat_context('FEAT-IDEN-103')
+@_in_recovery_scope
 def select_class_recipients(*, request_id, attempt_nonce, class_id, correlation_id, idempotency_key):
     user, row = _lock(request_id)
     if not _active(user, row) or not _access(row, attempt_nonce) or not _coverage(user, row):
         return False
-    challenge = _class_row(row, class_id)
-    if not challenge:
-        return False
-    if challenge.selected_at:
+    # Every row touched from here belongs to this one class (app/rls.py).
+    with rls.class_context(db.session, class_id):
+        challenge = _class_row(row, class_id)
+        if not challenge:
+            return False
+        if challenge.selected_at:
+            return True
+        requests, codes = _tables()
+        now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
+        # Freeze one ceremony per principal; failed proof staging cannot reserve/reroll it.
+        other = db.session.execute(sa.select(requests.c.id).where(requests.c.user_id == user.id,
+            requests.c.id != row.id, requests.c.status == 'pending', requests.c.expires_at > now,
+            requests.c.selection_started_at.isnot(None))).first()
+        if other:
+            return False
+        eligible = [s.id for s in Seat.query.filter_by(class_id=class_id, role='student').filter(
+            Seat.user_id.isnot(None), Seat.claimed_at.isnot(None)).order_by(Seat.id).all()]
+        if len(eligible) < MIN_CLAIMED_STUDENTS_PER_CLASS:
+            return False
+        selected = secrets.SystemRandom().sample(eligible, 2)
+        db.session.execute(sa.insert(codes), [dict(recovery_request_id=row.id, class_id=class_id, seat_id=s) for s in selected])
+        table = _challenges()
+        db.session.execute(sa.update(table).where(table.c.recovery_request_id == row.id, table.c.class_id == class_id).values(
+            selected_at=now, selected_count=len(selected)))
+        db.session.execute(sa.update(requests).where(requests.c.id == row.id).values(selection_started_at=row.selection_started_at or now))
         return True
-    requests, codes = _tables()
-    now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
-    # Freeze one ceremony per principal; failed proof staging cannot reserve/reroll it.
-    other = db.session.execute(sa.select(requests.c.id).where(requests.c.user_id == user.id,
-        requests.c.id != row.id, requests.c.status == 'pending', requests.c.expires_at > now,
-        requests.c.selection_started_at.isnot(None))).first()
-    if other:
-        return False
-    eligible = [s.id for s in Seat.query.filter_by(class_id=class_id, role='student').filter(
-        Seat.user_id.isnot(None), Seat.claimed_at.isnot(None)).order_by(Seat.id).all()]
-    if len(eligible) < MIN_CLAIMED_STUDENTS_PER_CLASS:
-        return False
-    selected = secrets.SystemRandom().sample(eligible, 2)
-    db.session.execute(sa.insert(codes), [dict(recovery_request_id=row.id, class_id=class_id, seat_id=s) for s in selected])
-    table = _challenges()
-    db.session.execute(sa.update(table).where(table.c.recovery_request_id == row.id, table.c.class_id == class_id).values(
-        selected_at=now, selected_count=len(selected)))
-    db.session.execute(sa.update(requests).where(requests.c.id == row.id).values(selection_started_at=row.selection_started_at or now))
-    return True
 
 
 @requires_feat_context('FEAT-IDEN-104')
+@_in_recovery_scope
 def issue_confirmation(*, request_id, class_id, code_id, seat_id, principal_id, passphrase, correlation_id, idempotency_key):
     user, row = _lock(request_id)
     if not _active(user, row):
         return None
-    challenge = _class_row(row, class_id)
-    if not challenge or not challenge.selected_at or challenge.satisfied_round == row.submission_round:
-        return None
-    _, codes = _tables()
-    selected = db.session.execute(sa.select(codes).where(codes.c.recovery_request_id == row.id,
-        codes.c.class_id == class_id, codes.c.id == code_id, codes.c.seat_id == seat_id).with_for_update()).first()
-    seat = Seat.query.filter_by(id=seat_id, class_id=class_id, user_id=principal_id, role='student').first()
-    principal = User.query.filter_by(id=principal_id).populate_existing().with_for_update().one_or_none()
-    if not selected or not seat or not seat.claimed_at or not principal or not verify_password(passphrase, principal.passphrase_hash):
-        return None
-    value = f'{secrets.randbelow(1000000):06d}'
-    now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
-    code_ttl_end = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="shift_timestamp",
-        timestamp=now, elapsed_seconds=30 * 60).shifted_timestamp_utc
-    db.session.execute(sa.update(codes).where(codes.c.id == code_id, codes.c.class_id == class_id).values(
-        code_hash=code_digest(value, row.id, class_id), verified_at=now, issued_round=row.submission_round,
-        code_expires_at=min(code_ttl_end, row.expires_at), dismissed=False))
-    return value
+    # Every row touched from here belongs to this one class (app/rls.py).
+    with rls.class_context(db.session, class_id):
+        challenge = _class_row(row, class_id)
+        if not challenge or not challenge.selected_at or challenge.satisfied_round == row.submission_round:
+            return None
+        _, codes = _tables()
+        selected = db.session.execute(sa.select(codes).where(codes.c.recovery_request_id == row.id,
+            codes.c.class_id == class_id, codes.c.id == code_id, codes.c.seat_id == seat_id).with_for_update()).first()
+        seat = Seat.query.filter_by(id=seat_id, class_id=class_id, user_id=principal_id, role='student').first()
+        principal = User.query.filter_by(id=principal_id).populate_existing().with_for_update().one_or_none()
+        if not selected or not seat or not seat.claimed_at or not principal or not verify_password(passphrase, principal.passphrase_hash):
+            return None
+        value = f'{secrets.randbelow(1000000):06d}'
+        now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
+        code_ttl_end = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="shift_timestamp",
+            timestamp=now, elapsed_seconds=30 * 60).shifted_timestamp_utc
+        db.session.execute(sa.update(codes).where(codes.c.id == code_id, codes.c.class_id == class_id).values(
+            code_hash=code_digest(value, row.id, class_id), verified_at=now, issued_round=row.submission_round,
+            code_expires_at=min(code_ttl_end, row.expires_at), dismissed=False))
+        return value
 
 
 @requires_feat_context('FEAT-IDEN-105')
+@_in_recovery_scope
 def confirm_class(*, request_id, attempt_nonce, class_id, code, correlation_id, idempotency_key):
     user, row = _lock(request_id)
     if not _active(user, row) or not _access(row, attempt_nonce):
         return False
-    challenge = _class_row(row, class_id)
-    if not challenge or not challenge.selected_at:
-        return False
-    table = _challenges()
-    db.session.execute(sa.update(table).where(table.c.recovery_request_id==row.id,
-        table.c.class_id==class_id).values(received_round=row.submission_round))
-    # Return the same receipt for every code. Validity remains server-private.
-    if challenge.satisfied_round == row.submission_round:
+    # Every row touched from here belongs to this one class (app/rls.py).
+    with rls.class_context(db.session, class_id):
+        challenge = _class_row(row, class_id)
+        if not challenge or not challenge.selected_at:
+            return False
+        table = _challenges()
+        db.session.execute(sa.update(table).where(table.c.recovery_request_id==row.id,
+            table.c.class_id==class_id).values(received_round=row.submission_round))
+        # Return the same receipt for every code. Validity remains server-private.
+        if challenge.satisfied_round == row.submission_round:
+            return True
+        if not isinstance(code, str) or len(code) != 6 or not code.isascii() or not code.isdigit():
+            return True
+        _, codes = _tables()
+        digest = code_digest(code, row.id, class_id)
+        now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
+        candidates = db.session.execute(sa.select(codes).where(codes.c.recovery_request_id == row.id,
+            codes.c.class_id == class_id, codes.c.code_hash == digest, codes.c.issued_round==row.submission_round,
+            codes.c.code_expires_at > now).with_for_update()).all()
+        if any(Seat.query.filter_by(id=c.seat_id, class_id=class_id, role='student').filter(
+            Seat.user_id.isnot(None), Seat.claimed_at.isnot(None)).first() for c in candidates):
+            db.session.execute(sa.update(table).where(table.c.recovery_request_id == row.id, table.c.class_id == class_id).values(
+                satisfied_at=now, satisfied_round=row.submission_round))
+            db.session.execute(sa.update(codes).where(codes.c.recovery_request_id == row.id, codes.c.class_id == class_id).values(code_hash=None, code_expires_at=None))
         return True
-    if not isinstance(code, str) or len(code) != 6 or not code.isascii() or not code.isdigit():
-        return True
-    _, codes = _tables()
-    digest = code_digest(code, row.id, class_id)
-    now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
-    candidates = db.session.execute(sa.select(codes).where(codes.c.recovery_request_id == row.id,
-        codes.c.class_id == class_id, codes.c.code_hash == digest, codes.c.issued_round==row.submission_round,
-        codes.c.code_expires_at > now).with_for_update()).all()
-    if any(Seat.query.filter_by(id=c.seat_id, class_id=class_id, role='student').filter(
-        Seat.user_id.isnot(None), Seat.claimed_at.isnot(None)).first() for c in candidates):
-        db.session.execute(sa.update(table).where(table.c.recovery_request_id == row.id, table.c.class_id == class_id).values(
-            satisfied_at=now, satisfied_round=row.submission_round))
-        db.session.execute(sa.update(codes).where(codes.c.recovery_request_id == row.id, codes.c.class_id == class_id).values(code_hash=None, code_expires_at=None))
-    return True
 
 
 @requires_feat_context('FEAT-IDEN-105')
+@_in_recovery_scope
 def authorize_setup(*, request_id, attempt_nonce, username, correlation_id, idempotency_key):
     user, row = _lock(request_id)
     if not _active(user, row) or not _access(row, attempt_nonce) or row.setup_nonce_hash:
@@ -270,6 +295,7 @@ def authorize_setup(*, request_id, attempt_nonce, username, correlation_id, idem
 
 
 @requires_feat_context('FEAT-IDEN-106')
+@_in_recovery_scope
 def complete_setup(*, request_id, nonce, totp_code, correlation_id, idempotency_key):
     user, row = _lock(request_id)
     if (not _active(user, row) or not isinstance(nonce, str) or not row.setup_nonce_hash
@@ -321,6 +347,7 @@ def read_setup(request_id, nonce):
 
 
 @requires_feat_context('FEAT-IDEN-105')
+@_in_recovery_scope
 def save_progress(*, request_id, attempt_nonce, username='', correlation_id, idempotency_key):
     user, row = _lock(request_id)
     if not _active(user, row) or not _access(row, attempt_nonce):
@@ -339,6 +366,7 @@ def save_progress(*, request_id, attempt_nonce, username='', correlation_id, ide
 
 
 @requires_feat_context('FEAT-IDEN-105')
+@_in_recovery_scope
 def resume_attempt(*, pin, correlation_id, idempotency_key):
     from app.services.recovery_service import find_recovery_request_by_resume_pin
     found = find_recovery_request_by_resume_pin(resume_digest(pin), canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc)

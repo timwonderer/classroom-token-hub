@@ -3089,6 +3089,9 @@ def _complete_student_login(form):
         passphrase_valid = bool(user and verify_password(passphrase, user.passphrase_hash or ''))
         has_claimed_seat = False
         if passphrase_valid:
+            # The credential checked out: the user's own seats become readable (app/rls.py).
+            from app import rls
+            rls.set_signed_in_user(db.session, user.id)
             has_claimed_seat = Seat.query.filter(
                 Seat.user_id == user.id,
                 Seat.role == "student",
@@ -3159,6 +3162,8 @@ def _complete_student_login(form):
     if valid_persisted_selection is None:
         linked_user = lock_principal(linked_user.id, "student")
     else:
+        from app import rls
+        rls.set_class_context(db.session, persisted_class_id)
         linked_user = lock_session_target(
             linked_user.id, role="student", class_id=persisted_class_id,
             seat_id=valid_persisted_selection["seat_id"],
@@ -3288,6 +3293,10 @@ def switch_class(class_public_id):
     from app.models import Seat
 
     student = _get_canonical_student_from_context()
+    # The target class is found among the student's own classes, with no class
+    # active (discovery), then becomes the active class (app/rls.py).
+    from app import rls
+    rls.set_class_context(db.session, None)
     class_id = db.session.query(ClassEconomy.class_id).filter_by(class_public_id=class_public_id).scalar()
     if class_id is None:
         return jsonify(status="error", message="You don't have access to that class."), 403
@@ -3296,6 +3305,7 @@ def switch_class(class_public_id):
         access_policy_service.assert_can_switch_class(resolved_switch.scope)
     except (AccessScopeDenied, access_policy_service.AccessPolicyDenied) as exc:
         return jsonify(status="error", message="You don't have access to that class."), 403
+    rls.set_class_context(db.session, resolved_switch.scope.class_id)
     seat = db.session.get(Seat, resolved_switch.seat_id)
     if seat is None:
         return jsonify(status="error", message="You don't have access to that class."), 403

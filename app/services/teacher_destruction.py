@@ -267,8 +267,20 @@ def lock_teacher_scope(user_id, *, class_id=None):
     if not ids:
         raise InvariantViolation("No owned class in destruction scope")
     scoped = Seat.query.filter(Seat.class_id.in_(ids)).order_by(Seat.id)
-    locked = scoped.populate_existing().with_for_update().all()
-    classes = owned.populate_existing().with_for_update().all()
+    # Row locks need the row's own class under row-level security (FOR UPDATE is
+    # checked against the write policy), so each row is locked inside its class,
+    # in the same global order as before: seats by id, then classes by id. The
+    # cross-class reads here run in the caller's system scope (app/rls.py).
+    from app import rls
+    locked = []
+    for seat_id, seat_class_id in scoped.with_entities(Seat.id, Seat.class_id).all():
+        with rls.class_context(db.session, seat_class_id):
+            locked.extend(Seat.query.filter(Seat.id == seat_id).populate_existing().with_for_update().all())
+    classes = []
+    for owned_class_id in [row.class_id for row in owned.with_entities(ClassEconomy.class_id).all()]:
+        with rls.class_context(db.session, owned_class_id):
+            classes.extend(owned.filter(ClassEconomy.class_id == owned_class_id)
+                           .populate_existing().with_for_update().all())
     bindings = [(s.id, s.class_id, s.user_id, s.role, s.claim_generation) for s in locked]
     if ([c.class_id for c in classes] != ids or
             scoped.with_entities(Seat.id, Seat.class_id, Seat.user_id, Seat.role,
@@ -306,6 +318,20 @@ def _destroy_teacher_account_rows(*, canonical_context, authorize_locked, schedu
     if get_active_feat_name() != "FEAT-IDEN-007":
         raise PermissionError("Teacher destruction requires FEAT-IDEN-007")
     user_id = canonical_context.user_id
+    # Account deletion spans the teacher's classes: it reads across them in system
+    # scope and changes each class's rows inside that class (app/rls.py).
+    from app import rls
+    with rls.system_scope(db.session, rls.SystemOperation.ACCOUNT_DELETION):
+        _destroy_teacher_account_rows_in_scope(
+            canonical_context=canonical_context, authorize_locked=authorize_locked, scheduled=scheduled,
+        )
+
+
+def _destroy_teacher_account_rows_in_scope(*, canonical_context, authorize_locked, scheduled):
+    from app import rls
+    from app.services.audit_service import emit_audit_event
+
+    user_id = canonical_context.user_id
     teacher = lock_teacher_scope(user_id)
     authorize_locked(teacher)  # raises on denial, after the final wait
     mark_authorized()
@@ -320,8 +346,9 @@ def _destroy_teacher_account_rows(*, canonical_context, authorize_locked, schedu
         class_ids = sorted(row.class_id for row in get_all_classes_by_teacher(user_id))
         candidates = set()
         for class_id in class_ids:
-            _destroy_class_scope_rows(class_id=class_id, canonical_context=canonical_context,
-                                      orphan_candidates=candidates)
+            with rls.class_context(db.session, class_id):
+                _destroy_class_scope_rows(class_id=class_id, canonical_context=canonical_context,
+                                          orphan_candidates=candidates)
         _delete_orphan_students(sorted(candidates))
         _delete_teacher_recovery_and_credentials_rows(canonical_context)
         delete_admin_account_rows(teacher)

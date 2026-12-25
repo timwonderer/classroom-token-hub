@@ -369,6 +369,22 @@ def create_app():
     db.init_app(app)
     init_feat_enforcement(app)
     migrate.init_app(app, db)
+
+    # Database class isolation (app/rls.py): every request starts and ends with no
+    # class, user or scope setting. Registered first, so it runs before any query.
+    @app.before_request
+    def reset_rls_context():
+        from app import rls
+        rls.reset(db.session)
+
+    @app.teardown_request
+    def clear_rls_context(exc):
+        from app import rls
+        try:
+            rls.reset(db.session)
+        except Exception:
+            app.logger.warning("Failed to clear RLS context", exc_info=True)
+
     @app.before_request
     def configuration_upload_limits():
         # Apply before CSRF parses the form so a valid 1 MiB file remains uploadable.
@@ -494,6 +510,10 @@ def create_app():
             ).is_earlier:
                 session.clear()
                 g.teacher_session_expired = True
+                return None
+        # A checked session names the database user for discovery reads (app/rls.py).
+        from app import rls
+        rls.set_signed_in_user(db.session, user.id, is_teacher=user.user_role == UserRole.TEACHER)
         return None
 
     @app.before_request
@@ -511,6 +531,11 @@ def create_app():
             g.canonical_context = resolve_canonical_context()
         except ContextResolutionError:
             g.canonical_context = None
+        # The resolved class becomes the request's database tenant (app/rls.py).
+        resolved_class_id = getattr(g.canonical_context, "class_id", None)
+        if resolved_class_id:
+            from app import rls
+            rls.set_class_context(db.session, resolved_class_id)
         # Both dimensions, once: the surface the URL asked for and the
         # principal the session authenticated (INV-ARC-019 §V, §XIII).
         g.tlcp_observation = observe_request(g.canonical_context)
@@ -555,6 +580,9 @@ def create_app():
         if context:
             try:
                 with Session(db.engine) as tlcp_session:
+                    # The trace row belongs to the request's class (app/rls.py).
+                    from app import rls
+                    rls.set_class_context(tlcp_session, getattr(context, "class_id", None))
                     with tlcp_session.begin():
                         # Whatever this writer meets, a lock wait ends in an
                         # error that is logged below; the response still goes.
@@ -587,57 +615,6 @@ def create_app():
     
     from app.utils.join_code import get_display_join_code
     app.jinja_env.globals['get_display_join_code'] = get_display_join_code
-
-    @app.before_request
-    def set_rls_tenant_context():
-        """
-        Set PostgreSQL Row-Level Security tenant context for the current request.
-
-        This sets the app.current_user_id session variable that RLS policies use
-        to filter database queries.
-        """
-        # Skip for static files, health checks, and public routes
-        if request.path.startswith("/static/"):
-            return None
-        if request.endpoint in {"main.health_check"}:
-            return None
-
-        # Set tenant context for both admin and student requests.
-        from app.utils.user_ids import session_user_id
-        user_id = session_user_id(session)
-        try:
-            from app.auth import get_current_seat, get_current_class_id
-            from app.models import ClassEconomy
-
-            # Canonical path for student-scoped requests: class_id -> owning user.
-            current_seat = get_current_seat()
-            current_class_id = get_current_class_id()
-            if current_seat and current_class_id:
-                class_row = ClassEconomy.query.filter_by(class_id=current_class_id).first()
-                if class_row and class_row.teacher_user_id:
-                    user_id = class_row.teacher_user_id
-        except Exception:
-            # Keep request resilient.
-            return None
-
-        if user_id:
-            try:
-                from sqlalchemy import text
-                from app.extensions import db
-
-                # SET LOCAL only affects the current transaction
-                # This is automatically reset after each request
-                if db.engine.dialect.name != 'sqlite':
-                    db.session.execute(
-                        text("SET LOCAL app.current_user_id = :user_id"),
-                        {"user_id": user_id}
-                    )
-                    app.logger.debug("RLS context set")
-            except Exception as e:
-                # Log but don't fail the request - RLS will just filter to empty results
-                app.logger.error(f"Failed to set RLS tenant context: {str(e)}")
-
-        return None
 
     @app.before_request
     def log_cloudflare_status():
@@ -839,17 +816,24 @@ def create_app():
             from app.routes.student import _get_identity_bound_seat_options
             from app.services.context_resolver import CanonicalContext
 
+            from app import rls
+
             available_classes = []
-            for option in _get_identity_bound_seat_options(current_user.id):
+            # The student's own seats are listed with no class active (discovery);
+            # each other class's labels are then read inside that class (app/rls.py).
+            with rls.class_context(db.session, None):
+                seat_options = _get_identity_bound_seat_options(current_user.id)
+            for option in seat_options:
                 if option["class_id"] == context.class_id:
                     available_classes.append(display_metadata.to_available_class_option(is_current=True))
                     continue
-                other_metadata = get_or_resolve_display_metadata(CanonicalContext(
-                    user_id=current_user.id,
-                    class_id=option["class_id"],
-                    seat_id=option["seat_id"],
-                    actor_role="student",
-                ))
+                with rls.class_context(db.session, option["class_id"]):
+                    other_metadata = get_or_resolve_display_metadata(CanonicalContext(
+                        user_id=current_user.id,
+                        class_id=option["class_id"],
+                        seat_id=option["seat_id"],
+                        actor_role="student",
+                    ))
                 if other_metadata is not None:
                     available_classes.append(other_metadata.to_available_class_option(is_current=False))
 
@@ -924,6 +908,12 @@ def create_app():
             from app.services.class_configuration_query_service import (
                 get_all_classes_by_teacher,
             )
+            from app import rls
+
+            # The teacher's own classes are listed with no class active (discovery):
+            # class metadata only (app/rls.py).
+            with rls.class_context(db.session, None):
+                teacher_class_rows = get_all_classes_by_teacher(context.user_id)
             available_classes = [
                 {
                     'class_id': class_row.class_id,
@@ -935,7 +925,7 @@ def create_app():
                     ),
                     'is_current': class_row.class_id == context.class_id,
                 }
-                for class_row in get_all_classes_by_teacher(context.user_id)
+                for class_row in teacher_class_rows
             ]
             return {
                 'admin_layout_view': view,

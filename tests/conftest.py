@@ -74,6 +74,7 @@ from app import app as flask_app, db
 from flask import current_app
 from app.extensions import limiter
 from tests.helpers.db_drop_guard import droppable_test_database_refusal
+from tests.helpers import runtime_role
 from app.models import Transaction, Seat, IdentityProfile
 
 
@@ -520,19 +521,27 @@ def _rebuild_database_state():
         # Dispose first to release any stale pooled connections.
         db.engine.dispose()
 
-        with db.engine.connect() as conn:
-            conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
-            conn.execute(text("CREATE SCHEMA public"))
-            conn.execute(text("GRANT ALL ON SCHEMA public TO public"))
-            conn.execute(text("SET search_path TO public"))
-            conn.commit()
+        # The schema is built by the owner, as migrations are in production; the
+        # application then runs as the restricted runtime role (helpers/runtime_role).
+        with runtime_role.as_owner():
+            with db.engine.connect() as conn:
+                conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
+                conn.execute(text("CREATE SCHEMA public"))
+                conn.execute(text("SET search_path TO public"))
+                conn.commit()
 
-        # Ensure subsequent tests get fresh pooled connections.
-        db.engine.dispose()
+            # Ensure subsequent tests get fresh pooled connections.
+            db.engine.dispose()
 
-        # Apply the migration chain so the test schema follows the same path
-        # as the dev database instead of being created directly from ORM metadata.
-        upgrade()
+            # Apply the migration chain so the test schema follows the same path
+            # as the dev database instead of being created directly from ORM metadata.
+            upgrade()
+            db.session.remove()
+            with db.engine.connect() as conn:
+                runtime_role.ensure_runtime_role(conn)
+                runtime_role.apply_reviewed_grants(conn)
+                conn.commit()
+            db.engine.dispose()
     else:
         # SQLite or other
         db.drop_all()
@@ -653,6 +662,27 @@ def _fresh_database_from_template(test_db_url):
             text(f"CREATE DATABASE {_quote_ident(test_db)} TEMPLATE {_quote_ident(_TEMPLATE_DB['name'])}")
         )
         _mark_database(conn, test_db, _TEST_DB_MARKER)
+
+
+with flask_app.app_context():
+    if "postgresql" in str(db.engine.url):
+        runtime_role.install(db.engine)
+        runtime_role.enable()
+
+
+@pytest.fixture
+def owner_connection(app):
+    """A connection as the schema owner, for tests that change DDL or triggers on purpose.
+
+    Its own engine, so the application's connections stay the runtime role."""
+    from sqlalchemy.pool import NullPool
+
+    owner_engine = sa.create_engine(os.environ["TEST_DATABASE_URL"], poolclass=NullPool)
+    try:
+        with owner_engine.connect() as conn:
+            yield conn
+    finally:
+        owner_engine.dispose()
 
 
 @pytest.fixture(scope="session", autouse=True)

@@ -1,0 +1,87 @@
+"""Run the application under a restricted runtime database role, as production does.
+
+Production and self-hosting run the app as a role that owns nothing, has no
+BYPASSRLS and holds only reviewed grants (docs/self-hosting/recovery.md, the
+fresh-install permission setup). The test database is built by the test owner
+role; every application connection then switches to RUNTIME_ROLE, so privileges
+and row-level security apply to the code under test exactly as in production.
+
+Only the harness's own schema work (migrations, template cloning) and tests that
+explicitly ask for ``owner_connection`` run as the owner.
+"""
+from __future__ import annotations
+
+from contextlib import contextmanager
+
+import sqlalchemy as sa
+from sqlalchemy import event
+
+RUNTIME_ROLE = "cth_test_runtime"
+RUNTIME_PASSWORD = "cth-test-runtime"
+
+# The reviewed runtime grants. Keep in step with infra/self-hosting/host.py and the
+# production one-time grant block in SOP-DEP-002.
+REVIEWED_GRANTS = (
+    "GRANT USAGE ON SCHEMA public TO {role}",
+    "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {role}",
+    "REVOKE INSERT, UPDATE, DELETE ON public.alembic_version FROM {role}",
+    "REVOKE UPDATE, DELETE ON public.audit_events FROM {role}",
+    "GRANT SELECT, USAGE ON ALL SEQUENCES IN SCHEMA public TO {role}",
+    "GRANT EXECUTE ON FUNCTION public.cth_class_id_for_join_code(text) TO {role}",
+)
+
+_STATE = {"enabled": False}
+
+
+def ensure_runtime_role(conn) -> None:
+    """Create the runtime role once per cluster (cluster-wide, so clones share it)."""
+    exists = conn.execute(sa.text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": RUNTIME_ROLE}).first()
+    if not exists:
+        conn.execute(sa.text(
+            f"CREATE ROLE {RUNTIME_ROLE} LOGIN PASSWORD '{RUNTIME_PASSWORD}' "
+            "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+        ))
+
+
+def apply_reviewed_grants(conn) -> None:
+    """Grant the runtime role the reviewed privileges on the freshly migrated schema."""
+    conn.execute(sa.text("REVOKE CREATE ON SCHEMA public FROM PUBLIC"))
+    for statement in REVIEWED_GRANTS:
+        conn.execute(sa.text(statement.format(role=RUNTIME_ROLE)))
+
+
+def install(engine) -> None:
+    """Switch every new application connection to the runtime role while enabled."""
+
+    @event.listens_for(engine, "connect")
+    def _as_runtime_role(dbapi_connection, connection_record):
+        if not _STATE["enabled"]:
+            return
+        previous = dbapi_connection.autocommit
+        dbapi_connection.autocommit = True
+        try:
+            with dbapi_connection.cursor() as cursor:
+                cursor.execute(f"SET ROLE {RUNTIME_ROLE}")
+        finally:
+            dbapi_connection.autocommit = previous
+
+
+def enable() -> None:
+    _STATE["enabled"] = True
+
+
+@contextmanager
+def as_owner():
+    """Harness-only: new connections stay the owner (schema builds and DDL fixtures)."""
+    previous = _STATE["enabled"]
+    _STATE["enabled"] = False
+    try:
+        yield
+    finally:
+        _STATE["enabled"] = previous
+
+
+def runtime_login_url(test_db_url: str) -> str:
+    """A URL that logs in as the runtime role itself (no SET ROLE), for the acceptance tests."""
+    url = sa.engine.make_url(test_db_url).set(username=RUNTIME_ROLE, password=RUNTIME_PASSWORD)
+    return url.render_as_string(hide_password=False)

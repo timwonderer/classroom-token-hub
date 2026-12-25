@@ -74,7 +74,33 @@ def get_class_economy_by_join_code(join_code: str) -> Optional[ClassEconomy]:
         ClassEconomy instance or None if not found
     """
     normalized = join_code.strip().upper() if join_code else join_code
-    return ClassEconomy.query.filter_by(join_code=normalized).first()
+    if not normalized:
+        return None
+    # Under row-level security the row is visible only in a context that may see it,
+    # so the code is first resolved through the one SECURITY DEFINER lookup.
+    from app import rls
+    class_id = rls.class_id_for_join_code(db.session, normalized)
+    if class_id is None:
+        return None
+    return ClassEconomy.query.filter_by(class_id=class_id).first()
+
+
+def enter_class_by_join_code(join_code: str) -> Optional[ClassEconomy]:
+    """Make the join code's class the active class, then return its row.
+
+    For ingress that a join code itself authorizes (student claim, add class): the
+    flow then works inside that one class (RLS plan section 3.4). Returns None, and
+    leaves the context unchanged, when the code names no class.
+    """
+    normalized = join_code.strip().upper() if join_code else join_code
+    if not normalized:
+        return None
+    from app import rls
+    class_id = rls.class_id_for_join_code(db.session, normalized)
+    if class_id is None:
+        return None
+    rls.set_class_context(db.session, class_id)
+    return ClassEconomy.query.filter_by(class_id=class_id).first()
 
 
 # ============================================================================

@@ -1340,11 +1340,15 @@ def _class_deletion_destroys_principal(user_id, class_id):
     The test is "any seat in any other class", not "any other owned class": a
     teacher seated as a student elsewhere still has a seat to justify existence.
     """
-    retained_seat = (
-        db.session.query(Seat.id)
-        .filter(Seat.user_id == user_id, Seat.class_id != class_id)
-        .first()
-    )
+    from app import rls
+    # "Any seat in any other class" spans classes: read in system scope as part of
+    # deletion (app/rls.py, RLS plan section 3.6).
+    with rls.system_scope(db.session, rls.SystemOperation.ACCOUNT_DELETION):
+        retained_seat = (
+            db.session.query(Seat.id)
+            .filter(Seat.user_id == user_id, Seat.class_id != class_id)
+            .first()
+        )
     return retained_seat is None
 
 
