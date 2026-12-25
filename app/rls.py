@@ -22,6 +22,7 @@ RLS supplements the application's own class checks; it never replaces them.
 """
 from __future__ import annotations
 
+import logging
 from contextlib import contextmanager
 from enum import Enum
 
@@ -35,6 +36,8 @@ SCOPE = "app.rls_scope"
 SETTINGS = (CLASS_ID, USER_ID, DIRECTORY_USER, SCOPE)
 
 _INFO_KEY = "cth_rls"
+
+logger = logging.getLogger(__name__)
 
 
 class SystemOperation(str, Enum):
@@ -151,8 +154,8 @@ def _scoped(session, name: str, value):
         values[name] = previous
         try:
             _set(session, name, previous)
-        except Exception:
-            pass
+        except Exception:  # the transaction is aborted; its rollback clears the setting
+            logger.debug("RLS setting not restored on an aborted transaction", exc_info=True)
         raise
     # A setting changed inside a savepoint that is later rolled back returns to its
     # earlier value, so leaving under another savepoint than the one this block began
@@ -172,9 +175,8 @@ def class_context(session, class_id):
     job or other system operation reads and writes exactly as a request in that
     class would, and the scope returns when the block ends.
     """
-    with _scoped(session, SCOPE, None):
-        with _scoped(session, CLASS_ID, class_id):
-            yield
+    with _scoped(session, SCOPE, None), _scoped(session, CLASS_ID, class_id):
+        yield
 
 
 @contextmanager

@@ -18,7 +18,6 @@ the role's own attributes and grants are what is tested.
 from __future__ import annotations
 
 import os
-from datetime import timedelta
 
 import pytest
 import sqlalchemy as sa
@@ -30,8 +29,8 @@ from app.extensions import db
 from app.models import BillCycle, ObligationAssessment
 from app.utils.canonical_temporal_resolver import utc_now
 from tests.helpers import runtime_role
-from tests.test_obligation_reads_class_scoped import CLASSROOMS, KEYS, _populate
 from tests.helpers.classroom_initializer import initialize
+from tests.test_obligation_reads_class_scoped import CLASSROOMS, KEYS, _populate
 
 
 @pytest.fixture

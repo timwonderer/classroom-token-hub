@@ -15,8 +15,8 @@ revision serves production and self-hosting.
 Revision ID: a7c3e1f9b2d4
 Revises: fa23d9ce07a1
 """
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "a7c3e1f9b2d4"
 down_revision = "fa23d9ce07a1"
