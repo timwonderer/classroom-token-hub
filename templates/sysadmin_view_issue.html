@@ -20,7 +20,7 @@
                             <span class="material-symbols-outlined me-2" aria-hidden="true">confirmation_number</span>Ticket {{ issue_ref[:12] }}...
                         </h2>
                         <span class="badge
-                            {% if issue.status in ['ESCALATED_TO_DEV', 'elevated', 'developer_review'] %}bg-warning text-dark
+                            {% if developer_action %}bg-warning text-dark
                             {% elif issue.status in ['DEV_RESOLVED', 'developer_resolved'] %}bg-info
                             {% elif issue.status == 'CLOSED' %}bg-secondary
                             {% else %}bg-light text-dark{% endif %}">
@@ -340,7 +340,7 @@
         <!-- Sidebar -->
         <div class="col-lg-4">
             <!-- Actions Card -->
-            {% if issue.status in ['ESCALATED_TO_DEV', 'elevated', 'developer_review'] %}
+            {% if developer_action %}
             <div class="card shadow-sm mb-4">
                 <div class="card-header bg-success text-white">
                     <h2 class="h5 mb-0">
@@ -348,48 +348,19 @@
                     </h2>
                 </div>
                 <div class="card-body">
-                    <form method="POST" action="{{ url_for('sysadmin.resolve_escalated_issue', issue_ref=issue_ref) }}">
+                    <form method="POST" action="{{ url_for('sysadmin.propose_developer_resolution', issue_ref=issue_ref) }}">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="transition_id" value="{{ transition_id }}">
 
                         <div class="mb-3">
-                            <label for="resolution_note" class="form-label">Resolution Notes</label>
+                            <label for="resolution_note" class="form-label">Requester-facing developer proposal</label>
                             <textarea class="form-control" id="resolution_note" name="resolution_note" rows="4"
                                       placeholder="Describe how the issue was resolved or what action was taken..." required></textarea>
                             <small class="form-text text-muted">This ticket will be returned to the teacher for final review and resolution.</small>
                         </div>
 
                         <button type="submit" class="btn btn-success w-100">
-                            <span class="material-symbols-outlined me-2" aria-hidden="true">check_circle</span>Mark Dev Resolved
-                        </button>
-                    </form>
-                </div>
-            </div>
-            {% elif direct_lifecycle and issue.status in ['OPEN', 'DEV_RESOLVED', 'CLOSED', 'submitted', 'developer_resolved'] %}
-            <div class="card shadow-sm mb-4">
-                <div class="card-header bg-primary text-white">
-                    <h2 class="h5 mb-0"><span class="material-symbols-outlined me-2" aria-hidden="true">edit_square</span>Update Ticket</h2>
-                </div>
-                <div class="card-body">
-                    <form method="POST" action="{{ url_for('sysadmin.update_issue', issue_ref=issue_ref) }}">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
-                        <div class="mb-3">
-                            <label for="status" class="form-label">Status</label>
-                            <select class="form-select" id="status" name="status" required>
-                                <option value="OPEN" {% if issue.status == 'OPEN' %}selected{% endif %}>Open</option>
-                                <option value="DEV_RESOLVED" {% if issue.status == 'DEV_RESOLVED' %}selected{% endif %}>Resolved</option>
-                                <option value="CLOSED" {% if issue.status == 'CLOSED' %}selected{% endif %}>Closed</option>
-                            </select>
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="admin_notes" class="form-label">Notes</label>
-                            <textarea class="form-control" id="admin_notes" name="admin_notes" rows="4"
-                                      placeholder="Add notes about this ticket...">{{ issue.sysadmin_notes or '' }}</textarea>
-                        </div>
-
-                        <button type="submit" class="btn btn-primary w-100">
-                            <span class="material-symbols-outlined me-2" aria-hidden="true">save</span>Update Ticket
+                            <span class="material-symbols-outlined me-2" aria-hidden="true">check_circle</span>Save developer proposal
                         </button>
                     </form>
                 </div>
@@ -404,6 +375,7 @@
             </div>
             {% endif %}
 
+            {% include "support/proposal_history.html" %}
             <!-- Reporter Stats -->
             <div class="card shadow-sm mb-4">
                 <div class="card-header bg-info text-white">

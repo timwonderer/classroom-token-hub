@@ -76,27 +76,3 @@ def sysadmin_visible_clause():
 def sysadmin_visible_issues():
     """Base query for every sysadmin projection of `issues`."""
     return Issue.query.filter(sysadmin_visible_clause())
-
-
-def get_sysadmin_visible_issue(issue_id):
-    """The ticket if system support may see it, else None (callers 404 either way)."""
-    if issue_id is None:
-        return None
-    return sysadmin_visible_issues().filter(Issue.id == issue_id).first()
-
-
-def sysadmin_direct_lifecycle_issues():
-    """Visible tickets on the direct (teacher report, never escalated) lifecycle.
-
-    Only these may be moved by the sysadmin ticket-update form. An escalated
-    ticket moves through the escalation workflow instead, where system
-    support's only transition is `ESCALATED_TO_DEV` -> `DEV_RESOLVED`.
-    """
-    return sysadmin_visible_issues().filter(
-        teacher_authored_clause(),
-        ~escalated_clause(),
-    )
-
-
-def is_sysadmin_direct_lifecycle(issue_id):
-    return sysadmin_direct_lifecycle_issues().filter(Issue.id == issue_id).first() is not None

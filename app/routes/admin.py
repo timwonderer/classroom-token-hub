@@ -9300,6 +9300,65 @@ def class_delete():
     )
 
 
+@admin_bp.get('/help-support/tickets/<issue_ref>')
+@admin_required
+def requester_ticket(issue_ref):
+    from app.feats.support_lifecycle import requester_issues
+    from app.services.support.builders import requester_view
+
+    issue = requester_issues(g.canonical_context, "teacher").filter(
+        Issue.id == _resolve_issue_id_from_ref(issue_ref),
+    ).first_or_404()
+    ticket = requester_view(issue, "teacher")
+    return render_template(
+        "admin_requester_ticket.html", ticket=ticket,
+    )
+
+
+@admin_bp.get('/help-support/tickets/<issue_ref>/review')
+@admin_required
+def requester_ticket_review(issue_ref):
+    from app.feats.support_lifecycle import requester_issues, transition_id_column
+    from app.services.support.builders import build_proposal_history, requester_view
+
+    issue, transition_id = requester_issues(g.canonical_context, "teacher").filter(
+        Issue.id == _resolve_issue_id_from_ref(issue_ref),
+    ).add_columns(transition_id_column()).first_or_404()
+    ticket = requester_view(issue, "teacher")
+    return render_template(
+        "admin_requester_ticket.html", ticket=ticket, adjudication=True,
+        transition_id=transition_id,
+        proposal_history=build_proposal_history(issue),
+    )
+
+
+@admin_bp.post('/help-support/tickets/<issue_ref>/decision')
+@admin_required
+@requires_feat_context("FEAT-SUP-001", key_per_call=True)
+def decide_requester_ticket(issue_ref):
+    from app.feats.support_lifecycle import require_current_transition, requester_issues, return_to_developer
+    from app.utils.issue_helpers import update_issue_status
+
+    issue = requester_issues(g.canonical_context, "teacher").filter(
+        Issue.id == _resolve_issue_id_from_ref(issue_ref),
+    ).populate_existing().with_for_update(of=Issue).first_or_404()
+    require_current_transition(issue, request.form.get("transition_id"))
+    if issue.status != Issue.STATUS_DEV_RESOLVED:
+        abort(409)
+    decision = request.form.get("decision")
+    if decision == "return":
+        return_to_developer(issue, issue.actor_public_id, request.form.get("justification", "").strip())
+    elif decision == "close":
+        issue.closed_at = canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="current_time",
+        ).canonical_now_utc
+        issue.closed_by_type = "teacher"
+        update_issue_status(issue, Issue.STATUS_CLOSED, "teacher", issue.actor_public_id)
+    else:
+        abort(400)
+    return redirect(url_for("admin.requester_ticket", issue_ref=issue_ref))
+
+
 @admin_bp.route('/help-support', methods=['GET', 'POST'])
 @admin_required
 def help_support():
@@ -9516,16 +9575,12 @@ def help_support():
             flash("An error occurred while submitting your ticket. Please try again.", "error")
             return redirect(url_for('admin.help_support'))
 
-    anonymous_code = actor_public_id
-    reports = Issue.query.filter(
-        Issue.actor_public_id == anonymous_code,
-        Issue.issue_type == 'general',
-    ).order_by(Issue.submitted_at.desc()).limit(50).all()
-    filtered_reports = [
-        r for r in reports
-        if active_class_row and r.class_public_id == active_class_row.class_public_id
-    ][:20]
-    my_reports = _support_report_views(filtered_reports)
+    from app.feats.support_lifecycle import requester_issues
+
+    history_page = requester_issues(canonical_context, "teacher").order_by(
+        Issue.submitted_at.desc(), Issue.id.desc(),
+    ).paginate(page=request.args.get("page", 1, type=int), per_page=20)
+    my_reports = _support_report_views(history_page.items)
 
     return render_template('admin_support_tickets.html',
                          current_page='help',
@@ -9534,6 +9589,7 @@ def help_support():
                          class_scope_options=class_scope_options,
                          actor_public_id=actor_public_id,
                          my_reports=my_reports,
+                         history_page=history_page,
                          help_content=HELP_ARTICLES['teacher'])
 
 
@@ -10680,6 +10736,8 @@ def issues_queue():
 @admin_required
 def view_issue(issue_ref):
     """View detailed information about a specific issue."""
+    from app.feats.support_lifecycle import transition_id_column
+    from app.services.support.builders import build_proposal_history
     from app.models import Issue
 
     user_id = g.canonical_context.user_id
@@ -10694,9 +10752,9 @@ def view_issue(issue_ref):
     class_row = verify_teacher_owns_class(class_id, user_id) if class_id else None
     if not class_row:
         abort(404)
-    issue = Issue.query.filter_by(
+    issue, transition_id = Issue.query.filter_by(
         id=issue_id, class_public_id=class_row.class_public_id,
-    ).filter(student_authored_clause()).first_or_404()
+    ).filter(student_authored_clause()).add_columns(transition_id_column()).first_or_404()
 
     name, label = _resolve_issue_identity(issue.actor_public_id, issue.class_public_id)
     issue_view = build_teacher_issue_view(canonical_context, issue, name, label)
@@ -10728,6 +10786,9 @@ def view_issue(issue_ref):
                          current_page='issues',
                          page_title=f'Issue #{issue.id}',
                          issue=issue_view,
+                         transition_id=transition_id,
+                         current_proposal=issue.developer_requester_resolution,
+                         proposal_history=build_proposal_history(issue),
                          purchase_resolution=purchase_resolution,
                          issue_ref=make_opaque_ref('issue', issue.id))
 
@@ -10766,6 +10827,10 @@ def resolve_issue(issue_ref):
     issue = Issue.query.filter_by(
         id=issue_id, class_public_id=class_row.class_public_id,
     ).filter(student_authored_clause()).populate_existing().with_for_update().first_or_404()
+
+    from app.feats.support_lifecycle import require_current_transition
+
+    require_current_transition(issue, request.form.get("transition_id"))
 
     action_type = request.form.get('action_type')
     resolution_notes = request.form.get('teacher_notes', '').strip()
@@ -10895,6 +10960,8 @@ def resolve_issue(issue_ref):
             return redirect(url_for('admin.view_issue', issue_ref=make_opaque_ref('issue', issue.id)))
 
         # Move to teacher/admin final review; closure is a separate explicit action.
+        if issue.status in {Issue.STATUS_OPEN, "submitted"}:
+            update_issue_status(issue, Issue.STATUS_TEACHER_REVIEW, "teacher", teacher_public_id)
         update_issue_status(issue, Issue.STATUS_TEACHER_FINAL_REVIEW, 'teacher', teacher_public_id, notes=resolution_notes)
         issue.teacher_resolved_at = canonical_temporal_resolver(
             SYSTEM_LEVEL_EVALUATION, primitive="current_time",
@@ -10936,7 +11003,11 @@ def escalate_issue(issue_ref):
         abort(403)
     issue = Issue.query.filter_by(
         id=issue_id, class_public_id=class_row.class_public_id,
-    ).filter(student_authored_clause()).with_for_update().first_or_404()
+    ).filter(student_authored_clause()).populate_existing().with_for_update().first_or_404()
+
+    from app.feats.support_lifecycle import require_current_transition
+
+    require_current_transition(issue, request.form.get("transition_id"))
 
     escalation_reason = request.form.get('escalation_reason', '').strip()
     diagnostic_note = request.form.get('diagnostic_note', '').strip()
@@ -10972,6 +11043,9 @@ def escalate_issue(issue_ref):
         # nonexistent `issue.teacher` relationship. The canonical sysadmin-facing
         # reference is the seat public_id (DOM-SUP-001 §VII, INV-ARC-019 §IX).
         issue.reviewer_public_id = teacher_public_id
+
+        if issue.status in {Issue.STATUS_OPEN, "submitted"}:
+            update_issue_status(issue, Issue.STATUS_TEACHER_REVIEW, "teacher", teacher_public_id)
 
         # Update status
         update_issue_status(
@@ -11019,6 +11093,10 @@ def close_issue(issue_ref):
         id=issue_id, class_public_id=class_row.class_public_id,
     ).filter(student_authored_clause()).populate_existing().with_for_update().first_or_404()
 
+    from app.feats.support_lifecycle import require_current_transition
+
+    require_current_transition(issue, request.form.get("transition_id"))
+
     allowed_statuses = {
         Issue.STATUS_TEACHER_FINAL_REVIEW,
         'teacher_resolved',
@@ -11032,7 +11110,21 @@ def close_issue(issue_ref):
         flash("Please include a closure summary.", "error")
         return redirect(url_for('admin.view_issue', issue_ref=make_opaque_ref('issue', issue.id)))
 
+    publication = request.form.get("publication", "none")
+    student_resolution = None
+    if publication == "developer":
+        student_resolution = issue.developer_requester_resolution
+        if not student_resolution:
+            abort(400, "There is no current developer resolution to share.")
+    elif publication == "teacher":
+        student_resolution = request.form.get("student_resolution", "").strip()
+        if not student_resolution:
+            abort(400, "Enter a student-facing explanation.")
+    elif publication != "none":
+        abort(400)
+
     try:
+        issue.student_facing_resolution = student_resolution
         if issue.teacher_notes:
             issue.teacher_notes = f"{issue.teacher_notes}\n\nClosure Summary: {resolution_summary}"
         else:
@@ -11049,3 +11141,22 @@ def close_issue(issue_ref):
         flash("An error occurred while closing the issue. Please try again.", "error")
 
     return redirect(url_for('admin.issues_queue'))
+
+
+@admin_bp.post('/issues/<issue_ref>/return')
+@admin_required
+@requires_feat_context("FEAT-SUP-001", key_per_call=True)
+def return_student_issue(issue_ref):
+    from app.feats.support_lifecycle import require_current_transition, return_to_developer
+
+    ctx = g.canonical_context
+    class_row = verify_teacher_owns_class(ctx.class_id, ctx.user_id) if ctx.class_id else None
+    if not class_row:
+        abort(404)
+    seat = Seat.query.filter_by(id=ctx.seat_id, class_id=ctx.class_id, user_id=ctx.user_id, role="teacher").first_or_404()
+    issue = Issue.query.filter_by(
+        id=_resolve_issue_id_from_ref(issue_ref), class_public_id=class_row.class_public_id,
+    ).filter(student_authored_clause(), Issue.escalated_at.isnot(None)).populate_existing().with_for_update().first_or_404()
+    require_current_transition(issue, request.form.get("transition_id"))
+    return_to_developer(issue, seat.public_id, request.form.get("justification", "").strip())
+    return redirect(url_for("admin.view_issue", issue_ref=issue_ref))

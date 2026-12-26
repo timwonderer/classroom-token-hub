@@ -21,7 +21,7 @@ Three tabs sit across the top. **Pending Review** shows a count when tickets are
 | Tab | What is in it |
 | --- | --- |
 | Pending Review | New tickets waiting for you |
-| Teacher Final Review | Tickets you have acted on, or a developer has fixed, that still need closing |
+| Teacher Final Review | Tickets awaiting your decision on a developer proposal or your final closure |
 | Escalated to Developer | Tickets you sent onward |
 
 Each card shows the student, the category, an excerpt of their explanation, the submission time, and — if the ticket points at a specific charge — the transaction number.
@@ -42,9 +42,17 @@ In the **Actions** panel, pick a **Resolution Action**:
 
 | Action | When to use it |
 | --- | --- |
-| Post Compensating Transaction | The charge was genuinely wrong. Posts an offsetting entry. Only offered when the ticket is tied to a transaction |
-| Manual Adjustment (I'll handle it) | You are fixing it yourself elsewhere and want the ticket to reflect that |
+| Reverse and remove item | Available only for the submitting student’s eligible Store purchase linked to the ticket. Returns the money and removes the purchased item or benefit in one action. |
+| Manual Adjustment (I'll handle it) | Records your decision on the ticket. Use the authorized classroom tool separately for any permitted adjustment. |
 | Deny Issue | The report does not hold up. A **Denial Reason** is required |
+
+An eligible purchase must meet the current Store and Ledger rules. A purchase
+that has already been reversed, an item that has been used or expired, or an
+item with a pending request cannot be reversed from the ticket. For other
+corrections, use the classroom tool that governs the original activity, when
+that tool permits the correction. A manual credit is a separate transaction.
+Resolving a ticket does not grant permission to change a balance or bypass the
+rules of Banking, Store, Payroll, or another classroom feature.
 
 Add **Notes** if useful, then select **Resolve Issue**.
 
@@ -52,7 +60,7 @@ The ticket moves to **Teacher Final Review**. It is not closed yet.
 
 ## Closing it
 
-Open the ticket from the **Teacher Final Review** tab. You will see the resolution you recorded. Write a **Closure Summary** — it is required — and select **Close Ticket**.
+Open the ticket from the **Teacher Final Review** tab. Write an internal **Closure Summary**. Choose **Close without disclosure**, **Share developer resolution** when available, or **Share teacher explanation**. Select **Close Ticket** to finish. The student can open their retained ticket and read any resolution you shared.
 
 ## Escalating a technical problem
 
@@ -66,7 +74,7 @@ If it is a platform bug rather than a classroom dispute, select **Escalate to De
 
 4. Select **Escalate Issue**.
 
-When a developer has finished, the ticket comes back marked **Developer Fix Applied — Teacher Review Required**. Confirm things look right in your classroom, then close it.
+When a developer submits a proposal, review it before entering final review. If more investigation is needed, provide a reason and choose **Return to developer**. Once you accept the proposal and enter **Teacher Final Review**, finish classroom adjudication and close the ticket.
 
 ## Important notes
 
@@ -80,7 +88,7 @@ When a developer has finished, the ticket comes back marked **Developer Fix Appl
 > [!IMPORTANT]
 > **Written content is shared as provided.** Support receives your diagnostic note and any report or transaction text you explicitly choose to include. Student profile names and roster notes are not automatically attached.
 
-**This is not a chat system.** The student files once; you respond by resolving, denying, or escalating. Your denial reason and closure summary are what they read. If you need a conversation, have it in class.
+**This is not a chat system.** The student files once; you respond by resolving, denying, or escalating. Students can read the explanation you explicitly share at closure. If you need a conversation, have it in class.
 
 ## Related guides
 

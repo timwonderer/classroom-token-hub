@@ -1,0 +1,7 @@
+{% extends "layout_student.html" %}
+{% block page_title %}{{ ticket.title }}{% endblock %}
+{% block page_icon %}help_outline{% endblock %}
+{% block content %}
+<a href="{{ url_for('student.help_support', tab='issues') }}">My Issues</a>
+{% include "support/requester_detail.html" %}
+{% endblock %}

@@ -9,6 +9,7 @@ per-actor trace cap, so a few minutes of idling pushed real requests out of
 "relevant request trace entries").
 """
 from app import db
+from app.feats.support_lifecycle import latest_transition_id
 from app.feats.base import FEATContext
 from app.models import ActorRequestTrace, Issue, IssueCategory, TicketCorrelationPack
 from app.services.tlcp import persist_request_trace
@@ -65,7 +66,7 @@ def test_DOM_SUP_001__polling_cannot_evict_a_refused_purchase_from_the_ticket(
     login_teacher(client, classroom)
     ref = make_opaque_ref("issue", issue.id)
     escalated = client.post(f"/admin/issues/{ref}/escalate",
-                            data={"escalation_reason": "Needs developer investigation"})
+                            data={"transition_id": str(latest_transition_id(issue)), "escalation_reason": "Needs developer investigation"})
     assert escalated.status_code == 302
     sysadmin = create_sysadmin("ticket13_viewer")
     seed_sysadmin_session(client, user_id=sysadmin.id, username="ticket13_viewer")

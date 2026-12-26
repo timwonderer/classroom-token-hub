@@ -1,0 +1,11 @@
+{% if history_page is defined and history_page and history_page.pages > 1 %}
+<nav class="d-flex gap-3 my-3" aria-label="Ticket history pages">
+    {% if history_page.has_prev %}
+    <a href="{{ url_for(request.endpoint, page=history_page.prev_num) }}">Previous tickets</a>
+    {% endif %}
+    <span>Page {{ history_page.page }} of {{ history_page.pages }}</span>
+    {% if history_page.has_next %}
+    <a href="{{ url_for(request.endpoint, page=history_page.next_num) }}">Next tickets</a>
+    {% endif %}
+</nav>
+{% endif %}

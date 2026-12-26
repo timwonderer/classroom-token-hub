@@ -63,11 +63,8 @@ from app.services.support.builders import (
     build_issue_view,
     build_teacher_report_rows,
 )
-from app.utils.issue_helpers import update_issue_status
 from app.services.support_operator_access import (
     escalated_clause,
-    get_sysadmin_visible_issue,
-    is_sysadmin_direct_lifecycle,
     sysadmin_visible_issues,
     teacher_authored_clause,
 )
@@ -380,18 +377,9 @@ def dashboard():
     total_students = Seat.query.filter(Seat.role == 'student').count()
     system_admin_count = User.query.filter(User.user_role == UserRole.SYSADMIN).count()
 
-    # Open tickets = open teacher reports + pending/in-review escalated issues.
-    # Only tickets system support may see are counted: a student ticket the
-    # teacher has not escalated is not one (DOM-SUP-001 §VIII).
-    open_tickets = sysadmin_visible_issues().filter(
-        Issue.status.in_([
-            Issue.STATUS_OPEN,
-            Issue.STATUS_TEACHER_REVIEW,
-            Issue.STATUS_ESCALATED_TO_DEV,
-            'elevated',
-            'developer_review',
-        ])
-    ).count()
+    from app.feats.support_lifecycle import developer_work_clause
+
+    open_tickets = sysadmin_visible_issues().filter(developer_work_clause()).count()
 
     # System admins — resolve to view dicts (no raw models in templates)
     system_admins_query = (
@@ -556,11 +544,15 @@ def support_tickets():
     active_tab = request.args.get('tab', 'reports')
 
     # ── Teacher Issues (Tab 1) ──
-    status_filter = request.args.get('status', 'all')
+    from app.feats.support_lifecycle import developer_work_clause
+
+    status_filter = request.args.get('status', 'active')
     report_type_filter = request.args.get('type', 'all')
     teacher_reports = sysadmin_visible_issues().filter(teacher_authored_clause())
     report_query = teacher_reports
-    if status_filter != 'all':
+    if status_filter == 'active':
+        report_query = report_query.filter(developer_work_clause())
+    elif status_filter != 'all':
         report_query = report_query.filter(Issue.status == status_filter.upper())
     # Operations surfaces render SLE (UTC): a sysadmin never holds class context.
     reports = build_teacher_report_rows([
@@ -585,28 +577,19 @@ def support_tickets():
     )
     # These read the v1 report statuses 'new'/'reviewed', which no Issue row
     # carries, so both cards always showed zero.
-    new_reports = status_counts.get(Issue.STATUS_OPEN, 0)
+    new_reports = teacher_reports.filter(developer_work_clause()).count()
     reviewed_reports = (
         status_counts.get(Issue.STATUS_DEV_RESOLVED, 0) + status_counts.get(Issue.STATUS_CLOSED, 0)
     )
 
     # ── Escalated Issues (Tab 2) ──
+    history_requested = request.args.get("view") == "history"
+    work = developer_work_clause()
     all_issues = sysadmin_visible_issues().filter(
-        escalated_clause(),
-        Issue.status.in_([
-            Issue.STATUS_ESCALATED_TO_DEV,
-            Issue.STATUS_DEV_RESOLVED,
-            'elevated',
-            'developer_review',
-            'developer_resolved',
-        ])
-    ).order_by(Issue.escalated_at.desc()).all()
-    issues_pending = [
-        build_issue_view(_issue_to_view(i)) for i in all_issues
-        if i.status in [Issue.STATUS_ESCALATED_TO_DEV, 'elevated']
-    ]
-    issues_in_review = [build_issue_view(_issue_to_view(i)) for i in all_issues if i.status == 'developer_review']
-    issues_resolved = [build_issue_view(_issue_to_view(i)) for i in all_issues if i.status in [Issue.STATUS_DEV_RESOLVED, 'developer_resolved']]
+        escalated_clause(), ~teacher_authored_clause(),
+        ~work if history_requested else work,
+    ).order_by(Issue.escalated_at.desc(), Issue.id.desc()).all()
+    issue_rows = [build_issue_view(_issue_to_view(issue)) for issue in all_issues]
 
     return render_template(
         'sysadmin_support_tickets.html',
@@ -620,11 +603,9 @@ def support_tickets():
         reviewed_reports=reviewed_reports,
         issue_ref_for=lambda issue_id: make_opaque_ref('issue', issue_id),
         # Escalated issues
-        issues_pending=issues_pending,
-        issues_in_review=issues_in_review,
-        issues_resolved=issues_resolved,
-        pending_issues=len(issues_pending),
-        in_review_issues=len(issues_in_review),
+        issues_pending=issue_rows,
+        history_requested=history_requested,
+        pending_issues=sysadmin_visible_issues().filter(escalated_clause(), work).count(),
     )
 
 
@@ -648,9 +629,12 @@ def view_issue(issue_ref):
     A ticket system support may not see is indistinguishable from one that
     does not exist.
     """
-    issue = get_sysadmin_visible_issue(_resolve_issue_id_from_ref(issue_ref))
-    if not issue:
-        raise NotFound("Ticket not found")
+    from app.feats.support_lifecycle import developer_work_clause, transition_id_column
+    from app.services.support.builders import build_proposal_history
+
+    issue, transition_id, developer_action = sysadmin_visible_issues().filter(
+        Issue.id == _resolve_issue_id_from_ref(issue_ref),
+    ).add_columns(transition_id_column(), developer_work_clause()).first_or_404()
 
     history = [
         _history_entry_to_view(entry)
@@ -684,7 +668,9 @@ def view_issue(issue_ref):
         page_title=f'Ticket #{issue.id}',
         issue=build_issue_view(_issue_to_view(issue), temporal_context),
         issue_ref=issue_ref,
-        direct_lifecycle=is_sysadmin_direct_lifecycle(issue.id),
+        developer_action=developer_action,
+        transition_id=transition_id if developer_action else None,
+        proposal_history=build_proposal_history(issue),
         history=build_history_rows(history, temporal_context),
         correlation_pack=build_correlation_pack_view(
             _correlation_pack_to_view(issue.correlation_pack), temporal_context,
@@ -696,76 +682,6 @@ def view_issue(issue_ref):
         class_timezone=class_timezone,
         display_timezone=display_timezone,
     )
-
-
-@sysadmin_bp.route('/issues/<issue_ref>/update', methods=['POST'])
-@system_admin_required
-@requires_feat_context("FEAT-OPS-001", key_per_call=True)
-def update_issue(issue_ref):
-    """Move a teacher's direct report through its lifecycle.
-
-    Owns exactly the three states a sysadmin may set on a ticket a teacher
-    wrote to system support and never escalated. Any other ticket is refused:
-    a student ticket before escalation is not system support's to see
-    (DOM-SUP-001 §VIII), and after escalation system support's only transition
-    is ESCALATED_TO_DEV -> DEV_RESOLVED, through resolve_escalated_issue.
-    """
-    issue = get_sysadmin_visible_issue(_resolve_issue_id_from_ref(issue_ref))
-    if not issue:
-        raise NotFound("Ticket not found")
-    issue_id = issue.id
-
-    if not is_sysadmin_direct_lifecycle(issue.id):
-        flash(
-            "This ticket is in the escalation workflow, which this form does not "
-            "change. Use the technical-resolution action instead.",
-            "error",
-        )
-        return redirect(url_for('sysadmin.view_issue', issue_ref=issue_ref))
-
-    new_status = request.form.get('status')
-    admin_notes = request.form.get('admin_notes', '').strip()
-
-    # Validate status. These three are the states this form owns; the Issue
-    # lifecycle also has TEACHER_REVIEW, ESCALATED_TO_DEV and
-    # TEACHER_FINAL_REVIEW, which move through the escalated-issue workflow.
-    valid_statuses = [Issue.STATUS_OPEN, Issue.STATUS_DEV_RESOLVED, Issue.STATUS_CLOSED]
-    if new_status not in valid_statuses:
-        flash("Invalid status selected.", "error")
-        return redirect(url_for('sysadmin.view_issue', issue_ref=issue_ref))
-
-    # A ticket already in one of the workflow states must not be dragged out of
-    # it by this form. The browser sends the selector's first option when nothing
-    # is selected, so without this guard an escalated ticket silently became OPEN
-    # on any notes-only save.
-    if issue.status not in valid_statuses and new_status != issue.status:
-        flash(
-            "This ticket is in a workflow state that this form does not resolve. "
-            "Use the technical-resolution action instead.",
-            "error",
-        )
-        return redirect(url_for('sysadmin.view_issue', issue_ref=issue_ref))
-
-    try:
-        update_issue_status(
-            issue,
-            new_status,
-            changed_by_type='sysadmin',
-            changed_by_public_id=None,
-            notes=admin_notes or None,
-        )
-        issue.sysadmin_notes = admin_notes or None
-        issue.sysadmin_reviewed_at = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
-        # FEATContext.__exit__ owns the commit (INV-ARC FEAT atomicity). A direct
-        # commit here trips enforce_feat_context_on_commit and rolls the update back.
-        flash(f"Ticket #{issue.id} updated successfully.", "success")
-    except Exception as e:
-        db.session.rollback()
-        # Class only: a DB error's DETAIL echoes the row's free text (INV-ARC-005 §V).
-        current_app.logger.error(f"Error updating ticket {issue_id}: {type(e).__name__}")
-        flash("Error updating ticket. Please try again.", "error")
-
-    return redirect(url_for('sysadmin.view_issue', issue_ref=issue_ref))
 
 
 @sysadmin_bp.route('/grafana/auth-check', methods=['GET'])
@@ -1018,76 +934,22 @@ def grafana_proxy(path):
         return redirect(url_for('sysadmin.dashboard'))
 
 
-# ================== ESCALATED ISSUES ==================
-# The list and detail GET routes that used to live here were superseded by
-# support_tickets() (the /support dashboard's "Escalated Issues" tab) and
-# view_issue() (the unified ticket detail surface) above. Only the two
-# escalation-specific POST actions remain — see the TICKETS section header.
-
-@sysadmin_bp.route('/issues/<issue_ref>/start-review', methods=['POST'])
-@system_admin_required
-def start_review_escalated_issue(issue_ref):
-    """Start review for an escalated issue record."""
-    issue_id = _resolve_issue_id_from_ref(issue_ref)
-    if issue_id is None:
-        raise NotFound("Issue not found")
-    issue = sysadmin_visible_issues().filter(
-        Issue.id == issue_id,
-        escalated_clause(),
-        Issue.status.in_([Issue.STATUS_ESCALATED_TO_DEV, 'elevated', 'developer_review'])
-    ).first_or_404()
-
-    flash("Status remains Escalated to Developer until technical resolution is recorded.", "info")
-    return redirect(url_for('sysadmin.view_issue', issue_ref=make_opaque_ref('issue', issue.id)))
-
-
 @sysadmin_bp.route('/issues/<issue_ref>/resolve', methods=['POST'])
 @system_admin_required
-@requires_feat_context("FEAT-OPS-001", key_per_call=True)
-def resolve_escalated_issue(issue_ref):
-    """Mark the technical fix complete and return the ticket to the teacher for final review."""
-    issue_id = _resolve_issue_id_from_ref(issue_ref)
-    if issue_id is None:
-        raise NotFound("Issue not found")
+@requires_feat_context("FEAT-SUP-001", key_per_call=True)
+def propose_developer_resolution(issue_ref):
+    """Record the developer proposal on an actionable issue."""
+    from app.feats.support_lifecycle import developer_work_clause, propose_resolution, require_current_transition
+
     issue = sysadmin_visible_issues().filter(
-        Issue.id == issue_id,
-        escalated_clause(),
-        Issue.status.in_([Issue.STATUS_ESCALATED_TO_DEV, 'elevated', 'developer_review'])
-    ).populate_existing().with_for_update().first_or_404()
-
-    resolution_note = request.form.get('resolution_note', '').strip()
-    sysadmin_user_id = g.canonical_context.user_id
-
-    if not sysadmin_user_id:
-        flash("System admin session is invalid. Please log in again.", "error")
-        return redirect(url_for('sysadmin.login', next=request.path))
-
-    if not resolution_note:
-        flash("Resolution notes are required.", "error")
-        return redirect(url_for('sysadmin.view_issue', issue_ref=make_opaque_ref('issue', issue.id)))
-
-    try:
-        old_status = issue.status
-        issue.status = Issue.STATUS_DEV_RESOLVED
-        issue.sysadmin_resolved_at = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
-        issue.sysadmin_notes = resolution_note
-
-        # Record status change
-        from app.utils.issue_helpers import record_status_change
-        record_status_change(
-            issue,
-            old_status,
-            Issue.STATUS_DEV_RESOLVED,
-            'sysadmin',
-            None,  # sysadmin review records a role, not a classroom actor or principal
-            notes=resolution_note,
-        )
-        flash("Technical fix recorded. Ticket returned to the teacher for final review.", "success")
-
-    except Exception as e:
-        db.session.rollback()
-        # Class only: a DB error's DETAIL echoes the row's free text (INV-ARC-005 §V).
-        current_app.logger.error(f"Error resolving escalated issue {issue_id}: {type(e).__name__}")
-        flash("An error occurred while resolving the issue.", "error")
-
-    return redirect(url_for('sysadmin.view_issue', issue_ref=make_opaque_ref('issue', issue.id)))
+        Issue.id == _resolve_issue_id_from_ref(issue_ref),
+        developer_work_clause(),
+    ).populate_existing().with_for_update(of=Issue).first_or_404()
+    require_current_transition(issue, request.form.get("transition_id"))
+    propose_resolution(issue, request.form.get("resolution_note", "").strip())
+    now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
+    issue.sysadmin_resolved_at = now
+    issue.sysadmin_reviewed_at = now
+    issue.updated_at = now
+    flash("Developer resolution saved for teacher review.", "success")
+    return redirect(url_for("sysadmin.view_issue", issue_ref=issue_ref))

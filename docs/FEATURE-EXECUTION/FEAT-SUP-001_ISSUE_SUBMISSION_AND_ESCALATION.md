@@ -1,7 +1,7 @@
 # FEAT-SUP-001 — Issue Submission and Escalation
 
 Authority: INV-CORE-000, INV-ARC-005, INV-ARC-018, INV-ARC-019,
-DOM-SUP-001 §X–XI. Version 1.1, supersedes 1.0. Effective 2026-10-04.
+DOM-SUP-001 §X–XI. Version 1.2, supersedes 1.1. Effective 2026-12-26.
 
 Student submissions capture immutable teacher-review context and the existing
 correlation pack. A selected transaction must belong to the submitting seat and
@@ -41,3 +41,27 @@ web request` trigger with `value1` = fixed event label, `value2` = encrypted opa
 ticket success handling. Student filing, refused actions, operator reads, and other transitions do
 not schedule this notification. No schema change or delivery-state record is authorized by this
 feature.
+
+## Resolution, return, and closure
+
+Apply the origin-specific transitions in DOM-SUP-001 §VIII. Resolve the actor
+and scope at every command. Lock the issue row and validate the expected latest
+transition ID before applying any workflow change, including classroom
+corrections. An older transition ID cannot authorize an action in a new cycle.
+Commit status, closure metadata, history, publication and any authorized
+classroom correction atomically. Every write path rejects closed tickets.
+
+Return is available only from DEV_RESOLVED, requires a non-blank justification,
+and clears the current publishable proposal while preserving its history. A
+return does not update escalation grants or trigger filing notifications.
+Developer resolution requires fresh non-blank requester-facing text and records
+a separate proposal snapshot in transition history. Only the authorized
+adjudicating teacher may close. Student publication defaults to no text.
+Sharing a developer proposal copies the saved current value under the issue lock.
+
+Requester GETs verify authenticated role, active canonical class and exact
+submitting seat. Project only submission, requester status and authorized
+resolution before rendering. Keep notes, proposal history, return justification,
+diagnostics and audit details outside requester projections. Use the existing
+operator and adjudication authorization boundaries for their separate history
+views. Retained closed issues remain readable until lawful destruction.
