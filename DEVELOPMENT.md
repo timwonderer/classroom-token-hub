@@ -64,8 +64,8 @@ Passkeys are now WebAuthn credentials held by the application ([#2013](https://g
 a checking and savings transfer can be reversed ([#2015](https://github.com/timwonderer/classroom-token-hub/pull/2015)). Migration `fa23d9ce07a1` is
 forward-only and reset every staff passkey. The supported fresh-install release is v2.7.0; the
 recommended release for running installations is v2.9.0.
-Three release-scoped checks are open (parent [#2020](https://github.com/timwonderer/classroom-token-hub/issues/2020)): the server-side transfer refusal
-([#2023](https://github.com/timwonderer/classroom-token-hub/issues/2023)), authenticator replacement ([#2024](https://github.com/timwonderer/classroom-token-hub/issues/2024)), and the credential cleanup job with teacher
+Two release-scoped checks are open (parent [#2020](https://github.com/timwonderer/classroom-token-hub/issues/2020)): authenticator
+replacement ([#2024](https://github.com/timwonderer/classroom-token-hub/issues/2024)) and the credential cleanup job with teacher
 account deletion ([#2025](https://github.com/timwonderer/classroom-token-hub/issues/2025)). Its follow-ups are [#2026](https://github.com/timwonderer/classroom-token-hub/issues/2026) (unused `passwordless` package on
 production), [#2011](https://github.com/timwonderer/classroom-token-hub/issues/2011) (retire the previous login notice), [#1994](https://github.com/timwonderer/classroom-token-hub/issues/1994) (a durable
 `AUDIT_VERIFICATION_PATH` on production) and [#1995](https://github.com/timwonderer/classroom-token-hub/issues/1995) (test packages left in the production venv).
