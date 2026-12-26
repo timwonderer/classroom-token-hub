@@ -3,7 +3,7 @@
 **Domain:** [DOM-JOB-001](../DOMAIN/DOM-JOB-001_JOBS_DOMAIN.md), executed by [FEAT-JOB-001](../FEATURE-EXECUTION/FEAT-JOB-001_JOB_CONTRACT_LIFECYCLE.md)
 **Workflow:** [SOP-DEV-002](../STANDARD_OPERATING_PROCEDURES/DEVOPS/SOP-DEV-002_CANONICAL_DOMAIN_CONSTRUCTION_AND_RECONSTRUCTION_WORKFLOW.md) v1.1, Phases 0–10
 **Created:** 2026-12-26, against `main` at `89eb45023`
-**Status:** Phases 0–6 are drafted and wait for the owner. **No implementation is authorized.**
+**Status:** The owner approved the Phase 0–6 documents and this plan on 2026-12-26. **No implementation is authorized.**
 
 This is the only build sequence for Jobs. Rulings and test requirements stay in the
 [decision package](JOBS_V2_DECISION_PACKAGE_20261026.md) (§2 and §7). Where this plan and a governing
@@ -182,7 +182,6 @@ When a surface is finished, its row moves to `MAP-UI-001`, which describes what 
 
 | Point | Needed by |
 |---|---|
-| Owner approval to merge the documents. Package §5 points 4 and 5 were approved on 2026-12-26 | Step 0 |
 | Owner authorization to build | S1 |
 | Time the evidence check on a long class chain while its locks are held. It walks the whole chain, and a chain over 100,000 events refuses every Jobs command. Also measure how often another change in the class during the walk refuses a command | Step 2 |
 | Who performs the independent audit | Step 10 |

@@ -3,8 +3,9 @@
 Date: October 25, 2026. Consolidated December 23, 2026 against `main` at `45c241af1`. Reconciled
 December 26, 2026 with `main` at `89eb45023` (v2.9.1 released); see §8.
 
-Status: **Design A approved. Rulings A–N are ratified; E with the limits in §3. No implementation,
-migration, feature enablement or merge is authorized.**
+Status: **Design A approved. Rulings A–N are ratified; E with the limits in §3. The owner approved
+merging the documents on December 26, 2026. No implementation, migration or feature enablement is
+authorized.**
 
 This is an informative tracking document (SOP-DOC-000 §V). It records the owner's rulings and where
 each one is written. Where it and a governing document differ, the governing document wins.
