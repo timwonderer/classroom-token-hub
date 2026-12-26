@@ -258,6 +258,8 @@
                     {% else %}
                     <p class="p-5 text-center text-muted">{{ 'No historical tickets.' if history_requested else 'No active escalations.' }}</p>
                     {% endif %}
+            {% set ticket_page_args = {'tab': 'issues', 'view': 'history'} if history_requested else {'tab': 'issues'} %}
+            {% include "components/support/pagination.html" %}
         </div>
 
     </div><!-- /.tab-content -->

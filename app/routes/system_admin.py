@@ -585,11 +585,14 @@ def support_tickets():
     # ── Escalated Issues (Tab 2) ──
     history_requested = request.args.get("view") == "history"
     work = developer_work_clause()
-    all_issues = sysadmin_visible_issues().filter(
+    escalation_query = sysadmin_visible_issues().filter(
         escalated_clause(), ~teacher_authored_clause(),
         ~work if history_requested else work,
-    ).order_by(Issue.escalated_at.desc(), Issue.id.desc()).all()
-    issue_rows = [build_issue_view(_issue_to_view(issue)) for issue in all_issues]
+    ).order_by(Issue.escalated_at.desc(), Issue.id.desc())
+    escalation_page = escalation_query.paginate(
+        page=request.args.get("page", 1, type=int), per_page=20,
+    )
+    issue_rows = [build_issue_view(_issue_to_view(issue)) for issue in escalation_page.items]
 
     return render_template(
         'sysadmin_support_tickets.html',
@@ -605,6 +608,7 @@ def support_tickets():
         # Escalated issues
         issues_pending=issue_rows,
         history_requested=history_requested,
+        history_page=escalation_page,
         pending_issues=sysadmin_visible_issues().filter(escalated_clause(), work).count(),
     )
 

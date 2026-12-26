@@ -3395,7 +3395,7 @@ def requester_ticket(issue_ref):
     issue = requester_issues(context, "student").filter(Issue.id == issue_id).first_or_404()
     return render_template(
         "student_requester_ticket.html", page_title=issue.title,
-        current_page="help", ticket=requester_view(issue, "student"),
+        ticket=requester_view(issue, "student"),
     )
 
 

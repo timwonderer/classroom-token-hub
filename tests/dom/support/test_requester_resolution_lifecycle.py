@@ -98,9 +98,9 @@ def test_student_sees_only_the_teachers_final_publication(client, publication, e
     login_teacher(client, classroom)
     assert _post(client, f"{teacher_path}/resolve", issue, action_type="manual_adjustment", teacher_notes="Internal resolution notes").status_code == 302
     assert _post(client, f"{teacher_path}/return", issue, justification="Too late").status_code == 409
-    if publication == "none":
+    if publication != "teacher":
         response = _post(
-            client, f"{teacher_path}/close", issue, publication="none",
+            client, f"{teacher_path}/close", issue, publication=publication,
             resolution_summary="Internal closure summary", student_resolution="Do not discard this draft",
         )
         assert response.headers["Location"].startswith("/admin/issues/")
@@ -109,7 +109,7 @@ def test_student_sees_only_the_teachers_final_publication(client, publication, e
     assert _post(
         client, f"{teacher_path}/close", issue, publication=publication,
         resolution_summary="Internal closure summary",
-        student_resolution="" if publication == "none" else "<em>Teacher explanation</em>",
+        student_resolution="<em>Teacher explanation</em>" if publication == "teacher" else "",
     ).status_code == 302
     for action in ("resolve", "escalate", "close", "return"):
         assert _post(client, f"{teacher_path}/{action}", issue).status_code in (404, 409)
@@ -117,6 +117,7 @@ def test_student_sees_only_the_teachers_final_publication(client, publication, e
     result = client.get(student_view)
     assert result.status_code == 200
     assert b"Original student submission" in result.data
+    assert b"/docs/user-guides/features/student/support/report-issues" in result.data
     assert b"Closed" in result.data
     if expected:
         assert expected in result.data
@@ -125,6 +126,10 @@ def test_student_sees_only_the_teachers_final_publication(client, publication, e
     for private in (b"Intermediate proposal", b"Private escalation", b"Private return",
                     b"Internal resolution notes", b"Internal closure summary"):
         assert private not in result.data
+    if publication != "developer":
+        assert b"Current proposal" not in result.data
+    if publication != "teacher":
+        assert b"Teacher explanation" not in result.data
 
 
 def test_requester_ticket_scope_requires_the_exact_seat_and_class(client):

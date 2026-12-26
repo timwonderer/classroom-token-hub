@@ -553,7 +553,7 @@ const publication = document.getElementById('publication');
 const studentResolution = document.getElementById('studentResolution');
 if (publication && studentResolution) {
     const checkDisclosure = () => {
-        const wouldDiscard = publication.value === 'none' && studentResolution.value.trim();
+        const wouldDiscard = publication.value !== 'teacher' && studentResolution.value.trim();
         studentResolution.setCustomValidity(wouldDiscard
             ? 'Choose Share teacher explanation or clear this explanation.'
             : '');

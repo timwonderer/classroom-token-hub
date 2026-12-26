@@ -330,3 +330,32 @@ def test_teacher_submitted_ticket_reaches_sysadmin_directly(client):
     assert issue.status == Issue.STATUS_DEV_RESOLVED
     assert issue.developer_requester_resolution == "Done."
     assert issue.sysadmin_notes is None
+
+
+def test_escalated_ticket_history_paginates_and_keeps_the_history_filter(client):
+    app = client.application
+    classroom, _student = initialize_support_student("chemistry_p1", client, app)
+    issues = [
+        _student_submits(client, explanation=f"History report {index}")
+        for index in range(21)
+    ]
+    operator = _operator(app, "boundary_history_operator")
+    for issue in issues:
+        _teacher_escalates(client, classroom, issue)
+        ref = make_opaque_ref("issue", issue.id)
+        assert operator.post(f"/sysadmin/issues/{ref}/resolve", data={
+            "transition_id": str(latest_transition_id(issue)),
+            "resolution_note": "Reviewed.",
+        }).status_code == 302
+
+    first = operator.get("/sysadmin/support?tab=issues&view=history")
+    assert first.status_code == 200
+    soup = BeautifulSoup(first.data, "html.parser")
+    next_link = soup.find("a", string="Next tickets")["href"]
+    assert "tab=issues" in next_link and "view=history" in next_link
+    assert len(_listed_issue_ids(first.get_data(as_text=True))) == 20
+
+    second = operator.get(next_link)
+    assert second.status_code == 200
+    assert _listed_issue_ids(second.get_data(as_text=True)) == {issues[0].id}
+    assert not _listed_issue_ids(operator.get("/sysadmin/support?tab=issues").get_data(as_text=True))

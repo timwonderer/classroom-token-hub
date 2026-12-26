@@ -11085,7 +11085,7 @@ def close_issue(issue_ref):
 
     publication = request.form.get("publication", "none")
     explanation = request.form.get("student_resolution", "").strip()
-    if publication == "none" and explanation:
+    if publication != "teacher" and explanation:
         flash("Choose Share teacher explanation or clear the explanation before closing.", "error")
         return redirect(url_for('admin.view_issue', issue_ref=issue_ref))
 
