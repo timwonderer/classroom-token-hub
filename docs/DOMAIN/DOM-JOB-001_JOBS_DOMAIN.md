@@ -336,7 +336,7 @@ A due return is posted once after the Seat is claimed again.
 
 ### X.5 Disabling Jobs
 
-Disabling the feature stops new postings and new acceptances only (`DOM-CLASS-001` §IX). Submission, revision, review, release, return, payout and settlement continue for existing contracts. Settlement selects contracts, never enabled classes.
+Disabling the feature stops new postings and new acceptances only (`DOM-CLASS-001` §IX). Submission, revision, review, release, return, payout and settlement continue for existing contracts. Settlement runs for every class, whether or not Jobs is enabled there.
 
 ---
 
@@ -383,6 +383,8 @@ The deposit, payout and return of a contract are tied together only through fiel
 - the deposit's command key is `job-deposit:<contract id>`;
 - the payout's command key is `job-payout:<contract id>`;
 - the return's command key is `job-return:<contract id>:<deposit transaction id>`.
+
+Every deposit, payout and return must carry the contract's `class_id`, and both its `seat_id` and its signed `target_seat_id` must equal the contract's Seat. Balances are read by `seat_id`, which the signature does not cover, so a row whose two Seats differ is a mismatch.
 
 A return is valid only if the deposit named in its signed key exists, matches the return's class, target Seat and account, and is at least as large, and if the return's `original_transaction_id` names that same deposit. A payout is valid only if it equals the signed `ACCEPTED` amount. A contract has exactly one deposit effect, for the posting's stated deposit, or none when that is $0.00. An unsigned column alone is never evidence.
 

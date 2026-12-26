@@ -97,11 +97,10 @@ instant as an argument, so that a command and a page decide by the same rule. Th
 | Actions allowed | Contract, actor role | The lawful actions from §VI.4 | §VI.4 |
 | Student contract history | Seat | Events, with text withheld before the current claim | §XI.2 |
 | Teacher contract history | Contract on a claimed Seat | Events with text, labelled when from before the claim | §X.4, §XI.6 |
-| Contracts due a return | — (all classes) | Contract identifiers for settlement | FEAT-JOB-001 §VIII |
+| Contracts due a return | — | Contract identifiers for settlement of one class | FEAT-JOB-001 §VIII |
 
 The student and teacher histories are separate queries. No flag turns one into the other.
-"Contracts due a return" is the one query without a class: it feeds the scheduled command, which
-re-checks each contract within its own class.
+The scheduled job lists the classes and calls "Contracts due a return" once for each.
 
 ---
 
@@ -185,4 +184,5 @@ When a surface is finished, its row moves to `MAP-UI-001`, which describes what 
 |---|---|
 | Owner approval to merge the documents. Package §5 points 4 and 5 were approved on 2026-12-26 | Step 0 |
 | Owner authorization to build | S1 |
+| Time the evidence check on a long class chain while its locks are held. It walks the whole chain, and a chain over 100,000 events refuses every Jobs command | Step 2 |
 | Who performs the independent audit | Step 10 |

@@ -476,9 +476,9 @@ place of one §6.2 call per record.
 1. Each supplied row has exactly one linked INSERT event, whose HMAC verifies and whose digest matches the row's current protected fields.
 2. The INSERT events found for the contract's signed `correlation_id` in the Jobs tables match the supplied contract and event rows exactly. None is missing on either side. The accepted posting version and the family's release decision are looked up by their row keys: each has both a row and an INSERT event, or, for a release decision, neither.
 3. `event_number` runs from 1 without gaps, in the same order as the signed chain sequence.
-4. The number of events stored for the class chain equals the head's `event_count` and `latest_sequence`, read in one statement.
+4. The complete class chain and its head verify in the same invocation, under the walk, budget and outcome rules of §6.2C. A row outside a continuous chain is not lawful (INV-ARC-016 §V).
 
-This form does not walk the class chain, so its cost does not grow with it, apart from the count in item 4.
+The cost therefore grows with the class chain. A chain beyond the §6.2C budget is `UNAVAILABLE`, and the command refuses.
 
 **One class**, used by §6.3 after the complete chain walk. In addition:
 

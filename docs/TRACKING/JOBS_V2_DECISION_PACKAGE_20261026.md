@@ -105,6 +105,10 @@ Altered text, a swapped policy or Seat, a deleted final or middle event, an inse
 reordered events were each detected by both the per-contract and the nightly check. The per-contract
 check took 1.9 ms with 2,005 events in the chain; the nightly chain walk took 0.035 s.
 
+**Changed on December 26, 2026:** the prototype's per-contract check did not walk the chain, which
+INV-ARC-016 §V requires. The contract now requires the walk, so the 1.9 ms figure no longer applies;
+expect at least the 0.035 s of the walk at that length.
+
 Three further checks followed the owner's audit rulings:
 
 - **Posting text without a secret can be exposed.** A posting's family identifier survives as the key
@@ -234,6 +238,8 @@ every read is tested against a second class.
 - Every limit at its boundary: $0.99 and $1.00; deposit equal to payout; partial return equal to
   deposit; reduced payout equal to payout.
 - An unaffordable deposit writes nothing. Savings funds one only when it covers the whole shortfall.
+- A Jobs Ledger row whose `seat_id` differs from its signed target Seat is a mismatch, and no money
+  moves.
 - Over-amount, second, wrong-Seat, wrong-class and wrong-account returns are refused.
 - Teacher void and reversal refuse all three types. Insurance never pays on them.
 - A payout is Jobs income and not teacher support. A return is not income.
@@ -255,6 +261,11 @@ every read is tested against a second class.
 - Last spot; double accept; two postings accepted at once; $0 deposits; accept against retire; submit
   against the deadline; teacher action against settlement; claim against settlement.
 
+**Retries**
+- An exact retry of an acceptance returns the same contract, including after the cycle ends, the funds
+  are spent or Jobs is disabled. An exact retry of an action returns its event after the contract has
+  moved on. Changed text, amount or version is refused. None of them writes anything.
+
 **Privacy**
 - After unclaim and re-claim, no student route returns earlier submissions or explanations. The test
   calls the domain read directly, not only the page. The teacher still sees them, labelled.
@@ -265,6 +276,7 @@ every read is tested against a second class.
 - Each of these is detected by the command and by the nightly check, and no money moves: altered text,
   amount or time; swapped policy or Seat; an altered posting; an inserted event; a deleted middle or
   final event; reordering; a deleted release decision; an altered deposit-to-return link.
+- A break anywhere in the class chain, or a chain over budget, stops the command.
 - A whole contract deleted, with the audit `seat_id` also rewritten, is detected nightly.
 - Student, class and teacher destruction through every entry point raise no alarm, including for a
   class with postings and release decisions. An unlawful

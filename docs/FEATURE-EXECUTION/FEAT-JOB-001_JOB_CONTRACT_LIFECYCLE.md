@@ -69,7 +69,13 @@ After its locks and before any write, a command on an existing contract makes th
 | Payout, return | `DOM-JOB-001` §XII.4 |
 | Retire and release | posting family |
 
-An exact retry returns the accepted result. A retry of an acceptance returns the existing contract only when the posting version is the same. An action built from an outdated `event_number` is refused as stale.
+**Retries come first.** After authority, the locks and the evidence check, and before any gate, funding, state or staleness check, a command looks for its own accepted result within its class and Seat:
+
+- **Accept:** the Seat's contract for this posting family and the cycle start the student confirmed. The request's cycle start only finds an existing contract; it never selects the cycle of a new one.
+- **Contract action:** the event of that contract recorded under the same key.
+- **Retire and release:** the family's release decision.
+
+When one exists and the request matches it, the command returns that result and writes nothing. Acceptance compares the posting version and the late-acceptance acknowledgment; an action compares its amount and text. When the request differs, it is refused as a changed command. When none exists, the command continues, and an action built from an outdated `event_number` is refused as stale.
 
 Keys contain numeric or random identifiers only. They never contain a title, text, name or nonce.
 
@@ -83,10 +89,11 @@ A refusal writes nothing. When the database aborts a command because of a lock c
 
 1. Resolve the student's canonical context. The posting comes from the request; the class and Seat never do.
 2. Take the locks and the instant.
-3. Resolve the version governing the current cycle and evaluate every gate in `DOM-JOB-001` §VIII.1.
-4. Compare the terms the student confirmed (version, deadline, deposit, closed release window) with the resolved ones. On a difference, refuse and show the current terms.
-5. Resolve the deposit under `DOM-JOB-001` §X.2. Refuse if it is not affordable.
-6. Insert the contract, post the `job_deposit` with any savings transfer, and emit audit evidence.
+3. Return the existing contract if this is a retry (§VI.5).
+4. Resolve the version governing the current cycle and evaluate every gate in `DOM-JOB-001` §VIII.1.
+5. Compare the terms the student confirmed (version, cycle start, deadline, deposit, closed release window) with the resolved ones. On a difference, refuse and show the current terms.
+6. Resolve the deposit under `DOM-JOB-001` §X.2. Refuse if it is not affordable.
+7. Insert the contract, post the `job_deposit` with any savings transfer, and emit audit evidence.
 
 ### 2. Student actions
 
@@ -111,7 +118,7 @@ It writes no student Seat, contract, contract event or Ledger row. The confirmat
 
 ## VIII. Settlement
 
-A scheduled job runs hourly. It selects contracts with a deposit whose derived state is RELEASED or LAPSED, that have no terminal event and that have no `job_deposit_return`, on claimed Seats, in every class whether or not Jobs is enabled there.
+A scheduled job runs hourly. It lists the classes, whether or not Jobs is enabled there, and dispatches each one separately. Within one `class_id` it selects contracts with a deposit whose derived state is RELEASED or LAPSED, that have no terminal event and that have no `job_deposit_return`, on claimed Seats. No query reads contracts across classes.
 
 Each contract is settled in its own FEAT transaction: take the locks, read the clock, make the evidence check, check every selection condition again, and post the full deposit return with `mechanism = SYSTEM`. One failure does not stop the others. A failed evidence check is reported as an integrity failure without student or class details.
 
