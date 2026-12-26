@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-SUP-001 | 1.12 | 2026-12-23 | 1.11 | Constitutional |
+| DOM-SUP-001 | 1.13 | 2026-12-26 | 1.12 | Constitutional |
 
 ## I. Purpose
 
@@ -18,7 +18,7 @@ It does not execute those corrective actions itself.
 This domain owns:
 
 - support issue taxonomy
-- student-submitted issue records and their lifecycle
+- student and direct teacher issue records and their lifecycles
 - issue status audit trail
 - resolution action records (what action was declared, not the effect)
 - correlation packs (immutable diagnostic snapshot at submission time)
@@ -62,9 +62,8 @@ Taxonomy of support issue types. Defines the vocabulary used to classify student
 
 ### `issues`
 
-Student-submitted support tickets. Core lifecycle record for a class-scoped issue.
-Carries immutable submission content, mutable review and resolution state, and cached
-display-safe identity fields.
+Class-scoped support tickets submitted by a student or teacher. The issue
+records the immutable submission and the subsequent review and closure decisions.
 
 ### `issue_status_history`
 
@@ -115,9 +114,9 @@ Rules:
 Key fields:
 
 - `id`
-- `seat_id` — FK to seats (the student seat that filed the issue)
-- `class_id` — FK to `classes`
-- `escalated_by_public_id` — teacher seat public reference scoped to the issue class
+- `actor_public_id` — public reference to the requesting seat in the issue class
+- `class_public_id` — required public reference to the issue class
+- `reviewer_public_id` — teacher seat public reference scoped to the issue class
 - `category_id` — FK to issue_categories
 - `status` — `OPEN` | `TEACHER_REVIEW` | `ESCALATED_TO_DEV` | `DEV_RESOLVED` | `TEACHER_FINAL_REVIEW` | `CLOSED`
 - `issue_type` — `transaction` | `general`
@@ -125,11 +124,6 @@ Key fields:
   - `student_explanation`
   - `student_expected_outcome`
   - `submitted_at`
-- Display-safe cached identity fields (written at submission; never updated):
-  - `student_first_name` — encrypted
-  - `student_last_initial`
-  - `actor_public_id` — FK to UUID-encoded `seats.public_id` with ON DELETE CASCADE,
-    used in sysadmin views instead of a raw integer seat FK
 - Class context cache:
   - `class_label` — frozen display name at submission time
 - Related record context:
@@ -153,9 +147,12 @@ Key fields:
   - `sysadmin_reviewed_at`
   - `sysadmin_notes`
   - `sysadmin_resolved_at`
+  - `developer_requester_resolution` — nullable current proposal for the authorized audience
+- Requester publication:
+  - `student_facing_resolution` — nullable final text published by the adjudicating teacher
 - Closure:
   - `closed_at`
-  - `closed_by_type` — `teacher` | `sysadmin` | `system`
+  - `closed_by_type` — `teacher` for new closures
 
 Rules:
 
@@ -181,8 +178,9 @@ Key fields:
 - `new_status`
 - `changed_at`
 - `changed_by_type` — `student` | `teacher` | `sysadmin` | `system`
-- `changed_by_id`
-- `notes`
+- `changed_by_public_id` — class-local seat public reference when applicable
+- `notes` — internal audit text, including return justification
+- `developer_proposal` — nullable immutable proposal snapshot on entry into `DEV_RESOLVED`
 
 Rules:
 
@@ -314,30 +312,60 @@ Rules:
 
 ## VIII. Issue Status Machine
 
-States: `OPEN` → `TEACHER_REVIEW` → `ESCALATED_TO_DEV` → `DEV_RESOLVED` →
-`TEACHER_FINAL_REVIEW` → `CLOSED`
+A direct teacher issue belongs to the submitting teacher seat. A student
+issue is adjudicated by the teacher who owns its class.
 
-Allowed transitions:
+| Issue origin | From | To | Actor and action |
+|---|---|---|---|
+| Teacher | `OPEN` or `ESCALATED_TO_DEV` | `DEV_RESOLVED` | Sysadmin records a new requester-facing proposal |
+| Teacher | `DEV_RESOLVED` | `CLOSED` | Submitting teacher accepts the outcome and closes |
+| Teacher | `DEV_RESOLVED` | `ESCALATED_TO_DEV` | Submitting teacher returns with a justification |
+| Student | `OPEN` | `TEACHER_REVIEW` | Class-owning teacher begins review |
+| Student | `TEACHER_REVIEW` | `ESCALATED_TO_DEV` | Class-owning teacher escalates with explicit diagnostic permissions |
+| Student | `TEACHER_REVIEW` | `TEACHER_FINAL_REVIEW` | Class-owning teacher adjudicates locally |
+| Student | `ESCALATED_TO_DEV` | `DEV_RESOLVED` | Sysadmin records a new proposal for teacher review |
+| Student | `DEV_RESOLVED` | `TEACHER_FINAL_REVIEW` | Class-owning teacher accepts the proposal and commits to classroom adjudication |
+| Student | `DEV_RESOLVED` | `ESCALATED_TO_DEV` | Class-owning teacher returns with a justification |
+| Student | `TEACHER_FINAL_REVIEW` | `CLOSED` | Class-owning teacher closes and chooses whether to publish |
 
-| From | To | Actor |
-|------|----|-------|
-| `OPEN` | `TEACHER_REVIEW` | Teacher or system |
-| `TEACHER_REVIEW` | `ESCALATED_TO_DEV` | Teacher |
-| `TEACHER_REVIEW` | `CLOSED` | Teacher |
-| `ESCALATED_TO_DEV` | `DEV_RESOLVED` | Sysadmin |
-| `DEV_RESOLVED` | `TEACHER_FINAL_REVIEW` | System or sysadmin |
-| `TEACHER_FINAL_REVIEW` | `CLOSED` | Teacher |
-| Any | `CLOSED` | System (e.g., TTL expiry) |
+A teacher command beginning review from `OPEN` may record the next authorized
+transition in the same transaction. Every transition has its own atomic history
+row. `CLOSED` is terminal and all ticket content and decisions are read-only
+after closure. Only the authorized adjudicating teacher can close a ticket.
+Mandatory destruction applies in every state.
 
-Constraints:
+A return requires a non-blank justification, clears the current proposal, and
+puts the same issue back in the developer work queue. Proposal history and
+return justifications are readable only by the authorized operator and the
+adjudicating teacher. Returns preserve submission, diagnostic grants and frozen
+capture, and have no count limit. A fresh developer proposal is required for
+the next developer resolution.
 
-- An issue is locked to student mutation once it leaves `OPEN`.
-- Every transition MUST atomically produce an `issue_status_history` row.
-- No transition may skip states (e.g., `OPEN` → `CLOSED` is only allowed via system
-  cleanup or explicit short-circuit; it must still produce a history row).
+A direct teacher requester may read the current developer requester resolution
+when one exists. At student closure the teacher may publish the saved current
+developer proposal, publish their own student-facing explanation, or close
+without disclosure (the default). Publication and closure metadata commit with
+the terminal transition. Historical notes remain private and are never copied
+into publication fields. Existing resolved direct tickets without publishable
+text may be accepted or returned. Existing closed tickets retain their stored
+closure metadata. The predecessor spelling `developer_resolved` denotes the
+same handoff as `DEV_RESOLVED`. Upgrade normalizes that spelling on the current
+issue row and preserves the recorded transitions and their original values.
+
+Requester history includes retained closed issues and is scoped to the exact
+submitting seat in the active class. The requester sees Submitted for `OPEN`,
+Closed for `CLOSED`, and Under review for intermediate states. A direct teacher
+requester also sees when the developer outcome awaits their decision. Developer
+queues show actionable work by default, with history available to authorized
+operators. No ticket-age retention or automatic closure applies under this
+contract. Published text and proposal history follow the issue destruction rules
+in §X.
 
 ## IX. Derived / Cross-Domain Rules
 
+- Filing, escalating, resolving, or closing an issue confers no economic
+  entitlement. A discretionary award requires a separately authorized economy
+  mechanism outside the Support lifecycle.
 - When a resolution action involves a transaction reversal, FEAT coordinates the
   Ledger reversal and the Support resolution action row in a single operation. Ledger
   owns the resulting transaction rows; Support owns the resolution action row.
@@ -448,6 +476,8 @@ not a ticket failure. Credentials, webhook URL, payload, response bodies, and
 exception text must never be logged or traced. Logs record delivery outcome only.
 
 ## XII. Amendment
+
+> **v1.13 (2026-12-26).** Defines both ticket workflows, requester access, return to developer, teacher-controlled student disclosure, and terminal closure.
 
 > **v1.12 (2026-12-23).** §IX: the `REFUND` resolution, which returned money while the student kept the item, is withdrawn (owner ruling 2026-12-23). An issue may reverse an eligible Store purchase, which also revokes the item.
 

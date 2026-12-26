@@ -213,7 +213,10 @@ def create_issue(actor, user_id, class_id, category_id, explanation, expected_ou
     return issue
 
 
-def record_status_change(issue, previous_status, new_status, changed_by_type, changed_by_public_id, notes=None):
+def record_status_change(
+    issue, previous_status, new_status, changed_by_type, changed_by_public_id,
+    notes=None, *, developer_proposal=None,
+):
     """
     Record a status change in the issue history.
 
@@ -233,6 +236,7 @@ def record_status_change(issue, previous_status, new_status, changed_by_type, ch
         changed_by_type=changed_by_type,
         changed_by_public_id=changed_by_public_id,
         notes=notes,
+        developer_proposal=developer_proposal,
         changed_at=canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
     )
 

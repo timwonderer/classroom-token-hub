@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| MAP-UI-002 | 0.2 | 2026-07-25 | 0.1 | Informative |
+| MAP-UI-002 | 0.3 | 2026-12-26 | 0.2 | Informative |
 
 ---
 
@@ -36,7 +36,7 @@ Authority order:
 2. `DOM-IDEN-006_CANONICAL_CONTEXT_RESOLUTION.md`
 3. `INV-ARC-015_TEMPORAL_MODEL_AND_BOUNDARY_ENFORCEMENT.md`
 4. `INV-ARC-020_ACCESSIBILITY_REQUIREMENTS_AND_TEMPLATE_CONTRACT.md`
-5. `SOP-DEV-002_CANONICAL_DOMAIN_RECONSTRUCTION_WORKFLOW.md`
+5. `SOP-DEV-002_CANONICAL_DOMAIN_CONSTRUCTION_AND_RECONSTRUCTION_WORKFLOW.md`
 6. `MAP-UI-001_TEMPLATE_TO_FEAT_WIRING_MAP.md`
 
 ---
@@ -370,7 +370,7 @@ Do not introduce global view-model abstractions for pages not yet being rewired.
 
 ## XIV. Recommended Pattern for New Domains
 
-When reconstructing a new domain using SOP-DEV-002:
+When constructing or reconstructing a domain using SOP-DEV-002:
 
 1. **Phase 5 (Read Models):** Define immutable view model dataclasses as described in this section
 2. **Implement builders** following the Obligations pattern:

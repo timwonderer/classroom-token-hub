@@ -20,3 +20,4 @@ e6f0a4b8c2d5  # e6f0a4b8c2d5_hall_pass_requester_owns_row.py: downgrade refuses 
 fa23d9ce07a1  # local WebAuthn cutover deliberately retires legacy credential authority
 
 b4d9e2f7a1c6  # collective_goal_events: downgrade refuses once any outcome is recorded (it cannot be rederived)
+162fb79a0fc3  # Support publication and status normalization: predecessor code can mutate terminal tickets

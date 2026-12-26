@@ -40,6 +40,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.feats.support_lifecycle import latest_transition_id
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.feats.class_configuration import configure_insurance_definition
@@ -385,7 +386,7 @@ def _find_or_create_issue(app, client) -> int:
     if issue.escalated_at is None:
         response = client.post(
             f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate",
-            data={
+            data={"transition_id": str(latest_transition_id(issue)),
                 "escalation_reason": "Group D accessibility fixture: escalated so sysadmin.view_issue has a real row.",
                 "diagnostic_note": "",
             },

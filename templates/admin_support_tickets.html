@@ -22,7 +22,7 @@
 
 {% call help.topic('sup-privacy', 'shield_person', 'Privacy and ticket status') %}
 <p><strong>Leave student names out.</strong> You are identified by the IDs shown under the scope selector, which is all support needs — no student information travels with the ticket.</p>
-<p class="mb-0 text-muted">My Tickets shows status. <em>Teacher review</em> means it is back with you; <em>escalated</em> means it has reached the developers.</p>
+<p class="mb-0 text-muted">Open a ticket in My Tickets to see your report and any developer proposal. When a proposal is awaiting your review, accept and close the ticket or return it with a reason.</p>
 {% endcall %}
 {% endblock %}
 
@@ -106,12 +106,13 @@
                         <div class="list-group-item px-0">
                             <div class="d-flex justify-content-between align-items-start">
                                 <div>
-                                    <h3 class="h6 mb-1">{{ report.title }}</h3>
+                                    <h3 class="h6 mb-1"><a href="{{ url_for('admin.requester_ticket', issue_ref=report.ref) }}">{{ report.title }}</a></h3>
+                                    {% if report.awaiting_review %}<p>Developer resolution awaiting your review</p>{% endif %}
                                     <div class="small text-muted">
                                 {{ entry.class_label or 'Unknown Class' }} • Class reference: {{ entry.scope_class_id }}
                                     </div>
                                 </div>
-                                <span class="badge {% if report.status == 'OPEN' %}bg-primary{% elif report.status in ['TEACHER_REVIEW', 'TEACHER_FINAL_REVIEW'] %}bg-info{% elif report.status == 'CLOSED' %}bg-secondary{% elif report.status in ['ESCALATED_TO_DEV', 'DEV_RESOLVED'] %}bg-warning text-dark{% else %}bg-light text-dark{% endif %}">{{ report.status|replace('_', ' ')|title }}</span>
+                                <span class="badge bg-secondary">{{ report.status }}</span>
                             </div>
                             <div class="small text-muted mt-1">
                                 Submitted {{ report.submitted_at_display }}
@@ -121,6 +122,7 @@
                         </div>
                         {% endfor %}
                     </div>
+                    {% include "components/support/pagination.html" %}
                     {% else %}
                     <div class="text-center py-5">
                         <span class="material-symbols-outlined fs-1 text-muted" aria-hidden="true">inbox</span>

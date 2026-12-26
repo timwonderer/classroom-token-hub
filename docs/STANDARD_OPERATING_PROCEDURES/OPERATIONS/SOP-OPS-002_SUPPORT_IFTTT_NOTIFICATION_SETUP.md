@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-OPS-002 | 1.1 | 2026-11-04 | 1.0 | Normative |
+| SOP-OPS-002 | 1.2 | 2026-12-26 | 1.1 | Normative |
 
 ## I. Purpose
 
@@ -10,11 +10,11 @@ Define the operator procedure for configuring and validating lightweight IFTTT e
 
 ## II. Scope
 
-This procedure governs IFTTT applet setup, application environment configuration, delivery validation, and notification troubleshooting. It applies to direct teacher tickets and teacher escalation of student tickets.
+This procedure governs IFTTT applet setup, application environment configuration, delivery validation, and notification troubleshooting. Delivery applies to the initial direct teacher filing and a teacher’s initial escalation of a student ticket. Returning an existing ticket for another developer review does not send a filing notification.
 
 ## III. Authority Level
 
-Normative (Tier 2). Subordinate to `INV-CORE-000`, `INV-CORE-001`, `INV-ARC-000`, `INV-ARC-005`, `DOM-SUP-001` §XI, and `FEAT-SUP-001` v1.1.
+Normative (Tier 2). Subordinate to `INV-CORE-000`, `INV-CORE-001`, `INV-ARC-000`, `INV-ARC-005`, `DOM-SUP-001` §XI, and `FEAT-SUP-001` v1.2.
 
 The OPERATIONS placement assigns the setup procedure to operators. Support retains authority over ticket state, qualifying actions, and the external payload allow-list. This procedure creates no additional runtime authority or notification-state records.
 
@@ -25,7 +25,7 @@ The OPERATIONS placement assigns the setup procedure to operators. Support retai
 - [INV-ARC-000 — Execution Model](../../INVARIANT/ARCHITECTURE/INV-ARC-000_EXECUTION_MODEL.md)
 - [INV-ARC-005 — No PII Leakage in Execution Layer](../../INVARIANT/ARCHITECTURE/INV-ARC-005_NO_PII_LEAKAGE_IN_EXECUTION_LAYER.md)
 - [DOM-SUP-001 — Support Domain](../../DOMAIN/DOM-SUP-001_SUPPORT_DOMAIN.md), §XI
-- [FEAT-SUP-001 — Issue Submission and Escalation](../../FEATURE-EXECUTION/FEAT-SUP-001_ISSUE_SUBMISSION_AND_ESCALATION.md), v1.1
+- [FEAT-SUP-001 — Issue Submission and Escalation](../../FEATURE-EXECUTION/FEAT-SUP-001_ISSUE_SUBMISSION_AND_ESCALATION.md), v1.2
 - [SOP-DOC-000 — Documentation Standard](../SOP-DOC-000_DOCUMENTATION_STANDARD.md)
 - [SOP-DEP-002 — Production Release Runbook](../DEPLOYMENT/SOP-DEP-002_Production_Transition_Runbook.md)
 

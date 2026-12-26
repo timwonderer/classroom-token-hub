@@ -21,7 +21,7 @@ This map connects audited template surfaces to their route, context, FEAT, domai
 
 It is the canonical planning artifact for turning template audit findings into executable rewiring work. GitHub issues and project boards may track execution, but this document preserves the architectural evidence.
 
-This map is produced under `SOP-DEV-002_CANONICAL_DOMAIN_RECONSTRUCTION_WORKFLOW.md`.
+This map is produced under `SOP-DEV-002_CANONICAL_DOMAIN_CONSTRUCTION_AND_RECONSTRUCTION_WORKFLOW.md`.
 
 ---
 
@@ -43,7 +43,7 @@ Authority order:
 12. `FEAT-STOR-001_STORE_PURCHASE.md`
 13. `FEAT-STOR-002_ENTITLEMENT_LIFECYCLE_TRANSITION.md`
 14. `FEAT-STOR-003_INSURANCE_CLAIM_LIFECYCLE.md`
-15. `SOP-DEV-002_CANONICAL_DOMAIN_RECONSTRUCTION_WORKFLOW.md`
+15. `SOP-DEV-002_CANONICAL_DOMAIN_CONSTRUCTION_AND_RECONSTRUCTION_WORKFLOW.md`
 16. `MAP-UI-002_REQUEST_CONTEXT_AND_VIEW_MODEL_PIPELINE.md`
 
 Audit inputs **(archived — historical evidence, not current authority)**:

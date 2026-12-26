@@ -70,7 +70,7 @@ govern wording where a term would create a barrier.
 - **[Canonical Temporal Resolver](SPEC/SPEC-TIME-001_CANONICAL_TEMPORAL_RESOLVER.md)** — normative build spec for SLE/CLE temporal authority, primitives, elapsed-duration evaluation, and browser display timezone
 - **[Display Metadata Resolver](SPEC/SPEC-DISPLAY-001_DISPLAY_IDENTITY_METADATA_RESOLVER.md)** — normative build spec for display-only identity, class, and page-context metadata derived from canonical context
 - **[Canonical Schema Definition](DOMAIN/DOM-CORE-002_CANONICAL_SCHEMA_DEFINITION.md)** — Runtime schema, table ownership, and structural constraints
-- **[Canonical Domain Reconstruction Workflow](STANDARD_OPERATING_PROCEDURES/DEVOPS/SOP-DEV-002_CANONICAL_DOMAIN_RECONSTRUCTION_WORKFLOW.md)** — Repeatable truth-to-interface workflow for rebuilding domains and rewiring surfaces
+- **[Canonical Domain Construction and Reconstruction Workflow](STANDARD_OPERATING_PROCEDURES/DEVOPS/SOP-DEV-002_CANONICAL_DOMAIN_CONSTRUCTION_AND_RECONSTRUCTION_WORKFLOW.md)** — Repeatable truth-to-interface workflow for building new domains, rebuilding existing ones, and connecting their surfaces
 - **[Template to FEAT Wiring Map](MAP/MAP-UI-001_TEMPLATE_TO_FEAT_WIRING_MAP.md)** — Template audit findings mapped to route, context, FEAT, domain, persistence, and read-model obligations
 - **[Request Context and View Model Pipeline](MAP/MAP-UI-002_REQUEST_CONTEXT_AND_VIEW_MODEL_PIPELINE.md)** — Four-question request pipeline for authority, time, display metadata, and page view models
 - **[Documentation Standard](STANDARD_OPERATING_PROCEDURES/SOP-DOC-000_DOCUMENTATION_STANDARD.md)** — Tier classification, taxonomy, naming, authoring rules

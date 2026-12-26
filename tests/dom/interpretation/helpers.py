@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from tests.helpers.ledger import record_ledger_fixture
+from app.feats.support_lifecycle import latest_transition_id
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import IdentityProfile, Issue, IssueCategory, Seat, Transaction, TransactionStatus
@@ -298,7 +299,7 @@ def sysadmin_escalated_issue_state(client, app):
     login_teacher(client, classroom)
     response = client.post(
         f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate",
-        data={"escalation_reason": "Reproducible bug"},
+        data={"transition_id": str(latest_transition_id(issue)), "escalation_reason": "Reproducible bug"},
     )
     assert response.status_code == 302
     db.session.refresh(issue)

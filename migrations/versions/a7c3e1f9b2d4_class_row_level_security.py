@@ -13,13 +13,13 @@ runtime role, which owns nothing, always is. Policies name no role, so the same
 revision serves production and self-hosting.
 
 Revision ID: a7c3e1f9b2d4
-Revises: b4d9e2f7a1c6
+Revises: 162fb79a0fc3
 """
 import sqlalchemy as sa
 from alembic import op
 
 revision = "a7c3e1f9b2d4"
-down_revision = "b4d9e2f7a1c6"
+down_revision = "162fb79a0fc3"
 branch_labels = None
 depends_on = None
 

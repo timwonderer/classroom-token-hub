@@ -13,6 +13,7 @@ import pytest
 from flask import Flask, g
 from sqlalchemy import event, select, text
 
+from app.feats.support_lifecycle import latest_transition_id
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import Issue
@@ -102,7 +103,7 @@ def test_teacher_filing_sends_only_allowlisted_values_after_durable_commit(clien
     # Escalating an already filed teacher ticket is not a new student escalation.
     client.post(
         f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate",
-        data={"escalation_reason": "Teacher follow-up"},
+        data={"transition_id": str(latest_transition_id(issue)), "escalation_reason": "Teacher follow-up"},
     )
     assert len(webhook) == 1
 
@@ -115,7 +116,8 @@ def test_student_filing_is_silent_escalation_notifies_once(client, monkeypatch, 
     assert webhook == []
     login_teacher(client, classroom)
     path = f"/admin/issues/{make_opaque_ref('issue', issue_id)}/escalate"
-    response = client.post(path, data={"escalation_reason": "Private reason", "share_class_name": "on"})
+    transition_id = str(latest_transition_id(issue))
+    response = client.post(path, data={"transition_id": transition_id, "escalation_reason": "Private reason", "share_class_name": "on"})
     assert response.status_code == 302
     assert len(webhook) == 1
     assert webhook[0]["value1"] == "Student support ticket escalated by teacher"
@@ -131,7 +133,7 @@ def test_refused_escalation_does_not_notify(client, monkeypatch, webhook):
     issue = _submit_issue(classroom, student)
     login_teacher(client, classroom)
     _enable(client.application, monkeypatch)
-    response = client.post(f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate", data={})
+    response = client.post(f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate", data={"transition_id": str(latest_transition_id(issue)),})
     assert response.status_code == 302
     assert webhook == []
     assert issue.status == Issue.STATUS_OPEN
@@ -256,7 +258,9 @@ def test_unconfigured_integration_schedules_nothing(delivery_app):
 def test_concurrent_student_escalations_emit_one_notification(client, monkeypatch, webhook):
     app = client.application
     classroom, student = initialize_support_student("chemistry_p1", client, app)
-    issue_id = _submit_issue(classroom, student).id
+    issue = _submit_issue(classroom, student)
+    issue_id = issue.id
+    transition_id = str(latest_transition_id(issue))
     login_teacher(client, classroom)
     _enable(app, monkeypatch)
     path = f"/admin/issues/{make_opaque_ref('issue', issue_id)}/escalate"
@@ -281,7 +285,7 @@ def test_concurrent_student_escalations_emit_one_notification(client, monkeypatc
     def post():
         worker = app.test_client()
         worker.set_cookie(cookie_name, cookie)
-        return worker.post(path, data={"escalation_reason": "Concurrent synthetic escalation"}).status_code
+        return worker.post(path, data={"transition_id": transition_id, "escalation_reason": "Concurrent synthetic escalation"}).status_code
 
     monkeypatch.setattr(notifications, "schedule_support_notification", pause_first)
     engine = db.engine
@@ -304,7 +308,8 @@ def test_concurrent_student_escalations_emit_one_notification(client, monkeypatc
                     Event().wait(.01)
             finally:
                 release.set()
-            assert first.result(timeout=15) == second.result(timeout=15) == 302
+            assert first.result(timeout=15) == 302
+            assert second.result(timeout=15) == 409
     finally:
         release.set()
         event.remove(engine, "before_cursor_execute", capture_second)

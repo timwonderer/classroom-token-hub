@@ -1,0 +1,14 @@
+<div class="mb-3">
+    <h3 class="h6 text-muted mb-2">{{ submission_label }}</h3>
+    <div class="bg-light p-3 rounded">
+        <p class="mb-0">{{ submission_description }}</p>
+    </div>
+</div>
+{% if submission_expected_outcome %}
+<div class="mb-3">
+    <h3 class="h6 text-muted mb-2">Expected outcome</h3>
+    <div class="bg-light p-3 rounded">
+        <p class="mb-0">{{ submission_expected_outcome }}</p>
+    </div>
+</div>
+{% endif %}

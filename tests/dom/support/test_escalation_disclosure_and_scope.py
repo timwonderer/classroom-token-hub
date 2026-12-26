@@ -22,6 +22,7 @@ from __future__ import annotations
 import pytest
 
 from app import db
+from app.feats.support_lifecycle import latest_transition_id
 from app.access.scope_factory import AccessScopeDenied, resolve_scope
 from app.feats.base import FEATContext
 from app.models import ClassEconomy, Issue, IssueCategory, Seat
@@ -168,7 +169,7 @@ def test_DOM_SUP_001__escalation_stamps_reviewer_public_id(client):
     login_teacher(client, classroom)
     response = client.post(
         f"/admin/issues/{make_opaque_ref('issue', issue_id)}/escalate",
-        data={"escalation_reason": "Needs developer diagnosis."},
+        data={"transition_id": str(latest_transition_id(issue)), "escalation_reason": "Needs developer diagnosis."},
         follow_redirects=False,
     )
     assert response.status_code == 302

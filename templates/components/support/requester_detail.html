@@ -1,0 +1,18 @@
+<div class="card shadow-sm mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h2 class="h4 mb-0">Ticket details</h2>
+        <span class="badge bg-secondary">{{ ticket.status }}</span>
+    </div>
+    <div class="card-body">
+        {% set submission_label = 'Your submission' %}
+        {% set submission_description = ticket.description %}
+        {% set submission_expected_outcome = ticket.expected_outcome %}
+        {% include "components/support/submission.html" %}
+        {% if ticket.resolution %}
+        <h2 class="h5">Resolution</h2>
+        <p>{{ ticket.resolution }}</p>
+        {% elif ticket.awaiting_review or ticket.closed %}
+        <p>No requester-facing resolution is available.</p>
+        {% endif %}
+    </div>
+</div>

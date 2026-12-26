@@ -44,24 +44,19 @@ The form gives you its own advice, which is good advice: be specific about what 
 
 ## Following your report
 
-**My Issues** lists everything you have submitted, newest first, with the issue type, a status badge, the first part of what you wrote, and when you sent it. A **Related record** badge means it was filed against a specific transaction.
-
-There are six statuses:
+**My Issues** lists your retained reports for the active class, newest first. Open a ticket to read your original report and any resolution your teacher chose to share. Use the page links for older reports.
 
 | Status | What it means |
 | --- | --- |
-| **Submitted** | Filed. Your teacher has not opened it yet. |
-| **Teacher Review** | Your teacher is looking at it. |
-| **Escalated to Developer** | Your teacher could not fix it and sent it on to the people who build the app. |
-| **Developer Fix Applied - Teacher Review Required** | The app was fixed. Your teacher is checking the result. |
-| **Teacher Final Review** | Nearly done — your teacher is closing it out. |
-| **Closed** | Finished. |
+| **Submitted** | Your report has been filed. |
+| **Under review** | Your report is being reviewed. |
+| **Closed** | Your teacher has finished reviewing your report. You can still open it while it is retained. |
 
 Before you file anything the tab reads *You haven't submitted any issues yet.*
 
 ## Important notes
 
-Check your report before submitting. You cannot edit or delete it afterward. Never include your PIN or passphrase.
+Submitting a report does not earn a reward or change your balance. Check your report before submitting. You cannot edit or delete it afterward. Never include your PIN or passphrase.
 
 ## Related guides
 

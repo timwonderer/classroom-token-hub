@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-OPS-004 | 1.10 | 2026-12-22 | 1.9 | Normative |
+| SPEC-OPS-004 | 1.11 | 2026-12-26 | 1.10 | Normative |
 
 > [!NOTE]
 > Renumbered from `SPEC-OPS-003` on 2026-09-06. This document and
@@ -92,7 +92,7 @@ Routes outside this set are reachable by direct URL only and MUST NOT be treated
 A pure read (`INV-ARC-007`). It reports:
 
 - teacher account count, seat count with student role, and sysadmin count;
-- open ticket count, defined as open teacher-submitted tickets plus tickets escalated to developer review that are not yet resolved. Only tickets visible under §6.3 are counted;
+- actionable developer ticket count under §6.3;
 - the sysadmin roster, rendered as display view objects rather than raw models.
 
 The dashboard is display-only. It exposes no account administration action.
@@ -106,23 +106,30 @@ The console sees a ticket only when one of the following holds:
 - **Teacher-submitted.** The ticket's `actor_public_id` is a teacher seat in the ticket's own class. A teacher's direct report is addressed to system support from submission (DOM-SUP-001 §X).
 - **Escalated.** The class-owning teacher escalated it (`escalated_at` is set). It stays visible after it leaves `ESCALATED_TO_DEV`.
 
-A student ticket its teacher has not escalated is not visible. This includes one the teacher closed without escalating. DOM-SUP-001 §VIII assigns every transition before escalation to the teacher or the system, and FEAT-SUP-001 makes escalation the act that grants system support access. The ticket's category and `issue_type` play no part: a student's general ticket is still a student ticket. The correlation pack plays no part either. It records the same authorship, but correlation evidence grants no ticket access.
+A student ticket its teacher has not escalated is not visible. This includes one the teacher closed without escalating. DOM-SUP-001 §VIII assigns adjudication and escalation to the class-owning teacher, and FEAT-SUP-001 makes escalation the act that grants system support access. The ticket's category and `issue_type` play no part: a student's general ticket is still a student ticket. The correlation pack plays no part either. It records the same authorship, but correlation evidence grants no ticket access.
 
 Every console read of `issues` applies this rule first: lists, counts, per-status tallies, the detail page, the reporter's ticket count, and every mutation. The rule is one server-side predicate, `app/services/support_operator_access.py`. A ticket outside it answers with the same 404 as a reference to a ticket that does not exist.
 
-#### Tabs
+#### Queue and history
 
-Two tabs over the single `Issue` record type:
+The teacher-ticket and escalated-student tabs default to actionable developer
+work. This includes direct teacher tickets in `OPEN`, and visible tickets in
+`ESCALATED_TO_DEV`, including returns to the developer. Each tab offers access
+to retained history. Tickets awaiting teacher adjudication and closed tickets
+are outside the actionable queue.
 
-- **Teacher issues**: visible teacher-submitted tickets, filterable by status. Per-status counts come from the same set.
-- **Escalated issues**: escalated tickets in a developer-review state, partitioned into pending, in review, and resolved.
-
-Issues are addressed by opaque reference, never by primary key, in both URLs and templates. Detail, update, start-review, and resolve actions operate on a single issue resolved from that reference.
+Issues use opaque references in URLs and templates. Operator visibility and
+diagnostic disclosure apply to both work and history.
 
 #### Actions
 
-- The **update** form (`OPEN`, `DEV_RESOLVED`, `CLOSED`, plus operator notes) acts only on a teacher-submitted ticket that has not been escalated.
-- On an escalated ticket, the console's only transition is `ESCALATED_TO_DEV` → `DEV_RESOLVED`, recorded through the resolve action, which moves no money (DOM-SUP-001 §VIII). The teacher closes the ticket.
+Under FEAT-SUP-001, the console's proposal command advances actionable tickets
+to `DEV_RESOLVED` and records the new developer proposal. The command locks the
+issue and checks the form's expected transition before writing the proposal and
+history atomically. It moves no money. The authorized teacher can adjudicate
+or return the ticket under DOM-SUP-001 §VIII. Closed tickets expose no mutation
+controls and refuse operator writes. Proposal history and return reasons remain
+within the authorized operator and adjudicating teacher views.
 
 Issue records carry `actor_public_id` and `class_public_id`. The console reads across tenants by design — it is the one surface exempt from class scoping — and therefore MUST NOT surface identifying student or teacher data beyond those opaque references.
 
@@ -151,7 +158,7 @@ The console MUST NOT mutate classroom domain truth. Specifically it does not cre
 - obligations, entitlements, attendance facts, or store catalog entries;
 - teacher or student accounts.
 
-Permitted mutations are confined to Operations-owned records: issue status and reviewer annotation on tickets visible under §6.3 and only by the transitions §6.3 allows, and the operator's own passkey credentials.
+Permitted mutations are the Support-owned proposal command in §6.3 under FEAT-SUP-001 and the operator's own passkey credentials under the applicable Identity FEATs.
 
 Any capability that would reach into class state — deleting a class period, deleting a teacher account, adjusting a student balance, broadcasting to classroom dashboards — is outside this specification and MUST NOT be added to the console without a domain-owning FEAT and an amendment here.
 

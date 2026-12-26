@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import pytest
 
+from app.feats.support_lifecycle import latest_transition_id
 from app.feats.base import FEATContext
 from app.models import Issue, IssueCategory
 from app.utils.opaque_refs import make_opaque_ref
@@ -242,7 +243,7 @@ def test_no_axe_violations_on_sysadmin_pages_with_tickets(app, client, wcag_live
     ref = make_opaque_ref("issue", issue.id)
     response = client.post(
         f"/admin/issues/{ref}/escalate",
-        data={"escalation_reason": "Needs developer investigation", "share_class_name": "on"},
+        data={"transition_id": str(latest_transition_id(issue)), "escalation_reason": "Needs developer investigation", "share_class_name": "on"},
     )
     assert response.status_code == 302
     response = client.post("/admin/help-support", data={

@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from app.feats.support_lifecycle import latest_transition_id
 from app.extensions import db
 from app.services.ledger_provenance_query_service import get_exact_reversal
 from app.feats.base import FEATContext
@@ -54,7 +55,7 @@ def test_DOM_SUP_001__issue_reverse_transaction_creates_reversal_for_unused_purc
 
     response = client.post(
         f"/admin/issues/{issue_ref}/resolve",
-        data={"action_type": "reverse_transaction", "teacher_notes": "Valid request"},
+        data={"transition_id": str(latest_transition_id(issue)), "action_type": "reverse_transaction", "teacher_notes": "Valid request"},
         follow_redirects=False,
     )
     assert response.status_code == 302
@@ -85,7 +86,7 @@ def test_SPEC_OPS_001__issue_reversal_matches_the_banking_reverse(client, app):
 
     response = client.post(
         f"/admin/issues/{make_opaque_ref('issue', issue.id)}/resolve",
-        data={"action_type": "reverse_transaction"},
+        data={"transition_id": str(latest_transition_id(issue)), "action_type": "reverse_transaction"},
         follow_redirects=False,
     )
     assert response.status_code == 302
@@ -110,7 +111,7 @@ def test_DOM_SUP_001__refund_and_keep_the_item_is_refused(client, app):
 
     response = client.post(
         f"/admin/issues/{make_opaque_ref('issue', issue.id)}/resolve",
-        data={"action_type": "refund_transaction"},
+        data={"transition_id": str(latest_transition_id(issue)), "action_type": "refund_transaction"},
         follow_redirects=True,
     )
     assert "Please select a valid resolution action." in response.get_data(as_text=True)
@@ -146,7 +147,7 @@ def test_DOM_SUP_001__issue_reverse_transaction_rejects_scope_mismatch(client, a
 
     response = client.post(
         f"/admin/issues/{issue_ref}/resolve",
-        data={"action_type": "reverse_transaction", "teacher_notes": "Attempt mismatch"},
+        data={"transition_id": str(latest_transition_id(issue)), "action_type": "reverse_transaction", "teacher_notes": "Attempt mismatch"},
         follow_redirects=False,
     )
     assert response.status_code == 302
@@ -188,7 +189,7 @@ def test_SPEC_OPS_001__payroll_cannot_be_reversed_or_refunded_from_an_issue(clie
     for action in ("refund_transaction", "reverse_transaction"):
         response = client.post(
             f"/admin/issues/{issue_ref}/resolve",
-            data={"action_type": action},
+            data={"transition_id": str(latest_transition_id(issue)), "action_type": action},
             follow_redirects=False,
         )
         assert response.status_code == 302
@@ -220,12 +221,13 @@ def test_DOM_SUP_001__used_item_cannot_be_reversed_or_refunded(client, app):
     issue_ref = make_opaque_ref("issue", issue.id)
 
     assert 'value="reverse_transaction"' not in client.get(f"/admin/issues/{issue_ref}").get_data(as_text=True)
-    response = client.post(
-        f"/admin/issues/{issue_ref}/resolve",
-        data={"action_type": "refund_transaction"},
-        follow_redirects=False,
-    )
-    assert response.status_code == 302
+    for action in ("reverse_transaction", "refund_transaction"):
+        response = client.post(
+            f"/admin/issues/{issue_ref}/resolve",
+            data={"transition_id": str(latest_transition_id(issue)), "action_type": action},
+            follow_redirects=False,
+        )
+        assert response.status_code == 302
 
     db.session.refresh(tx)
     assert tx.reversal_transaction_id is None

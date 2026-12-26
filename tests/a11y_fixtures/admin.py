@@ -286,6 +286,9 @@ def _view_issue(issue: dict, purchase_resolution=None):
         return {
             **admin_layout(current_page="issues"), "page_title": f"Issue #{issue['id']}", "issue": issue,
             "purchase_resolution": purchase_resolution, "issue_ref": "issue-ref-a11y-42",
+            "transition_id": 7, "current_proposal": "The duplicate charge was corrected.",
+            "student_issues_needing_attention": 1,
+            "proposal_history": [],
         }
     return build
 
@@ -425,3 +428,25 @@ for _tab in ("overview", "transactions", "items", "attendance", "housing", "payr
 for _tab in ("overview", "attendance", "payroll", "settings"):
     register("student_detail.html", f"new-student-{_tab}-tab", lambda: _detail_context(populated=False),
              path="/admin/student/1", actor="teacher", interact=() if _tab == "overview" else (f"#{_tab}-tab",))
+
+register("admin_view_issue.html", "final-review-publication", _view_issue(
+    _issue("TEACHER_FINAL_REVIEW", teacher_resolution="Manual Adjustment")),
+    path="/admin/issues/issue-ref-a11y-42", actor="teacher")
+
+
+def _requester_ticket_review():
+    return {
+        **admin_layout(current_page="help"),
+        "ticket": {
+            "ref": "issue-ref-a11y-42", "title": "Export support",
+            "description": "The export was empty.", "expected_outcome": "Download the report.",
+            "status": "Under review", "resolution": "The export now includes rows.",
+            "closed": False, "awaiting_review": True,
+        },
+        "adjudication": True, "transition_id": 7,
+        "proposal_history": [{"proposal": "The export now includes rows."}],
+    }
+
+
+register("admin_requester_ticket.html", "adjudication", _requester_ticket_review,
+         path="/admin/help-support/tickets/issue-ref-a11y-42/review", actor="teacher")

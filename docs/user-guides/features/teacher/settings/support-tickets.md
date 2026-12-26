@@ -34,11 +34,11 @@ You get a confirmation that the ticket went to system administration, and the pa
 
 ## Reading My Tickets
 
-**My Tickets** shows your most recent 20, newest first, filtered to your active class seat. Switching classes changes the list.
+**My Tickets** shows retained tickets for your active class seat, newest first. Use the page links to find older tickets. Open a ticket to read your submission, its status, and the developer's resolution when available.
 
-Each entry shows the title you gave it, the saved class label and class reference, the submitted date, the category, the first 220 characters of your description, and a status badge.
+Tickets show **Submitted**, **Under review**, or **Closed**. When a developer resolution is awaiting your review, open it and choose **Accept and close** or **Return to developer**. If you return it, explain what still needs investigation. The same ticket goes back to the developer.
 
-The statuses a ticket moves through are **Open**, **Teacher review**, **Escalated to dev**, **Dev resolved**, **Teacher final review**, and **Closed**. See the caution below about how they are displayed.
+Closing a ticket ends its review. You can still open it from My Tickets while it is retained. File a new ticket if a new concern comes up after closure.
 
 ## Important notes
 
@@ -47,9 +47,7 @@ The statuses a ticket moves through are **Open**, **Teacher review**, **Escalate
 > [!CAUTION]
 > **An exact resubmission only creates one ticket.** If the form submits twice with every field identical — a double-click, or a browser retry after a slow connection — only one ticket is created. Changing anything, including just the description, makes it a new ticket even if you reuse the same title.
 
-**The status badge's colour tracks the status**, and the wording is spaced out and capitalised (an escalated ticket reads *Escalated To Dev*, not a raw database value).
 
-**There are no replies on this page.** My Tickets shows what you sent and where it has got to, not any response. Support replies arrive by whatever contact route your account is set up with.
 
 ## Related guides
 

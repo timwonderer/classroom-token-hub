@@ -2431,6 +2431,9 @@ class Issue(db.Model):
     sysadmin_notes = db.Column(db.Text, nullable=True)  # Separate from student content, visible to teacher only
     sysadmin_resolved_at = db.Column(db.DateTime(timezone=True), nullable=True)
 
+    developer_requester_resolution = db.Column(db.Text, nullable=True)
+    student_facing_resolution = db.Column(db.Text, nullable=True)
+
     # Closure
     closed_at = db.Column(db.DateTime(timezone=True), nullable=True)
     closed_by_type = db.Column(db.String(20), nullable=True)  # 'reviewer', 'sysadmin', 'system'
@@ -2532,6 +2535,7 @@ class IssueStatusHistory(db.Model):
     changed_by_type = db.Column(db.String(20), nullable=False)  # 'student', 'teacher', 'sysadmin', 'system'
     changed_by_public_id = db.Column(db.String(64), nullable=True)  # actor_public_id of who made the change
     notes = db.Column(db.Text, nullable=True)
+    developer_proposal = db.Column(db.Text, nullable=True)
 
     def __repr__(self):
         return f'<IssueStatusHistory Issue#{self.issue_id}: {self.previous_status} → {self.new_status}>'

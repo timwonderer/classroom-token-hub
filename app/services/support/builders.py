@@ -8,6 +8,8 @@ presentation-ready text, localized through the canonical temporal resolver
 
 from __future__ import annotations
 
+from app.models import Issue
+from app.utils.opaque_refs import make_opaque_ref
 from app.utils.temporal_display import format_date, format_timestamp
 from app.services import obligations_service
 from types import SimpleNamespace
@@ -87,12 +89,36 @@ def build_status_history_view(ctx, history):
     }
 
 
+def requester_view(issue, role):
+    status = Issue.LEGACY_TO_CANONICAL_STATUS.get(issue.status, issue.status)
+    return {
+        "ref": make_opaque_ref("issue", issue.id),
+        "title": issue.title,
+        "description": issue.student_explanation,
+        "expected_outcome": issue.student_expected_outcome,
+        "status": {Issue.STATUS_OPEN: "Submitted", Issue.STATUS_CLOSED: "Closed"}.get(status, "Under review"),
+        "resolution": issue.developer_requester_resolution if role == "teacher" else issue.student_facing_resolution,
+        "awaiting_review": role == "teacher" and issue.status == Issue.STATUS_DEV_RESOLVED,
+        "closed": status == Issue.STATUS_CLOSED,
+    }
+
+
+def build_proposal_history(issue):
+    """Project developer proposals and return reasons for an adjudication or operator view."""
+    history = []
+    for entry in issue.status_history:
+        if entry.developer_proposal:
+            history.append({"proposal": entry.developer_proposal})
+        elif entry.previous_status == Issue.STATUS_DEV_RESOLVED and entry.new_status == Issue.STATUS_ESCALATED_TO_DEV:
+            history.append({"return_reason": entry.notes})
+    return history
+
+
 def build_teacher_support_report_views(ctx, issues):
     """The teacher's own tickets, with captured class context (never refreshed)."""
     return [{
         'report': {
-            'title': issue.title or 'Support Ticket',
-            'status': issue.status,
+            **requester_view(issue, 'teacher'),
             'submitted_at_display': format_timestamp(ctx, issue.submitted_at),
             'report_type': issue.issue_type,
         },

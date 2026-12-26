@@ -114,7 +114,7 @@
                     </a>
                     {% endif %}
                     <a href="{{ url_for('student.help_support') }}"
-                        class="{% if request.endpoint in ['student.help_support', 'student.submit_general_issue', 'student.report_transaction_issue', 'student.report_attendance_session_issue'] %}active{% endif %}" {% if request.endpoint in ['student.help_support', 'student.submit_general_issue', 'student.report_transaction_issue', 'student.report_attendance_session_issue'] %}aria-current="page"{% endif %}>
+                        class="{% if request.endpoint in ['student.help_support', 'student.requester_ticket', 'student.submit_general_issue', 'student.report_transaction_issue', 'student.report_attendance_session_issue'] %}active{% endif %}" {% if request.endpoint in ['student.help_support', 'student.requester_ticket', 'student.submit_general_issue', 'student.report_transaction_issue', 'student.report_attendance_session_issue'] %}aria-current="page"{% endif %}>
                         <span class="material-symbols-outlined" aria-hidden="true">support_agent</span> Help &amp; Support
                     </a>
                 </nav>
@@ -181,6 +181,7 @@
                     'student.view_policy': 'user-guides/features/student/bills/insurance-coverage',
                     'student.file_claim': 'user-guides/features/student/bills/insurance-claims',
                     'student.help_support': 'user-guides/features/student/support/help-center',
+                    'student.requester_ticket': 'user-guides/features/student/support/report-issues',
                     'student.submit_general_issue': 'user-guides/features/student/support/report-issues',
                     'student.claim_account': 'user-guides/features/student/account/join-class',
                     'student.add_class': 'user-guides/features/student/account/join-class',

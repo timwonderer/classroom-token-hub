@@ -150,3 +150,19 @@ register("student_view_policy.html", "current-with-claims", _view_policy(premium
 ]), path="/student/insurance/policy/policy-a11y-1", actor="student")
 register("student_view_policy.html", "premium-overdue-no-claims", _view_policy(premiums_current=False, claims=[]),
          path="/student/insurance/policy/policy-a11y-1", actor="student")
+
+def _closed_requester_ticket():
+    return {
+        **student_layout(current_page="help"),
+        "page_title": "Store purchase",
+        "ticket": {
+            "title": "Store purchase", "description": "The purchase appeared twice.",
+            "expected_outcome": "Correct the duplicate.", "status": "Closed",
+            "resolution": "Your teacher corrected the duplicate purchase.",
+            "closed": True, "awaiting_review": False,
+        },
+    }
+
+
+register("student_requester_ticket.html", "closed-with-resolution", _closed_requester_ticket,
+         path="/student/help-support/tickets/issue-ref-a11y-42", actor="student")

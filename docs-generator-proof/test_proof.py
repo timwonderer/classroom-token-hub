@@ -209,3 +209,14 @@ def test_document_ids_sort_by_number_and_then_appendix_suffix():
     assert [p.name.split('_')[0] for p in sorted(paths, key=document_order)] == [
         'DOM-POL-001', 'DOM-POL-001A', 'DOM-POL-002', 'DOM-POL-010',
     ]
+
+
+@requires_built_site
+def test_a_renamed_document_redirects_to_its_new_page():
+    """An ordinary alias leads to the renamed document and never shows the suspended-installation notice."""
+    folder = SITE / 'public/STANDARD_OPERATING_PROCEDURES/DEVOPS'
+    new = 'SOP-DEV-002_CANONICAL_DOMAIN_CONSTRUCTION_AND_RECONSTRUCTION_WORKFLOW'
+    redirect = (folder / 'SOP-DEV-002_CANONICAL_DOMAIN_RECONSTRUCTION_WORKFLOW/index.html').read_text()
+    assert f'content="0; url=https://classroomtokenhub.com/docs/STANDARD_OPERATING_PROCEDURES/DEVOPS/{new}/"' in redirect
+    assert (folder / new / 'index.html').is_file()
+    assert 'suspended' not in redirect
