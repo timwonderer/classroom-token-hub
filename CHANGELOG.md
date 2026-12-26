@@ -9,6 +9,16 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Added
+- <!-- notes: new -->
+
+  **Read and close support tickets.** Teachers and students can open their
+  retained tickets, including closed ones. Teachers can accept a developer
+  proposal or return it for review, and choose what explanation to share when
+  closing a student ticket. The Classroom menu shows how many student issues
+  need teacher attention in the selected class. Ticket links, labeled decision
+  controls, and requester status text make the workflow available without
+  relying on badge color.
+
 - <!-- notes: internal -->
 
   **Governing documents for v2 Jobs.** New `DOM-JOB-001` and `FEAT-JOB-001` define
@@ -16,6 +26,12 @@ and this project follows semantic versioning principles.
   Class Configuration, Operations, Economic Engine, Interpretation and portability
   contracts. Documentation only: Jobs is not implemented and nothing changes for
   teachers or students.
+
+### Fixed
+- <!-- notes: fixed -->
+
+  Enforce the Store-only reversal rule at the Ledger boundary for Support
+  tickets and remove the obsolete student bug-reward promise.
 
 ## [2.9.1] - 2026-12-26 — Reversal rules and class goals
 

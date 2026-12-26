@@ -39,11 +39,24 @@ FEAT contracts in `docs/FEATURE-EXECUTION/`. When documents disagree, the higher
     pip install -r requirements-test.txt
     ```
 5.  **Configure your environment variables:**
-    Create a `.env` file. The **Quick start** section of `README.md` shows how to
-    generate the required keys (`SECRET_KEY`, `DATABASE_URL`, `ENCRYPTION_KEY`,
-    `PEPPER_KEY`, `AUDIT_HMAC_KEY`, `FLASK_ENV`) and lists the optional variables.
-    Add `TEST_DATABASE_URL` pointing at a separate PostgreSQL database if you intend
-    to run the tests (see [Running Tests](#running-tests)).
+    Create an empty local PostgreSQL development database and replace the example
+    connection details with its credentials. Use this command on a fresh checkout
+    with no existing `.env` file.
+
+    ```bash
+    cat > .env << EOF
+    SECRET_KEY=$(python3 -c "import secrets; print(secrets.token_hex(32))")
+    DATABASE_URL=postgresql://user:password@localhost:5432/classroom_economy
+    ENCRYPTION_KEY=$(python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+    PEPPER_KEY=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
+    AUDIT_HMAC_KEY=$(python3 -c "import secrets; print(secrets.token_hex(32))")
+    FLASK_ENV=development
+    EOF
+    ```
+
+    Set `TEST_DATABASE_URL` to a separate PostgreSQL database for testing.
+    See [Running Tests](#running-tests).
+
 6.  **Run the database migrations:**
     ```bash
     flask db upgrade
@@ -57,6 +70,33 @@ FEAT contracts in `docs/FEATURE-EXECUTION/`. When documents disagree, the higher
     ```bash
     flask run
     ```
+
+### Local configuration
+
+The six variables above are required at startup. The development server starts without student setup Redis and optional integrations. Before exercising student claim or
+recovery, configure the dedicated memory-only Redis described in
+[infra/student-setup/README.md](infra/student-setup/README.md) and set `STUDENT_SETUP_REDIS_URL`.
+For production, both Turnstile keys are also mandatory.
+
+To use a teacher or sysadmin account beyond the Security page, also set `PASSKEY_EXPECTED_ORIGIN` below: every teacher and sysadmin must enroll a passkey first, and without them enrollment is refused.
+
+| Variable | Purpose |
+| -------- | ------- |
+| `CONFIGURATION_EXPORT_KEY` | Dedicated random signing key for class configuration files and confirmations; unset disables transfers. Rotation immediately invalidates all outstanding files and confirmations; no fallback keys |
+| `TEST_DATABASE_URL` | PostgreSQL database that the test suite rebuilds |
+| `CSRF_SECRET_KEY` | A separate CSRF signing key (defaults to `SECRET_KEY`) |
+| `SECRET_KEY_FALLBACKS` | Previous secret keys, so a rotation doesn't sign everyone out |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile; both are required when `FLASK_ENV=production`. Local development can omit them |
+| `PASSKEY_EXPECTED_ORIGIN` | This installation's public origin (`https://host[:port]`); the passkey RP ID is its hostname. While it is missing or invalid, passkey sign-in and enrollment are refused (the rest of the application is unaffected). Self-hosting installs derive it from the manifest hostname |
+| `REDIS_URL`, `RATELIMIT_STORAGE_URI`, `DEV_ENABLE_RATELIMIT` | Rate-limit storage; rate limits are off in development unless `DEV_ENABLE_RATELIMIT=1` |
+| `STUDENT_SETUP_REDIS_URL` | Dedicated, non-persistent Redis for student account setup ([infra/student-setup/README.md](infra/student-setup/README.md)). Required: student claim and recovery setup refuse to run without it. Never point it at the rate-limit store |
+| `EXTERNAL_DOCS_BASE_URL`, `MARKETING_SITE_URL`, `STATUS_PAGE_URL`, `GRAFANA_URL` | External links |
+| `SUPPORT_IFTTT_EVENT`, `SUPPORT_IFTTT_KEY` | Optional support-ticket notification through IFTTT |
+| `LOGIN_NOTICE_PATH` | Optional path to a sign-in notice file |
+| `CTH_USER_GUIDES_DIR` | Serve the user guides from a separately published documentation artifact (SOP-DEP-003); unset, the checkout serves them |
+| `LOG_LEVEL`, `LOG_FORMAT`, `LOG_FILE` | Logging |
+
+Don't rotate `ENCRYPTION_KEY` or `PEPPER_KEY` casually. `ENCRYPTION_KEY` protects PII and TOTP secrets and needs a re-encryption to change. `PEPPER_KEY` keys the username digests, so rotation requires a deliberate lookup-digest migration and is not a password-hashing change. To run your own instance, start with [docs/self-hosting/](docs/self-hosting/README.md).
 
 ## Working with Database Migrations
 

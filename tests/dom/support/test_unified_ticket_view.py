@@ -19,6 +19,7 @@ Issue/correlation-pack data.
 """
 from __future__ import annotations
 
+from app.feats.support_lifecycle import latest_transition_id
 from app.extensions import db
 from app.models import Issue, IssueCategory
 from app.utils.issue_helpers import create_issue
@@ -72,11 +73,8 @@ def test_a_never_escalated_teacher_ticket_is_viewable_on_the_unified_route(clien
     response = client.get(f"/sysadmin/issues/{make_opaque_ref('issue', issue.id)}")
 
     assert response.status_code == 200
-    assert b"Update Ticket" in response.data, (
-        "an OPEN, never-escalated teacher ticket must show the direct update form, "
-        "not the escalation/bug-bounty form"
-    )
-    assert b"Record Technical Resolution" not in response.data
+    assert b"Record Technical Resolution" in response.data
+    assert b"Update Ticket" not in response.data
 
 
 def test_an_escalated_ticket_shows_the_resolution_form_not_the_update_form(client):
@@ -85,7 +83,7 @@ def test_an_escalated_ticket_shows_the_resolution_form_not_the_update_form(clien
     login_teacher(client, classroom)
     resp = client.post(
         f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate",
-        data={'escalation_reason': 'Needs developer investigation'},
+        data={"transition_id": str(latest_transition_id(issue)), 'escalation_reason': 'Needs developer investigation'},
     )
     assert resp.status_code == 302
 
@@ -97,22 +95,16 @@ def test_an_escalated_ticket_shows_the_resolution_form_not_the_update_form(clien
     assert b"Update Ticket" not in response.data
 
 
-def test_update_ticket_form_transitions_a_direct_lifecycle_ticket(client):
+def test_old_update_route_cannot_close_a_direct_teacher_ticket(client):
     issue = _submit_teacher_ticket(client)
-    issue_id = issue.id
     _sysadmin_client(client)
-
     response = client.post(
-        f"/sysadmin/issues/{make_opaque_ref('issue', issue_id)}/update",
+        f"/sysadmin/issues/{make_opaque_ref('issue', issue.id)}/update",
         data={"status": "CLOSED", "admin_notes": "Not reproducible."},
-        follow_redirects=True,
     )
-
-    assert response.status_code == 200
-    with client.application.app_context():
-        refreshed = db.session.get(Issue, issue_id)
-        assert refreshed.status == Issue.STATUS_CLOSED
-        assert refreshed.sysadmin_notes == "Not reproducible."
+    assert response.status_code == 404
+    db.session.refresh(issue)
+    assert issue.status == Issue.STATUS_OPEN
 
 
 def test_update_ticket_form_refuses_to_pull_an_escalated_ticket_out_of_workflow(client):
@@ -122,7 +114,7 @@ def test_update_ticket_form_refuses_to_pull_an_escalated_ticket_out_of_workflow(
     login_teacher(client, classroom)
     client.post(
         f"/admin/issues/{make_opaque_ref('issue', issue_id)}/escalate",
-        data={'escalation_reason': 'Needs developer investigation'},
+        data={"transition_id": str(latest_transition_id(issue)), 'escalation_reason': 'Needs developer investigation'},
     )
     _sysadmin_client(client)
 

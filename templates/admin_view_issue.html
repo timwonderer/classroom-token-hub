@@ -20,7 +20,7 @@
 {% endcall %}
 
 {% call help.topic('issue-record', 'history', 'Notes and the status record') %}
-<p><strong>Notes are internal.</strong> The denial reason is the part the student is owed, so write that one for them.</p>
+<p><strong>Notes are internal.</strong> The denial reason records your decision. Choose what to share with the student when you close the ticket.</p>
 <p class="mb-0 text-muted">Status History at the bottom is the record of who moved this ticket and when. Nothing is deleted from it.</p>
 {% endcall %}
 {% endblock %}
@@ -78,22 +78,10 @@
 
                     <hr>
 
-                    <!-- Student Explanation -->
-                    <div class="mb-3">
-                        <h3 class="h6 text-muted mb-2">Student's Explanation</h3>
-                        <div class="bg-light p-3 rounded">
-                            <p class="mb-0">{{ issue.student_explanation }}</p>
-                        </div>
-                    </div>
-
-                    {% if issue.student_expected_outcome %}
-                    <div class="mb-3">
-                        <h3 class="h6 text-muted mb-2">Expected Outcome</h3>
-                        <div class="bg-light p-3 rounded">
-                            <p class="mb-0">{{ issue.student_expected_outcome }}</p>
-                        </div>
-                    </div>
-                    {% endif %}
+                    {% set submission_label = "Student's explanation" %}
+                    {% set submission_description = issue.student_explanation %}
+                    {% set submission_expected_outcome = issue.student_expected_outcome %}
+                    {% include "components/support/submission.html" %}
 
                     <hr>
 
@@ -275,8 +263,20 @@
                     <p class="text-muted small mb-3">Choose how to handle this issue:</p>
 
                     <!-- Resolve Form -->
+                    {% if issue.status == 'DEV_RESOLVED' %}
+                    <h3 class="h6">Developer proposal</h3>
+                    {% if current_proposal %}<p>{{ current_proposal }}</p>{% else %}<p>No requester-facing developer resolution is available.</p>{% endif %}
+                    <form method="post" action="{{ url_for('admin.return_student_issue', issue_ref=issue_ref) }}" class="mb-3">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="transition_id" value="{{ transition_id }}">
+                        <label class="form-label" for="returnJustification">Reason for returning the ticket</label>
+                        <textarea class="form-control mb-2" id="returnJustification" name="justification" required></textarea>
+                        <button type="submit" class="btn btn-outline-primary">Return to developer</button>
+                    </form>
+                    {% endif %}
                     <form method="POST" action="{{ url_for('admin.resolve_issue', issue_ref=issue_ref) }}" id="resolveForm">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="transition_id" value="{{ transition_id }}">
 
                         <div class="mb-3">
                             <label class="form-label fw-bold" for="actionType">Resolution Action</label>
@@ -340,46 +340,24 @@
                     {% endif %}
                     <form method="POST" action="{{ url_for('admin.close_issue', issue_ref=issue_ref) }}">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="transition_id" value="{{ transition_id }}">
                         <div class="mb-3">
                             <label class="form-label fw-bold" for="resolutionSummary">Closure Summary <span class="text-danger">*</span></label>
                             <textarea class="form-control" id="resolutionSummary" name="resolution_summary" rows="3" required placeholder="Summarize the final classroom resolution for audit."></textarea>
                         </div>
+                        <label for="publication" class="form-label">Student-facing resolution</label>
+                        <select id="publication" name="publication" class="form-select mb-2">
+                            <option value="none">Close without disclosure</option>
+                            {% if current_proposal %}<option value="developer">Share developer resolution</option>{% endif %}
+                            <option value="teacher">Share teacher explanation</option>
+                        </select>
+                        {% if current_proposal %}<p>{{ current_proposal }}</p>{% endif %}
+                        <label class="form-label" for="studentResolution">Teacher explanation</label>
+                        <textarea class="form-control mb-3" id="studentResolution" name="student_resolution"></textarea>
                         <button type="submit" class="btn btn-success w-100">
                             <span class="material-symbols-outlined me-2" aria-hidden="true">task_alt</span>Close Ticket
                         </button>
                     </form>
-                </div>
-            </div>
-            {% elif issue.status in ['DEV_RESOLVED', 'developer_resolved'] %}
-            <div class="card shadow-sm mb-4 border-info">
-                <div class="card-header bg-info text-white">
-                    <h2 class="h5 mb-0">
-                        <span class="material-symbols-outlined me-2" aria-hidden="true">build_circle</span>Developer Fix Applied
-                    </h2>
-                </div>
-                <div class="card-body">
-                    {% call cards.alert_card('info', 'Teacher review required', icon='rate_review', body_class='mb-3') %}
-                        <p class="mb-0">A developer fix has been applied. Review the issue before closing it.</p>
-                    {% endcall %}
-                    <p class="mb-2"><strong>Original Escalation Reason:</strong> {{ issue.escalation_reason }}</p>
-                    {% if issue.sysadmin_notes %}
-                    <p class="mb-2"><strong>Developer Notes:</strong></p>
-                    <div class="bg-light p-2 rounded">
-                        <p class="mb-0 small">{{ issue.sysadmin_notes }}</p>
-                    </div>
-                    {% endif %}
-                    {% if issue.teacher_diagnostic_note %}
-                    <p class="mb-2"><strong>Your Diagnostic Notes:</strong></p>
-                    <div class="bg-light p-2 rounded">
-                        <p class="mb-0 small">{{ issue.teacher_diagnostic_note }}</p>
-                    </div>
-                    {% endif %}
-                    <p class="text-muted small mb-0 mt-2">
-                        Escalated {{ issue.escalated_at_display }}
-                        {% if issue.sysadmin_resolved_at %}
-                        • Resolved {{ issue.sysadmin_resolved_at_display }}
-                        {% endif %}
-                    </p>
                 </div>
             </div>
             {% elif issue.status in ['ESCALATED_TO_DEV', 'elevated', 'developer_review'] %}
@@ -458,6 +436,9 @@
     </div>
 </div>
 
+{% include "components/support/proposal_history.html" %}
+
+{% if issue.status in ['OPEN', 'TEACHER_REVIEW', 'submitted', 'teacher_review'] %}
 <!-- Escalate Modal -->
 <div class="modal fade" id="escalateModal" tabindex="-1" aria-labelledby="escalateModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg">
@@ -470,6 +451,7 @@
             </div>
             <form method="POST" action="{{ url_for('admin.escalate_issue', issue_ref=issue_ref) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="transition_id" value="{{ transition_id }}">
                 <div class="modal-body">
                     {% call cards.alert_card('info', 'When to escalate', icon='info', body_class='mb-3') %}
                         <p class="mb-0">Escalate only when you cannot resolve the issue with available tools,
@@ -549,6 +531,8 @@
     </div>
 </div>
 
+{% endif %}
+
 <script>
 // Show/hide denial reason field
 const actionType = document.getElementById('actionType');
@@ -563,6 +547,20 @@ if (actionType) {
             denialDiv.querySelector('textarea').required = false;
         }
     });
+}
+// Keep a draft explanation on the page if the selected option would discard it.
+const publication = document.getElementById('publication');
+const studentResolution = document.getElementById('studentResolution');
+if (publication && studentResolution) {
+    const checkDisclosure = () => {
+        const wouldDiscard = publication.value !== 'teacher' && studentResolution.value.trim();
+        studentResolution.setCustomValidity(wouldDiscard
+            ? 'Choose Share teacher explanation or clear this explanation.'
+            : '');
+    };
+    publication.addEventListener('change', checkDisclosure);
+    studentResolution.addEventListener('input', checkDisclosure);
+    checkDisclosure();
 }
 </script>
 

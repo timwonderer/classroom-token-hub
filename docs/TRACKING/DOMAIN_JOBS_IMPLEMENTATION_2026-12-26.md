@@ -60,8 +60,7 @@ Tests arrive with the code they cover. Step 9 adds whole journeys only.
 **Reachability:** until step 10, `jobs` is not in `ClassFeature.feature_names()`, so no class can turn
 it on. Release steps 1–10 together, apart from the PostgreSQL, Python and service-account changes.
 
-**Migration parent:** the head when step 1 starts. It is `b4d9e2f7a1c6` today; #2032, open, adds
-`162fb79a0fc3`.
+**Migration parent:** the head when step 1 starts. It is `162fb79a0fc3` today (#2032).
 
 ---
 
@@ -139,7 +138,7 @@ nothing.
 
 ## 7. Surface inventory (Phase 6)
 
-Read from the code at `89eb45023`. No Jobs route, page, table or type exists there.
+Read from the code at `b28f8756f`. No Jobs route, page, table or type exists there.
 
 ### 7.1 New surfaces
 
@@ -157,7 +156,7 @@ Read from the code at `89eb45023`. No Jobs route, page, table or type exists the
 | Surface | Why Jobs touches it | Disposition |
 |---|---|---|
 | `layout_admin.html`, `layout_student.html` | Navigation. The student link stays while contracts remain, even with Jobs off | REWIRE |
-| `admin_feature_settings.html`; `ClassFeature`, `KNOWN_FEATURES`, `FEATURE_LABELS`, and the fixed list at `app/routes/admin.py:9583` | The feature switch. The last one is a separate copy and would refuse `jobs` | REWIRE |
+| `admin_feature_settings.html`; `ClassFeature`, `KNOWN_FEATURES`, `FEATURE_LABELS`, and the fixed list at `app/routes/admin.py:9639` | The feature switch. The last one is a separate copy and would refuse `jobs` | REWIRE |
 | `student_transfer.html`, `student_detail.html`, `admin_banking.html`, `sysadmin_view_issue.html` | They print the raw Ledger type, so a student would read "Job_Deposit" | REWIRE |
 | `admin_economic_engine.html`, pricing review, health summary | Review-only Jobs rows and the shared opt-out | REWIRE |
 | `student_dashboard.html` | No Jobs content is planned | VERIFY |

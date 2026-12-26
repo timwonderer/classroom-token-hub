@@ -1,0 +1,14 @@
+{% if proposal_history %}
+<details class="mb-4">
+    <summary>Developer review history</summary>
+    {% for entry in proposal_history %}
+        {% if entry.get("proposal") %}
+        <h3 class="h6 mt-3">Developer proposal</h3>
+        <p>{{ entry.get("proposal") }}</p>
+        {% elif entry.get("return_reason") %}
+        <h3 class="h6 mt-3">Reason for return</h3>
+        <p>{{ entry.get("return_reason") }}</p>
+        {% endif %}
+    {% endfor %}
+</details>
+{% endif %}

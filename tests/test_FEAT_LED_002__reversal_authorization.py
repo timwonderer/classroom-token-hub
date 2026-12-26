@@ -157,7 +157,7 @@ def test_FEAT_LED_002__a_fine_is_reversible_once(client, app, classroom):
 def test_FEAT_LED_002__another_feat_cannot_use_the_ledger_boundary(app, classroom):
     """Mutation: an eligible row, reversed from a FEAT with no reversal authority."""
     tx = _row(classroom, feat="FEAT-LED-006", type="penalty")
-    for feat in ("FEAT-LED-001", "FEAT-STOR-002", "FEAT-PROD-003"):
+    for feat in ("FEAT-LED-001", "FEAT-STOR-002", "FEAT-PROD-003", "FEAT-SUP-001"):
         with pytest.raises(ReversalNotAuthorized):
             with FEATContext(feat, idempotency_key=f"auth:foreign:{feat}"):
                 reverse_transaction(tx, description="probe", idempotency_key=f"auth:foreign:{feat}",

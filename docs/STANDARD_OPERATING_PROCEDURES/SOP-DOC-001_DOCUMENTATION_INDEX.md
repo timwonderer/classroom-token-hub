@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.91 | 2026-12-26 | 3.90 | Normative |
+| SOP-DOC-001 | 3.92 | 2026-12-26 | 3.91 | Normative |
 
 ---
 
@@ -294,8 +294,14 @@ Their surviving content lives at:
 
 ## VIII. Change Notes
 
-**Version 3.91 (2026-12-26):**
+**Version 3.92 (2026-12-26):**
 - Register the v2 Jobs contracts under the owner rulings of 2026-12-23: new DOM-JOB-001 v1.0 and FEAT-JOB-001 v1.0, with DOM-LED-001 v2.20, DOM-POL-001A v2.7, DOM-CLASS-002 v2.2, DOM-CLASS-003 v2.8, DOM-CORE-001 v1.5, DOM-CORE-002 v1.26, DOM-OPS-002 v1.18, FEAT-LED-002 v2.6, FEAT-CLASS-005 v1.6, FEAT-CLASS-006 v1.2, FEAT-IDEN-006 v1.1, FEAT-IDEN-007 v1.4, SPEC-ECON-002 v2.3, SPEC-ECON-003 v2.6, SPEC-ITR-001 v1.8, SPEC-CLASS-001 v1.2, SPEC-LED-002 v1.4 and REF-TERM-001 v1.4. These describe target behavior; Jobs is not implemented.
+
+**Version 3.91 (2026-12-26):**
+
+- Register DOM-SUP-001 v1.13, FEAT-SUP-001 v1.2, SOP-OPS-002 v1.2 and SPEC-OPS-004 v1.11 for requester access, successive developer review, teacher-controlled publication and terminal closure.
+
+- Register FEAT-SUP-001 v1.3 for the class-scoped Student Issues navigation count.
 
 **Version 3.90 (2026-12-24):**
 

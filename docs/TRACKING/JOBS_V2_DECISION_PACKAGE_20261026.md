@@ -175,7 +175,7 @@ adjudication; a review deadline for submitted work.
 | SPEC-ITR-001 | 1.8 | Jobs income |
 | SPEC-CLASS-001 | 1.2 | Two portable groups |
 | SPEC-LED-002 | 1.4 | Deposit replay tuple |
-| REF-TERM-001, SOP-DOC-001 | 1.4, 3.91 | Vocabulary; index |
+| REF-TERM-001, SOP-DOC-001 | 1.4, 3.92 | Vocabulary; index |
 
 No `INV-*` document changes. Considered and not needed: DOM-IDEN-002, DOM-IDEN-005, DOM-CLASS-001,
 DOM-POL-001, SPEC-TIME-001, SPEC-OPS-001, FEAT-POL-001, FEAT-ECON-001, FEAT-LED-000, FEAT-LED-003,
@@ -282,6 +282,6 @@ No ruling in §2 changes. No Jobs code, table or migration exists on `main`.
 | Reversal is allowed only for listed operations (FEAT-LED-002 §VI.1.2, #2016) | The three Jobs types are already refused, because they are not listed. Plan step 1 adds the tests, not a new guard, and no Reverse button appears |
 | A refund is defined as the reversal of a purchase (SPEC-OPS-001 v1.5 §VIII) | A deposit return is not one. DOM-LED-001 INV-LED-017 now says so |
 | Collective goals record a class outcome and settle an unclaimed student after re-claim (#2016) | Same pattern as rulings B and K. Plan step 5 should follow its lock order and hourly settlement instead of inventing another |
-| Migration head is `b4d9e2f7a1c6` | Plan step 1 builds on the head at that time. #2032, open, adds `162fb79a0fc3` |
+| Migration head is `162fb79a0fc3` (#2032) | Plan step 1 builds on the head at that time |
 
 `pay_period_containing` is unchanged and still needs the fix in plan step S2.

@@ -41,17 +41,6 @@
         </div>
         <div class="col-6 col-md-3">
             <div class="sysadmin-stat-card h-100">
-                <div class="sysadmin-stat-icon bg-info-subtle">
-                    <span class="material-symbols-outlined text-info" aria-hidden="true">rate_review</span>
-                </div>
-                <div>
-                    <div class="sysadmin-stat-value">{{ in_review_issues }}</div>
-                    <div class="sysadmin-stat-label">In Review</div>
-                </div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="sysadmin-stat-card h-100">
                 <div class="sysadmin-stat-icon bg-success-subtle">
                     <span class="material-symbols-outlined text-success" aria-hidden="true">task_alt</span>
                 </div>
@@ -81,8 +70,8 @@
                 <span class="material-symbols-outlined align-middle me-1 icon-xs"
                     aria-hidden="true">escalator_warning</span>
                 <span><span class="d-none d-sm-inline">Escalated </span>Student Issues</span>
-                {% if (pending_issues + in_review_issues) > 0 %}
-                <span class="badge bg-warning text-dark">{{ pending_issues + in_review_issues }}</span>
+                {% if pending_issues > 0 %}
+                <span class="badge bg-warning text-dark">{{ pending_issues }}</span>
                 {% endif %}
             </button>
         </li>
@@ -102,6 +91,7 @@
                     <div class="sysadmin-filter-field sa-minw-160 sa-maxw-200">
                         <label class="form-label mb-1 type-xs" for="ticket-status-filter">Status</label>
                         <select id="ticket-status-filter" name="status" class="form-select form-select-sm" aria-label="Filter support tickets by status" onchange="this.form.submit()">
+                            <option value="active" {% if status_filter=='active' %}selected{% endif %}>Active work</option>
                             <option value="all" {% if status_filter=='all' %}selected{% endif %}>All Statuses</option>
                             <option value="open" {% if status_filter=='open' %}selected{% endif %}>Open</option>
                             <option value="dev_resolved" {% if status_filter=='dev_resolved' %}selected{% endif %}>Resolved
@@ -219,41 +209,11 @@
         <div class="tab-pane fade {% if active_tab == 'issues' %}show active{% endif %}" id="issues-pane"
             role="tabpanel" aria-labelledby="issues-tab">
 
-            <!-- Issue sub-tabs -->
-            <div class="sysadmin-filterbar">
-                <ul class="nav nav-pills sysadmin-pills" id="issuePills">
-                    <li class="nav-item">
-                        <button type="button" class="nav-link active" data-bs-toggle="pill" data-bs-target="#pill-pending">
-                            Pending
-                            {% if issues_pending|length > 0 %}
-                            <span class="badge bg-warning text-dark">{{ issues_pending|length }}</span>
-                            {% endif %}
-                        </button>
-                    </li>
-                    <li class="nav-item">
-                        <button type="button" class="nav-link" data-bs-toggle="pill" data-bs-target="#pill-review">
-                            In Review
-                            {% if issues_in_review|length > 0 %}
-                            <span class="badge bg-info">{{ issues_in_review|length }}</span>
-                            {% endif %}
-                        </button>
-                    </li>
-                    <li class="nav-item">
-                        <button type="button" class="nav-link" data-bs-toggle="pill" data-bs-target="#pill-resolved">
-                            Resolved
-                        </button>
-                    </li>
-                </ul>
-            </div>
-
-            <div class="tab-content p-0">
-                {% for pill_id, issue_list, badge_class, empty_icon, empty_msg in [
-                ('pending', issues_pending, 'bg-warning text-dark', 'check_circle', 'No pending issues — all escalated
-                issues have been reviewed.'),
-                ('review', issues_in_review, 'bg-info', 'inbox', 'No issues currently being reviewed.'),
-                ('resolved', issues_resolved, 'bg-success', 'inbox', 'No resolved issues yet.')
-                ] %}
-                <div class="tab-pane fade {% if loop.first %}show active{% endif %}" id="pill-{{ pill_id }}">
+            <nav class="sysadmin-filterbar d-flex gap-3" aria-label="Escalated tickets">
+                <a href="{{ url_for('sysadmin.support_tickets', tab='issues') }}">Active work</a>
+                <a href="{{ url_for('sysadmin.support_tickets', tab='issues', view='history') }}">Ticket history</a>
+            </nav>
+            {% set issue_list = issues_pending %}
                     {% if issue_list %}
                     <div>
                         {% for issue in issue_list %}
@@ -279,11 +239,7 @@
                                     </span>
                                     {% endif %}
                                 </div>
-                                <span class="badge {{ badge_class }} flex-shrink-0 type-2xs">
-                                    {% if pill_id == 'pending' %}Pending
-                                    {% elif pill_id == 'review' %}In Review
-                                    {% else %}Resolved{% endif %}
-                                </span>
+                                <span class="badge bg-secondary">{{ issue.status_label }}</span>
                             </div>
                             <div class="sysadmin-ticket-title">{{ issue.escalation_reason }}</div>
                             <div class="sysadmin-ticket-excerpt">
@@ -294,31 +250,16 @@
                                 {% endif %}
                             </div>
                             <div class="sysadmin-ticket-meta">
-                                {% if pill_id == 'pending' %}
-                                <span class="material-symbols-outlined" aria-hidden="true">arrow_circle_up</span>
                                 Escalated {{ issue.escalated_at_display }}
-                                {% elif pill_id == 'review' %}
-                                <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
-                                In review since {{ issue.in_review_since_display }}
-                                {% else %}
-                                <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
-                                Resolved {{ issue.sysadmin_resolved_at_display }}
-                                {% endif %}
                             </div>
                         </a>
                         {% endfor %}
                     </div>
                     {% else %}
-                    <div class="p-5 text-center text-muted">
-                        <span
-                            class="material-symbols-outlined d-block mb-2{% if pill_id == 'pending' %} text-success{% endif %} icon-2xl alpha-strong"
-                            aria-hidden="true">{{ empty_icon }}</span>
-                        <p class="mb-0">{{ empty_msg }}</p>
-                    </div>
+                    <p class="p-5 text-center text-muted">{{ 'No historical tickets.' if history_requested else 'No active escalations.' }}</p>
                     {% endif %}
-                </div>
-                {% endfor %}
-            </div>
+            {% set ticket_page_args = {'tab': 'issues', 'view': 'history'} if history_requested else {'tab': 'issues'} %}
+            {% include "components/support/pagination.html" %}
         </div>
 
     </div><!-- /.tab-content -->
