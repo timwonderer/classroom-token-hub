@@ -1,14 +1,22 @@
+{{- $suspended := .Page.Params.installSuspended -}}
+{{- $target := .Permalink -}}
+{{- if $suspended }}{{ $target = printf "%s#installation-suspended" .Permalink }}{{ end -}}
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Guided installation is suspended</title>
+  <title>{{ if $suspended }}Guided installation is suspended{{ else }}This page has moved{{ end }}</title>
   <link rel="canonical" href="{{ .Permalink }}">
   <meta name="robots" content="noindex">
-  <meta http-equiv="refresh" content="0; url={{ .Permalink }}#installation-suspended">
+  <meta http-equiv="refresh" content="0; url={{ $target }}">
 </head>
 <body>
+{{- if $suspended }}
   <h1>Guided installation is suspended</h1>
-  <p>This installation page isn't published right now. <a href="{{ .Permalink }}#installation-suspended">Read why on the self-hosting handbook page</a>.</p>
+  <p>This installation page isn't published right now. <a href="{{ $target }}">Read why on the self-hosting handbook page</a>.</p>
+{{- else }}
+  <h1>This page has moved</h1>
+  <p>Go to <a href="{{ $target }}">{{ .Page.Title }}</a>.</p>
+{{- end }}
 </body>
 </html>

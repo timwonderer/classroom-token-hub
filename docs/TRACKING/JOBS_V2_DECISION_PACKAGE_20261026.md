@@ -175,7 +175,7 @@ adjudication; a review deadline for submitted work.
 | SPEC-ITR-001 | 1.8 | Jobs income |
 | SPEC-CLASS-001 | 1.2 | Two portable groups |
 | SPEC-LED-002 | 1.4 | Deposit replay tuple |
-| REF-TERM-001, SOP-DOC-001 | 1.4, 3.92 | Vocabulary; index |
+| REF-TERM-001, SOP-DOC-001 | 1.4, 3.93 | Vocabulary; index |
 
 No `INV-*` document changes. Considered and not needed: DOM-IDEN-002, DOM-IDEN-005, DOM-CLASS-001,
 DOM-POL-001, SPEC-TIME-001, SPEC-OPS-001, FEAT-POL-001, FEAT-ECON-001, FEAT-LED-000, FEAT-LED-003,

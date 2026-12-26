@@ -1,7 +1,7 @@
 # Jobs: domain implementation plan
 
 **Domain:** [DOM-JOB-001](../DOMAIN/DOM-JOB-001_JOBS_DOMAIN.md), executed by [FEAT-JOB-001](../FEATURE-EXECUTION/FEAT-JOB-001_JOB_CONTRACT_LIFECYCLE.md)
-**Workflow:** [SOP-DEV-002](../STANDARD_OPERATING_PROCEDURES/DEVOPS/SOP-DEV-002_CANONICAL_DOMAIN_RECONSTRUCTION_WORKFLOW.md), Phases 0–10
+**Workflow:** [SOP-DEV-002](../STANDARD_OPERATING_PROCEDURES/DEVOPS/SOP-DEV-002_CANONICAL_DOMAIN_CONSTRUCTION_AND_RECONSTRUCTION_WORKFLOW.md) v1.1, Phases 0–10
 **Created:** 2026-12-26, against `main` at `89eb45023`
 **Status:** Phases 0–6 are drafted and wait for the owner. **No implementation is authorized.**
 
@@ -9,9 +9,8 @@ This is the only build sequence for Jobs. Rulings and test requirements stay in 
 [decision package](JOBS_V2_DECISION_PACKAGE_20261026.md) (§2 and §7). Where this plan and a governing
 document differ, the governing document wins. It is archived when the domain is certified.
 
-SOP-DEV-002 was written for rebuilding an existing domain. Jobs has no earlier version, so two things
-differ. A new surface is recorded as `REWIRE (new)`, because the SOP has no word for one. Phase 9 has
-only one deletion.
+Jobs is a construction under SOP-DEV-002 §II. Phase 9 still applies, because the inventory contains a
+`REMOVE` row.
 
 ---
 
@@ -26,7 +25,7 @@ only one deletion.
 | 4 Mutation boundary | One writer per table | §5 below | Drafted; no code |
 | 5 Read models | Views and their sources | §6 below | Drafted; no code |
 | 6 Surface inventory | One row per capability | §7 below | Drafted |
-| 7 Rewire | Every row in §7 done | §7 | Not started |
+| 7 Surface implementation and reconciliation | Every row in §7 done | §7 | Not started |
 | 8 Verification | Package §7, and complete student and teacher journeys | Each PR | Not started |
 | 9 Legacy deletion | `collapse_universe`, which nothing calls | Step 9 | Not started |
 | 10 Certification | Independent audit report | `docs/ops/audits/` | Not started |
@@ -144,12 +143,12 @@ Read from the code at `b28f8756f`. No Jobs route, page, table or type exists the
 
 | Capability | View or command | Disposition |
 |---|---|---|
-| Teacher creates, edits, hides and retires a posting | Teacher postings; FEAT-POL-001; FEAT-JOB-001 §VII.4 | REWIRE (new) |
-| Teacher reviews work and decides releases and deposits | Teacher review queue and contract; FEAT-JOB-001 §VII.3 | REWIRE (new) |
-| Teacher sets the allowance and contract limit | Jobs settings; FEAT-CLASS-005 | REWIRE (new) |
-| Student browses and accepts | Job board and acceptance; FEAT-JOB-001 §VII.1 | REWIRE (new) |
-| Student submits, requests release, withdraws | Student contract; FEAT-JOB-001 §VII.2 | REWIRE (new) |
-| Hourly settlement | FEAT-JOB-001 §VIII; `app/scheduled_tasks.py`, minute 39, which is free | REWIRE (new) |
+| Teacher creates, edits, hides and retires a posting | Teacher postings; FEAT-POL-001; FEAT-JOB-001 §VII.4 | IMPLEMENT |
+| Teacher reviews work and decides releases and deposits | Teacher review queue and contract; FEAT-JOB-001 §VII.3 | IMPLEMENT |
+| Teacher sets the allowance and contract limit | Jobs settings; FEAT-CLASS-005 | IMPLEMENT |
+| Student browses and accepts | Job board and acceptance; FEAT-JOB-001 §VII.1 | IMPLEMENT |
+| Student submits, requests release, withdraws | Student contract; FEAT-JOB-001 §VII.2 | IMPLEMENT |
+| Hourly settlement | FEAT-JOB-001 §VIII; `app/scheduled_tasks.py`, minute 39, which is free | IMPLEMENT |
 
 ### 7.2 Existing pages
 
@@ -174,7 +173,7 @@ Read from the code at `b28f8756f`. No Jobs route, page, table or type exists the
 | `insurance_eligibility_contract.py` | Deny the three types | REWIRE |
 | `classify_income_origin` | Payouts are Jobs income; returns are not income | REWIRE |
 | `configuration_portability.py`, `configuration_policy_inventory.py`, `configuration_fields.py`, `configuration_display.py` | Postings and settings are portable | REWIRE |
-| Student guide, teacher manual, economy guide, feature guides | New help pages | REWIRE (new) |
+| Student guide, teacher manual, economy guide, feature guides | New help pages | IMPLEMENT |
 
 When a surface is finished, its row moves to `MAP-UI-001`, which describes what the code does.
 
