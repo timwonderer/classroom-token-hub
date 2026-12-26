@@ -14,7 +14,7 @@ from tests.helpers.classroom_initializer import initialize
 
 def test_cwi_and_mode_follow_the_instant_asked_about(app):
     """Pay rate and engine change on different days; each instant sees its own pair."""
-    class_id = initialize("tz_pacific_p1", app, with_payroll_settings=False).class_id
+    class_id = initialize("chemistry_p1", app, with_payroll_settings=False).class_id
     now = temporal.now()
     days = {n: temporal.calendar_days_later(now, n) for n in (10, 20, 30, 40)}
 

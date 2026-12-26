@@ -23,7 +23,7 @@ from tests.helpers.classroom_initializer import initialize
 
 def _class_with(app, settings):
     """A class whose settings are ``(effective date, hour, first payday, schedule)``."""
-    class_id = initialize("tz_pacific_p1", app, with_payroll_settings=False).class_id
+    class_id = initialize("chemistry_p1", app, with_payroll_settings=False).class_id
     with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"periods:{uuid4()}"):
         for effective, hour, first_payday, schedule in settings:
             at = temporal.class_wall_time(class_id, effective, hour)
