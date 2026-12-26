@@ -27,6 +27,12 @@ and this project follows semantic versioning principles.
   contracts. Documentation only: Jobs is not implemented and nothing changes for
   teachers or students.
 
+- <!-- notes: internal -->
+
+  **Pricing calculations for v2 Jobs.** The Economic Engine gains the `SPEC-ECON-003` §4.10
+  formulas: recommended payout by economic mode and job type, recommended cooldown, the
+  deposit warning and the per-period allowance. No page uses them yet.
+
 ### Changed
 - <!-- notes: internal -->
 
