@@ -25,13 +25,6 @@ REVERSAL_TRANSACTION_TYPE = "REVERSAL"
 # is terminal (§3.1, §3.6): neither may be reversed.
 REVERSAL_RECORD_TYPES = frozenset({REVERSAL_TRANSACTION_TYPE, "void_item_removed"})
 
-# Both spellings of an account transfer's legs (DOM-LED-001 INV-LED-017). A
-# transfer is two rows summing to zero (INV-LED-014), so reversing one row alone
-# creates or destroys money. Transfers are not reversible (FEAT-LED-002 §VI.1).
-TRANSFER_LEG_TYPES = frozenset(
-    {"Withdrawal", "Deposit", "withdrawal", "deposit", "internal_transfer"}
-)
-
 # Entitlement types whose purchase a reversal may revoke with a refund
 # (SPEC-OPS-001 §3.4.5, §3.7.1). Reversing a purchase invalidates every
 # entitlement it paid for (§3.3): a delayed-use item (FEAT-LED-002 §I), a
@@ -44,50 +37,135 @@ TRANSFER_LEG_TYPES = frozenset(
 _REVERSIBLE_ENTITLEMENT_TYPES = frozenset({"DELAYED_USE", "COLLECTIVE_GOAL", "HALL_PASS"})
 
 
+# The complete set of operations a teacher may reverse (FEAT-LED-002 §VI.1),
+# keyed by the originating FEAT and the principal effect it writes. Both are
+# immutable signed columns. The type alone proves nothing: insurance payouts and
+# platform pay corrections are also ``manual_payment``. Neither does the FEAT: a
+# penalty may also write an overdraft-protection transfer. Anything absent here,
+# including a future FEAT or type, is not reversible.
+STORE_PURCHASE = "STORE_PURCHASE"
+TEACHER_PENALTY = "TEACHER_PENALTY"
+MANUAL_CREDIT = "MANUAL_CREDIT"
+_REVERSIBLE_OPERATIONS = {
+    ("FEAT-STOR-001", "purchase"): STORE_PURCHASE,
+    ("FEAT-LED-006", "penalty"): TEACHER_PENALTY,
+    ("FEAT-PROD-003", "manual_payment"): MANUAL_CREDIT,
+}
+
+
+def reversible_operation(transaction) -> str | None:
+    """The authorized operation that created this row, or None (not reversible)."""
+    return _REVERSIBLE_OPERATIONS.get((transaction.feat_code, transaction.type))
+
+
 @dataclass(frozen=True)
-class PurchaseResolutionEligibility:
-    """Whether a transaction may take the REVERSE or REFUND issue outcome."""
+class ReversalEligibility:
+    """Whether a teacher may reverse a transaction, and the teacher-facing reason if not."""
 
     eligible: bool
     reason: str | None = None
     grants: tuple = ()
+    # Set for a manual credit, whose owning command is FEAT-PROD-003.
+    payroll_event_id: int | None = None
 
 
-def resolve_purchase_resolution_eligibility(transaction) -> PurchaseResolutionEligibility:
-    """Decide whether an issue may REVERSE or REFUND this transaction.
-
-    Reversal is not universally available, and the absence of a prohibition is
-    not authorization (SPEC-OPS-001 §3.7). The authorization that exists is
-    narrow: FEAT-LED-002 §I resolves an eligible pre-use Store purchase, and
-    DOM-SUP-001 §IX offers REVERSE and REFUND only for an unused or pending
-    item. So the transaction must be a Store purchase that has not been
-    reversed, carries no obligation provenance (§3.7.4), whose grants are of a
-    type the Store domain lets a reversal revoke, none of which has a request
-    still waiting, and whose grants to the buying seat are all still active
-    (§6.1). Anything else takes a manual credit.
-
-    The reverse action (FEAT-LED-002, ``transaction_void_feat``) gates on this
-    same function, so the Reverse control and the action cannot disagree.
+def resolve_reversal_eligibility(transaction) -> ReversalEligibility:
+    """The one decision every Reverse control and reversal command uses.
 
     Read-only: a GET may call this.
+    """
+    from app.services import obligations_service
+
+    if transaction.type in REVERSAL_RECORD_TYPES:
+        return ReversalEligibility(False, "This entry is part of a reversal and can't be reversed.")
+    operation = reversible_operation(transaction)
+    if operation is None:
+        return ReversalEligibility(False, "This kind of transaction can't be reversed.")
+    if operation == STORE_PURCHASE:
+        return resolve_purchase_resolution_eligibility(transaction)
+    if is_compensated(transaction):
+        return ReversalEligibility(False, "This transaction has already been reversed.")
+    if obligations_service.is_obligation_related_transaction(
+        transaction.id, class_id=transaction.class_id
+    ):
+        return ReversalEligibility(False, "An obligation-related transaction can't be reversed.")
+    if operation == TEACHER_PENALTY:
+        return ReversalEligibility(True)
+
+    from app.services.payroll.read_service import teacher_manual_credit_event_id
+
+    event_id = teacher_manual_credit_event_id(
+        class_id=transaction.class_id, seat_id=transaction.seat_id,
+        correlation_id=transaction.correlation_id, idempotency_key=transaction.idempotency_key,
+    )
+    if event_id is None:
+        return ReversalEligibility(False, "Only a credit a teacher entered can be reversed.")
+    return ReversalEligibility(True, payroll_event_id=event_id)
+
+
+def resolve_manual_credit_origin(event) -> Transaction | None:
+    """The Ledger credit, if it and its payroll event both prove a teacher's manual credit.
+
+    The provenance half of ``resolve_reversal_eligibility`` entered from the
+    payroll side; FEAT-PROD-003 proves the remaining amount itself, under lock.
+    """
+    from app.services.payroll.read_service import teacher_manual_credit_event_id
+
+    credits = Transaction.query.filter_by(
+        class_id=event.class_id, seat_id=event.target_seat_id,
+        correlation_id=event.correlation_id, idempotency_key=event.idempotency_key,
+        type="manual_payment",
+    ).all()
+    proven = (
+        len(credits) == 1
+        and reversible_operation(credits[0]) == MANUAL_CREDIT
+        and teacher_manual_credit_event_id(
+            class_id=event.class_id, seat_id=event.target_seat_id,
+            correlation_id=event.correlation_id, idempotency_key=event.idempotency_key,
+        ) == event.id
+    )
+    return credits[0] if proven else None
+
+
+def is_compensated(transaction) -> bool:
+    """Any accepted compensation, pending or posted, full or partial (DOM-LED-001 §VII.1A)."""
+    from app.services.ledger_recovery_service import ledger_origin_locator
+
+    return has_exact_reversal(transaction) or db.session.query(
+        Transaction.query.filter_by(
+            class_id=transaction.class_id,
+            compensation_origin_locator=ledger_origin_locator(transaction),
+        ).filter(Transaction.compensation_amount_cents > 0).exists()
+    ).scalar()
+
+
+def resolve_purchase_resolution_eligibility(
+    transaction, *, for_whole_class: bool = False
+) -> ReversalEligibility:
+    """Decide whether this Store purchase may be reversed.
+
+    It must come from the Store purchase FEAT, not have been reversed, carry no
+    obligation provenance (SPEC-OPS-001 §3.7.4), and every grant it paid for must
+    be of a reversible type, unused, unexpired and not awaiting a request (§3.4,
+    all or nothing). A collective-goal contribution must also still be locked in
+    an open goal: unmet and before its deadline. ``for_whole_class`` is set only by
+    ``resolve_goal_purchases``, whose callers have established the goal's outcome.
     """
     from app.models import EntitlementEvent
     from app.services import obligations_service
 
-    if transaction is None or transaction.type != "purchase":
-        return PurchaseResolutionEligibility(
-            False, "Only a Store purchase can be reversed or refunded from an issue."
-        )
+    if transaction is None or reversible_operation(transaction) != STORE_PURCHASE:
+        return ReversalEligibility(False, "Only a Store purchase can be reversed from an issue.")
     if has_exact_reversal(transaction):
-        return PurchaseResolutionEligibility(False, "This transaction has already been reversed.")
+        return ReversalEligibility(False, "This transaction has already been reversed.")
     if obligations_service.is_obligation_related_transaction(
         transaction.id, class_id=transaction.class_id
     ):
-        return PurchaseResolutionEligibility(
-            False, "An obligation-related transaction cannot be reversed or refunded."
+        return ReversalEligibility(
+            False, "An obligation-related transaction cannot be reversed."
         )
     if not transaction.correlation_id:
-        return PurchaseResolutionEligibility(False, "This purchase has no traceable item grant.")
+        return ReversalEligibility(False, "This purchase has no traceable item grant.")
 
     grants = (
         EntitlementEvent.query.filter_by(
@@ -101,23 +179,27 @@ def resolve_purchase_resolution_eligibility(transaction) -> PurchaseResolutionEl
         .all()
     )
     if not grants:
-        return PurchaseResolutionEligibility(False, "This purchase has no traceable item grant.")
+        return ReversalEligibility(False, "This purchase has no traceable item grant.")
     if any(grant.entitlement_type == "INSURANCE" for grant in grants):
         # Coverage is never revoked or refunded; it expires (FEAT-STOR-002 §IX.C).
-        return PurchaseResolutionEligibility(False, "Insurance coverage cannot be reversed or refunded.")
+        return ReversalEligibility(False, "Insurance coverage cannot be reversed.")
     if any(grant.entitlement_type not in _REVERSIBLE_ENTITLEMENT_TYPES for grant in grants):
-        return PurchaseResolutionEligibility(
-            False, "This kind of item cannot be reversed or refunded. Use a manual credit instead."
+        return ReversalEligibility(
+            False, "This kind of item cannot be reversed. Use a manual credit instead."
         )
     # An item with a request still waiting (a hall-pass request or a redemption)
     # is not reversed out from under it (owner ruling 2026-10-09). The teacher
     # resolves the request first without using the item: Return a redemption,
     # or reject (or the student cancels) a hall-pass request. The item is then
-    # neither pending nor used, so it can take REVERSE or REFUND (DOM-SUP-001
-    # §IX). Accepting uses it, and denying a redemption revokes it.
-    from app.services.entitlement_read_service import entitlements_with_pending_action
+    # neither pending nor used, so it can be reversed. Accepting uses it, and
+    # denying a redemption revokes it.
+    from app.services.entitlement_read_service import (
+        ended_entitlement_ids, entitlement_past_expiry, entitlements_with_pending_action,
+    )
 
-    waiting = entitlements_with_pending_action(
+    # Settling a goal for the class closes its waiting requests itself, so one
+    # student's old request, or an unclaimed student's, cannot block everyone.
+    waiting = not for_whole_class and entitlements_with_pending_action(
         transaction.class_id, [grant.entitlement_id for grant in grants]
     )
     if waiting:
@@ -125,43 +207,115 @@ def resolve_purchase_resolution_eligibility(transaction) -> PurchaseResolutionEl
         # by the Store's redemption dialog.
         if any(grant.entitlement_type == "HALL_PASS" and grant.entitlement_id in waiting
                for grant in grants):
-            return PurchaseResolutionEligibility(
+            return ReversalEligibility(
                 False,
                 "A hall-pass request for this pass is still waiting. Reject it on the Hall "
                 "Passes page first; approving it would use the pass.",
             )
-        return PurchaseResolutionEligibility(
+        return ReversalEligibility(
             False,
             "A redemption request for this item is still waiting. Return it first; accepting "
             "or denying it would use or remove the item.",
         )
 
     # All-or-nothing (§3.4): one used, expired or removed unit refuses the
-    # reversal. A used hall pass is ended by its hall-pass log, not an event.
-    from app.services.entitlement_read_service import ended_entitlement_ids
-
-    if ended_entitlement_ids(transaction.class_id, [grant.entitlement_id for grant in grants]):
-        return PurchaseResolutionEligibility(
+    # reversal. A used hall pass is ended by its hall-pass log, not an event, and
+    # an item past its expiry is gone before the hourly sweep records it.
+    if ended_entitlement_ids(
+        transaction.class_id, [grant.entitlement_id for grant in grants]
+    ) or any(entitlement_past_expiry(grant) for grant in grants):
+        return ReversalEligibility(
             False,
-            "A used, expired or removed item cannot be reversed or refunded. Use a manual credit instead.",
+            "A used, expired or removed item cannot be reversed. Use a manual credit instead.",
         )
-    return PurchaseResolutionEligibility(True, None, tuple(grants))
+    if any(grant.entitlement_type == "COLLECTIVE_GOAL" for grant in grants):
+        if not for_whole_class:
+            from app.models import Seat
+            from app.services.store.collective_goals import GOAL_OPEN, goal_reversal_state
+
+            state = goal_reversal_state(transaction.class_id, grants[0].product_id)
+            if state != GOAL_OPEN:
+                return ReversalEligibility(False, _GOAL_REFUSALS[state])
+            if db.session.get(Seat, transaction.seat_id).user_id is None:
+                return ReversalEligibility(
+                    False, "This student's seat is unclaimed, so their account is frozen until it "
+                    "is claimed again.")
+    return ReversalEligibility(True, None, tuple(grants))
 
 
-def lock_and_resolve_purchase_eligibility(transaction) -> PurchaseResolutionEligibility:
-    """``resolve_purchase_resolution_eligibility`` under the buyer's seat lock.
+_GOAL_REFUSALS = {
+    "OPEN": "This goal has not been met, so reverse a contribution on its own instead.",
+    "MET": "This goal has been met. It can only be reversed for the whole class, from the Store page.",
+    "REDEEMED": "This goal has been redeemed, so it is final.",
+    "REVERSED": "This goal has already been reversed for the whole class.",
+    "CLOSED": "This goal has ended, so its contributions are final.",
+}
 
-    For the commands that act on the answer. A purchase's hall passes can be
-    used (a hall-pass log) or revoked (an entitlement event), and those live in
-    different tables, so the reversal takes the same seat lock as approval
-    before deciding (``lock_hall_pass_holder``). The read-only function stays
-    lock-free for GET handlers.
+
+@dataclass(frozen=True)
+class GoalClassReversal:
+    """Whether a met goal may be reversed for the whole class, and every purchase it covers."""
+
+    eligible: bool
+    reason: str | None = None
+    purchases: tuple = ()  # (transaction, grants) pairs
+
+
+def resolve_goal_class_reversal(class_id: str, lineage_uuid: str) -> GoalClassReversal:
+    """All or nothing: one contribution that cannot be reversed refuses the class.
+
+    Contributions on unclaimed seats are checked too, because they settle later
+    and could not be refused then. Read-only: a GET may call this.
     """
-    from app.services.entitlement_service import lock_hall_pass_holder
+    from app.services.store.collective_goals import (
+        GOAL_MET, goal_reversal_state, standing_contributions,
+    )
 
-    if transaction is not None and transaction.seat_id and transaction.class_id:
-        lock_hall_pass_holder(transaction.seat_id, transaction.class_id)
-    return resolve_purchase_resolution_eligibility(transaction)
+    state = goal_reversal_state(class_id, lineage_uuid)
+    if state != GOAL_MET:
+        return GoalClassReversal(False, _GOAL_REFUSALS[state])
+    return resolve_goal_purchases(standing_contributions(class_id, lineage_uuid))
+
+
+def resolve_goal_purchases(contributions) -> GoalClassReversal:
+    """The purchase behind each contribution, or the reason one cannot be reversed."""
+    purchases = {}  # by transaction: a historical purchase could buy several units
+    for grant in contributions:
+        charges = Transaction.query.filter_by(
+            class_id=grant.class_id, seat_id=grant.target_seat_id,
+            correlation_id=grant.correlation_id, type="purchase",
+        ).all()
+        if len(charges) != 1:
+            return GoalClassReversal(False, "A contribution to this goal has no traceable payment.")
+        if charges[0].id in purchases:
+            continue  # the first of its units already checked them all
+        decision = resolve_purchase_resolution_eligibility(charges[0], for_whole_class=True)
+        if not decision.eligible:
+            return GoalClassReversal(False, decision.reason)
+        purchases[charges[0].id] = (charges[0], decision.grants)
+    return GoalClassReversal(True, None, tuple(purchases.values()))
+
+
+def lock_and_resolve_reversal_eligibility(transaction, *, actor_seat_id) -> ReversalEligibility:
+    """``resolve_reversal_eligibility`` for the commands that act on the answer.
+
+    Takes the seat, class and original locks in the common Ledger order
+    (DOM-LED-001 §VII). The actor's seat is included because the reversal's own
+    rows reference it, which would otherwise lock it after the class. The seat lock is the one hall-pass approval takes, so a
+    pass cannot be used meanwhile; the class lock is the one a purchase takes, so
+    another student's contribution cannot meet the goal meanwhile.
+    """
+    from app.services.ledger_recovery_service import (
+        ledger_origin_locator, lock_ledger_seats, lock_recovery_scope,
+    )
+
+    check_reversal_authorization(actor_seat_id, transaction)
+    if transaction.seat_id and transaction.class_id:
+        lock_ledger_seats(transaction.class_id, {transaction.seat_id, actor_seat_id})
+        lock_recovery_scope(
+            transaction.class_id, transaction.seat_id, ledger_origin_locator(transaction)
+        )
+    return resolve_reversal_eligibility(transaction)
 
 
 class TransactionAlreadyReversed(Exception):
@@ -208,6 +362,39 @@ def check_reversal_authorization(actor_seat_id, transaction) -> None:
         )
 
 
+def _authorize_reversal_origin(transaction) -> None:
+    """Refuse unless the calling FEAT may reverse what this row records.
+
+    The boundary's own default denial, independent of what the caller checked.
+    Current conditions (unused, unexpired) are the FEAT's gate, because by now it
+    may already have revoked the grants. A manual credit is absent: FEAT-PROD-003
+    owns its reversal so the payroll event is reversed with the money.
+    """
+    from app.feats.base import get_active_feat_name
+
+    feat = get_active_feat_name()
+    if feat in {"FEAT-LED-002", "FEAT-SUP-001"}:
+        allowed = reversible_operation(transaction) in {STORE_PURCHASE, TEACHER_PENALTY}
+    elif feat == "FEAT-STOR-002":
+        # Refund of a lapsed goal (DOM-STORE-001 §VIII.E.5), authorized by the
+        # Store domain rather than by the teacher allowlist.
+        allowed = transaction.type == "purchase" and _is_goal_contribution(transaction)
+    else:
+        allowed = False
+    if not allowed:
+        raise ReversalNotAuthorized(f"Transaction #{transaction.id} is not authorized for reversal.")
+
+
+def _is_goal_contribution(transaction) -> bool:
+    from app.models import EntitlementEvent
+
+    types = {row.entitlement_type for row in EntitlementEvent.query.filter_by(
+        class_id=transaction.class_id, target_seat_id=transaction.seat_id,
+        correlation_id=transaction.correlation_id, acquisition_type="PURCHASE", event_type="GRANTED",
+    )}
+    return types == {"COLLECTIVE_GOAL"}
+
+
 def reverse_transaction(
     transaction, *, description: str, compensation_type: str = "refund",
     idempotency_key: str | None = None, actor_seat_id: int | None = None, banking_directive=None, creation_evidence=(), mechanism: str = "teacher",
@@ -248,11 +435,7 @@ def reverse_transaction(
         raise ReversalNotAuthorized(
             f"Transaction #{transaction.id} is part of a reversal and cannot be reversed."
         )
-
-    if transaction.type in TRANSFER_LEG_TYPES:
-        raise ReversalNotAuthorized(
-            f"Transaction #{transaction.id} is part of an account transfer and cannot be reversed."
-        )
+    _authorize_reversal_origin(transaction)
 
     # Serialize every reversal with settlement and other corrections before
     # checking immutable children. The seat/economy/original lock order also
@@ -326,9 +509,10 @@ def reverse_transaction(
 
 __all__ = [
     "REVERSAL_TRANSACTION_TYPE",
-    "TRANSFER_LEG_TYPES",
     "ReversalNotAuthorized",
     "TransactionAlreadyReversed",
     "check_reversal_authorization",
+    "lock_and_resolve_reversal_eligibility",
+    "resolve_reversal_eligibility",
     "reverse_transaction",
 ]

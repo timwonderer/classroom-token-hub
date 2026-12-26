@@ -2107,6 +2107,33 @@ class EntitlementEvent(db.Model):
     )
 
 
+class CollectiveGoalEvent(db.Model):
+    """Append-only class-level outcome of a collective goal (DOM-STORE-001 §VII.E).
+
+    Names no seat, student or amount: each contributor's settlement stays on
+    their own entitlement and Ledger rows, and destroying them cannot remove it.
+    """
+    __tablename__ = 'collective_goal_events'
+
+    id = db.Column(db.Integer, primary_key=True)
+    class_id = db.Column(db.String(36), db.ForeignKey('classes.class_id', ondelete='CASCADE'), nullable=False, index=True)
+    product_lineage_uuid = db.Column(db.String(36), nullable=False)
+    event_type = db.Column(db.String(20), nullable=False)
+    recorded_at = db.Column(db.DateTime(timezone=True), default=_resolver_now, nullable=False)
+    correlation_id = db.Column(db.String(200), nullable=False)
+
+    __table_args__ = (
+        db.CheckConstraint(
+            "event_type IN ('MET','EXPIRED','REDEEMED','REVERSED')", name='ck_collective_goal_events_type'),
+        # A goal is met or expires, once.
+        db.Index('uq_collective_goal_events_completion', 'class_id', 'product_lineage_uuid', unique=True,
+                 postgresql_where=db.text("event_type IN ('MET', 'EXPIRED')")),
+        # A met goal is redeemed or reversed, once.
+        db.Index('uq_collective_goal_events_resolution', 'class_id', 'product_lineage_uuid', unique=True,
+                 postgresql_where=db.text("event_type IN ('REDEEMED', 'REVERSED')")),
+    )
+
+
 class PendingAction(db.Model):
     """Unresolved entitlement action — DOM-STORE-001 v3.0 §VII.B.
 

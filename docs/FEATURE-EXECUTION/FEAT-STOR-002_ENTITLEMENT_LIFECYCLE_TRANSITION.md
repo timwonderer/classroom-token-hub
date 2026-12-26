@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-STOR-002 | 2.5 | 2026-11-04 | 2.4 | Normative |
+| FEAT-STOR-002 | 2.7 | 2026-12-24 | 2.6 | Normative |
 
 ## I. Purpose
 
@@ -97,6 +97,12 @@ The created event SHALL reference the exact `entitlement_id`.
 
 An entitlement type may lawfully support multiple `CONSUMED` events when its lifecycle semantics permit repeated exercise.
 
+### Collective-goal redemption
+
+A teacher redeems a met collective goal for the whole class (`DOM-STORE-001` §VIII.E.5). In one transaction, holding the seat lock of every contributor it will settle and then the class lock, this FEAT SHALL confirm the goal is met and not yet redeemed or reversed, record `REDEEMED` for the class, record `CONSUMED` for every claimed contributor, and retire the product, or do nothing. It writes nothing on an unclaimed seat. After such a seat is claimed again, this FEAT SHALL record its `CONSUMED` once, under the recorded outcome. No individual student may request or be given a separate redemption.
+
+A redemption request still waiting on a contribution is closed when that contribution is consumed, expired or reversed for the class, and its facts are kept on the terminal event (`DOM-STORE-001` §VII.B).
+
 ## VII. Cross-Domain Consumption
 
 When exercising the entitlement produces an authoritative event owned by another domain, this FEAT SHALL NOT create a Store-owned `CONSUMED` event for the same exercise.
@@ -127,6 +133,10 @@ Expiration is lawful only when:
 - the entitlement has not already terminated or been exercised elsewhere.
 
 Expiration SHALL NOT rewrite the grant.
+
+### Collective-goal expiration
+
+For a goal whose deadline has passed, whether or not it is still on sale, this FEAT SHALL decide under the class lock. If the goal has an outcome, it is not expired. Otherwise it does not evaluate the completion conditions, because no change after the deadline can meet the goal (`DOM-STORE-001` §VIII.E.5). It records `EXPIRED` for the class, retires the product, and for every claimed contributor refunds the purchase and records `EXPIRED` together. A purchase that cannot be identified is left untouched and reported, never expired unrefunded. A contributor whose seat was unclaimed is refunded once, after the seat is claimed again; the refund is not forfeited.
 
 ### Insurance expiration
 
@@ -170,15 +180,12 @@ Reject teacher adjustment quantities outside 1–100 per student before mutation
 
 ### B. Ordinary purchase
 
-An ordinary purchased entitlement may be revoked only through a lawful
-coordinated `REVERSE` workflow when that entitlement remains unused or pending.
-An authorized `REFUND` workflow may compensate the purchase while retaining the
-entitlement. The two outcomes MUST NOT be collapsed into one generic
-"compensation" action.
+An ordinary purchased entitlement may be revoked only by reversing its purchase
+under `FEAT-LED-002` §VI.1.2. Money is never returned while the entitlement is kept.
 
 The FEAT SHALL require:
 
-- the entitlement remains unused;
+- the entitlement remains unused, is not past its expiry, and has no request waiting;
 - the capability is refundable;
 - the capability is not insurance or otherwise explicitly non-revocable;
 - the corresponding Ledger reversal is authorized;
@@ -310,6 +317,10 @@ On successful Store-owned termination:
 5. any required cross-domain coordinated effect has completed atomically.
 
 ## XVI. Amendment
+
+**2.7 (2026-12-24)** §VI and §VIII record the class-level outcome of a goal, settle claimed contributors with it, and settle an unclaimed contributor after the seat is claimed again (owner ruling 2026-12-24).
+
+**2.6 (2026-12-23)** §VI adds class-wide collective-goal redemption. §IX.B removes the refund that retained the entitlement and requires an unexpired item with no request waiting (owner ruling 2026-12-23).
 
 **2.4 (2026-10-14)** §IX.C states what withdrawing and superseding an insurance offering do to existing holders (owner ruling 2026-10-14).
 

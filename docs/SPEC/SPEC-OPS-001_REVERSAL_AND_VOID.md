@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-OPS-001 | 1.4 | 2026-12-23 | 1.3 | Normative |
+| SPEC-OPS-001 | 1.5 | 2026-12-23 | 1.4 | Normative |
 
 ---
 ## I. Purpose
@@ -67,7 +67,7 @@ A **REVERSAL** is an atomic append-only corrective operation originating from an
 A lawful reversal:
 
 1. creates a compensating monetary transaction that counteracts the exact integer-cent monetary effect of the original transaction; and
-2. invalidates eligible downstream grants whose authority derives from the reversed transaction, except where the governing domain has chosen the `REFUND` outcome of §3.1A.
+2. invalidates every downstream grant whose authority derives from the reversed transaction.
 
 The original monetary transaction and all downstream grant history remain historical fact.
 
@@ -83,23 +83,14 @@ REVERSAL                 +$20
 
 The resulting monetary effect is zero, and the grant can no longer be exercised.
 
-### 3.1A Pre-use refund without entitlement revocation
+### 3.1A Historical refund with a retained entitlement (withdrawn)
 
-For an unused or pending Store entitlement, an authorized issue resolution MAY
-choose a **REFUND** outcome instead of a **REVERSE** outcome. Both outcomes
-create a positive `REVERSAL` Ledger transaction for the exact amount spent and
-share the original transaction's `correlation_id`.
-
-The distinction is downstream entitlement state:
-
-- `REVERSE` appends `REVOKED` for every still-active entitlement derived from
-  the purchase;
-- `REFUND` retains the entitlement and does not append `REVOKED`.
-
-The compensating Ledger transaction is terminal in either case. It MUST NOT be
-voided, reversed, or used as an insurance claim basis. The original purchase
-also becomes non-claimable after either outcome, while the entitlement remains
-usable only under `REFUND`.
+Until version 1.4 an issue resolution could return a purchase's money while the
+student kept the item (`REFUND`). No new operation may do this: returning the
+money and revoking the grant are one operation (§3.5). Records of past refunds
+remain. Their compensating transaction is terminal like any other, the original
+purchase is not an insurance claim basis, and the retained entitlement stays
+usable until it ends.
 
 ### 3.2 Historical Preservation
 
@@ -121,7 +112,7 @@ This invalidation is a consequence of reversal provenance. Therefore, the capabi
 
 The resulting grant state SHOULD therefore report as `REVOKED`
 
-The one exception is the `REFUND` outcome of §3.1A, where the governing domain has explicitly chosen to retain the entitlement. Propagation is a property of the `REVERSE` outcome, not of every Ledger row whose `type` is `REVERSAL`: both outcomes write that row, and only `REVERSE` invalidates the derived grant.
+There is no exception for new operations. A historical `REFUND` (§3.1A) retained its grant, so a `REVERSAL` row alone does not prove that a grant was revoked; the entitlement events do.
 
 
 
@@ -133,7 +124,7 @@ Reversal is permitted only if every affected grant:
 
 1. is **not obligation-related**;
 2. has **not been USED**;
-3. has **not EXPIRED**;
+3. has **not EXPIRED**, including a grant past its expiry whose `EXPIRED` event has not been written yet;
 4. has **not been VOIDED**; and
 5. is otherwise eligible for invalidation by reversal under its governing domain.
 
@@ -176,6 +167,8 @@ A monetary transaction MAY be reversed only when:
 4. the transaction has no obligation-related provenance;
 5. every downstream transaction-derived grant passes §3.4;
 6. no governing invariant otherwise prohibits reversal.
+
+The operations so permitted are listed in `FEAT-LED-002` §VI.1.2. Eligibility is established from immutable provenance, never from a transaction's type, description or UI label alone.
 
 Absence of prohibition MUST NOT be interpreted as authorization.
 
@@ -246,7 +239,6 @@ The relationship between monetary reversal and grant void is:
 | Starting artifact/state | Requested operation | Money returned? | Grant remains exercisable? | Legal? |
 |---|---|---:|---:|---:|
 | Active purchased grant | **REVERSE** | **Yes** | **No — invalidated by reversal** | **Yes, if otherwise authorized** |
-| Active purchased grant | **REFUND** | **Yes** | **Yes — retained** | **Yes, if otherwise authorized** |
 | Active purchased grant | **VOID** | No | **No — voided** | **Yes, if otherwise authorized** |
 | USED purchased grant | REVERSAL | No| No | **NO** |
 | EXPIRED purchased grant | REVERSAL | No | No | **NO** |
@@ -345,9 +337,9 @@ Teacher monetary remediation, where authorized, MUST occur through a new indepen
 
 ### 8.1 Refund Is a Business Meaning, Not a Third Primitive
 
-CTH does not require a generic REFUND ledger primitive. Both issue outcomes of §3.1A are recorded as a `REVERSAL` Ledger transaction; `REFUND` names the outcome that retains the grant, not a separate ledger type.
+CTH does not require a generic REFUND ledger primitive. A refund is a `REVERSAL` Ledger transaction that also invalidates what the purchase granted.
 
-For an eligible Store purchase with an active downstream grant, the `REVERSE` outcome provides the canonical refund-like behavior:
+For an eligible Store purchase with an active downstream grant, reversal provides the canonical refund-like behavior:
 
 ```text
 Purchase                 -$20
@@ -359,15 +351,13 @@ REVERSAL                 +$20
 
 The participant receives the money back and the purchased grant loses its authority atomically.
 
-Where the governing domain explicitly authorizes it, the `REFUND` outcome of §3.1A instead returns the money and retains the grant.
-
 ### 8.2 Refund Terminology
 
 A domain or user interface MAY describe an eligible reversal as a **refund** where that language is appropriate for users.
 
 Such terminology MUST NOT alter the canonical semantics.
 
-The underlying operation remains REVERSAL. The `REFUND` outcome of §3.1A is the one place the word names distinct semantics — a retained grant — and it is available only where the governing domain authorizes it.
+The underlying operation remains REVERSAL. The word never means that the grant is retained.
 
 ### 8.3 Void Is Not Refund
 
@@ -495,7 +485,7 @@ Grants MUST NOT be reversed.
 A lawful reversal MUST atomically:
 
 1. counteract the monetary effect of the eligible originating transaction; and
-2. invalidate all eligible downstream grants whose authority derives from that transaction, unless the governing domain has chosen the `REFUND` outcome of §3.1A, which retains them.
+2. invalidate all eligible downstream grants whose authority derives from that transaction.
 
 Downstream invalidation caused by reversal reports as `REVOKED` (§3.3). The reported state does not separate it from a directly authorized grant void, because the resulting authority is the same: the capability is gone and MUST NOT be exercised.
 
@@ -560,6 +550,8 @@ Removed legacy correction mechanisms MUST NOT be recreated, relocated, aliased, 
 Stale callers MUST be migrated to canonical semantics or removed where the former capability is no longer lawful.
 
 ## XI. Change Notes
+
+**1.5 (2026-12-23)** withdraws the `REFUND` outcome of §3.1A, which returned money while retaining the grant (owner ruling 2026-12-23: refund and retain is not approved). §3.4 counts a grant past its expiry as expired before the event is written. §3.7 points to the exhaustive operation list in `FEAT-LED-002` §VI.1.2. Historical refunds stand and keep their insurance treatment.
 
 **1.4 (2026-12-23)**, owner ruling 2026-12-23. The §V matrix lists checking/savings transfers as not reversible (`FEAT-LED-002` §VI.1).
 

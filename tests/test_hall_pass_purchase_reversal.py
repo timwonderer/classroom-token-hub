@@ -23,7 +23,7 @@ from app.feats.base import FEATContext
 from app.feats.store_purchase_feat import execute_store_purchase
 from app.feats.transaction_void_feat import PurchaseNotReversible, execute_void_transaction
 from app.models import EntitlementEvent, PendingAction, Seat, Transaction
-from app.routes.admin import _reversible_transaction_ids
+from app.routes.admin import _reversible_transactions
 from app.services.context_resolver import CanonicalContext
 from app.services.entitlement_service import get_hall_pass_balance
 from app.services.ledger_balance_query_service import get_available_balance
@@ -103,7 +103,7 @@ def test_a_purchased_hall_pass_reverses_refunds_and_revokes_every_pass(app, shop
         purchase = _buy(shop, 3)
         class_id, seat_id = shop["class_id"], shop["seat_id"]
         assert get_hall_pass_balance(seat_id, class_id) == 3
-        assert purchase.id in _reversible_transaction_ids([purchase])
+        assert purchase.id in _reversible_transactions([purchase])
 
         _reverse(purchase)
 
@@ -126,7 +126,7 @@ def test_a_purchase_with_a_used_pass_is_refused_before_money_moves(app, shop):
         before = get_available_balance(seat_id, class_id, "checking")
 
         assert resolve_purchase_resolution_eligibility(purchase).eligible is False
-        assert purchase.id not in _reversible_transaction_ids([purchase])
+        assert purchase.id not in _reversible_transactions([purchase])
         with pytest.raises(PurchaseNotReversible):
             execute_void_transaction(
                 purchase, correlation_id=purchase.correlation_id,
@@ -159,7 +159,7 @@ def test_a_waiting_request_blocks_the_reversal_until_the_teacher_resolves_it(app
         before = get_available_balance(seat_id, class_id, "checking")
 
         assert resolve_purchase_resolution_eligibility(purchase).eligible is False
-        assert purchase.id not in _reversible_transaction_ids([purchase])
+        assert purchase.id not in _reversible_transactions([purchase])
         with pytest.raises(PurchaseNotReversible, match="still waiting"):
             execute_void_transaction(
                 purchase, correlation_id=purchase.correlation_id,

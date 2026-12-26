@@ -301,6 +301,11 @@ def publish_product(
     return product
 
 
+_GOAL_TERMS = (
+    'item_type', 'collective_goal_type', 'collective_goal_target', 'collective_goal_expires_at',
+)
+
+
 def supersede_product(
     *,
     current: StoreProduct,
@@ -313,15 +318,52 @@ def supersede_product(
     version per lineage, so publishing before retiring would collide — which is
     the point. Two live versions of one product means two prices, and the index
     refuses to let that exist even briefly.
+
+    Every edit to a collective goal takes the class lock, so it cannot publish a
+    successor to a goal that was settled meanwhile. A change to its terms can also
+    complete it, and records that outcome in the same transaction.
     """
+    goal_terms_changed = False
+    if 'collective' in (current.item_type, definition.get('item_type')):
+        from app.services.ledger_recovery_service import lock_recovery_scope
+        from app.services.store.collective_goals import (
+            GOAL_MET, goal_has_lapsed, goal_outcomes, goal_reversal_state, newest_goal_version,
+            record_goals_met, standing_contributions,
+        )
+
+        lock_recovery_scope(current.class_id, actor_seat_id)
+        db.session.refresh(current)
+        if current.availability_state == RETIRED:
+            raise StoreServiceError("this goal was just closed or changed")
+        goal_terms_changed = any(getattr(current, f) != definition.get(f) for f in _GOAL_TERMS)
+        goal = (current.class_id, current.product_lineage_uuid)
+        if definition.get('item_type') != 'collective' and (
+            goal_reversal_state(*goal) == GOAL_MET or standing_contributions(*goal)
+        ):
+            raise InvalidDefinition("this goal has been met or has contributions, so it must stay a goal")
+        # Compared with the last goal version: a goal cannot escape the deadline that
+        # decided it by becoming another item, nor by becoming a goal again.
+        last = newest_goal_version(*goal)
+        if (
+            goal_terms_changed and last is not None
+            and goal_reversal_state(*goal) != GOAL_MET
+            and (goal_outcomes(current.class_id, [current.product_lineage_uuid]) or (
+                goal_has_lapsed(last) and (current is last or standing_contributions(*goal))))
+        ):
+            raise InvalidDefinition(
+                "this goal's deadline has passed, so its type, target and deadline can't be changed. "
+                "Create a new goal instead")
     retire_product(current)
-    return publish_product(
+    successor = publish_product(
         class_id=current.class_id,
         definition=definition,
         product_lineage_uuid=current.product_lineage_uuid,
         availability_state=IN_USE,
         actor_seat_id=actor_seat_id,
     )
+    if goal_terms_changed:
+        record_goals_met(successor.class_id)
+    return successor
 
 
 def set_availability(product: StoreProduct, state: str) -> StoreProduct:
@@ -352,7 +394,15 @@ def retire_product(product: StoreProduct) -> StoreProduct:
 
 
 def retire_lineage(class_id: str, product_lineage_uuid: str) -> int:
-    """Retire every non-retired version of a product. Returns the count."""
+    """Retire every non-retired version of a product. Returns the count.
+
+    Refuses a met goal: its Store card is where it is redeemed or reversed, so
+    withdrawing it first would strand what the class paid.
+    """
+    from app.services.store.collective_goals import GOAL_MET, goal_reversal_state
+
+    if goal_reversal_state(class_id, product_lineage_uuid) == GOAL_MET:
+        raise StoreServiceError("this goal has been met, so mark it as redeemed or reverse it first")
     versions = (
         StoreProduct.query.filter(
             StoreProduct.class_id == class_id,

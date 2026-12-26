@@ -21,12 +21,13 @@ from uuid import uuid4
 
 from app.extensions import db
 from app.feats.base import FEATContext
+from app.feats.transaction_void_feat import execute_void_transaction
 from app.models import EntitlementEvent, Transaction
 from app.services import insurance_eligibility_contract as eligibility
-from app.services.ledger_correction_service import reverse_transaction
 from app.services.ledger_provenance_query_service import get_exact_reversal
-from tests.helpers.ledger import create_ledger_idempotent_transaction
+from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize
+from tests.test_FEAT_LED_002__reversal_authorization import _buy, _fund, _product
 
 
 # ---------------------------------------------------------------------------
@@ -140,22 +141,17 @@ class TestStructuralGates:
         classroom = initialize("chemistry_p1", app)
         seat = classroom.students[0].seat
         with app.app_context():
-            with FEATContext("FEAT-TEST-SETUP", idempotency_key="insurance-loss:seed"):
-                txn, _ = create_ledger_idempotent_transaction(
-                    idempotency_key="insurance-loss:original",
-                    class_id=classroom.class_id, seat_id=seat.id,
-                    amount=Decimal("-5.00"), account_type="checking",
-                    type="purchase", description="Insurance claim loss",
-                )
+            enable_class_feature(class_id=classroom.class_id, feature="store")
+            student = classroom.students[0]
+            _fund(classroom, student)
+            txn = _buy(classroom, student, _product(classroom, "DELAYED_USE"))
             original_facts = (txn.amount, txn.correlation_id, txn.lineage_token)
-            with FEATContext("FEAT-LED-002", correlation_id=txn.correlation_id,
-                             idempotency_key="insurance-loss:refund"):
-                reversal = reverse_transaction(
-                    txn, description="Refund before insurance claim",
-                    idempotency_key="insurance-loss:refund",
-                    actor_seat_id=classroom.teacher_seat.id,
-                    compensation_type="refund",
-                )
+            reversal_id = execute_void_transaction(
+                txn, correlation_id=txn.correlation_id, idempotency_key="insurance-loss:refund",
+                actor_seat_id=classroom.teacher_seat_id,
+            ).reversal_transaction_id
+            db.session.commit()
+            reversal = db.session.get(Transaction, reversal_id)
             db.session.refresh(txn)
             assert txn.reversal_transaction_id is None
             assert (txn.amount, txn.correlation_id, txn.lineage_token) == original_facts
@@ -163,7 +159,6 @@ class TestStructuralGates:
             assert reversal.original_transaction_id == txn.id
             assert reversal.correlation_id == txn.correlation_id
             assert reversal.amount == -txn.amount
-            assert reversal.compensation_subtype == "refund"
             verdict = eligibility.evaluate_transaction_claim_basis(
                 txn, class_id=classroom.class_id, covered_seat_id=seat.id
             )

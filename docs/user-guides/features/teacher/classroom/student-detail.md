@@ -55,13 +55,13 @@ To reverse one entry:
 
 1. Find the row.
 2. Select **Reverse** in the **Actions** column.
-3. Confirm at *Are you sure you want to reverse this transaction?*
+3. For a manual payment, review the **Reverse manual payment** preview and select **Confirm correction**. For anything else, confirm at *Are you sure you want to reverse this transaction?*
 
 A reversal adds a refund entry that cancels the original amount. The original stays in the history: a reversal is a correction on the record, not a deletion of it.
 
-Reversing a store purchase also removes every item it paid for, including hall passes and collective-goal buy-ins. It all goes back together or not at all, so if any of those items was already used, expired or removed, the purchase can't be reversed; give a manual credit instead.
+Reversing a store purchase also removes every item it paid for, including hall passes and collective-goal buy-ins. It all goes back together or not at all, so if any of those items was already used, expired or removed, the purchase can't be reversed; give a manual payment instead. Once a goal is met, it can only be reversed for the whole class, from the Store page.
 
-**Reverse** appears only on entries that can be reversed. It doesn't appear on transfers between checking and savings, on rent or insurance payments, on immediate-use items, privileges or insurance purchases, on refunds or the "item removed" entry a reversal adds, or on entries already reversed.
+**Reverse** appears only on unused delayed-use items and hall passes, contributions to an open goal, fines, and manual payments you entered. Everything else is final, including transfers between checking and savings. To correct payroll, invalidate the work interval on the **Attendance** tab.
 
 ## Items tab
 

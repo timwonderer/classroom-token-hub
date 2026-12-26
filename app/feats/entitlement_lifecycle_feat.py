@@ -120,7 +120,11 @@ def _lock_pending_action(pending_action: PendingAction) -> PendingAction:
     return locked
 
 
-def _lock_unresolved(pending_action: PendingAction, entitlement: Any) -> PendingAction:
+def _lock_unresolved(pending_action: PendingAction, entitlement: Any, ctx: Any) -> PendingAction:
+    from app.services.ledger_recovery_service import lock_ledger_seats
+
+    # Seats before the request, the order settling a goal takes them, so the two cannot deadlock.
+    lock_ledger_seats(entitlement.class_id, {entitlement.target_seat_id, ctx.seat_id})
     pending_action = _lock_pending_action(pending_action)
     payload = pending_action.payload or {}
     if payload.get("outcome") or payload.get("kind"):
@@ -132,6 +136,17 @@ def _lock_unresolved(pending_action: PendingAction, entitlement: Any) -> Pending
     ):
         raise ValueError("Redemption request does not belong to this entitlement")
     return pending_action
+
+
+GOAL_DECISION_REFUSED = (
+    "A goal is redeemed or reversed for the whole class from its Store card. Return this request to close it."
+)
+
+
+def _refuse_goal_decision(entitlement: Any) -> None:
+    """One student's share is never accepted or denied alone (DOM-STORE-001 §VIII.E.5)."""
+    if entitlement.entitlement_type == "COLLECTIVE_GOAL":
+        raise ValueError(GOAL_DECISION_REFUSED)
 
 
 @requires_feat_context("FEAT-STOR-002")
@@ -154,7 +169,8 @@ def execute_approve_redemption(
     from app.services.entitlement_service import consume_entitlement
     from app.services.redemption_query_service import APPROVAL_SOURCE
 
-    pending_action = _lock_unresolved(pending_action, entitlement)
+    pending_action = _lock_unresolved(pending_action, entitlement, ctx)
+    _refuse_goal_decision(entitlement)
     if store_item.item_type == "hall_pass":
         # A hall pass is exercised by Productivity through hall_pass_logs, never
         # by a Store-owned CONSUMED (FEAT-STOR-002 §VII), and its requests are
@@ -179,6 +195,91 @@ def execute_approve_redemption(
     )
     db.session.delete(pending_action)
     db.session.flush()
+
+
+@requires_feat_context("FEAT-STOR-002")
+def execute_goal_redemption(
+    *,
+    class_id: str,
+    product_lineage_uuid: str,
+    ctx: Any,
+    correlation_id: str | None = None,
+    idempotency_key: str | None = None,
+) -> int:
+    """Redeem a met collective goal for the class.
+
+    The reward is shared, so there is no individual redemption (owner ruling
+    2026-12-23). The outcome is recorded once for the class, with ``CONSUMED``
+    for every claimed contributor or for none; an unclaimed one is consumed by
+    ``settle_goal_redemption`` once the seat is claimed again. Returns the number
+    consumed now.
+    """
+    from app.services.store.collective_goals import (
+        GOAL_MET, GOAL_REDEEMED, goal_reversal_state, lock_goal, record_goal_outcome,
+    )
+    from app.services.store_service import retire_lineage
+
+    grants = lock_goal(class_id, product_lineage_uuid, ctx.seat_id)
+    if goal_reversal_state(class_id, product_lineage_uuid) != GOAL_MET:
+        raise ValueError("Only a goal that has been met and not yet redeemed can be redeemed.")
+    record_goal_outcome(class_id, product_lineage_uuid, GOAL_REDEEMED)
+    _consume_goal_contributions(grants, actor_seat_id=ctx.seat_id)
+    retire_lineage(class_id, product_lineage_uuid)
+    return len(grants)
+
+
+@requires_feat_context("FEAT-STOR-002")
+def settle_goal_redemption(
+    *,
+    class_id: str,
+    product_lineage_uuid: str,
+    actor_seat_id: int,
+    idempotency_key: str,
+    correlation_id: str | None = None,
+) -> int:
+    """Consume the share of contributors who were unclaimed when their goal was redeemed."""
+    from app.services.store.collective_goals import GOAL_REDEEMED, goal_reversal_state, lock_goal
+
+    grants = lock_goal(class_id, product_lineage_uuid, actor_seat_id)
+    if goal_reversal_state(class_id, product_lineage_uuid) != GOAL_REDEEMED:
+        raise ValueError("This goal has not been redeemed for the class.")
+    _consume_goal_contributions(grants, actor_seat_id=actor_seat_id)
+    return len(grants)
+
+
+def _consume_goal_contributions(grants, *, actor_seat_id: int) -> None:
+    from app.services.entitlement_service import consume_entitlement
+    from app.services.redemption_query_service import GOAL_REDEMPTION_SOURCE
+
+    for grant in grants:
+        consume_entitlement(
+            entitlement_id=grant.entitlement_id,
+            class_id=grant.class_id,
+            target_seat_id=grant.target_seat_id,
+            actor_seat_id=actor_seat_id,
+            product_id=grant.product_id,
+            entitlement_type=grant.entitlement_type,
+            acquisition_type=grant.acquisition_type,
+            correlation_id=grant.correlation_id,
+            payload={"source": GOAL_REDEMPTION_SOURCE, "item_type": "collective",
+                     **close_goal_request(grant)},
+        )
+
+
+def close_goal_request(grant) -> dict[str, Any]:
+    """Delete the redemption request a contribution may still have; return its facts.
+
+    Students can no longer ask to use a contribution, but older requests remain
+    (DOM-STORE-001 §VII.B). A domain command, called inside the settling FEAT.
+    """
+    from app.services.entitlement_read_service import pending_action_for_entitlement
+
+    request = pending_action_for_entitlement(grant.entitlement_id)
+    if request is None:
+        return {}
+    facts = _request_facts(request)
+    db.session.delete(request)
+    return facts
 
 
 @requires_feat_context("FEAT-STOR-002")
@@ -208,7 +309,8 @@ def execute_deny_redemption(
     from app.services.entitlement_service import revoke_entitlement
     from app.services.redemption_query_service import DENIAL_SOURCE
 
-    pending_action = _lock_unresolved(pending_action, entitlement)
+    pending_action = _lock_unresolved(pending_action, entitlement, ctx)
+    _refuse_goal_decision(entitlement)
     if store_item.item_type == "hall_pass":
         raise ValueError("Hall-pass requests are resolved from the Hall Passes page.")
 
@@ -252,7 +354,7 @@ def execute_return_redemption(
     the pending action on resolution. A returned request therefore leaves no
     durable record of its own.
     """
-    pending_action = _lock_unresolved(pending_action, entitlement)
+    pending_action = _lock_unresolved(pending_action, entitlement, ctx)
     db.session.delete(pending_action)
     db.session.flush()
 

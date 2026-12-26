@@ -73,3 +73,21 @@ def get_payroll_correlation_sets(
     return PayrollCorrelationSets(
         labor=frozenset(labor), manual_credit=frozenset(manual_credit)
     )
+
+
+def teacher_manual_credit_event_id(
+    *, class_id: str, seat_id: int, correlation_id: str, idempotency_key: str,
+) -> int | None:
+    """The payroll event proving a teacher entered this credit, else None.
+
+    The payroll reversal permission of DOM-PROD-001 §XI.6: decided by the payroll
+    event, never by the Ledger row alone. ``mechanism`` separates a teacher's own
+    credit from a platform-computed one, which shares every other field.
+    """
+    events = PayrollEvent.query.filter_by(
+        class_id=class_id, target_seat_id=seat_id, correlation_id=correlation_id,
+        idempotency_key=idempotency_key, payroll_event_type="manual_credit",
+    ).all()
+    if len(events) != 1 or events[0].mechanism != "TEACHER":
+        return None
+    return events[0].id

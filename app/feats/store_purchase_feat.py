@@ -345,8 +345,9 @@ def _execute_store_purchase_impl(
     # be reached, so selling into it would take money for an outcome that cannot
     # occur. The deadline was configured, published, and displayed but never
     # consulted; this is where it binds.
+    goal_accepted_at = None
     if policy_config.collective_goal_expires_at is not None:
-        temporal_now = canonical_temporal_resolver(
+        temporal_now = goal_accepted_at = canonical_temporal_resolver(
             CLASS_LEVEL_EVALUATION,
             canonical_execution_context=canonical_context,
             primitive="current_time",
@@ -364,6 +365,17 @@ def _execute_store_purchase_impl(
                 quantity_granted=0,
                 error_code="COLLECTIVE_GOAL_EXPIRED",
                 error_message="This collective goal has passed its deadline and is closed to new purchases",
+            )
+
+    if policy_config.entitlement_type == 'COLLECTIVE_GOAL':
+        from app.services.store.collective_goals import goal_outcomes
+        if goal_outcomes(canonical_context.class_id, [policy_config.product_id]):
+            return StorePurchaseResult(
+                success=False,
+                correlation_id="",
+                quantity_granted=0,
+                error_code="COLLECTIVE_GOAL_EXPIRED",
+                error_message="This collective goal already has an outcome and is closed to new purchases",
             )
 
     # Each purchased unit is its own entitlement lifecycle (FEAT-STOR-001
@@ -541,6 +553,10 @@ def _execute_store_purchase_impl(
         entitlement_ids.append(entitlement_id)
 
     db.session.flush()  # Ensure all rows are written before instant-use coordination
+
+    if policy_config.entitlement_type == 'COLLECTIVE_GOAL':
+        from app.services.store.collective_goals import record_goals_met
+        record_goals_met(canonical_context.class_id, accepted_at=goal_accepted_at)
 
     # =========================================================================
     # PHASE 4: Instant-Use Coordination (if applicable)

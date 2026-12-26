@@ -16,7 +16,7 @@ Use these examples to decide how Classroom Token Hub fits your classroom.
 ## How the classroom economy works
 
 - **Sign-in and ownership.** Students use a username and passphrase. Each class has one teacher and its own accounts. See [Class Setup](classroom/class-setup.md).
-- **Payments.** Teachers can [reverse eligible purchases](economy/transactions.md). Students can see both the original charge and the correction.
+- **Payments.** Teachers can [reverse certain entries](economy/transactions.md), such as an unused purchase or a fine. Students can see both the original charge and the correction.
 - **Pay.** Students earn a wage for time worked. Set the class rate in [Payroll Settings](economy/payroll-settings.md).
 - **Privacy.** Students see their own balances. Teachers can review individual accounts in [Students Overview](classroom/students-overview.md).
 - **Insurance.** Students choose coverage and can stop renewal. Withdrawing a policy from sale leaves existing coverage in place. See [Insurance Enrollment](bills/insurance-enrollment.md).

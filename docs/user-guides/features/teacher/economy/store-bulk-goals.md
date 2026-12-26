@@ -46,14 +46,28 @@ Set **Item Type** to **Collective Goal**, then choose a **Collective Goal Type**
 
 Both your card and the student's browse card show a *count/target* bar, counted as **distinct students who have purchased**, scoped to the class you are viewing — so a student buying twice moves the bar once, and one class's progress never bleeds into another's.
 
-**The deadline closes the item.** Once the expiration date passes, a student attempting to buy is refused and told the goal has closed. This is the point of the date: past it the goal can no longer be reached, so taking more money for a share in it would be taking money for an outcome that cannot happen.
+**The deadline closes the item.** Once the expiration date passes, a student attempting to buy is refused and told the goal has closed. This is the point of the date: past it the goal can no longer be reached, so taking more money for a share in it would be taking money for an outcome that cannot happen. The deadline also settles the result: if the goal is not met by then, removing a student or lowering the target afterwards cannot make it met, and its type, target and deadline can no longer be changed.
 
 The item does not disappear from your catalogue, and its bar keeps showing the progress it reached. Nothing else changes on its own — in particular:
 
-- **Reaching the target does nothing automatically.** The student's card changes to *Goal reached! Item will unlock soon.* No unlock follows, no one is notified, and no fulfillment is recorded. Students have already bought and paid in order to move the bar, so the "unlock" language describes your delivering the reward, not a step the app takes.
+- **Reaching the target does nothing automatically.** The student's card changes to *Goal reached! Item will unlock soon.* No unlock follows, and no one is notified. Students have already bought and paid in order to move the bar, so the "unlock" language describes your delivering the reward, not a step the app takes.
 - **A goal that lapses unmet is deactivated and refunded automatically.** Within the hour after the deadline passes, the product is deactivated, every buy-in on a goal that fell short is closed out, the money is returned to the student who paid it, and the live progress bar clears. You do not have to do anything, and you should not also issue a manual credit — that would pay twice. A goal that *was* reached is left exactly as it is, because that reward is real and owed.
 
-**Watch the bar and deliver the reward.** If the goal was reached, arrange delivery yourself. If it was not, the app deactivates it, clears its live progress, and puts the money back.
+**Watch the bar and deliver the reward.** If the goal was reached, arrange delivery yourself, then select **Mark as redeemed** on the item's card. If it was not, the app deactivates it, clears its live progress, and puts the money back.
+
+### Reversing a goal
+
+| The goal is | What you can reverse |
+| --- | --- |
+| **Open**: not met, deadline not passed | One student's contribution, from their transactions |
+| **Met**: the target is reached | The whole goal, with **Reverse for class** on the item's card. Every student is refunded and no one keeps a contribution |
+| **Redeemed**: you selected **Mark as redeemed** | Nothing. It is final |
+
+Marking a goal as redeemed also takes it out of the store. A met goal takes no more contributions, and you can't withdraw it until you redeem or reverse it.
+
+Once a goal is met, it stays met. Students joining, leaving or being removed afterwards don't change that. A goal can also be met without a new contribution, for example when you lower the target or when the only student who hadn't paid leaves a **Whole Class Must Purchase** goal.
+
+A student whose seat is unclaimed doesn't hold up the class. You can redeem or reverse the goal, and their share is settled within an hour after the seat is claimed again. The same applies to a refund for a goal that wasn't reached.
 
 ## Deciding what to build
 
@@ -68,7 +82,7 @@ A **long-term goal item** — an expensive reward students save toward — is a 
 ## Important notes
 
 > [!WARNING]
-> **Meeting a collective goal is yours to act on.** The bar reaching its target does not unlock, notify, or fulfil anything. A goal that lapses *unmet* is deactivated, its live progress clears, and its buy-ins are refunded automatically; delivering a goal that was *reached* is your decision to carry out.
+> **Meeting a collective goal is yours to act on.** The bar reaching its target does not unlock, notify, or fulfil anything. A goal that lapses *unmet* is deactivated, its live progress clears, and its buy-ins are refunded automatically; delivering a goal that was *reached* is your decision to carry out. Select **Mark as redeemed** once you have.
 
 **Several bought at once are several items, not one item with uses left.** Each is redeemed, decided, and expires independently. If you are looking for a "3 of 5 remaining" counter, there isn't one, and the student's inventory showing three copies is the same information.
 

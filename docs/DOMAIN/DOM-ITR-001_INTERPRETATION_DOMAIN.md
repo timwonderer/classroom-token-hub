@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-ITR-001      | 1.13    | 2026-11-25     | 1.12       | Constitutional  |
+| DOM-ITR-001 | 1.14 | 2026-12-23 | 1.13 | Constitutional  |
 
 ## I-A. Authority Level and Dependencies
 
@@ -350,12 +350,14 @@ Items in this section are not Interpretation-owned and cannot be resolved by ame
 
 | Element | Status |
 |---|---|
-| Overdraft / NSF fee assessment ownership | **RESOLVED (owner ruling 2026-10-07; `DOM-OBL-001` v3.3 §II.C; `SPEC-ECON-003` §4.5.1.1).** CTH charges no NSF or overdraft fee. An NSF fee was never an obligation: it is a Ledger fee, a side effect of a negative balance, owned by LEDGER, and a historical one may be reversed like any other fee. `NSF_FEE` rows written to `assessment_events` before `DOM-OBL-001` 3.3 are history, not obligation facts. A teacher-applied fine is likewise not an obligation: it is a Ledger `penalty` (`FEAT-LED-006`). Interpretation consumes these facts per INV-ITR-016 and does not itself decide ownership. |
+| Overdraft / NSF fee assessment ownership | **RESOLVED (owner ruling 2026-10-07; `DOM-OBL-001` v3.3 §II.C; `SPEC-ECON-003` §4.5.1.1).** CTH charges no NSF or overdraft fee. An NSF fee was never an obligation: it is a Ledger fee, a side effect of a negative balance, owned by LEDGER. A historical one is not reversible (`FEAT-LED-002` §VI.1.2, owner ruling 2026-12-23). `NSF_FEE` rows written to `assessment_events` before `DOM-OBL-001` 3.3 are history, not obligation facts. A teacher-applied fine is likewise not an obligation: it is a Ledger `penalty` (`FEAT-LED-006`). Interpretation consumes these facts per INV-ITR-016 and does not itself decide ownership. |
 | ~~Current runtime `suggested_action` alert content~~ | **RESOLVED (slice 8.4d) — by deletion.** The prescriptive alert content, its `generate_alerts` producer, and the V1 analytics engine and dashboard builder that carried it are removed from runtime. The teacher Interpretation page now renders DOM-ITR observations plus non-prescriptive guiding questions only; it prescribes no teacher action. |
 
 ---
 
 ## XIV. Amendment
+
+> **v1.14 (2026-12-23).** §XIII cross-reference only: a historical NSF fee is not reversible (`DOM-OBL-001` v3.5).
 
 ### Revision History
 

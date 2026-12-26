@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-STOR-003 | 1.6 | 2026-11-03 | 1.5 | Normative |
+| FEAT-STOR-003 | 1.7 | 2026-12-23 | 1.6 | Normative |
 
 > **1.6 revision note.** Owner ruling 2026-11-03: filing limits are weekly, irrespective of billing cadence; rejected claims release their transaction/date but keep their filing slots. Submission is atomic, and incomplete claims remain rejectable with a claim-level reason. This supersedes the coverage-period allowance in earlier revisions.
 
@@ -177,8 +177,8 @@ entitlement must have been purchased **and used** (a `CONSUMED` event exists) an
 must **not** be `REVOKED` or `EXPIRED` — an item that never delivered lasting
 value, or was clawed back, is not an insurable loss.
 
-A transaction with a terminal pre-use `REVERSE` or `REFUND` outcome is not an
-insurable loss, even when the entitlement was retained by `REFUND`. The claim
+A reversed transaction is not an insurable loss, including a historical `REFUND`
+that let the student keep the item (`SPEC-OPS-001` §3.1A). The claim
 predicate MUST inspect the append-only reversal linkage and compensation
 subtype, not merely the sign or type of the selected Ledger row. A used item
 cannot be reversed or refunded; it remains eligible under the ordinary
@@ -514,5 +514,7 @@ On successful submission:
 - the insurance entitlement remains active until its coverage boundary.
 
 ## XIX. Amendment
+
+**1.7 (2026-12-23)** states that the refund outcome which let a student keep the item is historical only (`SPEC-OPS-001` v1.5). Claim eligibility is unchanged.
 
 Revisions must remain consistent with `DOM-STORE-001`, `FEAT-STOR-001`, `FEAT-STOR-002`, Class Configuration authority, Ledger authority, Productivity and Payroll authority, and the governing FEAT, temporal, and cross-domain coordination invariants.

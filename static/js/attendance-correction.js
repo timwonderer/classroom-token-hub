@@ -31,7 +31,7 @@ document.addEventListener('DOMContentLoaded', () => {
       identity = data.expected_preview_identity;
       consequence.textContent = data.disposition === 'UNPAID' ? 'This interval will be removed from unpaid earnings.' :
         ['RECOVERED','ZERO_CENT'].includes(data.disposition) ? 'This interval will become ineligible. No additional money will be recovered.' :
-        `${data.recovery_kind === 'EXACT_REVERSAL' ? 'This fully recovers the original payment of' : data.recovery_kind === 'RESIDUAL' ? 'This recovers the remaining payment credit of' : 'This correction will recover'} ${money(data.recovery_cents)}. Checking after: $${data.checking_after}. Savings after: $${data.savings_after}. Savings transfer: $${data.protection_transfer}.`;
+        `${data.recovery_kind === 'EXACT_REVERSAL' ? 'This reverses the original payment of' : data.recovery_kind === 'RESIDUAL' ? 'This recovers the remaining payment credit of' : 'This correction will recover'} ${money(data.recovery_cents)}. Checking after: $${data.checking_after}. Savings after: $${data.savings_after}. Savings transfer: $${data.protection_transfer}.`;
       confirm.disabled = false;
     } catch (_) { if (current === generation) { consequence.textContent = ''; error.textContent = 'Preview could not load. Try again.'; } }
   }
@@ -40,8 +40,8 @@ document.addEventListener('DOMContentLoaded', () => {
     trigger = button;
     action = {preview:button.dataset.preview, post:button.dataset.post, opening:button.dataset.opening, closing:button.dataset.closing};
     reason.value = button.dataset.lastReason || 'INVALID_ATTENDANCE'; document.getElementById('attendanceCorrectionReason').hidden = !action.opening;
-    document.getElementById('attendanceCorrectionTitle').textContent = action.opening ? 'Invalidate work interval' : 'Recover payroll payment';
-    document.getElementById('attendanceCorrectionPermanent').textContent = action.opening ? 'Original attendance and payment records remain in the history. Invalidation is permanent.' : 'This recovers the remaining payment credit. The original payment stays in the history.';
+    document.getElementById('attendanceCorrectionTitle').textContent = action.opening ? 'Invalidate work interval' : 'Reverse manual payment';
+    document.getElementById('attendanceCorrectionPermanent').textContent = action.opening ? 'Original attendance and payment records remain in the history. Invalidation is permanent.' : 'The original payment stays in the history. A reversal is final.';
     modal.show(); preview();
   }));
   reason.addEventListener('change', preview);

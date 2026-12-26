@@ -68,6 +68,7 @@ TABLE_DOMAIN = {
     "ledger_command_reservation": "DOM-LED",
     # DOM-STORE-001 — entitlement grant and exercise lineage
     "entitlement_events": "DOM-STORE",
+    "collective_goal_events": "DOM-STORE",
     "pending_actions": "DOM-STORE",
     "insurance_claims": "DOM-STORE",
     "insurance_claim_productivity_dates": "DOM-STORE",

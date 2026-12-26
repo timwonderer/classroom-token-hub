@@ -186,14 +186,37 @@ def test_paid_mobile_confirmation_recovers_once_after_response_loss(app,client,w
             page.goto(wcag_live_server+'/admin/payroll',wait_until='networkidle')
             page.locator('#history-tab').click()
             assert '$-1.00' in page.locator('#payrollHistoryTable').inner_text()
-            page.get_by_role('button',name='Recover payment').first.click()
-            page.locator('#attendanceCorrectionModal').wait_for(state='visible')
-            page.wait_for_function("!document.getElementById('attendanceCorrectionConfirm').disabled")
-            page.wait_for_function("document.getElementById('attendanceCorrectionRefresh')===document.activeElement")
-            assert 'remaining payment credit' in page.locator('#attendanceCorrectionConsequence').inner_text()
-            assert page.locator('#attendanceCorrectionReason').is_hidden()
-            assert 'Invalidation is permanent' not in page.locator('#attendanceCorrectionModal').inner_text()
-            page.add_script_tag(content=AXE_SOURCE)
-            assert not page.evaluate("async()=> (await axe.run(document.getElementById('attendanceCorrectionModal'),{runOnly:{type:'tag',values:['wcag2a','wcag2aa']}})).violations")
-            page.screenshot(path='/tmp/attendance-residual-correction-mobile.png',full_page=True)
+            assert page.get_by_role('button',name='Reverse').count()==0
+            page.context.close()
+
+
+def test_manual_payment_reversal_dialog_is_accessible_and_reverses(app,client,wcag_live_server):
+    import pytest
+    from tests.helpers.axe_wcag import authenticated_page,sync_playwright,AXE_SOURCE
+    from tests.test_payroll_reversal_surface import _credit
+    from app.models import Transaction
+    if sync_playwright is None:pytest.skip('Playwright unavailable')
+    classroom,_event=_credit(app,client)
+    detail=_detail_url(client,classroom.students[0].seat.public_id)+'&tab=transactions'
+    with client.session_transaction() as session:session_data=dict(session)
+    with sync_playwright() as playwright:
+        browser=launch_chromium(playwright)
+        with browser:
+            page=authenticated_page(browser,wcag_live_server,session_data);page.set_viewport_size({'width':390,'height':844})
+            for url in (detail,'/admin/banking','/admin/payroll'):
+                page.goto(wcag_live_server+url,wait_until='networkidle')
+                assert page.locator('#attendanceCorrectionModal').count()==1
+                if url!=detail:page.locator('#history-tab' if url=='/admin/payroll' else '#transactions-tab').click()
+                page.locator('[data-attendance-correction][data-preview*="recovery-preview"]').first.click()
+                modal=page.locator('#attendanceCorrectionModal');modal.wait_for(state='visible')
+                page.wait_for_function("!document.getElementById('attendanceCorrectionConfirm').disabled")
+                page.wait_for_function("document.getElementById('attendanceCorrectionRefresh')===document.activeElement")
+                assert 'Reverse manual payment' in modal.inner_text() and '$5.00' in modal.inner_text()
+                assert page.locator('#attendanceCorrectionReason').is_hidden()
+                assert 'Invalidation is permanent' not in modal.inner_text()
+                page.wait_for_function('document.getAnimations().length===0')  # fading colors fail contrast
+                page.add_script_tag(content=AXE_SOURCE)
+                assert not page.evaluate("async()=> (await axe.run(document.getElementById('attendanceCorrectionModal'),{runOnly:{type:'tag',values:['wcag2a','wcag2aa']}})).violations")
+            with page.expect_navigation(wait_until='load'):page.locator('#attendanceCorrectionConfirm').click()
+            assert Transaction.query.filter(Transaction.compensation_amount_cents>0).count()==1
             page.context.close()

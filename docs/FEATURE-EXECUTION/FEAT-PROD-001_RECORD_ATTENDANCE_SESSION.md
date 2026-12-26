@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-PROD-001 | 1.5 | 2026-10-03 | 1.4 | Normative |
+| FEAT-PROD-001 | 1.6 | 2026-12-23 | 1.5 | Normative |
 
 ---
 
@@ -106,7 +106,7 @@ Rules:
 
 Correction rule:
 
-- A teacher invalidates a completed work interval through `FEAT-PROD-005`, which appends a separate eligibility decision and any required payroll correction through domain commands. `FEAT-PROD-003` retains exact whole-event reversal and residual recovery authority.
+- A teacher invalidates a completed work interval through `FEAT-PROD-005`, which appends a separate eligibility decision and any required payroll correction through domain commands. `FEAT-PROD-003` reverses only a manual credit a teacher entered, never automatic payroll.
 - The original attendance row remains part of the immutable productivity timeline.
 
 Execution steps:
@@ -165,6 +165,8 @@ Other attendance writers MUST compose this domain command under the declared exe
 ---
 
 ## X. Amendment
+
+**Version 1.6 (2026-12-23)** corrects the payroll-correction cross-reference to `FEAT-PROD-003` v1.9.
 
 Version 1.4 (2026-10-03) supersedes v1.3's whole-payroll-only correction wording; it preserves attendance immutability and identifies the separate interval-invalidation contract. This amendment implements documentation authority only. Revisions must increment version/date, identify superseded rules, and preserve governing invariants.
 

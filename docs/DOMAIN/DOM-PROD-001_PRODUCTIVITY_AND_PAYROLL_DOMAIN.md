@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-PROD-001 | 1.18 | 2026-12-20 | 1.17 | Constitutional |
+| DOM-PROD-001 | 1.19 | 2026-12-23 | 1.18 | Constitutional |
 
 ---
 
@@ -258,7 +258,7 @@ Rules:
 - MUST NOT provide delete, soft-delete, mark-deleted, edit, or correction-in-place behavior for attendance rows. Destruction of a seat's rows together with the seat, or of a class's rows together with the class (§VII.1.a), is lifecycle destruction and not such behavior.
 - MUST NOT correct payroll outcomes by mutating attendance history
 
-Teacher interval correction is authorized through `FEAT-PROD-005`: append a terminal interval invalidation and, when needed, a payroll correction. Exact whole-event reversal and residual recovery remain `FEAT-PROD-003` operations. No operation mutates attendance evidence.
+Teacher interval correction is authorized through `FEAT-PROD-005`: append a terminal interval invalidation and, when needed, a payroll correction. Automatic payroll has no other correction: it is never reversed directly, because that would leave the attendance it paid for standing. Exact reversal of a teacher's manual credit remains a `FEAT-PROD-003` operation. No operation mutates attendance evidence.
 
 ### 2. `record_hall_pass_log(...)`
 
@@ -296,7 +296,7 @@ Use cases:
 
 - automatic payroll run based on attendance
 - teacher-entered manual credit
-- reversal of a prior payroll or manual credit event
+- reversal of a prior teacher-entered manual credit event
 
 Rules:
 
@@ -323,8 +323,7 @@ Writes the full or residual recovery business record after the owning FEAT estab
 
 Use cases:
 
-- teacher reverses a payroll credit
-- teacher reverses a manual credit
+- teacher reverses a manual credit a teacher entered
 
 Rules:
 
@@ -591,6 +590,7 @@ Rules:
 - MUST consult the authoritative payroll event record
 - MUST fail closed if the relevant event cannot be established
 - MUST not authorize based on ledger rows alone
+- MUST authorize only a `manual_credit` event with `mechanism = TEACHER`; a `payroll` event and a platform-computed (`SYSTEM`) credit are denied
 
 ### 7. `class_has_claimed_student_work(class_id)`
 
@@ -785,6 +785,8 @@ A class-level run (`FEAT-PROD-004`) that finds no seat with a closed, unpaid ses
 The single authoritative reading of what a seat's attendance owes under this rule separates each session into exactly one of: payable (closed, unpaid), in-progress (still open, never payable yet), or unprovable (excluded from estimate and settlement alike, §XV.9–10). The payroll run and every unpaid-time preview shown to a teacher or student read this same reading, so what is shown and what is paid cannot diverge.
 
 ## XVI. Amendment
+
+**Version 1.19 (2026-12-23)** withdraws direct reversal of automatic payroll (owner ruling 2026-12-23). §VIII.4 and §XIII.6 now permit reversing only a manual credit a teacher entered; payroll is corrected by invalidating the interval (§VIII.5). Residual and full recoveries already recorded stand and still count toward the recovery cap, and later invalidation of a recovered interval still recovers nothing more. New residual recovery has no remaining caller.
 
 **Version 1.18 (2026-12-20)** records the owner ruling of 2026-12-20 on intervals that ran past the daily limit. The daily limit is cumulative across all of a seat's sessions in the canonical class-timezone day (§XI.1). A session the student or teacher closed before a system closure was appended stands as recorded even when it took the day past the limit; nothing is edited, appended, or backdated to cap it, and the teacher decides, through interval invalidation (§VIII.5), whether its time is paid. The teacher's attendance views indicate such intervals, measured against the limit in force at the interval's opening, not at review (§XI.1, §XIII.10). The automatic closure rule for a session still open when the limit is reached is unchanged.
 

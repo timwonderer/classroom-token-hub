@@ -246,7 +246,7 @@ register("admin_process_claim.html", "productivity-decided", _productivity_claim
 
 # ---- admin_view_issue.html --------------------------------------------------
 
-from app.services.ledger_correction_service import PurchaseResolutionEligibility  # noqa: E402
+from app.services.ledger_correction_service import ReversalEligibility  # noqa: E402
 
 
 def _issue(status: str, **overrides) -> dict:
@@ -301,9 +301,9 @@ _HISTORY = [
 ]
 
 register("admin_view_issue.html", "open-purchase-reversible", _view_issue(
-    _issue("OPEN"), PurchaseResolutionEligibility(True, "")), path="/admin/issues/issue-ref-a11y-42", actor="teacher")
+    _issue("OPEN"), ReversalEligibility(True, "")), path="/admin/issues/issue-ref-a11y-42", actor="teacher")
 register("admin_view_issue.html", "open-purchase-not-reversible", _view_issue(
-    _issue("TEACHER_REVIEW"), PurchaseResolutionEligibility(False, "This transaction has already been reversed.")),
+    _issue("TEACHER_REVIEW"), ReversalEligibility(False, "This transaction has already been reversed.")),
     path="/admin/issues/issue-ref-a11y-42", actor="teacher")
 register("admin_view_issue.html", "escalated-to-developer", _view_issue(_issue(
     "ESCALATED_TO_DEV", escalated_at_display="Jan 14, 2030, 4:00 AM PST", escalation_reason="Needs developer investigation",
@@ -372,7 +372,7 @@ def _detail_context(*, populated: bool = True) -> dict:
                             description="Payroll", posting_state=_POSTED, type="payroll"),
         ],
         # The purchase keeps its Reverse control so the button stays under audit.
-        "reversible_transaction_ids": frozenset({7}),
+        "reversible_transactions": {7: ReversalEligibility(True)},
         "transaction_time_displays": {7: "Jan 14, 2030, 4:00 AM PST", 6: "Jan 13, 2030, 4:00 AM PST"},
         "entitlements": [
             SimpleNamespace(id="ent-a11y-1", purchase_date=_NOW - timedelta(days=3), status="purchased", redemption_details=None,
@@ -405,7 +405,7 @@ def _detail_context(*, populated: bool = True) -> dict:
     }
     if not populated:
         base.update(
-            transactions=[], reversible_transaction_ids=frozenset(), entitlements=[],
+            transactions=[], reversible_transactions={}, entitlements=[],
             latest_attendance_event=None, attendance_events=[],
             attendance_intervals=[], attendance_open_intervals=[], attendance_unpaired_events=[],
             attendance_completed_count=0, attendance_older_url=None, attendance_newest_url=None,

@@ -31,9 +31,9 @@ from tests.helpers.ledger import provision_ledger_classroom
 
 
 def _create_transaction(seat, *, type, amount, description, idempotency_key,
-                        posted=True):
+                        posted=True, feat="FEAT-LED-001"):
     """Create a ledger transaction row through the canonical FEAT boundary."""
-    with FEATContext("FEAT-LED-001", idempotency_key=idempotency_key):
+    with FEATContext(feat, idempotency_key=idempotency_key):
         tx = record_ledger_fixture(
             class_id=seat.class_id,
             seat_id=seat.id,
@@ -176,11 +176,12 @@ def test_DOM_OPS_001__non_obligation_transaction_still_voids_lawfully(client, ap
 
     tx = _create_transaction(
         seat,
-        type='manual_payment',
+        type='penalty',
         amount=Decimal('-5.00'),
-        description='teacher adjustment',
+        description='Fine',
         idempotency_key='void-guard:d:paytx',
         posted=False,
+        feat='FEAT-LED-006',
     )
 
     # Must not raise: non-obligation transactions are not blocked by the guard.

@@ -28,6 +28,8 @@ from app.models import Seat
 from app.services.class_configuration_query_service import get_class_economy
 from app.services.context_resolver import CanonicalContext
 from app.services.classroom_setup import update_or_create_roster_seat, delete_seat_with_profile
+from app.services.ledger_recovery_service import lock_recovery_scope
+from app.services.store.collective_goals import record_goals_met
 
 
 # =============================================================================
@@ -361,8 +363,9 @@ def _execute_remove_student_seat_impl(
     # PHASE 2: Atomic Mutation
     # =========================================================================
 
+    lock_recovery_scope(class_id, seat_id)
     delete_seat_with_profile(student_seat)
-    db.session.flush()
+    record_goals_met(class_id)  # the students who remain may complete a whole-class goal
 
     return RemoveStudentSeatResult(
         success=True,

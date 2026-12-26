@@ -30,6 +30,15 @@ every monitoring and application service binds to loopback (next section), and n
 depends on a host-level firewall to stay private. SSH is reached over Tailscale; public
 access to port 22 is closed by the cloud firewall.
 
+## Cloudflare method rule
+
+The custom rule "Rule 3: Reject unexpected HTTP methods" blocks every method except GET, POST, HEAD and
+OPTIONS before it reaches the host. Since 2026-12-26 it has one exception: `DELETE` on the application
+hostname, for paths under `/admin/passkey/` or `/sysadmin/passkey/` that end in `/delete`. Without it, staff
+cannot remove a passkey: the browser gets a 403 and the application logs nothing. A route that needs another
+method needs this rule changed too. The embedded Grafana route also accepts PUT, PATCH and DELETE, and those
+stay blocked.
+
 ## DigitalOcean cloud firewall
 
 Read with `doctl compute firewall list -o json` on 2026-09-27.

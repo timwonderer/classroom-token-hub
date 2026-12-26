@@ -3,7 +3,7 @@ title: Transactions
 category: features
 subcategory: teacher-economy
 roles: [teacher]
-description: Review class transactions and reverse eligible Store purchases from Banking.
+description: Review class transactions and see which entries you can reverse from Banking.
 keywords: [transactions, history, reversal, banking, ledger]
 ---
 
@@ -34,18 +34,29 @@ Select **Apply Filters** to run the filter, or **Clear Filters** to return to th
 
 Each row shows the date, student, type, account, amount, and description. Student names link to that student's detail page.
 
-## Reversing an eligible purchase
+## Reversing an entry
 
-1. Find the purchase on **Banking > Transactions**.
+You can reverse:
+
+- a **Delayed Use** item or **Hall Pass** that is unused, unexpired and has no request waiting
+- a contribution to a **Collective Goal** that is still open
+- a fine
+- a manual payment you entered
+
+Everything else is final, including payroll, rent, insurance, interest, fees and transfers.
+
+1. Find the entry on **Banking > Transactions**.
 2. If **Actions** shows the red cancel icon (a circled X, labeled **Reverse transaction** for screen readers and on hover), select it.
 3. Confirm **Reverse**.
 
-The system adds a compensating entry and removes the unused grants from that purchase. The original entry stays in the history. A purchase must be eligible for reversal in full.
+The system adds an entry that cancels the original. Reversing a purchase also removes everything it bought, all together or not at all. The original entry stays in the history.
+
+Once a collective goal is met, reverse it for the whole class from the Store page instead. See [Bulk Discounts and Collective Goals](store-bulk-goals.md).
 
 ## Important notes
 
 > [!IMPORTANT]
-> **Rent and insurance charges cannot be reversed here.** Use an independently authorized manual credit when appropriate. For an overpaid payroll deposit, use **Recover payment** in Payroll History.
+> **To correct payroll, correct the attendance.** Invalidate the work interval on the student's **Attendance** tab. For other entries that can't be reversed, give a manual payment when appropriate.
 
 **A reversal is final.** Check the student and amount before confirming. The reversal remains in the transaction history.
 
