@@ -134,6 +134,7 @@ the migration chain.
 | v2.8.0 | Released | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run | **Unverified** v2.7.4 (no migration, so the database is unchanged; not rehearsed) | **Unverified** v2.7.4 (same Alembic head; not rehearsed) | `e6f0a4b8c2d5` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
 | v2.8.1 | Released | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run | **Unverified** v2.8.0 (no migration, so the database is unchanged; not rehearsed) | **Unverified** v2.8.0 (same Alembic head; not rehearsed) | `e6f0a4b8c2d5` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
 | v2.9.0 | Released | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run. It resets every staff passkey; see [Upgrading from Passwordless.dev to local passkeys](#upgrading-from-passwordlessdev-to-local-passkeys) | **Unverified** v2.8.1 (not rehearsed on a self-hosted installation) | **None**: `fa23d9ce07a1` is forward-only | `fa23d9ce07a1` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
+| v2.9.1 | Released | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run. It fixes a security problem in v2.5.0 to v2.9.0; see [Security notices](#security-notices) and [Upgrading to v2.9.1](#upgrading-to-v291) | **Unverified** v2.9.0 (not rehearsed on a self-hosted installation) | **None**: `b4d9e2f7a1c6` is forward-only | `b4d9e2f7a1c6` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
 <!-- release-compatibility-matrix:end -->
 
 **Releases before v2.5.0** fall outside this handbook's documented upgrade
@@ -188,6 +189,19 @@ A notice here applies whether or not the release that fixes the problem has
 been validated for self-hosting. Each notice says who can reach the problem on
 a self-hosted installation, what you can do before upgrading, and how much of
 the upgrade has been rehearsed.
+
+### v2.5.0 to v2.9.0: fixed in v2.9.1
+
+[v2.9.1](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.9.1) fixes the problem in the table below. It has a forward-only database migration: read
+[Upgrading to v2.9.1](#upgrading-to-v291) first. **Its upgrade from v2.9.0 has
+not been rehearsed with this handbook**, and neither has a fresh installation
+followed by that upgrade.
+
+| Problem in v2.5.0 to v2.9.0 | Who can cause it on your installation | What could happen | Until you upgrade |
+| --- | --- | --- | --- |
+| The server did not check that an entry was one a teacher may reverse. It refused only certain kinds, such as rent payments and used items. | Anyone signed in as a teacher, and only in their own class, by sending a hand-made request instead of using the page. Students cannot, and no other class can be reached. | Entries the page never offers for reversal, such as interest, fees, insurance payouts and payroll, could be reversed. That changes the student's balance. Each reversal stays in the student's transaction history as its own entry. | Make sure only people you trust have teacher accounts or can reach `/admin/signup`. If you find a reversal that should not have happened, correct it with a manual payment or a fine. |
+
+Upgrading does not undo reversals already made.
 
 ### v2.5.0 to v2.7.2: fixed in v2.7.3 (2026-12-11)
 
@@ -286,6 +300,29 @@ none of the recovery below applies to it. If an installer stage fails, follow
 that stage's guidance in [Part 5](part-5-install-stages.md): rerunning a failed
 stage does not redo its work, and some failures leave state that means starting
 again on a fresh server.
+
+### Upgrading to v2.9.1
+
+v2.9.1 contains a forward-only migration (`b4d9e2f7a1c6`). Going back to v2.9.0
+code afterwards is not a rollback. Take and verify the backup in step 5; restoring
+it is the way back.
+
+- **The migration can stop.** It records how each existing class goal ended. If a
+  goal's history does not show that clearly, the upgrade stops, names the goal and
+  changes nothing. Your database still matches v2.9.0, so you can keep running
+  v2.9.0 while you ask for help in a
+  [GitHub issue](https://github.com/timwonderer/classroom-token-hub/issues). Leave
+  student and class names out of it. Do not use `flask db stamp` to get past it.
+- **Grant the new table** in step 6:
+
+  ```sql
+  BEGIN;
+  GRANT SELECT, INSERT ON TABLE public.collective_goal_events TO cthapp;
+  GRANT SELECT, USAGE ON SEQUENCE public.collective_goal_events_id_seq TO cthapp;
+  COMMIT;
+  ```
+
+  The table is append-only, so the application needs no `UPDATE` or `DELETE`.
 
 ### Upgrading to v2.7.0
 
