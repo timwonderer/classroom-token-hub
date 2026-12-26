@@ -376,6 +376,24 @@
                   <strong>Deadline:</strong> {{ item.collective_goal_last_day_display }}
                 </div>
                 {% endif %}
+                {% if item.product_lineage_uuid in met_goals %}
+                <form method="POST" class="mt-2" action="{{ url_for('admin.redeem_goal_for_class', product_lineage_uuid=item.product_lineage_uuid) }}"
+                  data-confirm="Mark this goal as redeemed for every student who contributed? The goal then leaves the store and can't be reversed."
+                  data-confirm-title="Redeem goal for the class" data-confirm-label="Mark as redeemed">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-sm btn-outline-success">Mark as redeemed</button>
+                </form>
+                {% if met_goals[item.product_lineage_uuid] %}
+                <p class="small mt-2 mb-0">This goal can't be reversed: {{ met_goals[item.product_lineage_uuid] }}</p>
+                {% else %}
+                <form method="POST" class="mt-2" action="{{ url_for('admin.reverse_goal_for_class', product_lineage_uuid=item.product_lineage_uuid) }}"
+                  data-confirm="Refund every student and remove their contribution? Do this only if the class has not received the reward. It is final."
+                  data-confirm-title="Reverse goal for the class" data-confirm-label="Reverse for class" data-confirm-danger>
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-sm btn-outline-danger">Reverse for class</button>
+                </form>
+                {% endif %}
+                {% endif %}
               </div>
               {% endif %}
 

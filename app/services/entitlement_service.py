@@ -685,6 +685,7 @@ def revoke_reversed_purchase_grants(
     reversed_transaction_id: int,
     reason: str,
     actor_seat_id: int,
+    request_facts: dict[str, dict],
 ) -> list[EntitlementEvent]:
     """Revoke every grant a reversed purchase produced (SPEC-OPS-001 §3.3).
 
@@ -703,7 +704,8 @@ def revoke_reversed_purchase_grants(
             entitlement_type=grant.entitlement_type,
             acquisition_type=grant.acquisition_type,
             correlation_id=grant.correlation_id,
-            payload={"reason": reason, "reversed_transaction_id": reversed_transaction_id},
+            payload={"reason": reason, "reversed_transaction_id": reversed_transaction_id,
+                     **request_facts[grant.entitlement_id]},
         )
         for grant in grants
     ]

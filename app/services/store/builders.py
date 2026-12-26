@@ -208,20 +208,21 @@ def build_store_item_card_view(
     # supplied by the caller, so it is never stored and never drifts.
     is_out_of_stock = stock_remaining is not None and stock_remaining <= 0
     has_joined = item.item_type == 'collective' and has_joined_collective_goal
-    button_disabled = is_rent_covered or is_out_of_stock or has_joined
+    collective_progress = None
+    if item.item_type == 'collective' and collective_progress_by_item:
+        collective_progress = collective_progress_by_item.get(lineage)
+    goal_met = collective_progress is not None and collective_progress.is_complete
+    button_disabled = is_rent_covered or is_out_of_stock or has_joined or goal_met
     if is_out_of_stock:
         button_text = "Out of Stock"
     elif is_rent_covered:
         button_text = "Already Included"
     elif has_joined:
         button_text = "Joined"
+    elif goal_met:
+        button_text = "Goal Met"
     else:
         button_text = "Purchase"
-
-    # Pre-compute collective goal progress (audit violations lines 100-135)
-    collective_progress = None
-    if item.item_type == 'collective' and collective_progress_by_item:
-        collective_progress = collective_progress_by_item.get(lineage)
 
     return StoreItemCardView(
         item_id=lineage,
@@ -378,6 +379,7 @@ def build_collective_progress_view(
     item: StoreProduct,
     purchase_count: int,
     class_size: int | None = None,
+    goal_met: bool = False,
 ) -> CollectiveProgressView:
     """
     Build a pre-computed view model for collective goal progress.
@@ -388,6 +390,7 @@ def build_collective_progress_view(
         item: The StoreProduct with collective_goal_type and collective_goal_target
         purchase_count: Current number of purchases for this item
         class_size: Total students in class (for 'whole_class' goals)
+        goal_met: The recorded outcome; later roster changes do not move it back
 
     Returns:
         Frozen CollectiveProgressView ready for template consumption
@@ -398,10 +401,12 @@ def build_collective_progress_view(
         target = item.collective_goal_target or 1
     else:
         target = 1
+    if goal_met:
+        target = purchase_count
 
     remaining = max(0, target - purchase_count)
-    progress_percent = min(100, (purchase_count * 100) // target if target > 0 else 0)
-    is_complete = purchase_count >= target
+    progress_percent = min(100, (purchase_count * 100) // target) if target > 0 else 100
+    is_complete = goal_met  # the recorded outcome, never the count: after the deadline they can differ
 
     # Pre-format expiry date (no strftime in template)
     display_expires_at = None

@@ -26,7 +26,7 @@ keywords: [dashboard, pending tasks, approvals, redemptions, hall passes, claims
 
 **Pending Actions** appears only when something is actually pending. It carries a count in its heading and splits into three tabs, each badged with its own number.
 
-**Redemptions** shows the student, the item, and — unlike the same queue on the Store page — the student's answer to the item's redemption prompt. Two controls per row: a red cancel icon labelled *Refund and remove*, and **Approve**.
+**Redemptions** shows the student, the item, and when they asked, oldest first. Select a row to open the request on the Store page and decide it there. See [Store Redemptions](../economy/store-redemptions.md).
 
 **Hall Passes** shows the student, the pass reason, and the request time, with a **View** button that takes you to the hall pass page to act on it.
 
@@ -46,10 +46,8 @@ The legacy recovery and insurance-migration banners are not rendered on the v2 d
 
 ## Important notes
 
-**Approve redemptions from here, not from the Store page.** This queue shows the student's answer to the redemption prompt. The identical queue on **Economy > Store** renders a dash in that column instead, so approving there means approving without reading what the student asked for.
-
 > [!WARNING]
-> **Rejecting a redemption is not a refund.** The confirmation reads *Are you sure you want to reject this redemption? The request will be removed and the student will keep the entitlement.* The student keeps the item and can request again. To take the money back instead, use *Refund and remove*.
+> **Denying a redemption is not a refund.** The item is used up and no money is returned.
 
 **Pending Actions hides itself when empty.** An absent section means nothing is waiting, not that something failed to load.
 

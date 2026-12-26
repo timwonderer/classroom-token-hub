@@ -7,9 +7,10 @@ from app.feats.base import requires_feat_context
 from app.models import EntitlementEvent, StoreProduct, Transaction
 from app.services import obligations_service
 from app.services.ledger_correction_service import (
-    REVERSAL_RECORD_TYPES,
-    TRANSFER_LEG_TYPES,
-    lock_and_resolve_purchase_eligibility,
+    check_reversal_authorization,
+    lock_and_resolve_reversal_eligibility,
+    resolve_goal_class_reversal,
+    resolve_goal_purchases,
     reverse_transaction,
 )
 from app.services.entitlement_service import revoke_reversed_purchase_grants
@@ -34,7 +35,7 @@ class PurchaseNotReversible(TransactionNotReversible):
     """Raised when a Store purchase fails the reversal eligibility gate.
 
     The message is the teacher-facing reason from
-    ``resolve_purchase_resolution_eligibility``.
+    ``resolve_reversal_eligibility``.
     """
 
 
@@ -78,27 +79,26 @@ def execute_void_transactions(
             raise ValueError("Reversal batch must remain within one class.")
         from app.services.ledger_recovery_service import lock_ledger_seats
 
-        lock_ledger_seats(next(iter(class_ids)), [tx.seat_id for tx in transactions])
+        actor_seat_id = _reversing_seat_id(next(iter(class_ids)), actor_seat_id)
+        for tx in transactions:
+            check_reversal_authorization(actor_seat_id, tx)
+        lock_ledger_seats(next(iter(class_ids)), {tx.seat_id for tx in transactions} | {actor_seat_id})
     return [
         _execute_void_transaction_impl(tx, reason=reason, actor_seat_id=actor_seat_id)
         for tx in transactions
     ]
 
 
+def _reversing_seat_id(class_id: str, actor_seat_id: int | None) -> int:
+    """A reversal is teacher-directed: its rows name the class teacher seat, not
+    the purchaser (DOM-STORE-001). Resolved before locking, because it is locked too."""
+    from app.services.identity_service import resolve_teacher_seat_for_class
+    return actor_seat_id or resolve_teacher_seat_for_class(class_id).id
+
+
 def _execute_void_transaction_impl(
     tx: Transaction, *, reason: str, actor_seat_id: int | None = None
 ) -> VoidTransactionResult:
-    # A reversal's own rows are terminal (SPEC-OPS-001 §3.1, §3.6).
-    if tx.type in REVERSAL_RECORD_TYPES:
-        raise TransactionNotReversible(
-            "This entry is part of a reversal and can't be reversed."
-        )
-    if tx.type in TRANSFER_LEG_TYPES:
-        raise TransactionNotReversible(
-            "This entry is one side of a transfer between checking and savings "
-            "and can't be reversed."
-        )
-
     # SPEC-OPS-001 §VII / INV-OPS-008: obligation-related monetary transactions are
     # neither voidable nor reversible. Reject at the canonical void/reversal boundary
     # BEFORE any compensating transaction can be created, so no ledger mutation occurs
@@ -112,81 +112,107 @@ def _execute_void_transaction_impl(
             "independently authorized adjustment (INV-OPS-009)."
         )
 
+    actor_seat_id = _reversing_seat_id(tx.class_id, actor_seat_id)
+    # The same decision the Reverse controls render from, taken under lock, so a
+    # refusal comes before anything is written.
+    eligibility = lock_and_resolve_reversal_eligibility(tx, actor_seat_id=actor_seat_id)
+    if not eligibility.eligible:
+        refusal = PurchaseNotReversible if tx.type == "purchase" else TransactionNotReversible
+        raise refusal(eligibility.reason)
+    if eligibility.payroll_event_id is not None:
+        # FEAT-PROD-003 reverses the payroll event together with the money.
+        raise TransactionNotReversible("Reverse this credit from its Reverse button.")
+
+    return _apply_reversal(tx, eligibility.grants, reason=reason, actor_seat_id=actor_seat_id)
+
+
+@requires_feat_context("FEAT-LED-002")
+def execute_goal_class_reversal(
+    *,
+    class_id: str,
+    product_lineage_uuid: str,
+    actor_seat_id: int,
+    correlation_id: str,
+    idempotency_key: str,
+) -> list[VoidTransactionResult]:
+    """Reverse a met, unredeemed collective goal for the class.
+
+    The decision is recorded once for the class. Every claimed contributor is
+    refunded with it, or nothing happens; an unclaimed one is refunded by
+    ``settle_goal_reversal`` once the seat is claimed again.
+    """
+    from app.services.store.collective_goals import (
+        GOAL_REVERSED, lock_goal, record_goal_outcome,
+    )
+    from app.services.store_service import retire_lineage
+
+    grants = lock_goal(class_id, product_lineage_uuid, actor_seat_id)
+    decision = resolve_goal_class_reversal(class_id, product_lineage_uuid)
+    if not decision.eligible:
+        raise TransactionNotReversible(decision.reason)
+    record_goal_outcome(class_id, product_lineage_uuid, GOAL_REVERSED)
+    results = _reverse_goal_contributions(grants, actor_seat_id=actor_seat_id)
+    retire_lineage(class_id, product_lineage_uuid)
+    return results
+
+
+@requires_feat_context("FEAT-LED-002")
+def settle_goal_reversal(
+    *,
+    class_id: str,
+    product_lineage_uuid: str,
+    actor_seat_id: int,
+    idempotency_key: str,
+    correlation_id: str | None = None,
+) -> int:
+    """Refund contributors who were unclaimed when their goal was reversed."""
+    from app.services.store.collective_goals import (
+        GOAL_REVERSED, goal_reversal_state, lock_goal,
+    )
+
+    grants = lock_goal(class_id, product_lineage_uuid, actor_seat_id)
+    if goal_reversal_state(class_id, product_lineage_uuid) != GOAL_REVERSED:
+        raise TransactionNotReversible("This goal has not been reversed for the class.")
+    return len(_reverse_goal_contributions(grants, actor_seat_id=actor_seat_id))
+
+
+def _reverse_goal_contributions(grants, *, actor_seat_id) -> list[VoidTransactionResult]:
+    decision = resolve_goal_purchases(grants)
+    if not decision.eligible:
+        raise TransactionNotReversible(decision.reason)
+    return [
+        _apply_reversal(tx, paid_for, reason="GOAL_REVERSED_FOR_CLASS", actor_seat_id=actor_seat_id)
+        for tx, paid_for in decision.purchases
+    ]
+
+
+def _apply_reversal(tx, grants, *, reason, actor_seat_id) -> VoidTransactionResult:
+    """Post the reversal and revoke what it paid for. The caller has decided eligibility under lock."""
     # "Refund" is permitted as user-facing language for a reversal (§8.2);
     # "void" is not, because voiding money is the thing CTH does not do.
     void_description = f"Refund for transaction #{tx.id} ({reason}): {tx.description}"[:255]
 
-    # A purchase carries downstream grants, which reversal must invalidate in
-    # the same operation (SPEC-OPS-001 §3.5, INV-OPS-004). Doing it first means
-    # an ineligible grant refuses the whole correction before any money moves.
-    if tx.type == 'purchase':
-        # A reversal is teacher-directed: its entitlement events and ledger
-        # rows name the class teacher seat, not the purchaser (DOM-STORE-001).
-        from app.services.identity_service import resolve_teacher_seat_for_class
-        actor_seat_id = actor_seat_id or resolve_teacher_seat_for_class(tx.class_id).id
-        _void_purchase(tx, actor_seat_id=actor_seat_id)
+    # A purchase's grants are invalidated in the same operation
+    # (SPEC-OPS-001 §3.5, INV-OPS-004).
+    if grants:
+        revoke_reversed_purchase(
+            tx, list(grants), reason="reversal_propagated", actor_seat_id=actor_seat_id
+        )
 
     # One path, settled or not. Money is only ever reversed — a monetary
     # transaction must not be voided (INV-OPS-001), and marking the original
     # void alongside its reversal used to drop an unsettled debit while the
     # credit still posted, returning money that was never taken.
-    recovery_inputs = {}
-    if tx.amount_cents > 0:
-        from app.feats.ledger_proof_inputs import positive_reversal_inputs
-        from app.services.identity_service import resolve_teacher_seat_for_class
-        actor_seat_id = actor_seat_id or resolve_teacher_seat_for_class(tx.class_id).id
-        recovery_inputs = dict(positive_reversal_inputs(tx), mechanism="teacher")
     reversal_tx = reverse_transaction(
         tx,
         idempotency_key=void_refund_key(tx.id),
         description=void_description,
-        actor_seat_id=actor_seat_id or tx.actor_seat_id,
-        **recovery_inputs,
+        actor_seat_id=actor_seat_id,
     )
 
     return VoidTransactionResult(
         transaction_id=tx.id,
         reversal_transaction_id=reversal_tx.id if reversal_tx else None,
-    )
-
-
-def _void_purchase(tx: Transaction, *, actor_seat_id: int) -> None:
-    """Revoke the grants this purchase produced, resolved by provenance.
-
-    The grants are found through ``correlation_id``, not by parsing the item
-    name out of the description. Two defects lived in that parse:
-
-    * ``store_products.name`` carries no uniqueness constraint, so two lineages
-      in one class can share a name. Ordering versions by ``created_at`` could
-      return a version of lineage B for a purchase made against lineage A, and
-      the void then either refused or revoked the student's units of the wrong
-      product while the ledger reversed the charge for the other one.
-    * The ``(xN)`` in the description could disagree with the units granted:
-      when one purchase granted several units but wrote ``(x1)``, the reversal
-      refunded the whole charge and left the other units GRANTED — a partially
-      reversible purchase, which SPEC-OPS-001 §3.5 does not permit.
-
-    Both fall away once the units are counted rather than parsed: the purchase
-    writes every grant under the transaction's own correlation, so that
-    correlation names exactly the units this charge paid for.
-    """
-    if not tx.class_id:
-        raise ValueError("Transaction is missing class scope (class_id) and cannot be voided safely.")
-
-    # One gate decides reversibility for the Reverse control, issue resolution
-    # and this action alike. It used to be decided twice: the banking page
-    # offered Reverse on any active non-insurance purchase while this action
-    # accepted delayed-use items only, so a collective-goal buy-in, which
-    # DOM-STORE-001 §VIII.E lets a reversal revoke with a refund, showed a
-    # Reverse button that always failed. The gate also enforces SPEC-OPS-001
-    # §3.4: every grant from this charge must still be active, because a
-    # reversal is all-or-nothing and refunding units already spent would hand
-    # back money for value the student consumed.
-    eligibility = lock_and_resolve_purchase_eligibility(tx)
-    if not eligibility.eligible:
-        raise PurchaseNotReversible(eligibility.reason)
-    revoke_reversed_purchase(
-        tx, list(eligibility.grants), reason="reversal_propagated", actor_seat_id=actor_seat_id
     )
 
 
@@ -201,7 +227,7 @@ def revoke_reversed_purchase(
 
     Every path that reverses a purchase (this FEAT, issue resolution) ends here,
     so the grants and the $0 ``void_item_removed`` row cannot drift apart. The
-    caller has already passed ``lock_and_resolve_purchase_eligibility``.
+    caller has already passed ``lock_and_resolve_reversal_eligibility``.
     """
     # Every unit of one purchase shares a lineage. Any version of it answers the
     # question asked here (the name for the item-removal row), so take the newest.
@@ -224,8 +250,11 @@ def revoke_reversed_purchase(
     # either way, so the capability reads identically. What differs is the
     # cause, and INV-OPS-002 requires the cause to stay recoverable — hence the
     # reversed transaction is named in the payload rather than the state.
+    from app.feats.entitlement_lifecycle_feat import close_goal_request
     revoke_reversed_purchase_grants(
         grants,
+        # Only a goal reversed for the class can still have a request waiting here.
+        request_facts={grant.entitlement_id: close_goal_request(grant) for grant in grants},
         reversed_transaction_id=tx.id,
         reason=reason,
         actor_seat_id=actor_seat_id,

@@ -8,7 +8,19 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
-### Changed
+### Added
+- <!-- notes: new -->
+
+  **Redeem or reverse a met class goal.** When a collective goal is met, its Store
+  card offers **Mark as redeemed** and **Reverse for class**. Reversing refunds
+  every student at once. Redeeming is final: the goal leaves the Store and nothing about
+  it can be reversed afterwards. Once met, a goal stays met and takes no more
+  contributions, whoever later joins, leaves or is removed. It can also be met when
+  you lower the target or when the last student who had not paid leaves, but only before
+  its deadline. After that, an unmet goal is refunded whatever changes. A student with
+  an unclaimed seat does not hold up the class: their share or refund follows
+  after the seat is claimed again.
+
 - <!-- notes: internal -->
 
   **Governing documents for v2 Jobs.** New `DOM-JOB-001` and `FEAT-JOB-001` define
@@ -16,9 +28,44 @@ and this project follows semantic versioning principles.
   Class Configuration, Operations, Economic Engine, Interpretation and portability
   contracts. Documentation only: Jobs is not implemented and nothing changes for
   teachers or students.
+
+### Changed
+- <!-- notes: internal -->
+
+  **Collective-goal outcomes are recorded for the class.** Migration `b4d9e2f7a1c6` adds
+  `collective_goal_events`, append-only, with no seat, student or amount. It records the
+  outcome of each existing goal its history proves, and stops without changing anything
+  if a goal's history is ambiguous. Run `scripts/reconcile_collective_goals.py` first: it
+  is read-only and reports the same classification. The deadline job now also refunds
+  goals withdrawn before their deadline.
+
+### Removed
+- <!-- notes: new, highlight -->
+
+  **Recover payment, and refunds that let the student keep the item.** Automatic
+  payroll is corrected by invalidating the work interval. **Reverse** replaces
+  **Recover payment** for manual payments. Resolving an issue can still reverse an
+  unused purchase, which also removes the item.
+
+### Security
 - <!-- notes: security-reliability -->
 
-  **Passkeys move to CTH-owned WebAuthn.** Teachers and system administrators
+  **Only listed entries can be reversed, and the server enforces it.** The reverse
+  request used to accept any entry that was not specifically refused, so a direct
+  request could reverse interest, fees, insurance payouts and payroll that the page
+  never offered. A teacher can now reverse an unused, unexpired delayed-use item or
+  hall pass, a contribution to an open goal, a fine, and a manual payment a teacher
+  entered. Eligibility comes from the signed record of what created the entry, and
+  anything unknown is refused. Past reversals are unchanged.
+
+## [2.9.0] - 2026-12-26 — Local passkeys
+
+Released as `a51e188` on 2026-12-26 at 00:07 UTC by release run [51868568726](https://github.com/timwonderer/classroom-token-hub/actions/runs/51868568726). Migration `fa23d9ce07a1`. Record: [DEPLOY_2026-12-26_a51e188.md](docs/ops/audits/DEPLOY_2026-12-26_a51e188.md).
+
+### Changed
+- <!-- notes: security-reliability -->
+
+  **Passkeys move to CTH-owned WebAuthn (#2013).** Teachers and system administrators
   sign in with their current authenticator code after the one-time passkey reset,
   then enroll a new passkey. Recovery backups retain the schema and omit passkey
   and transient credential-operation rows. Full database restore requires
@@ -28,11 +75,17 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: security-reliability -->
 
-  **One side of a checking and savings transfer can no longer be reversed.**
+  **One side of a checking and savings transfer can no longer be reversed (#2015).**
   Teachers were offered Reverse on each half of a student's transfer. Using it
   undid only that half, so the student's total went up or down by the transfer
   amount. The Ledger now refuses to reverse either half, and the student page no
   longer offers it. Existing balances are not changed.
+- <!-- notes: internal -->
+
+  **The full test suite passes again after the passkey change (#2017).** Tests
+  that replay older releases get the `passwordless` package as a test-only
+  requirement, and the hall-pass verification tests run at a fixed midday clock
+  instead of failing just after midnight class time.
 
 ## [2.8.1] - 2026-12-23 — Login page notices with levels
 

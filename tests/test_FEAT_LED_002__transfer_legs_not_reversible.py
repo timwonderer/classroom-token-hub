@@ -9,25 +9,25 @@ import pytest
 from bs4 import BeautifulSoup
 
 from app.extensions import db
-from app.feats import transaction_void_feat
 from app.feats.base import FEATContext
 from app.feats.transfer_feat import execute_account_transfer
 from app.models import Transaction
-from app.routes import admin as admin_routes
 from app.services import ledger_correction_service
 from app.services.ledger_balance_query_service import get_available_balances
 from app.services.ledger_correction_service import (
-    TRANSFER_LEG_TYPES,
     ReversalNotAuthorized,
     reverse_transaction,
 )
-from app.services.ledger_transfer_service import build_transfer_effect_pair
 from app.utils.opaque_refs import make_opaque_ref
 from tests.dom.interpretation.helpers import issue_for_transaction
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 
 LEGS = ("Withdrawal", "Deposit")
+# The mistake the mutation tests make: listing transfers as a reversible operation.
+TRANSFERS_ALLOWED = {
+    ("FEAT-LED-005", leg): ledger_correction_service.TEACHER_PENALTY for leg in LEGS
+}
 
 
 @pytest.fixture
@@ -66,7 +66,7 @@ def test_teacher_cannot_reverse_one_leg(client, transfer, leg):
     response = _post_reversal(client, ids[leg])
 
     assert response.status_code == 400
-    assert "one side of a transfer" in response.get_json()["message"]
+    assert "can't be reversed" in response.get_json()["message"]
     db.session.expire_all()
     assert Transaction.query.count() == rows_before
     assert get_available_balances(seat_id, class_id) == (Decimal("60.00"), Decimal("40.00"))
@@ -77,7 +77,7 @@ def test_ledger_boundary_refuses_every_caller(transfer, leg):
     """Issue resolution and scheduled refunds call this directly, not the FEAT."""
     classroom, _seat_id, _class_id, ids = transfer
     row = db.session.get(Transaction, ids[leg])
-    with pytest.raises(ReversalNotAuthorized, match="account transfer"):
+    with pytest.raises(ReversalNotAuthorized):
         with FEATContext("FEAT-LED-002", idempotency_key=f"transfer-legs:direct:{leg}",
                          correlation_id=row.correlation_id):
             reverse_transaction(
@@ -132,41 +132,18 @@ def test_no_teacher_page_offers_reverse_for_a_transfer(client, transfer):
 
 def test_mutation_without_the_page_guard_reverse_is_offered(client, transfer, monkeypatch):
     classroom, _seat_id, _class_id, ids = transfer
-    monkeypatch.setattr(admin_routes, "_STUDENT_DETAIL_UNREVERSIBLE_TYPES", frozenset())
+    monkeypatch.setattr(ledger_correction_service, "_REVERSIBLE_OPERATIONS", TRANSFERS_ALLOWED)
     assert set(ids.values()) <= _offered_ids(client, _student_page(client, classroom))
 
 
-def _unrefused_transfer_types(effects, refused):
-    """Types a transfer writes that the reversal boundary would still accept."""
-    return {effect["type"] for effect in effects} - set(refused)
+def test_mutation_without_the_guard_money_changes(client, transfer, monkeypatch):
+    """The guard is what conserves the student's $100.00.
 
-
-def _transfer_effects():
-    return build_transfer_effect_pair(
-        seat_id=1, class_id="c", amount=Decimal("1.00"), from_account="checking",
-        to_account="savings", withdraw_description="w", deposit_description="d",
-    )
-
-
-def test_every_type_a_transfer_writes_is_refused():
-    assert _unrefused_transfer_types(_transfer_effects(), TRANSFER_LEG_TYPES) == set()
-
-
-def test_mutation_a_renamed_transfer_type_is_reported():
-    """SOP-TEST-003 §IX.A: the check above fails if a leg is written under a new type."""
-    renamed = [dict(effect, type=f"transfer_{effect['type'].lower()}") for effect in _transfer_effects()]
-    assert _unrefused_transfer_types(renamed, TRANSFER_LEG_TYPES) == {
-        "transfer_withdrawal", "transfer_deposit",
-    }
-
-
-@pytest.mark.parametrize("leg, total", [("Withdrawal", Decimal("140.00")), ("Deposit", Decimal("60.00"))])
-def test_mutation_without_the_guard_money_changes(client, transfer, monkeypatch, leg, total):
-    """The guard, and nothing else, is what conserves the student's $100.00."""
+    Only the debit leg: a credit also needs a funding directive transfers lack.
+    """
     _classroom, seat_id, class_id, ids = transfer
-    monkeypatch.setattr(ledger_correction_service, "TRANSFER_LEG_TYPES", frozenset())
-    monkeypatch.setattr(transaction_void_feat, "TRANSFER_LEG_TYPES", frozenset())
+    monkeypatch.setattr(ledger_correction_service, "_REVERSIBLE_OPERATIONS", TRANSFERS_ALLOWED)
 
-    assert _post_reversal(client, ids[leg]).status_code == 200
+    assert _post_reversal(client, ids["Withdrawal"]).status_code == 200
     db.session.expire_all()
-    assert sum(get_available_balances(seat_id, class_id)) == total
+    assert sum(get_available_balances(seat_id, class_id)) == Decimal("140.00")

@@ -289,7 +289,9 @@ def remove_student_from_teacher_scope(seat_id, user_id, class_id):
     Remove a student's seat from the teacher's active class and hard-delete the principal if orphaned.
 
     Ownership is not class scope (INV-ARC-004 §V.1): the seat must belong to ``class_id``, the class
-    being acted in, not merely to some class the teacher owns.
+    being acted in, not merely to some class the teacher owns. The caller runs
+    ``record_goals_met`` once its last removal is done: MET is final, so it must
+    not be decided from a roster that is still changing.
     """
     from app.services.identity_service import lock_principal
     if lock_principal(user_id, "teacher") is None:
@@ -320,5 +322,4 @@ def remove_student_from_teacher_scope(seat_id, user_id, class_id):
     from app.services.student_setup import forget_owner
     forget_owner(f'seat:{seat.id}')
     db.session.delete(seat)
-    db.session.flush()
     return delete_user_if_orphaned(student_user_id) if student_user_id else False

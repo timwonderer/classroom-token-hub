@@ -2684,6 +2684,7 @@ def shop():
         progress_counts = collective_goals.count_goal_participants(
             class_id, collective_lineages
         )
+        goal_outcomes = collective_goals.goal_outcomes(class_id, collective_lineages)
 
         for item in collective_items:
             lineage = item.product_lineage_uuid
@@ -2691,6 +2692,8 @@ def shop():
                 item=item,
                 purchase_count=progress_counts.get(lineage, 0),
                 class_size=class_size,
+                goal_met=collective_goals.GOAL_MET in goal_outcomes.get(lineage, ())
+                and collective_goals.GOAL_REVERSED not in goal_outcomes[lineage],
             )
 
     # Remaining stock for every listed product, in one grouped query rather

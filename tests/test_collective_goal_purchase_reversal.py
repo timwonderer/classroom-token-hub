@@ -9,10 +9,8 @@ non-insurance purchase; the action accepted delayed-use items only. The student
 detail page asked neither and offered Reverse on almost every row, including a
 rent payment, which SPEC-OPS-001 §VII makes final.
 
-The production NSF fee could not be reversed either: it had been written through
-the assessment mechanism, so the reverse path read it as obligation-related. An
-NSF fee is a Ledger fee, a side effect of a negative balance, not an obligation
-(DOM-OBL-001 §II.C), and Ledger reverses it like any other fee.
+Fees, rent and everything else outside the list in FEAT-LED-002 §VI.1 are final
+(owner ruling 2026-12-23).
 
 DOM-STORE-001 §VIII.E lets a reversal withdraw a collective-goal buy-in with a
 refund, so the action now accepts it, and both pages and the action share one
@@ -28,9 +26,11 @@ import pytest
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.feats.store_purchase_feat import execute_store_purchase
-from app.feats.transaction_void_feat import PurchaseNotReversible, execute_void_transaction
+from app.feats.transaction_void_feat import (
+    PurchaseNotReversible, TransactionNotReversible, execute_void_transaction,
+)
 from app.models import EntitlementEvent, Seat, Transaction
-from app.routes.admin import _reversible_transaction_ids
+from app.routes.admin import _reversible_transactions
 from app.services.context_resolver import CanonicalContext
 from app.services.ledger_balance_query_service import get_available_balance
 from app.services.ledger_correction_service import resolve_purchase_resolution_eligibility
@@ -176,7 +176,7 @@ def test_a_purchase_the_store_does_not_let_reversal_revoke_is_refused_before_mon
         db.session.expire_all()
         assert get_available_balance(seat_id, class_id, "checking") == before
         assert not has_exact_reversal(purchase)
-        assert purchase.id not in _reversible_transaction_ids([purchase])
+        assert purchase.id not in _reversible_transactions([purchase])
 
 
 def _post_charge(class_id, seat_id, *, key, amount, type, description):
@@ -208,7 +208,7 @@ def _settle_obligation(class_id, seat_id, *, obligation_type, internal_ref, corr
 
 
 def test_student_detail_offers_reverse_only_where_the_action_would_accept(app, goal_purchase):
-    """A rent payment is final; an NSF fee is a Ledger fee, not an obligation (DOM-OBL-001 §II.C)."""
+    """Rent and NSF fees are not on the list of reversible operations (FEAT-LED-002 §VI.1)."""
     with app.app_context():
         class_id, seat_id = goal_purchase["class_id"], goal_purchase["seat_id"]
         purchase = db.session.get(Transaction, goal_purchase["purchase_id"])
@@ -224,7 +224,7 @@ def test_student_detail_offers_reverse_only_where_the_action_would_accept(app, g
 
         rent = db.session.get(Transaction, rent_id)
         fee = db.session.get(Transaction, fee_id)
-        assert _reversible_transaction_ids([purchase, rent, fee]) == {purchase.id, fee.id}
+        assert set(_reversible_transactions([purchase, rent, fee])) == {purchase.id}
 
         execute_void_transaction(
             purchase, correlation_id=purchase.correlation_id,
@@ -233,39 +233,27 @@ def test_student_detail_offers_reverse_only_where_the_action_would_accept(app, g
         db.session.commit()
         db.session.expire_all()
         purchase = db.session.get(Transaction, goal_purchase["purchase_id"])
-        assert _reversible_transaction_ids([purchase]) == frozenset(), \
+        assert _reversible_transactions([purchase]) == {}, \
             "a reversed purchase offers no second reversal"
 
 
-def test_an_nsf_fee_reverses_and_its_obligation_record_stays_as_history(app, goal_purchase):
-    """The production case: a $25 NSF fee written through the assessment mechanism. Ledger reverses it."""
-    from app.models import ObligationAssessment
-    from app.services import obligations_service
-
+def test_an_nsf_fee_cannot_be_reversed(app, goal_purchase):
     with app.app_context():
         class_id, seat_id = goal_purchase["class_id"], goal_purchase["seat_id"]
         fee_id = _post_charge(class_id, seat_id, key="fee-reverse", amount="-25.00",
                               type="overdraft_fee", description="Non-sufficient funds fee")
-        _settle_obligation(class_id, seat_id, obligation_type="NSF_FEE", internal_ref="nsf:reverse",
-                           correlation_id="goal-reversal:nsf-reverse", ledger_id=fee_id)
         before = get_available_balance(seat_id, class_id, "checking")
-        events_before = ObligationAssessment.query.filter_by(
-            correlation_id="goal-reversal:nsf-reverse").count()
-        assert obligations_service.is_obligation_related_transaction(fee_id, class_id=class_id) is False
-
         fee = db.session.get(Transaction, fee_id)
-        execute_void_transaction(
-            fee, correlation_id=fee.correlation_id,
-            idempotency_key=f"goal-reversal:void:{fee_id}",
-        )
-        db.session.commit()
 
-        db.session.expire_all()
-        assert get_available_balance(seat_id, class_id, "checking") == before + Decimal("25.00")
-        assert has_exact_reversal(db.session.get(Transaction, fee_id))
-        assert ObligationAssessment.query.filter_by(
-            correlation_id="goal-reversal:nsf-reverse").count() == events_before, \
-            "the historical NSF record is neither rewritten nor extended"
+        with pytest.raises(TransactionNotReversible):
+            execute_void_transaction(
+                fee, correlation_id=fee.correlation_id,
+                idempotency_key=f"goal-reversal:void:{fee_id}",
+            )
+        db.session.rollback()
+
+        assert get_available_balance(seat_id, class_id, "checking") == before
+        assert not has_exact_reversal(db.session.get(Transaction, fee_id))
 
 
 def test_a_rent_payment_stays_final(app, goal_purchase):
@@ -358,7 +346,7 @@ def test_the_rows_a_purchase_reversal_writes_offer_no_reverse(app, goal_purchase
 
         rows = _reversal_rows(class_id, seat_id)
         assert sorted(row.type for row in rows) == ["REVERSAL", "void_item_removed"]
-        assert _reversible_transaction_ids(rows) == frozenset()
+        assert _reversible_transactions(rows) == {}
 
 
 def test_reversing_an_item_removed_row_is_refused_and_writes_nothing(app, client):

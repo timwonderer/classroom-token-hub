@@ -397,6 +397,13 @@ def use_item():
     if current_action:
         return jsonify({"status": "error", "message": "This item is already pending approval."}), 400
 
+    if entitlement.entitlement_type == 'COLLECTIVE_GOAL':
+        # The reward is shared: the teacher redeems it for the class at once.
+        return jsonify({
+            "status": "error",
+            "message": "A class goal is redeemed by your teacher for everyone at once.",
+        }), 400
+
     if store_item.item_type == 'immediate':
         terminal = entitlement_terminal_event(entitlement.entitlement_id)
         if terminal:
@@ -547,6 +554,14 @@ def _load_redemption_for_decision(data):
     return ctx, pending_action, entitlement, store_item
 
 
+def _refuse_goal_request(entitlement):
+    """The FEAT refuses too; refusing here tells the teacher what to do instead."""
+    from app.feats.entitlement_lifecycle_feat import GOAL_DECISION_REFUSED
+
+    if entitlement.entitlement_type == "COLLECTIVE_GOAL":
+        raise _RedemptionDecisionRefused(GOAL_DECISION_REFUSED, 409)
+
+
 @api_bp.route('/approve-redemption', methods=['POST'])
 @admin_required
 def approve_redemption():
@@ -558,6 +573,7 @@ def approve_redemption():
     data = request.get_json(silent=True) or {}
     try:
         ctx, pending_action, entitlement, store_item = _load_redemption_for_decision(data)
+        _refuse_goal_request(entitlement)
     except _RedemptionDecisionRefused as refused:
         return jsonify({"status": "error", "message": refused.message}), refused.status
 
@@ -595,6 +611,7 @@ def reject_redemption():
     data = request.get_json(silent=True) or {}
     try:
         ctx, pending_action, entitlement, store_item = _load_redemption_for_decision(data)
+        _refuse_goal_request(entitlement)
     except _RedemptionDecisionRefused as refused:
         return jsonify({"status": "error", "message": refused.message}), refused.status
 

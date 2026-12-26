@@ -34,9 +34,9 @@ The **Transactions** tab lists **All Banking Transactions** behind five filters:
 
 Student names link through to that student's detail page, so this tab is a reasonable starting point for "why is this balance wrong."
 
-## Reversing a purchase
+## Reversing an entry
 
-An eligible unused Store purchase shows a red cancel icon (a circled X, labeled **Reverse transaction**) in **Actions**. Select it and confirm **Reverse**. The system adds a compensating entry and removes the unused grants. See [Transactions](transactions.md).
+An entry you can reverse shows a red cancel icon (a circled X, labeled **Reverse transaction**) in **Actions**. Select it and confirm **Reverse**. [Transactions](transactions.md) lists which entries qualify.
 
 ## Finding the settings
 

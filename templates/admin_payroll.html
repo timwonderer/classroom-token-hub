@@ -289,7 +289,7 @@
                 <td>{{ entry.notes }}</td>
                 <td>
                   {% if entry.can_reverse %}
-                  <button type="button" class="btn btn-outline-danger btn-sm" data-attendance-correction data-preview="{{ url_for('admin.payroll_recovery_preview', payroll_event_id=entry.payroll_event_id) }}" data-post="{{ url_for('admin.reverse_payroll_event', payroll_event_id=entry.payroll_event_id) }}">Recover payment</button>
+                  <button type="button" class="btn btn-outline-danger btn-sm" data-attendance-correction data-preview="{{ url_for('admin.payroll_recovery_preview', payroll_event_id=entry.payroll_event_id) }}" data-post="{{ url_for('admin.reverse_payroll_event', payroll_event_id=entry.payroll_event_id) }}">Reverse</button>
                   {% elif entry.is_reversal %}
                   <span class="text-muted small">—</span>
                   {% else %}
