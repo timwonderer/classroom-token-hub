@@ -8,6 +8,15 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Changed
+- <!-- notes: internal -->
+
+  **The domain workflow now governs new domains as well as rebuilt ones.** `SOP-DEV-002`
+  v1.1 is renamed *Canonical Domain Construction and Reconstruction Workflow*. It adds the
+  `IMPLEMENT` disposition for new pages, inventories proposed surfaces alongside existing
+  ones, and lets legacy deletion be marked not applicable only on recorded evidence. Its
+  phases, gates and independent certification are unchanged. Documentation only.
+
 ## [2.9.1] - 2026-12-26 — Reversal rules and class goals
 
 Released as `3f648aa` on 2026-12-26 at 17:17 UTC by release run [51981275258](https://github.com/timwonderer/classroom-token-hub/actions/runs/51981275258). Migration `b4d9e2f7a1c6`. Record: [DEPLOY_2026-12-26_3f648aa.md](docs/ops/audits/DEPLOY_2026-12-26_3f648aa.md).

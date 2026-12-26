@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level  |
 |------------------|---------|----------------|------------|------------------|
-| SOP-CORE-000 | 1.4 | 2026-11-04 | 1.3 | Constitutional |
+| SOP-CORE-000 | 1.5 | 2026-12-26 | 1.4 | Constitutional |
 
 ---
 
@@ -30,7 +30,7 @@ The `STANDARD_OPERATING_PROCEDURES` namespace is organized into the following su
 
 - `DATABASE/` (SOP-DB-*): Migrations, backfills, schema-change gating, and state management.
 - `DEPLOYMENT/` (SOP-DEP-*): Live-test and production-release procedures for releasing code.
-- `DEVOPS/` (SOP-DEV-*): Refactor and domain-reconstruction procedures.
+- `DEVOPS/` (SOP-DEV-*): Refactor, domain-construction and domain-reconstruction procedures.
 - `OPERATIONS/` (SOP-OPS-*): Operating the systems that carry out the Operations domain's purpose, including status publication and incident communication.
 - `SECURITY/` (SOP-SEC-*): Credential, key-custody, and identity-lookup operations;
   SAST/code-scanning configuration, alert disposition, and recurring backlog review.
