@@ -22,6 +22,7 @@ from app.models import (
 )
 from app.services.admin_identity_service import delete_admin_account_rows, delete_admin_credentials_for_user
 from app.services.class_configuration_query_service import get_class_economy, get_all_classes_by_teacher
+from app.services.job_evidence import confirm_class_destruction, record_class_destruction
 from app.services.payroll.settings import destroy_payroll_settings_for_classes
 from app.services.recovery_service import delete_recovery_rows_for_user
 from app.services.teacher_destruction_failure_audit import mark_authorized, mark_failed
@@ -98,6 +99,8 @@ def _destroy_class_scope_rows(*, class_id, canonical_context, orphan_candidates=
         )
         current_app.logger.critical("P0 INVARIANT VIOLATION: %s", message)
         raise InvariantViolation(message)
+
+    record_class_destruction(class_id)
 
     from app.services.student_setup import forget_owner
     for (setup_seat_id,) in db.session.query(Seat.id).filter(Seat.class_id == class_id).all():
@@ -214,6 +217,7 @@ def _destroy_class_scope_rows(*, class_id, canonical_context, orphan_candidates=
     # One class cascade removes seats and mutually linked policy lineage together.
     # Deleting author seats first would strand policy-version references mid-command.
     ClassEconomy.query.filter_by(class_id=class_id).delete(synchronize_session=False)
+    confirm_class_destruction(class_id)
 
     candidates = set(scoped_student_ids) - {user_id}
     if orphan_candidates is None:

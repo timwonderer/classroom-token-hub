@@ -388,11 +388,13 @@ def create_roster_student_seat(
 def delete_seat_with_profile(seat: Seat) -> None:
     """Delete a seat and its identity profile in canonical order."""
     from app.models import ActorRequestTrace, Issue
+    from app.services.job_evidence import confirm_seat_destruction, record_seat_destruction
     from app.utils.student_deletion import lock_seats_for_deletion
 
     # Hold the seat exclusively first: a ticket written between this cleanup and
     # the seat DELETE would have nothing left to attach to (DOM-SUP-001 §X).
     lock_seats_for_deletion([seat.id], class_id=seat.class_id)
+    destroyed_contracts = record_seat_destruction(seat)
 
     # Support references a seat by public ID only (DOM-SUP-001 §X). An unclaimed
     # seat keeps the tickets and traces of its earlier claimant, so they go here.
@@ -404,3 +406,4 @@ def delete_seat_with_profile(seat: Seat) -> None:
     if profile:
         db.session.delete(profile)
     db.session.delete(seat)
+    confirm_seat_destruction(destroyed_contracts)

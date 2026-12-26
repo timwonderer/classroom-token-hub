@@ -294,6 +294,7 @@ def remove_student_from_teacher_scope(seat_id, user_id, class_id):
     not be decided from a roster that is still changing.
     """
     from app.services.identity_service import lock_principal
+    from app.services.job_evidence import confirm_seat_destruction, record_seat_destruction
     if lock_principal(user_id, "teacher") is None:
         raise ValueError("Student seat is outside teacher ownership")
     seat = Seat.query.filter_by(id=seat_id, class_id=class_id).populate_existing().with_for_update().one_or_none()
@@ -315,6 +316,7 @@ def remove_student_from_teacher_scope(seat_id, user_id, class_id):
         if student.last_active_seat_id == seat.id or student.last_active_class_id == class_id:
             student.last_active_class_id = student.last_active_seat_id = None
             db.session.flush()
+    destroyed_contracts = record_seat_destruction(seat)
     entitlement_ids, issue_ids, tx_ids, seat_ids = _collect_related_ids_for_seats([seat_id])
     _clear_support_transaction_refs(tx_ids)
     _delete_student_scoped_rows(entitlement_ids, issue_ids, tx_ids, seat_ids,
@@ -322,4 +324,5 @@ def remove_student_from_teacher_scope(seat_id, user_id, class_id):
     from app.services.student_setup import forget_owner
     forget_owner(f'seat:{seat.id}')
     db.session.delete(seat)
+    confirm_seat_destruction(destroyed_contracts)
     return delete_user_if_orphaned(student_user_id) if student_user_id else False
