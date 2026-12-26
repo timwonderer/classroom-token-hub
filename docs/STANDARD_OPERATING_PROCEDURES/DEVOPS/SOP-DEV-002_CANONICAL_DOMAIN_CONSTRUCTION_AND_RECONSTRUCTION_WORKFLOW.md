@@ -1,3 +1,8 @@
+---
+aliases:
+  - /STANDARD_OPERATING_PROCEDURES/DEVOPS/SOP-DEV-002_CANONICAL_DOMAIN_RECONSTRUCTION_WORKFLOW/
+---
+
 # SOP-DEV-002: Canonical Domain Construction and Reconstruction Workflow
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
