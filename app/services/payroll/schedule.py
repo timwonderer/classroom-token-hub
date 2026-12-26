@@ -47,6 +47,7 @@ from app.services.tlcp import class_log_ref
 from app.services.payroll.settings import (
     classes_with_payroll_settings,
     current_payroll_setting,
+    next_payroll_setting_effective_date,
     payroll_setting_effective_at,
 )
 from app.utils.canonical_temporal_resolver import (
@@ -183,25 +184,55 @@ def derive_next_payroll_date(
 
 
 def pay_period_containing(class_id: str, instant) -> tuple[datetime, datetime] | None:
-    """The pay period ``[start, end)`` that ``instant`` falls in, between two
-    anchored paydays of the setting in force then (None with no setting). Before
-    the first payday it is the first period. Its length is the calendar's, so a
-    February period is shorter than a March one."""
+    """The period ``[start, end)`` that contains ``instant``, or None when no
+    setting is in force then (DOM-JOB-001 §VII.2).
+
+    From the setting's first payday a period runs between two anchored paydays.
+    Before it, periods step forward from the setting's effective date by the same
+    cadence, the last one ending at the first payday. No period reaches outside
+    the time its setting is in force, so consecutive periods cover the class's
+    time without gap or overlap. A payroll run is not an input.
+    """
     setting = current_payroll_setting(class_id, as_of=instant)
     if setting is None:
         return None
     cadence = pay_cadence(setting.pay_schedule_type)
-    anchor = canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION,
-        canonical_execution_context=_class_ctx(class_id),
-        primitive="current_evaluation_day",
-        reference_time_utc=setting.first_pay_date,
-    ).evaluation_date
-    n = max(1, _first_index_after(class_id, anchor, cadence, instant))
-    return (
-        schedule_boundary(class_id, anchor, cadence, n - 1),
-        schedule_boundary(class_id, anchor, cadence, n),
-    )
+    ctx = _class_ctx(class_id)
+
+    def local_date(timestamp) -> date:
+        return canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION,
+            canonical_execution_context=ctx,
+            primitive="current_evaluation_day",
+            reference_time_utc=timestamp,
+        ).evaluation_date
+
+    def is_later(candidate, reference) -> bool:
+        return canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION,
+            canonical_execution_context=ctx,
+            primitive="later_than",
+            candidate=candidate,
+            reference=reference,
+        ).is_later
+
+    anchor = local_date(setting.first_pay_date)
+    limits = [next_payroll_setting_effective_date(class_id, setting.effective_date)]
+    first_payday = schedule_boundary(class_id, anchor, cadence, 0)
+    if is_later(first_payday, instant):
+        anchor = local_date(setting.effective_date)
+        limits.append(first_payday)
+
+    n = _first_index_after(class_id, anchor, cadence, instant)
+    # The anchor is at or before ``instant``, so a boundary precedes it (n >= 1).
+    start = schedule_boundary(class_id, anchor, cadence, n - 1)
+    end = schedule_boundary(class_id, anchor, cadence, n)
+    if is_later(setting.effective_date, start):
+        start = setting.effective_date
+    for limit in limits:
+        if limit is not None and is_later(end, limit):
+            end = limit
+    return start, end
 
 
 def class_timezone_name(class_id: str) -> str:

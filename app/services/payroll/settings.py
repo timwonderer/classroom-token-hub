@@ -112,6 +112,16 @@ def pending_payroll_settings(class_id: str, *, as_of=None) -> list[PayrollSettin
     return list(winners.values())
 
 
+def next_payroll_setting_effective_date(class_id: str, effective_date) -> datetime | None:
+    """When the setting that took effect at ``effective_date`` is succeeded, or None."""
+    return (
+        _for_class(class_id)
+        .filter(PayrollSettings.effective_date > effective_date)
+        .with_entities(db.func.min(PayrollSettings.effective_date))
+        .scalar()
+    )
+
+
 def payroll_setting_history(class_id: str) -> list[PayrollSettings]:
     """Every setting the class has recorded, newest effective first."""
     return _newest_first(_for_class(class_id)).all()
