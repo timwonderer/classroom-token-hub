@@ -282,6 +282,8 @@ Retirement stops new acceptances. The teacher chooses one of two modes when reti
 - **Drain:** existing contracts continue under their terms.
 - **Release:** Jobs also records one release decision for the posting family.
 
+The choice is final. A drained posting cannot be released as a family later; its contracts may still be released one at a time (§VI.4, §VI.5).
+
 The release decision:
 
 1. commits in the same transaction as the retirement;
@@ -414,4 +416,4 @@ Revisions to this document must increment the version number, update the effecti
 
 ### Change Notes
 
-**1.0 (2026-12-23)** establishes the Jobs domain under the owner rulings of 2026-12-23.
+**1.0 (2026-12-23)** establishes the Jobs domain under the owner rulings of 2026-12-23 and 2026-12-26.

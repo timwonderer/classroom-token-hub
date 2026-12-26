@@ -183,7 +183,7 @@ FEAT-CLASS-009 and FEAT-CLASS-010.
 
 ### Points the drafting settled
 
-The owner approved 1 and 2 and set the condition behind 3. Points 4 and 5 are for the owner to check.
+The owner approved 1 and 2, set the condition behind 3, and approved 4 and 5 on December 26, 2026.
 
 1. **Postings are audit-protected.** A contract's pay is read from the posting, so altering a posting
    would change pay unseen. No other policy table is protected today.
@@ -191,9 +191,12 @@ The owner approved 1 and 2 and set the condition behind 3. Points 4 and 5 are fo
    account now writes signed evidence first, and fails if it cannot.
 3. **Posting text has a digest secret.** The check in §3 showed it is needed. It adds one column and
    no new mechanism.
-4. **No maximum by default.** Until the teacher sets one, there is no limit on contracts held.
+4. **No maximum by default.** Until the teacher sets one, there is no limit on contracts held at once
+   (DOM-CLASS-002 §V). Every other acceptance gate still applies. Only ACTIVE and REVISION_REQUIRED
+   count toward a maximum.
 5. **Release goes with retirement.** A teacher who drains a posting and later changes their mind
-   releases contracts one at a time.
+   releases contracts one at a time, with the usual explanation and deposit rules. A later bulk release
+   would be a second lifecycle decision (DOM-JOB-001 §IX).
 
 ---
 

@@ -184,6 +184,6 @@ When a surface is finished, its row moves to `MAP-UI-001`, which describes what 
 
 | Point | Needed by |
 |---|---|
-| Owner approval of the documents, including package §5 points 4 and 5 | Step 0 |
+| Owner approval to merge the documents. Package §5 points 4 and 5 were approved on 2026-12-26 | Step 0 |
 | Owner authorization to build | S1 |
 | Who performs the independent audit | Step 10 |
