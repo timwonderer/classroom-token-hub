@@ -7,6 +7,7 @@ still credit a student; the route itself must ignore them.
 `issues.eligible_for_reward` itself was later physically dropped (DOM-SUP-001
 v1.11, issue #1678); the field no longer exists on `Issue` at all.
 """
+from app.feats.support_lifecycle import latest_transition_id
 from app.extensions import db
 from app.models import Issue, IssueResolutionAction, Transaction
 from app.utils.opaque_refs import make_opaque_ref
@@ -24,13 +25,14 @@ def test_DOM_SUP_001__resolving_an_escalated_issue_returns_it_to_the_teacher(cli
 
     response = client.post(
         f"/sysadmin/issues/{make_opaque_ref('issue', issue.id)}/resolve",
-        data={"resolution_note": "Confirmed and fixed."},
+        data={"transition_id": str(latest_transition_id(issue)), "resolution_note": "Confirmed and fixed."},
     )
 
     assert response.status_code == 302
     db.session.refresh(issue)
     assert issue.status == Issue.STATUS_DEV_RESOLVED
-    assert issue.sysadmin_notes == "Confirmed and fixed."
+    assert issue.developer_requester_resolution == "Confirmed and fixed."
+    assert issue.sysadmin_notes is None
     assert issue.sysadmin_resolved_at is not None
 
 
@@ -41,7 +43,7 @@ def test_DOM_SUP_001__resolve_ignores_retired_bug_reward_fields(client, app):
 
     response = client.post(
         f"/sysadmin/issues/{make_opaque_ref('issue', issue.id)}/resolve",
-        data={"resolution_note": "Confirmed and fixed.",
+        data={"transition_id": str(latest_transition_id(issue)), "resolution_note": "Confirmed and fixed.",
               "eligible_for_reward": "on", "reward_amount": "4.50"},
     )
 

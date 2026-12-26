@@ -9,6 +9,7 @@ tickets authored by a teacher seat.
 """
 from __future__ import annotations
 
+from app.feats.support_lifecycle import latest_transition_id
 from app.models import Issue
 from app.utils.opaque_refs import make_opaque_ref
 from tests.dom.interpretation.helpers import create_sysadmin, login_sysadmin
@@ -35,8 +36,8 @@ def _teacher_ticket_resolved_by_sysadmin(client, app):
     sysadmin = create_sysadmin(username="teacher_ticket_operator")
     login_sysadmin(client, "teacher_ticket_operator", sysadmin.id)
     response = client.post(
-        f"/sysadmin/issues/{make_opaque_ref('issue', issue.id)}/update",
-        data={"status": Issue.STATUS_DEV_RESOLVED, "admin_notes": "fixed"},
+        f"/sysadmin/issues/{make_opaque_ref('issue', issue.id)}/resolve",
+        data={"transition_id": str(latest_transition_id(issue)), "resolution_note": "fixed"},
     )
     assert response.status_code == 302
     issue = Issue.query.filter_by(id=issue.id).one()
@@ -66,9 +67,9 @@ def test_teacher_ticket_cannot_be_opened_or_acted_on_as_a_student_issue(client, 
     ref = make_opaque_ref("issue", issue.id)
 
     assert client.get(f"/admin/issues/{ref}").status_code == 404
-    assert client.post(f"/admin/issues/{ref}/resolve", data={"action_type": "deny_issue"}).status_code == 404
-    assert client.post(f"/admin/issues/{ref}/escalate", data={"escalation_reason": "x"}).status_code == 404
-    assert client.post(f"/admin/issues/{ref}/close", data={"resolution_summary": "x"}).status_code == 404
+    assert client.post(f"/admin/issues/{ref}/resolve", data={"transition_id": str(latest_transition_id(issue)), "action_type": "deny_issue"}).status_code == 404
+    assert client.post(f"/admin/issues/{ref}/escalate", data={"transition_id": str(latest_transition_id(issue)), "escalation_reason": "x"}).status_code == 404
+    assert client.post(f"/admin/issues/{ref}/close", data={"transition_id": str(latest_transition_id(issue)), "resolution_summary": "x"}).status_code == 404
     assert Issue.query.filter_by(id=issue.id).one().status == Issue.STATUS_DEV_RESOLVED
 
 

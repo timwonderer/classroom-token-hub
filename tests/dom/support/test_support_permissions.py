@@ -6,6 +6,7 @@ import pytest
 from bs4 import BeautifulSoup
 
 from app import db
+from app.feats.support_lifecycle import latest_transition_id
 from app.models import Issue
 from app.routes.system_admin import _issue_to_view, _correlation_pack_to_view
 from app.services.support_disclosure import disclosed_snapshot, permissions_from_form
@@ -53,7 +54,7 @@ def test_teacher_escalation_persists_only_selected_permissions(client, selected)
     data = {'escalation_reason': 'System Error', 'share_all': 'on'}
     if selected:
         data[f'share_{selected}'] = 'on'
-    response = client.post(f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate", data=data)
+    response = client.post(f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate", data=dict(data, transition_id=str(latest_transition_id(issue))))
     assert response.status_code == 302
     db.session.refresh(issue)
     assert issue.status == Issue.STATUS_ESCALATED_TO_DEV
@@ -71,7 +72,7 @@ def test_foreign_teacher_cannot_grant_disclosure(client):
     issue = _submit_issue(classroom, student)
     issue_id = issue.id
     initialize_support_teacher('biology_block_a', client, client.application)
-    response = client.post(f"/admin/issues/{make_opaque_ref('issue', issue_id)}/escalate", data={
+    response = client.post(f"/admin/issues/{make_opaque_ref('issue', issue_id)}/escalate", data={"transition_id": str(latest_transition_id(issue)),
         'escalation_reason': 'System Error', 'share_balances': 'on',
     })
     assert response.status_code == 404
@@ -101,7 +102,7 @@ def test_alternate_operator_detail_cannot_bypass_report_permission(client):
     classroom, student = initialize_support_student('chemistry_p1', client, client.application)
     issue = _submit_issue(classroom, student, explanation='WITHHELD REPORT CONTENT')
     login_teacher(client, classroom)
-    assert client.post(f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate", data={
+    assert client.post(f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate", data={"transition_id": str(latest_transition_id(issue)),
         'escalation_reason': 'System Error', 'share_balances': 'on',
     }).status_code == 302
     sysadmin = create_sysadmin(username='disclosure_operator')
@@ -125,7 +126,7 @@ def test_operator_page_renders_balances_only_after_teacher_selection(client, mon
     form = {'escalation_reason': 'System Error'}
     if grant:
         form['share_balances'] = 'on'
-    assert client.post(f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate", data=form).status_code == 302
+    assert client.post(f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate", data=dict(form, transition_id=str(latest_transition_id(issue)))).status_code == 302
     admin = create_sysadmin(username='rendered_operator')
     login_sysadmin(client, 'rendered_operator', admin.id)
     response = client.get(f"/sysadmin/issues/{make_opaque_ref('issue', issue.id)}")

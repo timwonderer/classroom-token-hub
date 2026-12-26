@@ -3360,19 +3360,43 @@ def help_support():
         flash("Please select a class first.", "warning")
         return redirect(url_for('student.dashboard'))
 
-    # Get student's issues for current class (last 20)
-    class_economy = get_class_economy(class_context.class_id)
-    my_issues = Issue.query.filter_by(
-        actor_public_id=student.public_id,
-        class_public_id=class_economy.class_public_id if class_economy else "",
-    ).order_by(Issue.submitted_at.desc()).limit(20).all() if class_economy else []
+    from app.feats.support_lifecycle import requester_issues
+    from app.services.support.builders import requester_view
+
+    history_page = requester_issues(class_context, "student").order_by(
+        Issue.submitted_at.desc(), Issue.id.desc(),
+    ).paginate(page=request.args.get("page", 1, type=int), per_page=20)
+    displays = build_issue_submitted_displays(class_context, history_page.items)
+    my_issues = [
+        {**requester_view(issue, "student"), "submitted_display": displays[issue.id]}
+        for issue in history_page.items
+    ]
 
     return render_template('student_help_support_new.html',
                          current_page='help',
                          page_title='Help & Support',
                          my_issues=my_issues,
-                         submitted_displays=build_issue_submitted_displays(class_context, my_issues),
+                         history_page=history_page,
                          help_content=HELP_ARTICLES['student'])
+
+
+@student_bp.get('/help-support/tickets/<issue_ref>')
+@login_required
+@limiter.limit("120 per minute", key_func=student_seat_limit_key)
+def requester_ticket(issue_ref):
+    from app.feats.support_lifecycle import requester_issues
+    from app.services.support.builders import requester_view
+    from app.utils.opaque_refs import resolve_opaque_ref
+
+    context = resolve_canonical_context()
+    issue_id = resolve_opaque_ref("issue", issue_ref)
+    if context is None or issue_id is None:
+        abort(404)
+    issue = requester_issues(context, "student").filter(Issue.id == issue_id).first_or_404()
+    return render_template(
+        "student_requester_ticket.html", page_title=issue.title,
+        ticket=requester_view(issue, "student"),
+    )
 
 
 @student_bp.route('/help-support/submit-issue', methods=['GET', 'POST'])

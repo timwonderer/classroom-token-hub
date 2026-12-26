@@ -8,6 +8,17 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Added
+- <!-- notes: new -->
+
+  **Read and close support tickets.** Teachers and students can open their
+  retained tickets, including closed ones. Teachers can accept a developer
+  proposal or return it for review, and choose what explanation to share when
+  closing a student ticket. The Classroom menu shows how many student issues
+  need teacher attention in the selected class. Ticket links, labeled decision
+  controls, and requester status text make the workflow available without
+  relying on badge color.
+
 ### Changed
 - <!-- notes: internal -->
 
@@ -16,6 +27,12 @@ and this project follows semantic versioning principles.
   `IMPLEMENT` disposition for new pages, inventories proposed surfaces alongside existing
   ones, and lets legacy deletion be marked not applicable only on recorded evidence. Its
   phases, gates and independent certification are unchanged. Documentation only.
+
+### Fixed
+- <!-- notes: fixed -->
+
+  Enforce the Store-only reversal rule at the Ledger boundary for Support
+  tickets and remove the obsolete student bug-reward promise.
 
 ## [2.9.1] - 2026-12-26 — Reversal rules and class goals
 

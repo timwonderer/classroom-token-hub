@@ -26,6 +26,7 @@ from urllib.parse import unquote
 
 from bs4 import BeautifulSoup
 
+from app.feats.support_lifecycle import latest_transition_id
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import Issue, IssueCategory, IssueStatusHistory
@@ -83,7 +84,7 @@ def _teacher_escalates(client, classroom, issue, **permissions):
     login_teacher(client, classroom)
     data = {"escalation_reason": "Needs developer investigation"}
     data.update({f"share_{name}": "on" for name, granted in permissions.items() if granted})
-    response = client.post(f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate", data=data)
+    response = client.post(f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate", data=dict(data, transition_id=str(latest_transition_id(issue))))
     assert response.status_code == 302
     db.session.expire_all()
     assert db.session.get(Issue, issue.id).status == Issue.STATUS_ESCALATED_TO_DEV
@@ -92,10 +93,10 @@ def _teacher_escalates(client, classroom, issue, **permissions):
 def _teacher_denies_and_closes(client, classroom, issue):
     login_teacher(client, classroom)
     ref = make_opaque_ref("issue", issue.id)
-    assert client.post(f"/admin/issues/{ref}/resolve", data={
+    assert client.post(f"/admin/issues/{ref}/resolve", data={"transition_id": str(latest_transition_id(issue)),
         "action_type": "deny_issue", "denial_reason": "Working as intended.",
     }).status_code == 302
-    assert client.post(f"/admin/issues/{ref}/close", data={
+    assert client.post(f"/admin/issues/{ref}/close", data={"transition_id": str(latest_transition_id(issue)),
         "resolution_summary": "Explained to the student.",
     }).status_code == 302
     db.session.expire_all()
@@ -174,7 +175,7 @@ def _assert_operator_cannot_mutate(operator, issue):
         })
         assert response.status_code == 404, target
     assert operator.post(f"/sysadmin/issues/{ref}/start-review").status_code == 404
-    assert operator.post(f"/sysadmin/issues/{ref}/resolve", data={
+    assert operator.post(f"/sysadmin/issues/{ref}/resolve", data={"transition_id": str(latest_transition_id(issue)),
         "resolution_note": "fixed",
     }).status_code == 404
 
@@ -261,14 +262,14 @@ def test_escalated_ticket_is_visible_and_progresses_only_by_the_escalation_workf
     support = operator.get("/sysadmin/support").get_data(as_text=True)
     assert _stat(support, "Pending Issues") == 1
     assert "Boundary: escalated with report." in support  # the teacher shared it
-    assert operator.post(f"/sysadmin/issues/{ref}/start-review").status_code == 302
+    assert operator.post(f"/sysadmin/issues/{ref}/start-review").status_code == 404
 
     # The direct-lifecycle form owns no transition on an escalated ticket.
     operator.post(f"/sysadmin/issues/{ref}/update", data={"status": "CLOSED", "admin_notes": "x"})
     db.session.expire_all()
     assert db.session.get(Issue, issue.id).status == Issue.STATUS_ESCALATED_TO_DEV
 
-    assert operator.post(f"/sysadmin/issues/{ref}/resolve", data={
+    assert operator.post(f"/sysadmin/issues/{ref}/resolve", data={"transition_id": str(latest_transition_id(issue)),
         "resolution_note": "Fixed in the next release.",
     }).status_code == 302
     db.session.expire_all()
@@ -280,7 +281,9 @@ def test_escalated_ticket_is_visible_and_progresses_only_by_the_escalation_workf
     resolved = db.session.get(Issue, issue.id)
     assert resolved.status == Issue.STATUS_DEV_RESOLVED and resolved.closed_at is None
 
-    resolved_list = operator.get("/sysadmin/support?tab=issues").get_data(as_text=True)
+    active_list = operator.get("/sysadmin/support?tab=issues").get_data(as_text=True)
+    assert issue.id not in _listed_issue_ids(active_list)
+    resolved_list = operator.get("/sysadmin/support?tab=issues&view=history").get_data(as_text=True)
     assert issue.id in _listed_issue_ids(resolved_list)
     assert operator.get(f"/sysadmin/issues/{ref}").status_code == 200
 
@@ -317,11 +320,42 @@ def test_teacher_submitted_ticket_reaches_sysadmin_directly(client):
     assert issue.id in _listed_issue_ids(support)
     assert _stat(support, "New Teacher Issues") == 1
     detail = operator.get(f"/sysadmin/issues/{ref}")
-    assert detail.status_code == 200 and "Update Ticket" in detail.get_data(as_text=True)
+    assert detail.status_code == 200 and "Record Technical Resolution" in detail.get_data(as_text=True)
 
-    operator.post(f"/sysadmin/issues/{ref}/update", data={"status": "CLOSED", "admin_notes": "Done."})
-    db.session.expire_all()
-    closed = db.session.get(Issue, issue.id)
-    assert closed.status == Issue.STATUS_CLOSED and closed.sysadmin_notes == "Done."
-    assert _open_ticket_count(operator) == 0
-    assert issue.id in _listed_issue_ids(operator.get("/sysadmin/support?status=closed").get_data(as_text=True))
+    assert operator.post(f"/sysadmin/issues/{ref}/resolve", data={
+        "transition_id": str(latest_transition_id(issue)),
+        "resolution_note": "Done.",
+    }).status_code == 302
+    db.session.refresh(issue)
+    assert issue.status == Issue.STATUS_DEV_RESOLVED
+    assert issue.developer_requester_resolution == "Done."
+    assert issue.sysadmin_notes is None
+
+
+def test_escalated_ticket_history_paginates_and_keeps_the_history_filter(client):
+    app = client.application
+    classroom, _student = initialize_support_student("chemistry_p1", client, app)
+    issues = [
+        _student_submits(client, explanation=f"History report {index}")
+        for index in range(21)
+    ]
+    operator = _operator(app, "boundary_history_operator")
+    for issue in issues:
+        _teacher_escalates(client, classroom, issue)
+        ref = make_opaque_ref("issue", issue.id)
+        assert operator.post(f"/sysadmin/issues/{ref}/resolve", data={
+            "transition_id": str(latest_transition_id(issue)),
+            "resolution_note": "Reviewed.",
+        }).status_code == 302
+
+    first = operator.get("/sysadmin/support?tab=issues&view=history")
+    assert first.status_code == 200
+    soup = BeautifulSoup(first.data, "html.parser")
+    next_link = soup.find("a", string="Next tickets")["href"]
+    assert "tab=issues" in next_link and "view=history" in next_link
+    assert len(_listed_issue_ids(first.get_data(as_text=True))) == 20
+
+    second = operator.get(next_link)
+    assert second.status_code == 200
+    assert _listed_issue_ids(second.get_data(as_text=True)) == {issues[0].id}
+    assert not _listed_issue_ids(operator.get("/sysadmin/support?tab=issues").get_data(as_text=True))
