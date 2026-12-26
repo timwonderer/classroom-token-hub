@@ -1,4 +1,9 @@
-"""Jobs rows for tests, recorded with the audit lineage the database requires."""
+"""Jobs rows for tests, recorded with the audit lineage the database requires.
+
+These write rows directly because the tests that use them validate the tables
+themselves (SPEC-TEST-002) and no Jobs command exists yet. Once one does, a test
+of anything above the tables sets up its rows through that command.
+"""
 
 from __future__ import annotations
 
