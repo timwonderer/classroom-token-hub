@@ -8,6 +8,21 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Added
+- <!-- notes: new -->
+
+  **Read and close support tickets.** Teachers and students can open their
+  retained tickets, including closed ones. Teachers can accept a developer
+  proposal or return it for review, and choose what explanation to share when
+  closing a student ticket. Ticket links, labeled decision controls, and
+  requester status text make the workflow available without relying on badge color.
+
+### Fixed
+- <!-- notes: fixed -->
+
+  Enforce the Store-only reversal rule at the Ledger boundary for Support
+  tickets and remove the obsolete student bug-reward promise.
+
 ## [2.9.1] - 2026-12-26 — Reversal rules and class goals
 
 Released as `3f648aa` on 2026-12-26 at 17:17 UTC by release run [51981275258](https://github.com/timwonderer/classroom-token-hub/actions/runs/51981275258). Migration `b4d9e2f7a1c6`. Record: [DEPLOY_2026-12-26_3f648aa.md](docs/ops/audits/DEPLOY_2026-12-26_3f648aa.md).

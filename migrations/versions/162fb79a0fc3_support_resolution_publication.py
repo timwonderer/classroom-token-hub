@@ -1,4 +1,8 @@
-"""Add Support publication fields and normalize the former developer-resolved spelling."""
+"""Add Support publication fields and normalize the former developer-resolved spelling.
+
+IRREVERSIBLE: predecessor code can mutate terminal tickets, and status
+normalization cannot distinguish originally canonical rows during downgrade.
+"""
 
 from alembic import op
 import sqlalchemy as sa
