@@ -42,7 +42,7 @@ and this project follows semantic versioning principles.
   **"Bypass CWI Warnings" now works everywhere it applies.** The live warning on the rent
   and store item forms ignored the checkbox. The pricing rebalance also offered to change
   prices you had opted out. Those prices now show their recommended range as **Review only**
-  (`SPEC-ECON-003` §4.8).
+  (`SPEC-ECON-003` §4.8). The accessibility checks found no issues.
 
 - <!-- notes: fixed -->
 

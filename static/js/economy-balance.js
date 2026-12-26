@@ -22,6 +22,7 @@ class EconomyBalanceChecker {
         this.debounceDelay = options.debounceDelay || 500;
         this.debounceTimer = null;
         this.currentCWI = null;
+        this.lastResult = null;
         // The "Bypass CWI Warnings" checkbox; the rent and Store forms use one id.
         this.bypassSelector = options.bypassSelector || '#bypass_cwi_warnings';
         // When true, displayWarnings() skips the Recommended Range / Ideal
@@ -56,7 +57,14 @@ class EconomyBalanceChecker {
             });
 
             document.querySelector(this.bypassSelector)
-                ?.addEventListener('change', () => this.validateInput(input));
+                ?.addEventListener('change', () => {
+                    // Re-render what is already known: hiding a warning must not wait on a request.
+                    if (this.lastResult) {
+                        this.showResult(input, this.lastResult);
+                    } else {
+                        this.validateInput(input);
+                    }
+                });
         });
 
         triggerInputs.forEach(input => {
@@ -79,6 +87,7 @@ class EconomyBalanceChecker {
         const value = parseFloat(input.value);
 
         if (isNaN(value) || value <= 0) {
+            this.lastResult = null;
             this.clearWarnings();
             return;
         }
@@ -147,17 +156,25 @@ class EconomyBalanceChecker {
 
         try {
             const result = await this.validate(feature, value, frequency, additionalParams);
-            const bypassed = document.querySelector(this.bypassSelector)?.checked;
-            const warnings = bypassed
-                ? result.warnings.filter(w => w.level === 'success')
-                : result.warnings;
-            this.displayWarnings(warnings, result.recommendations);
-
-            // Add visual feedback to input
-            this.updateInputFeedback(input, warnings);
+            this.lastResult = result;
+            this.showResult(input, result);
         } catch (error) {
             console.error('Validation error:', error);
         }
+    }
+
+    /**
+     * Show a validation result, leaving out warnings the teacher opted out of
+     */
+    showResult(input, result) {
+        const bypassed = document.querySelector(this.bypassSelector)?.checked;
+        const warnings = bypassed
+            ? result.warnings.filter(w => w.level === 'success')
+            : result.warnings;
+        this.displayWarnings(warnings, result.recommendations);
+
+        // Add visual feedback to input
+        this.updateInputFeedback(input, warnings);
     }
 
     /**

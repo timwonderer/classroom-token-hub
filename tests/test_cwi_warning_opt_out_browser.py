@@ -60,3 +60,17 @@ def test_the_opt_out_keeps_in_range_feedback(page):
     page.check("#bypass_cwi_warnings")
     page.fill("#price", "50")
     page.locator("#economy-warnings").get_by_text("In range").wait_for()
+
+
+def test_the_opt_out_hides_the_warning_when_the_next_request_fails(page):
+    warnings = page.locator("#economy-warnings")
+    page.fill("#price", "500")
+    warnings.get_by_text("Too high").wait_for()
+    page.evaluate("() => { window.fetch = async () => { throw new Error('offline'); }; }")
+
+    page.check("#bypass_cwi_warnings")
+    warnings.get_by_text("Too high").wait_for(state="detached", timeout=3000)
+    assert "is-warning" not in (page.get_attribute("#price", "class") or "")
+
+    page.uncheck("#bypass_cwi_warnings")
+    warnings.get_by_text("Too high").wait_for(timeout=3000)
