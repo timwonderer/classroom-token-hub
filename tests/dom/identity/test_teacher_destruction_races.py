@@ -559,8 +559,9 @@ def test_independent_teardowns_serialize_only_at_audit_head(app, reverse):
     with FEATContext("FEAT-TEST-SETUP", **_keys()):
         emit_audit_event("test_probe", uuid4().hex, "INSERT", {"test": True}, actor_type="system")
     before = _outcomes()
-    left = ("chain_heads", _retention(first)[1])
-    right = ("chain_heads", _retention(second)[1])
+    # Each class's own chain is signed first (DOM-OPS-002 §2.6); only the system head is shared.
+    left = (("chain_heads", "system"), _retention(first)[1])
+    right = (("chain_heads", "system"), _retention(second)[1])
     assert _race(app, left, right, reverse) == (True, True)
     _removed(first)
     _removed(second)
