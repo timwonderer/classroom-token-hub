@@ -63,6 +63,8 @@ and this project follows semantic versioning principles.
   writes these tables yet. **Migration required:** `flask db upgrade`; it cannot be
   downgraded once a Jobs record exists.
 
+- <!-- notes: internal -->
+
   **Shared groundwork for v2 Jobs.** The Ledger plan path accepts credits as well as
   debits, and the class weekly income can be read as of any instant. Existing debits,
   retries and stored fingerprints are unchanged, and nothing uses the new paths yet.
