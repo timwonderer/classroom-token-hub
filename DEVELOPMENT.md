@@ -1,7 +1,7 @@
 # Classroom Token Hub - Development Priorities
 
 **Last Reviewed:** 2026-11-03 UTC
-**Latest Recorded Application Deployment:** [v2.9.0 (`a51e188`)](docs/ops/audits/DEPLOY_2026-12-26_a51e188.md), 2026-12-26 UTC. This is release-record evidence, not a live production check
+**Latest Recorded Application Deployment:** [v2.9.1 (`3f648aa`)](docs/ops/audits/DEPLOY_2026-12-26_3f648aa.md), 2026-12-26 UTC. This is release-record evidence, not a live production check
 **Engineering State:** v2 in production; post-launch hardening
 **Integration Target:** `main` (feature branches and worktrees may differ)
 
@@ -59,11 +59,12 @@ on a custom database URL.
 
 ### Released baseline
 
-The latest application deployment record is [v2.9.0](docs/ops/audits/DEPLOY_2026-12-26_a51e188.md).
-Passkeys are now WebAuthn credentials held by the application ([#2013](https://github.com/timwonderer/classroom-token-hub/pull/2013)), and neither half of
+The latest application deployment record is [v2.9.1](docs/ops/audits/DEPLOY_2026-12-26_3f648aa.md).
+It adds origin-based reversal authorization and records collective-goal outcomes through forward-only migration `b4d9e2f7a1c6` ([#2016](https://github.com/timwonderer/classroom-token-hub/pull/2016)).
+In v2.9.0, passkeys are now WebAuthn credentials held by the application ([#2013](https://github.com/timwonderer/classroom-token-hub/pull/2013)), and neither half of
 a checking and savings transfer can be reversed ([#2015](https://github.com/timwonderer/classroom-token-hub/pull/2015)). Migration `fa23d9ce07a1` is
 forward-only and reset every staff passkey. The supported fresh-install release is v2.7.0; the
-recommended release for running installations is v2.9.0.
+recommended release for running installations is v2.9.1.
 Two release-scoped checks are open (parent [#2020](https://github.com/timwonderer/classroom-token-hub/issues/2020)): authenticator
 replacement ([#2024](https://github.com/timwonderer/classroom-token-hub/issues/2024)) and the credential cleanup job with teacher
 account deletion ([#2025](https://github.com/timwonderer/classroom-token-hub/issues/2025)). Its follow-ups are [#2026](https://github.com/timwonderer/classroom-token-hub/issues/2026) (unused `passwordless` package on
