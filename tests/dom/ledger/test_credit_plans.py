@@ -129,10 +129,12 @@ def test_a_stale_credit_plan_writes_nothing(app):
 
 
 @pytest.mark.parametrize("amount", ["0.00", "-1.00"])
-def test_a_credit_must_be_positive(app, amount):
-    classroom = provision_ledger_classroom("chemistry_p1", app)
+def test_a_credit_must_be_positive(amount):
     with pytest.raises(ValueError, match="positive"):
-        _plan(classroom, amount)
+        build_intended_credit_plan(
+            seat_id=1, class_id="a-class", actor_seat_id=2, target_seat_id=1, mechanism="teacher",
+            credit_amount=Decimal(amount), description="Accepted work", transaction_type="manual_payment",
+        )
 
 
 def test_a_credit_refuses_another_class_directive(app):

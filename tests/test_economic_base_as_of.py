@@ -9,12 +9,12 @@ from app.models import EconomicEngine
 from app.services.economic_engine import resolve_base
 from app.services.payroll.settings import append_payroll_setting
 from tests.helpers import temporal
-from tests.helpers.canonical_classroom import provision_classroom
+from tests.helpers.classroom_initializer import initialize
 
 
 def test_cwi_and_mode_follow_the_instant_asked_about(app):
     """Pay rate and engine change on different days; each instant sees its own pair."""
-    class_id = provision_classroom("tz_pacific_p1", with_payroll_settings=False).class_id
+    class_id = initialize("tz_pacific_p1", app, with_payroll_settings=False).class_id
     now = temporal.now()
     days = {n: temporal.calendar_days_later(now, n) for n in (10, 20, 30, 40)}
 
