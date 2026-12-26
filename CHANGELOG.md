@@ -37,6 +37,13 @@ and this project follows semantic versioning principles.
   each person may take, the money each outcome owes, posting cycles and the acceptance gates
   (`DOM-JOB-001` §VI–§VIII). The rules read no Jobs rows and nothing calls them yet.
 
+- <!-- notes: internal -->
+
+  **Queries for v2 Jobs.** Class-scoped reads of posting cycles, spots, allowance, acceptance
+  gates, allowed actions and contracts due a deposit return. Students and teachers have separate
+  history reads, and the student one withholds text from before the Seat's current claim. No page
+  uses them yet.
+
 ### Changed
 - <!-- notes: internal -->
 
