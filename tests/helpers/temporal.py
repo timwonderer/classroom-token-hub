@@ -92,6 +92,12 @@ def class_day_bounds(class_id: str, on: date) -> tuple[datetime, datetime]:
     return bounds.boundary_start_utc, bounds.boundary_end_utc
 
 
+def class_week_bounds(class_id: str, instant: datetime) -> tuple[datetime, datetime]:
+    """``[start, end)`` of the class-local Monday–Sunday week containing ``instant``, in UTC."""
+    bounds = _resolve("evaluation_period_boundaries", class_id, period="week", reference_time_utc=instant)
+    return bounds.boundary_start_utc, bounds.boundary_end_utc
+
+
 def seconds_between(start: datetime, end: datetime) -> int:
     """Exact elapsed seconds from ``start`` to ``end``."""
     return _resolve("elapsed_duration", intervals=[(start, end)]).elapsed_seconds
