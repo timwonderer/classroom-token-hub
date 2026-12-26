@@ -2,7 +2,7 @@
 
 **STATUS:** Ephemeral — use this template to create domain-specific implementation plans  
 **Scope:** Derived from the domain's open issues on the CTH Backlog project; archived after domain completion  
-**Purpose:** Break down a domain's pending SOP-DEV-002 phases into concrete implementation steps
+**Purpose:** Break down a domain's pending SOP-DEV-002 phases into concrete implementation steps, for a new domain or a reconstruction
 
 ---
 
@@ -120,12 +120,14 @@ Use this checklist when you're ready for Phase 10 certification audit.
 - [ ] View models tested (happy path, edge cases, multi-tenancy)
 
 **Phase 6: View Model Wiring**
+- [ ] Surface inventory covers proposed new surfaces, affected existing surfaces and non-template callers
 - [ ] Routes construct canonical view models
 - [ ] Every field owned by this domain exists in the view model
 - [ ] Templates consume only those owned fields
 - [ ] No domain-owned field bypasses the view model
 
 **Phase 7: Surface Integration**
+- [ ] Every inventory row is `IMPLEMENTED`, `REWIRED`, `REMOVED`, `COLLAPSED` or `VERIFIED`
 - [ ] Every consumer template uses the canonical field
 - [ ] Legacy field sources removed
 - [ ] Cross-domain dependencies documented
@@ -137,7 +139,7 @@ Use this checklist when you're ready for Phase 10 certification audit.
 - [ ] No regression in existing tests
 - [ ] Domain operations tested
 
-**Phase 9: Legacy Deletion**
+**Phase 9: Legacy Deletion** (`NOT_APPLICABLE` only with the evidence SOP-DEV-002 Phase 9 requires)
 - [ ] Legacy aggregation variables removed
 - [ ] Ad-hoc aggregation removed from routes
 - [ ] All tests pass after deletion

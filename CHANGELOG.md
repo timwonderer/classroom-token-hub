@@ -19,6 +19,15 @@ and this project follows semantic versioning principles.
   controls, and requester status text make the workflow available without
   relying on badge color.
 
+### Changed
+- <!-- notes: internal -->
+
+  **The domain workflow now governs new domains as well as rebuilt ones.** `SOP-DEV-002`
+  v1.1 is renamed *Canonical Domain Construction and Reconstruction Workflow*. It adds the
+  `IMPLEMENT` disposition for new pages, inventories proposed surfaces alongside existing
+  ones, and lets legacy deletion be marked not applicable only on recorded evidence. Its
+  phases, gates and independent certification are unchanged. Documentation only.
+
 ### Fixed
 - <!-- notes: fixed -->
 

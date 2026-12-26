@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.91 | 2026-12-26 | 3.90 | Normative |
+| SOP-DOC-001 | 3.92 | 2026-12-26 | 3.91 | Normative |
 
 ---
 
@@ -193,7 +193,7 @@ Archived material is deliberately absent; see §VI.
 
 ### Procedures — DevOps (SOP-DEV)
 - [SOP-DEV-001 — Refactor Best Practices](DEVOPS/SOP-DEV-001_REFACTOR_BEST_PRACTICES.md)
-- [SOP-DEV-002 — Canonical Domain Reconstruction Workflow](DEVOPS/SOP-DEV-002_CANONICAL_DOMAIN_RECONSTRUCTION_WORKFLOW.md)
+- [SOP-DEV-002 — Canonical Domain Construction and Reconstruction Workflow](DEVOPS/SOP-DEV-002_CANONICAL_DOMAIN_CONSTRUCTION_AND_RECONSTRUCTION_WORKFLOW.md)
 
 ### Procedures — Operations (SOP-OPS)
 - [SOP-OPS-001 — Service Status and Incident Communication](OPERATIONS/SOP-OPS-001_SERVICE_STATUS_AND_INCIDENT_COMMUNICATION.md)
@@ -291,6 +291,10 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.92 (2026-12-26):**
+
+- Register SOP-DEV-002 v1.1 under its new title: the domain workflow governs construction as well as reconstruction. SOP-CORE-000 v1.5 describes the subdivision accordingly.
 
 **Version 3.91 (2026-12-26):**
 
