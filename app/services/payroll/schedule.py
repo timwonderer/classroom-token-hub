@@ -47,7 +47,7 @@ from app.services.tlcp import class_log_ref
 from app.services.payroll.settings import (
     classes_with_payroll_settings,
     current_payroll_setting,
-    next_payroll_setting_effective_date,
+    payroll_setting_history,
     payroll_setting_effective_at,
 )
 from app.utils.canonical_temporal_resolver import (
@@ -193,10 +193,6 @@ def pay_period_containing(class_id: str, instant) -> tuple[datetime, datetime] |
     the time its setting is in force, so consecutive periods cover the class's
     time without gap or overlap. A payroll run is not an input.
     """
-    setting = current_payroll_setting(class_id, as_of=instant)
-    if setting is None:
-        return None
-    cadence = pay_cadence(setting.pay_schedule_type)
     ctx = _class_ctx(class_id)
 
     def local_date(timestamp) -> date:
@@ -216,8 +212,20 @@ def pay_period_containing(class_id: str, instant) -> tuple[datetime, datetime] |
             reference=reference,
         ).is_later
 
+    # One read supplies both the setting and its successor: a change committed
+    # between two reads could end the period before ``instant``.
+    setting, successor_date = None, None
+    for row in payroll_setting_history(class_id):
+        if not is_later(row.effective_date, instant):
+            setting = row
+            break
+        successor_date = row.effective_date
+    if setting is None:
+        return None
+
+    cadence = pay_cadence(setting.pay_schedule_type)
     anchor = local_date(setting.first_pay_date)
-    limits = [next_payroll_setting_effective_date(class_id, setting.effective_date)]
+    limits = [successor_date]
     first_payday = schedule_boundary(class_id, anchor, cadence, 0)
     if is_later(first_payday, instant):
         anchor = local_date(setting.effective_date)

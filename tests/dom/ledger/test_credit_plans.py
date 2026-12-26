@@ -92,7 +92,7 @@ def test_an_exact_credit_retry_posts_once_and_a_changed_one_is_refused(app):
     assert Transaction.query.count() == count
 
 
-def test_a_credit_records_what_it_returns(app):
+def test_INV_LED_017__a_credit_records_what_it_returns(app):
     """A deposit return names its deposit and its reason (DOM-LED-001 INV-LED-017)."""
     classroom = provision_ledger_classroom("chemistry_p1", app)
     _resolved, first = _post(classroom, _plan(classroom, "4.00"))

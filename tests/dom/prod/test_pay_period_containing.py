@@ -12,6 +12,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import event
 
 from app.extensions import db
 from app.feats.base import FEATContext
@@ -42,8 +43,8 @@ def _class_with(app, settings):
 
 
 def _walk(class_id, start, steps):
-    """Class-local boundary dates of ``steps`` consecutive periods, checking each one."""
-    instant, dates = start, [temporal.class_date_of(start, class_id)]
+    """The boundaries of ``steps`` consecutive periods, checking each period."""
+    instant, boundaries = start, [start]
     for _ in range(steps):
         period = pay_period_containing(class_id, instant)
         # Half-open: the instant one period ends is the instant the next starts.
@@ -51,8 +52,8 @@ def _walk(class_id, start, steps):
         assert temporal.seconds_between(*period) > 0
         assert pay_period_containing(class_id, temporal.shifted(period[1], seconds=-1)) == period
         instant = period[1]
-        dates.append(temporal.class_date_of(instant, class_id))
-    return dates
+        boundaries.append(instant)
+    return boundaries
 
 
 HISTORIES = {
@@ -103,7 +104,27 @@ def test_periods_cover_class_time_without_gap_or_overlap(app, name):
     class_id = _class_with(app, settings)
     start = temporal.class_wall_time(class_id, settings[0][0], settings[0][1])
 
-    assert _walk(class_id, start, len(expected) - 1) == expected
+    # Every boundary after the start is class-local midnight, across DST too.
+    midnights = [temporal.class_wall_time(class_id, day, 0) for day in expected[1:]]
+    assert _walk(class_id, start, len(expected) - 1) == [start, *midnights]
+
+
+def test_a_period_comes_from_one_read_of_the_settings(app):
+    """A change committed between two reads could end the period before the instant."""
+    class_id = _class_with(app, HISTORIES["change_inside_a_period"][0])
+    at = temporal.class_wall_time(class_id, date(2027, 1, 10), 0)
+    reads = []
+
+    def record(_conn, _cursor, statement, *_):
+        if "FROM payroll_settings" in statement:
+            reads.append(statement)
+
+    event.listen(db.engine, "before_cursor_execute", record)
+    try:
+        assert pay_period_containing(class_id, at) is not None
+    finally:
+        event.remove(db.engine, "before_cursor_execute", record)
+    assert len(reads) == 1
 
 
 def test_no_period_before_the_first_setting(app):
