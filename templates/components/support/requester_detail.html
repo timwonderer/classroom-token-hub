@@ -7,7 +7,7 @@
         {% set submission_label = 'Your submission' %}
         {% set submission_description = ticket.description %}
         {% set submission_expected_outcome = ticket.expected_outcome %}
-        {% include "support/submission.html" %}
+        {% include "components/support/submission.html" %}
         {% if ticket.resolution %}
         <h2 class="h5">Resolution</h2>
         <p>{{ ticket.resolution }}</p>

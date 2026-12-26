@@ -81,7 +81,7 @@
                     {% set submission_label = "Student's explanation" %}
                     {% set submission_description = issue.student_explanation %}
                     {% set submission_expected_outcome = issue.student_expected_outcome %}
-                    {% include "support/submission.html" %}
+                    {% include "components/support/submission.html" %}
 
                     <hr>
 
@@ -436,7 +436,7 @@
     </div>
 </div>
 
-{% include "support/proposal_history.html" %}
+{% include "components/support/proposal_history.html" %}
 
 {% if issue.status in ['OPEN', 'TEACHER_REVIEW', 'submitted', 'teacher_review'] %}
 <!-- Escalate Modal -->

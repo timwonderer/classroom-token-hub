@@ -7,7 +7,7 @@ is needed, return it to the developer and explain what still needs investigation
 {% endblock %}
 {% block content %}
 <a href="{{ url_for('admin.help_support') }}">My Tickets</a>
-{% include "support/requester_detail.html" %}
+{% include "components/support/requester_detail.html" %}
 {% if ticket.awaiting_review %}
 <h2 class="h5">Developer resolution awaiting your review</h2>
 {% if adjudication %}
@@ -26,7 +26,7 @@ is needed, return it to the developer and explain what still needs investigation
 {% endif %}
 {% endif %}
 {% if adjudication %}
-{% include "support/proposal_history.html" %}
+{% include "components/support/proposal_history.html" %}
 {% else %}
 <a href="{{ url_for('admin.requester_ticket_review', issue_ref=ticket.ref) }}">
     {{ 'Review developer resolution' if ticket.awaiting_review else 'Developer review history' }}
