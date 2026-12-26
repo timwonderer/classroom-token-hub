@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.90 | 2026-12-24 | 3.89 | Normative |
+| SOP-DOC-001 | 3.91 | 2026-12-26 | 3.90 | Normative |
 
 ---
 
@@ -291,6 +291,12 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.91 (2026-12-26):**
+
+- Register DOM-SUP-001 v1.13, FEAT-SUP-001 v1.2, SOP-OPS-002 v1.2 and SPEC-OPS-004 v1.11 for requester access, successive developer review, teacher-controlled publication and terminal closure.
+
+- Register FEAT-SUP-001 v1.3 for the class-scoped Student Issues navigation count.
 
 **Version 3.90 (2026-12-24):**
 

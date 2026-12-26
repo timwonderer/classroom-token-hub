@@ -872,6 +872,8 @@ def create_app():
         """Build AdminLayoutContextView for layout_admin.html (Phase 6 identity wiring)."""
         try:
             from app.auth import get_current_user
+            from app.models import Issue
+            from app.services.support.teacher_queue import FINAL_REVIEW, PENDING_REVIEW, teacher_student_issues
             from app.services.context_resolver import resolve_canonical_context
             from app.services.identity.builders import build_admin_layout_context_view
             from app.utils.display_metadata import get_or_resolve_display_metadata
@@ -941,6 +943,9 @@ def create_app():
                 'admin_layout_view': view,
                 'admin_available_classes': available_classes,
                 'display_metadata': display_metadata,
+                'student_issues_needing_attention': teacher_student_issues(context).filter(
+                    Issue.status.in_(PENDING_REVIEW + FINAL_REVIEW),
+                ).count(),
             }
         except Exception as e:
             app.logger.warning(f"Could not load admin layout view: {e}")

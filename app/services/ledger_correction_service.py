@@ -373,8 +373,10 @@ def _authorize_reversal_origin(transaction) -> None:
     from app.feats.base import get_active_feat_name
 
     feat = get_active_feat_name()
-    if feat in {"FEAT-LED-002", "FEAT-SUP-001"}:
+    if feat == "FEAT-LED-002":
         allowed = reversible_operation(transaction) in {STORE_PURCHASE, TEACHER_PENALTY}
+    elif feat == "FEAT-SUP-001":
+        allowed = reversible_operation(transaction) == STORE_PURCHASE
     elif feat == "FEAT-STOR-002":
         # Refund of a lapsed goal (DOM-STORE-001 §VIII.E.5), authorized by the
         # Store domain rather than by the teacher allowlist.

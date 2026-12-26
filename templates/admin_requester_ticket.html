@@ -1,0 +1,35 @@
+{% extends "layout_admin.html" %}
+{% block page_title %}{{ ticket.title }}{% endblock %}
+{% block contextual_help_body %}
+<p>Review your original report and the developer’s proposal when one is available.
+If the proposal addresses your report, accept and close the ticket. If more work
+is needed, return it to the developer and explain what still needs investigation.</p>
+{% endblock %}
+{% block content %}
+<a href="{{ url_for('admin.help_support') }}">My Tickets</a>
+{% include "components/support/requester_detail.html" %}
+{% if ticket.awaiting_review %}
+<h2 class="h5">Developer resolution awaiting your review</h2>
+{% if adjudication %}
+<form method="post" action="{{ url_for('admin.decide_requester_ticket', issue_ref=ticket.ref) }}" class="mb-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="transition_id" value="{{ transition_id }}">
+    <button type="submit" class="btn btn-success" name="decision" value="close">Accept and close</button>
+</form>
+<form method="post" action="{{ url_for('admin.decide_requester_ticket', issue_ref=ticket.ref) }}" class="mb-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="transition_id" value="{{ transition_id }}">
+    <label class="form-label" for="justification">Reason for returning the ticket</label>
+    <textarea class="form-control mb-2" name="justification" id="justification" required></textarea>
+    <button type="submit" class="btn btn-outline-primary" name="decision" value="return">Return to developer</button>
+</form>
+{% endif %}
+{% endif %}
+{% if adjudication %}
+{% include "components/support/proposal_history.html" %}
+{% else %}
+<a href="{{ url_for('admin.requester_ticket_review', issue_ref=ticket.ref) }}">
+    {{ 'Review developer resolution' if ticket.awaiting_review else 'Developer review history' }}
+</a>
+{% endif %}
+{% endblock %}

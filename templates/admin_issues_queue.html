@@ -181,7 +181,7 @@
                                     </h2>
                                     <span class="badge bg-secondary">{{ issue.category.name }}</span>
                                     {% if issue.status in ['DEV_RESOLVED', 'developer_resolved'] %}
-                                    <span class="badge bg-info ms-2">Developer Fix Applied - Teacher Review Required</span>
+                                    <span class="badge bg-info ms-2">Developer proposal awaiting review</span>
                                     {% elif issue.teacher_resolution %}
                                     <span class="badge bg-primary ms-2">{{ issue.teacher_resolution }}</span>
                                     {% endif %}
