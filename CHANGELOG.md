@@ -39,6 +39,13 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: fixed -->
 
+  **"Bypass CWI Warnings" now works everywhere it applies.** The live warning on the rent
+  and store item forms ignored the checkbox. The pricing rebalance also offered to change
+  prices you had opted out. Those prices now show their recommended range as **Review only**
+  (`SPEC-ECON-003` §4.8).
+
+- <!-- notes: fixed -->
+
   Enforce the Store-only reversal rule at the Ledger boundary for Support
   tickets and remove the obsolete student bug-reward promise.
 

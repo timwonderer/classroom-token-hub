@@ -22,6 +22,8 @@ class EconomyBalanceChecker {
         this.debounceDelay = options.debounceDelay || 500;
         this.debounceTimer = null;
         this.currentCWI = null;
+        // The "Bypass CWI Warnings" checkbox; the rent and Store forms use one id.
+        this.bypassSelector = options.bypassSelector || '#bypass_cwi_warnings';
         // When true, displayWarnings() skips the Recommended Range / Ideal
         // block for callers that already show that info elsewhere on the
         // page (e.g. rent-settings' CWI helper box). Store-item tier
@@ -52,6 +54,9 @@ class EconomyBalanceChecker {
             input.addEventListener('blur', (e) => {
                 this.validateInput(e.target);
             });
+
+            document.querySelector(this.bypassSelector)
+                ?.addEventListener('change', () => this.validateInput(input));
         });
 
         triggerInputs.forEach(input => {
@@ -142,10 +147,14 @@ class EconomyBalanceChecker {
 
         try {
             const result = await this.validate(feature, value, frequency, additionalParams);
-            this.displayWarnings(result.warnings, result.recommendations);
+            const bypassed = document.querySelector(this.bypassSelector)?.checked;
+            const warnings = bypassed
+                ? result.warnings.filter(w => w.level === 'success')
+                : result.warnings;
+            this.displayWarnings(warnings, result.recommendations);
 
             // Add visual feedback to input
-            this.updateInputFeedback(input, result.warnings);
+            this.updateInputFeedback(input, warnings);
         } catch (error) {
             console.error('Validation error:', error);
         }
