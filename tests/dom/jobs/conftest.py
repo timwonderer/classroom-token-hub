@@ -134,7 +134,8 @@ class JobRoom:
         columns = {"type": "manual_payment", "account_type": "checking", **columns}
         return self._save(lambda: create_pending_transaction(
             seat_id=seat, target_seat_id=seat, actor_seat_id=self.teacher, class_id=self.class_id,
-            mechanism="teacher", amount=Decimal(amount), description="Jobs test", **columns), correlation_id)
+            mechanism="teacher", amount=Decimal(amount), description="Jobs test",
+            correlation_id=correlation_id, **columns), correlation_id)
 
     def unclaim(self, seat):
         self._save(lambda: db.session.execute(db.text(
