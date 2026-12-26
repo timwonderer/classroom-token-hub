@@ -76,6 +76,7 @@ class JobRoom:
         self.class_id = self.room.class_id
         self.seats = [student.seat.id for student in self.room.students]
         self.teacher = self.room.teacher_seat.id
+        self.versions = 0
         if payroll:
             self.payroll(OPENED)
         self.engine(OPENED)
@@ -83,8 +84,8 @@ class JobRoom:
     def at(self, day, hour=0, minute=0, month=1):
         return temporal.class_wall_time(self.class_id, date(2027, month, day), hour, minute)
 
-    def _save(self, build):
-        with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"jobs:{uuid4()}"):
+    def _save(self, build, correlation_id=None):
+        with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"jobs:{uuid4()}", correlation_id=correlation_id):
             row = build()
             db.session.flush()
         db.session.commit()
@@ -98,12 +99,17 @@ class JobRoom:
         ))
 
     def engine(self, at, **values):
-        """A settings version in force from ``at``. Its rate is a fraction of CWI."""
+        """A settings version in force from ``at``; the last one saved for an instant wins.
+
+        Its rate is a fraction of CWI.
+        """
+        self.versions += 1
+        created_at = temporal.shifted(at, seconds=self.versions - 60)
         values = {"expected_weekly_hours": 10, **values}
         if "jobs_allowance_rate" in values:
             values["jobs_allowance_mode"] = "PERCENT"
         self._save(lambda: db.session.add(
-            EconomicEngine(class_id=self.class_id, created_at=at, effective_at=at, **values)))
+            EconomicEngine(class_id=self.class_id, created_at=created_at, effective_at=at, **values)))
 
     def posting(self, created_at=OPENED, **columns):
         return self._save(lambda: record_job_row(job_posting(self.class_id, created_at=created_at, **columns)))
@@ -124,11 +130,11 @@ class JobRoom:
     def release(self, posting, at):
         self._save(lambda: record_job_row(job_release(posting, self.teacher, released_at=at)))
 
-    def money(self, seat, amount, **columns):
+    def money(self, seat, amount, *, correlation_id=None, **columns):
         columns = {"type": "manual_payment", "account_type": "checking", **columns}
         return self._save(lambda: create_pending_transaction(
             seat_id=seat, target_seat_id=seat, actor_seat_id=self.teacher, class_id=self.class_id,
-            mechanism="teacher", amount=Decimal(amount), description="Jobs test", **columns))
+            mechanism="teacher", amount=Decimal(amount), description="Jobs test", **columns), correlation_id)
 
     def unclaim(self, seat):
         self._save(lambda: db.session.execute(db.text(
@@ -137,6 +143,9 @@ class JobRoom:
 
 @pytest.fixture
 def open_room(app):
-    """``open_room(key)`` opens a class at the pinned instant ``OPENED``."""
-    with temporal.pinned_clock(OPENED):
+    """``open_room(key)`` opens a class whose settings are in force from ``OPENED``.
+
+    The class is recorded a minute earlier, so its first engine version never ties with them.
+    """
+    with temporal.pinned_clock(temporal.shifted(OPENED, minutes=-1)):
         yield lambda key="chemistry_p1", **options: JobRoom(key, app, **options)

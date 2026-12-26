@@ -92,8 +92,9 @@ def test_INV_JOB_008__a_new_claim_hides_earlier_text_from_the_student_only(clien
 def test_text_from_the_instant_of_the_claim_belongs_to_the_claimant(open_room):
     room = open_room()
     contract = room.contract(room.posting(), room.seats[0], OPENED)
-    room.event(contract, 1, "SUBMITTED", temporal.shifted(OPENED, seconds=-1), text="Before")
-    room.event(contract, 2, "RETURNED", OPENED, text="At the claim")
+    claimed_at = db.session.get(Seat, room.seats[0]).claimed_at
+    room.event(contract, 1, "SUBMITTED", temporal.shifted(claimed_at, seconds=-1), text="Before")
+    room.event(contract, 2, "RETURNED", claimed_at, text="At the claim")
     history = student_contract_history(room.class_id, room.seats[0], room.at(5))[contract.id]
     assert [e.text for e in history] == [None, "At the claim"]
     labels = [e.text_before_claim for e in teacher_contract_history(room.class_id, contract.id, room.at(5))]
