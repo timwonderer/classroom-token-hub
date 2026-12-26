@@ -46,7 +46,7 @@ background reading if you want it.
 > [!NOTE]
 > [v2.5.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.5.0) also ships a fresh-install bundle and remains a supported release, and the [release compatibility matrix](upgrades.md#release-compatibility-matrix) lists the supported upgrade paths from it. This handbook's install steps are written and validated for v2.7.0 only, so follow them with v2.7.0.
 
-**Recommended release for running installations:** [v2.8.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.8.0)
+**Recommended release for running installations:** [v2.9.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.9.0). Its upgrade has not been rehearsed, and it resets every staff passkey; read [Upgrading from Passwordless.dev to local passkeys](upgrades.md#upgrading-from-passwordlessdev-to-local-passkeys) first.
 
 Several release facts matter, and they can differ:
 
