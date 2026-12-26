@@ -43,6 +43,7 @@ from tests.helpers import temporal
 from tests.helpers.passkey import ensure_credential_compliance
 from tests.helpers.canonical_classroom import ProvisionedClassroom, ProvisionedStudent, login_student, login_teacher
 from tests.helpers.class_domain import enable_class_feature
+from tests.helpers import runtime_role
 
 # 10:00 PDT on 2026-09-28; every instant below stays inside that class day.
 T0 = datetime(2026, 9, 28, 17, 0, tzinfo=timezone.utc)
@@ -106,7 +107,15 @@ def historical_incident_sources(app, request):
     assert created.returncode == 0, created.stdout[-4000:] + created.stderr[-4000:]
     records = json.loads(next(line.partition("=")[2] for line in created.stdout.splitlines()
                              if line.startswith("INCIDENT_SOURCES=")))
-    upgrade()
+    # The forward migration runs as the schema owner; the application's requests then
+    # run as the runtime role with the reviewed grants (tests/helpers/runtime_role.py).
+    with runtime_role.as_owner():
+        db.engine.dispose()
+        upgrade()
+        with runtime_role.owner_engine().begin() as connection:
+            runtime_role.ensure_runtime_role(connection)
+            runtime_role.apply_reviewed_grants(connection)
+    db.engine.dispose()
     classrooms = {}
     for record in records:
         students = []

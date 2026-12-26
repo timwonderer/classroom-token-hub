@@ -148,7 +148,9 @@ def _wants_default(session) -> bool:
 def _switchable(connection) -> bool:
     # Only the application's own engine (owner login, SET ROLE to the runtime role);
     # a test that logs in as the runtime role itself (runtime_login_url) is left alone.
-    return connection.dialect.name == "postgresql" and connection.engine.url.username != RUNTIME_ROLE
+    # Not while the harness runs as the owner throughout (as_owner, schema_owner tests).
+    return (_STATE["enabled"] and connection.dialect.name == "postgresql"
+            and connection.engine.url.username != RUNTIME_ROLE)
 
 
 def _set_role(connection, owner: bool) -> None:
