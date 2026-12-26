@@ -35,6 +35,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
+from math import ceil
 from typing import Optional
 
 from app.services.class_configuration_query_service import (
@@ -959,3 +960,72 @@ def resolve_overdraft_fine(
             "an overdraft fee is only active when its persisted value is not NULL",
         ),
     )
+
+
+# --------------------------------------------------------------------------- #
+# Jobs guidance and allowance (SPEC-ECON-003 §4.10)
+#
+# Pure functions of explicit inputs. ``cwi`` must be an established CWI
+# (``require_ready_base``). Each posting is evaluated alone; §4.10.1 forbids
+# computing anything across postings.
+# --------------------------------------------------------------------------- #
+
+# Upper payout reference as a fraction of CWI per week, by economic mode.
+_JOB_PAYOUT_RATES: dict[str, Decimal] = {
+    "tight": Decimal("0.70"),
+    "default": Decimal("0.50"),
+    "comfortable": Decimal("0.30"),
+}
+
+# Authoring normalization in days, by job type (DOM-POL-001A §V.G).
+_JOB_REFERENCE_DAYS: dict[str, int] = {
+    "SIDE_GIG": 1,
+    "PART_TIME": 7,
+    "SPECIAL_PROJECT": 30,
+}
+
+_JOB_MAX_COOLDOWN_CYCLES = 4
+
+
+def recommended_job_payout(*, cwi: Decimal, mode: Optional[str], job_type: str) -> Decimal:
+    """Advisory upper payout reference (§4.10.1). Neither a minimum nor a cap."""
+    rate = _JOB_PAYOUT_RATES[_normalize_mode(mode)]
+    return _money(cwi * rate * _JOB_REFERENCE_DAYS[job_type] / 7)
+
+
+def recommended_job_cooldown_cycles(
+    *,
+    payout: Decimal,
+    cwi: Decimal,
+    mode: Optional[str],
+    job_type: str,
+    is_repeating: bool,
+) -> int:
+    """Advisory cooldown in whole cycles, 0 to 4 (§4.10.2).
+
+    A one-time posting has none, stored as zero (DOM-POL-001A §V.G).
+    """
+    if not is_repeating:
+        return 0
+    p = payout * 7 / _JOB_REFERENCE_DAYS[job_type] / cwi
+    r = _JOB_PAYOUT_RATES[_normalize_mode(mode)]
+    if p <= r:
+        return 0
+    return ceil(_JOB_MAX_COOLDOWN_CYCLES * (min(p, 1) - r) / (1 - r))
+
+
+def job_deposit_warns(*, payout: Decimal, deposit: Decimal) -> bool:
+    """Whether a deposit is at least 50% of the payout (§4.10.3). Advisory."""
+    return deposit * 2 >= payout
+
+
+def jobs_allowance(*, cwi: Decimal, allowance_percent: Decimal, period_days: int) -> Decimal:
+    """Total advertised payout a student may accept in one period (§4.10.4). Enforced.
+
+    ``allowance_percent`` is a plain fraction: ``Decimal("1.5")`` is 150% of CWI.
+    ``period_days`` is the period's class-local calendar days, counted by the
+    temporal resolver. Call this only when the class has set a percentage: "no
+    limit" performs no calculation, and "not yet chosen" is not "no limit", so a
+    missing percentage raises instead of answering for either.
+    """
+    return _money(cwi * allowance_percent * period_days / 7)
