@@ -19,6 +19,14 @@ and this project follows semantic versioning principles.
   controls, and requester status text make the workflow available without
   relying on badge color.
 
+- <!-- notes: internal -->
+
+  **Governing documents for v2 Jobs.** New `DOM-JOB-001` and `FEAT-JOB-001` define
+  contract-based classroom jobs, with matching amendments to the Ledger, Policies,
+  Class Configuration, Operations, Economic Engine, Interpretation and portability
+  contracts. Documentation only: Jobs is not implemented and nothing changes for
+  teachers or students.
+
 ### Changed
 - <!-- notes: internal -->
 

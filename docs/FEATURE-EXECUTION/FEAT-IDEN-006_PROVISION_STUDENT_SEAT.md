@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| FEAT-IDEN-006 | 1.0 | 2026-12-16 | Prior unversioned contract | Normative |
+| FEAT-IDEN-006 | 1.1 | 2026-12-23 | 1.0 | Normative |
 
 ## Contract
 
@@ -77,6 +77,8 @@ One transaction applies shared membership serialization and verifies the current
 confirmation phrase must match the current consequence, including deletion of
 the class and teacher account when their final student/class is removed.
 Delete physically destroys the Seat; it is not an implicit Unclaim operation.
+Before deleting a Seat that holds job contracts, emit the evidence required by
+`DOM-OPS-002` §2.6 in the same transaction. Failure to emit rolls back the removal.
 
 **This FEAT owns roster removal only** — the case in which the seats go and the
 class universe survives. It does not own the terminal consequences. Emptying the
@@ -133,5 +135,7 @@ live principal and claim material under the same class lock. A new claimant uses
 the ordinary claim flow; an existing account uses authenticated class binding.
 
 ## Amendment
+
+**v1.1 · 2026-12-23.** Record signed destruction evidence for job contracts before Seat deletion (`DOM-OPS-002` v1.18). Unclaim is unchanged.
 
 **Ratified v1.0 · 2026-12-16 · #1972.** Register the existing roster contract and align membership writers and removals.

@@ -68,7 +68,7 @@ AREAS = {
     'DB': 'Database', 'DEP': 'Deployment', 'DES': 'Design and accessibility',
     'DEVOPS': 'Developer workflows', 'DISPLAY': 'Display names', 'DOC': 'Documentation',
     'ECON': 'Economic policy', 'IDEN': 'Accounts and identity', 'INV': 'Architecture checks',
-    'ITR': 'Reports and interpretation', 'LED': 'Ledger and balances',
+    'ITR': 'Reports and interpretation', 'JOB': 'Classroom jobs', 'LED': 'Ledger and balances',
     'OBL': 'Bills and insurance', 'OPERATIONS': 'Operations', 'OPS': 'Operations',
     'POL': 'Policies', 'STORE': 'Store and entitlements', 'PROD': 'Attendance, hall passes, and payroll',
     'PROJECT_PHILOSOPHY': 'Project philosophy', 'SEC': 'Security',
