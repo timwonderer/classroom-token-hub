@@ -93,7 +93,7 @@ A refusal writes nothing. When the database aborts a command because of a lock c
 4. Resolve the version governing the current cycle and evaluate every gate in `DOM-JOB-001` §VIII.1.
 5. Compare the terms the student confirmed (version, cycle start, deadline, deposit, closed release window) with the resolved ones. On a difference, refuse and show the current terms.
 6. Resolve the deposit under `DOM-JOB-001` §X.2. Refuse if it is not affordable.
-7. Insert the contract, post the `job_deposit` with any savings transfer, and emit audit evidence.
+7. Insert the contract, post the `job_deposit` with any savings transfer unless the deposit is $0.00, and emit audit evidence.
 
 ### 2. Student actions
 

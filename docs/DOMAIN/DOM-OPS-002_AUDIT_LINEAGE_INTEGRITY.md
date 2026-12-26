@@ -489,7 +489,9 @@ The cost therefore grows with the class chain. A chain beyond the §6.2C budget 
 
 When the class is gone, its signed `classes` DELETE stands for every missing contract, posting and release decision, and conditions 1, 3 and 4 have no live rows to test.
 
-A signed INSERT with neither a row nor destruction evidence is an unauthorized deletion and is `INVALID`.
+The chain head is read again after the rows. If it differs from the head the walk verified, the result is `UNAVAILABLE` (`EVIDENCE_CHANGED_DURING_READ`), never `INVALID`, so a lawful concurrent commit raises no false alarm.
+
+Otherwise, a signed INSERT with neither a row nor destruction evidence is an unauthorized deletion and is `INVALID`.
 
 **Limits.** This query makes tampering evident to the scheduled and command-time checks when the person tampering can write to the database but does not hold `AUDIT_HMAC_KEY`. It does not make records tamper-proof, and no document or page may describe it that way. The known limits are:
 
@@ -499,7 +501,7 @@ A signed INSERT with neither a row nor destruction evidence is an unauthorized d
 
 ### 6.3 Scheduled checks and fresh-install acceptance
 
-In the same one-class execution, after a chain that contains Jobs events verifies, the nightly job applies the class form of §6.2D and reduces its result to the same bounded outcome.
+In the same one-class execution, after a chain that contains Jobs events verifies, the nightly job applies the class form of §6.2D and reduces its result to the same bounded outcome. A head that moves during it is handled like one that moves during the walk: the scope is checked once more, then reported `DEGRADED`.
 
 The nightly job inspects each stored head with `verify_chain(scope)`. The chain head is read as an independent scalar snapshot before and after the walk. The walk covers every event through one past the head and checks sequence, continuity and HMAC. `VERIFIED` is returned only when the walk ends exactly at the head (sequence, event count and hash); a head/walk disagreement is `INVALID` (`CHAIN_HEAD_MISMATCH`). A head that moves during the walk, a missing head, a missing signing key, a walk limit below the head or an infrastructure failure is `DEGRADED`; a scope whose head moves is walked once more before it is reported. A verified chain prefix is never reported as `VERIFIED`. An empty set of scopes supplies no evidence of business execution. The coordinator reads only the `chain_scope` keys of `chain_heads` and dispatches one verification execution per scope under DOM-OPS-001 INV-OPS-005A. Each execution reduces its result to state, failure type, events walked and duration before it returns; no scope or class identifier leaves it. The coordinator appends one aggregate run record (counts per state and dispatch failures, never identifiers) to append-only evidence. The derived `invariant_verification` outcome is read from the newest record by `/health/status`, which never runs a check.
 

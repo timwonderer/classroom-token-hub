@@ -145,7 +145,7 @@ Outcomes produced by a deadline or by a release decision have no event. They fol
 
 ### VI.3 Derivation
 
-The state at instant *t* is the first rule that matches:
+The state at instant *t* counts only events recorded at or before *t*. It is the first rule that matches:
 
 1. A terminal event exists: COMPLETED (`ACCEPTED`), REJECTED, or RELEASED.
 2. A release decision exists with `released_at` ≤ *t*, `released_at` is before the deadline, and at `released_at` the contract was ACTIVE or RELEASE_REQUESTED: RELEASED.

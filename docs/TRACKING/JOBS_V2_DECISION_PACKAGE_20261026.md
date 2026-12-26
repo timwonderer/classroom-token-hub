@@ -276,6 +276,7 @@ every read is tested against a second class.
 - Each of these is detected by the command and by the nightly check, and no money moves: altered text,
   amount or time; swapped policy or Seat; an altered posting; an inserted event; a deleted middle or
   final event; reordering; a deleted release decision; an altered deposit-to-return link.
+- A lawful change during the nightly check never reports `INVALID`.
 - A break anywhere in the class chain, or a chain over budget, stops the command.
 - A whole contract deleted, with the audit `seat_id` also rewritten, is detected nightly.
 - Student, class and teacher destruction through every entry point raise no alarm, including for a

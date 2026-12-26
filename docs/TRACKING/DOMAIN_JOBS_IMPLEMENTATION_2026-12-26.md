@@ -184,5 +184,5 @@ When a surface is finished, its row moves to `MAP-UI-001`, which describes what 
 |---|---|
 | Owner approval to merge the documents. Package §5 points 4 and 5 were approved on 2026-12-26 | Step 0 |
 | Owner authorization to build | S1 |
-| Time the evidence check on a long class chain while its locks are held. It walks the whole chain, and a chain over 100,000 events refuses every Jobs command | Step 2 |
+| Time the evidence check on a long class chain while its locks are held. It walks the whole chain, and a chain over 100,000 events refuses every Jobs command. Also measure how often another change in the class during the walk refuses a command | Step 2 |
 | Who performs the independent audit | Step 10 |

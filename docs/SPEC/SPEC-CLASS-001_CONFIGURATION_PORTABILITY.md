@@ -53,8 +53,9 @@ serialization or historical format conversion.
 - selected IN_USE store definitions, rent-linked ones included, excluding source identities,
   rent-product links and collective instance codes;
 - selected IN_USE insurance terms excluding succession/attribution/identity;
-- the Jobs allowance setting and maximum contracts held, as their own group; absent when no
-  allowance has been chosen;
+- the Jobs allowance setting and maximum contracts held, as their own group; absent only
+  when neither is set. A maximum without an allowance imports as a maximum, and the allowance stays
+  not yet chosen;
 - selected job postings, as their own group: for each IN_USE family, the version governing at
   export, never a version waiting for the next cycle. Family and policy identifiers and
   bypass_cwi_warnings are excluded.
