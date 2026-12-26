@@ -134,7 +134,7 @@ the migration chain.
 | v2.8.0 | Released | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run | **Unverified** v2.7.4 (no migration, so the database is unchanged; not rehearsed) | **Unverified** v2.7.4 (same Alembic head; not rehearsed) | `e6f0a4b8c2d5` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
 | v2.8.1 | Released | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run | **Unverified** v2.8.0 (no migration, so the database is unchanged; not rehearsed) | **Unverified** v2.8.0 (same Alembic head; not rehearsed) | `e6f0a4b8c2d5` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
 | v2.9.0 | Released | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run. It resets every staff passkey; see [Upgrading from Passwordless.dev to local passkeys](#upgrading-from-passwordlessdev-to-local-passkeys) | **Unverified** v2.8.1 (not rehearsed on a self-hosted installation) | **None**: `fa23d9ce07a1` is forward-only | `fa23d9ce07a1` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
-| v2.9.1 | Pending | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run. It fixes a security problem in v2.5.0 to v2.9.0; see [Security notices](#security-notices) and [Upgrading to v2.9.1](#upgrading-to-v291) | **Unverified** v2.9.0 (not rehearsed on a self-hosted installation) | **None**: `b4d9e2f7a1c6` is forward-only | `b4d9e2f7a1c6` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
+| v2.9.1 | Released | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run. It fixes a security problem in v2.5.0 to v2.9.0; see [Security notices](#security-notices) and [Upgrading to v2.9.1](#upgrading-to-v291) | **Unverified** v2.9.0 (not rehearsed on a self-hosted installation) | **None**: `b4d9e2f7a1c6` is forward-only | `b4d9e2f7a1c6` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
 <!-- release-compatibility-matrix:end -->
 
 **Releases before v2.5.0** fall outside this handbook's documented upgrade
@@ -190,10 +190,9 @@ been validated for self-hosting. Each notice says who can reach the problem on
 a self-hosted installation, what you can do before upgrading, and how much of
 the upgrade has been rehearsed.
 
-### v2.5.0 to v2.9.0: fixed in v2.9.1 (pending)
+### v2.5.0 to v2.9.0: fixed in v2.9.1
 
-v2.9.1 fixes the problem in the table below. **It has not been published yet**;
-this notice will say when it is. It has a forward-only database migration: read
+[v2.9.1](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.9.1) fixes the problem in the table below. It has a forward-only database migration: read
 [Upgrading to v2.9.1](#upgrading-to-v291) first. **Its upgrade from v2.9.0 has
 not been rehearsed with this handbook**, and neither has a fresh installation
 followed by that upgrade.
