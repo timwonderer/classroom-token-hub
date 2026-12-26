@@ -1,6 +1,7 @@
 # CTH v2 Jobs: decision package
 
-Date: October 25, 2026. Consolidated December 23, 2026 against `main` at `45c241af1`.
+Date: October 25, 2026. Consolidated December 23, 2026 against `main` at `45c241af1`. Reconciled
+December 26, 2026 with `main` at `89eb45023` (v2.9.1 released); see §8.
 
 Status: **Design A approved. Rulings A–N are ratified; E with the limits in §3. No implementation,
 migration, feature enablement or merge is authorized.**
@@ -165,8 +166,8 @@ adjudication; a review deadline for submitted work.
 | DOM-CLASS-002 | 2.2 | Allowance and contract limit as class facts |
 | DOM-CLASS-003 | 2.8 | Boundaries for the allowance and postings |
 | DOM-OPS-002 | 1.18 | Registrations, destruction evidence, completeness query |
-| DOM-CORE-001, DOM-CORE-002 | 1.5, 1.25 | Registration |
-| FEAT-LED-002 | 2.4 | Refuses the three types |
+| DOM-CORE-001, DOM-CORE-002 | 1.5, 1.26 | Registration |
+| FEAT-LED-002 | 2.6 | Refuses the three types |
 | FEAT-CLASS-005 | 1.6 | Review-only rows |
 | FEAT-CLASS-006, FEAT-IDEN-006, FEAT-IDEN-007 | 1.2, 1.1, 1.4 | Emit destruction evidence |
 | SPEC-ECON-002 | 2.3 | "Apply immediately" |
@@ -174,7 +175,7 @@ adjudication; a review deadline for submitted work.
 | SPEC-ITR-001 | 1.8 | Jobs income |
 | SPEC-CLASS-001 | 1.2 | Two portable groups |
 | SPEC-LED-002 | 1.4 | Deposit replay tuple |
-| REF-TERM-001, SOP-DOC-001 | 1.4, 3.89 | Vocabulary; index |
+| REF-TERM-001, SOP-DOC-001 | 1.4, 3.91 | Vocabulary; index |
 
 No `INV-*` document changes. Considered and not needed: DOM-IDEN-002, DOM-IDEN-005, DOM-CLASS-001,
 DOM-POL-001, SPEC-TIME-001, SPEC-OPS-001, FEAT-POL-001, FEAT-ECON-001, FEAT-LED-000, FEAT-LED-003,
@@ -210,10 +211,10 @@ Not authorized. Each step is one pull request.
 | 6. Postings and allowance | Authoring, versions, retirement by draining, allowance and limit settings, guidance | Limits, formulas and boundaries pass |
 | 7. Accept, submit, review | Acceptance, deposit, submission, review, privacy rule, pages | Races, privacy and log tests pass |
 | 8. Release and deadlines | Release requests, teacher release and refund, release on retirement, settlement at :39 | One outcome and one return in every race; unclaimed Seats wait |
-| 9. Connections and switch-on | Income category, review rows, portability, user guides, then the `jobs` capability | Full suite green; the Ledger prerequisite below has landed |
+| 9. Connections and switch-on | Income category, review rows, portability, user guides, then the `jobs` capability | Full suite green |
 
-**Prerequisite for enabling Jobs:** the separate Ledger integrity fix must be merged and deployed. It is
-handled under its own remediation and is not part of any Jobs pull request.
+**Prerequisite for enabling Jobs, met December 26, 2026:** the separate Ledger integrity fixes are
+deployed (#2015 in v2.9.0, #2016 in v2.9.1).
 
 Release PRs 4–9 together, apart from the PostgreSQL, Python and service-account changes.
 
@@ -281,3 +282,18 @@ every read is tested against a second class.
 - After destruction, no table, audit row, Ledger row, command key or captured log contains a text, a
   digest secret or a principal identity.
 - The newest-records limit in §3 has a test that documents it.
+
+---
+
+## 8. Reconciliation with v2.9.0 and v2.9.1 (December 26, 2026)
+
+No ruling in §2 changes. No Jobs code, table or migration exists on `main`.
+
+| Changed on `main` | Effect on Jobs |
+|---|---|
+| Reversal is allowed only for listed operations (FEAT-LED-002 §VI.1.2, #2016) | The three Jobs types are already refused, because they are not listed. PR 4 adds the tests, not a new guard, and no Reverse button appears |
+| A refund is defined as the reversal of a purchase (SPEC-OPS-001 v1.5 §VIII) | A deposit return is not one. DOM-LED-001 INV-LED-017 now says so |
+| Collective goals record a class outcome and settle an unclaimed student after re-claim (#2016) | Same pattern as rulings B and K. PR 8 should follow its lock order and hourly settlement instead of inventing another |
+| Migration head is `b4d9e2f7a1c6` | PR 4 builds on the head at that time. #2032, open, adds `162fb79a0fc3` |
+
+`pay_period_containing` is unchanged and still needs the PR 3 fix.

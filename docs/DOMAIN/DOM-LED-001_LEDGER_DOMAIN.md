@@ -106,7 +106,7 @@ No other domain may define fields or mutate these tables. Mutation is permitted 
   | `job_payout` | — |
   | `job_deposit_return` | — |
 
-  **Jobs types.** `job_deposit` is a checking debit paid when a student accepts a job contract. `job_payout` is a checking credit for accepted work. `job_deposit_return` is a checking credit that returns all or part of one deposit; it is a refund, not income. For a return:
+  **Jobs types.** `job_deposit` is a checking debit paid when a student accepts a job contract. `job_payout` is a checking credit for accepted work. `job_deposit_return` is a checking credit that returns all or part of one deposit; it is the student's own money, so it is neither income nor a `SPEC-OPS-001` §VIII refund, which reverses a purchase. For a return:
 
   - `original_transaction_id` names one `job_deposit` with the same class, target seat and account;
   - its amount never exceeds that deposit, and a deposit has at most one return;

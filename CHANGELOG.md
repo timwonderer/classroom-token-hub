@@ -9,9 +9,22 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Added
+- <!-- notes: internal -->
+
+  **Governing documents for v2 Jobs.** New `DOM-JOB-001` and `FEAT-JOB-001` define
+  contract-based classroom jobs, with matching amendments to the Ledger, Policies,
+  Class Configuration, Operations, Economic Engine, Interpretation and portability
+  contracts. Documentation only: Jobs is not implemented and nothing changes for
+  teachers or students.
+
+## [2.9.1] - 2026-12-26 — Reversal rules and class goals
+
+Released as `3f648aa` on 2026-12-26 at 17:17 UTC by release run [51981275258](https://github.com/timwonderer/classroom-token-hub/actions/runs/51981275258). Migration `b4d9e2f7a1c6`. Record: [DEPLOY_2026-12-26_3f648aa.md](docs/ops/audits/DEPLOY_2026-12-26_3f648aa.md).
+
+### Added
 - <!-- notes: new -->
 
-  **Redeem or reverse a met class goal.** When a collective goal is met, its Store
+  **Redeem or reverse a met class goal (#2016).** When a collective goal is met, its Store
   card offers **Mark as redeemed** and **Reverse for class**. Reversing refunds
   every student at once. Redeeming is final: the goal leaves the Store and nothing about
   it can be reversed afterwards. Once met, a goal stays met and takes no more
@@ -21,18 +34,10 @@ and this project follows semantic versioning principles.
   an unclaimed seat does not hold up the class: their share or refund follows
   after the seat is claimed again.
 
-- <!-- notes: internal -->
-
-  **Governing documents for v2 Jobs.** New `DOM-JOB-001` and `FEAT-JOB-001` define
-  contract-based classroom jobs, with matching amendments to the Ledger, Policies,
-  Class Configuration, Operations, Economic Engine, Interpretation and portability
-  contracts. Documentation only: Jobs is not implemented and nothing changes for
-  teachers or students.
-
 ### Changed
 - <!-- notes: internal -->
 
-  **Collective-goal outcomes are recorded for the class.** Migration `b4d9e2f7a1c6` adds
+  **Collective-goal outcomes are recorded for the class (#2016).** Migration `b4d9e2f7a1c6` adds
   `collective_goal_events`, append-only, with no seat, student or amount. It records the
   outcome of each existing goal its history proves, and stops without changing anything
   if a goal's history is ambiguous. Run `scripts/reconcile_collective_goals.py` first: it
@@ -42,7 +47,7 @@ and this project follows semantic versioning principles.
 ### Removed
 - <!-- notes: new, highlight -->
 
-  **Recover payment, and refunds that let the student keep the item.** Automatic
+  **Recover payment, and refunds that let the student keep the item (#2016).** Automatic
   payroll is corrected by invalidating the work interval. **Reverse** replaces
   **Recover payment** for manual payments. Resolving an issue can still reverse an
   unused purchase, which also removes the item.
@@ -50,7 +55,7 @@ and this project follows semantic versioning principles.
 ### Security
 - <!-- notes: security-reliability -->
 
-  **Only listed entries can be reversed, and the server enforces it.** The reverse
+  **Only listed entries can be reversed, and the server enforces it (#2016).** The reverse
   request used to accept any entry that was not specifically refused, so a direct
   request could reverse interest, fees, insurance payouts and payroll that the page
   never offered. A teacher can now reverse an unused, unexpired delayed-use item or
