@@ -311,10 +311,10 @@ bash scripts/check-migration-heads.sh
 ### Step 13: Run Tests
 
 ```bash
-pytest tests/
+pytest <affected test files>
 ```
 
-**All tests must pass** before committing the migration.
+**These must pass** before committing the migration. The full suite is a separate gate (INV-ARC-017 §V.4).
 
 ### Step 14: Commit
 
@@ -489,7 +489,7 @@ Review the generated merge migration, then:
 
 ```bash
 flask db upgrade
-pytest tests/
+pytest <affected test files>
 git add migrations/versions/merge_*.py
 git commit -m "Merge migration heads"
 ```
@@ -508,7 +508,7 @@ flask db migrate -m "Fix migration chain issue"
 flask db upgrade
 flask db downgrade <revision>   # bare form aborts on a merge head
 flask db upgrade
-pytest tests/
+pytest <affected test files>
 ```
 
 ---
@@ -576,7 +576,7 @@ flask db upgrade
 Before deploying migrations to production:
 
 - [ ] All migrations tested locally (upgrade + downgrade)
-- [ ] Full test suite passes (`pytest`)
+- [ ] The release's full-suite gate has passed (SOP-DEP-002 §VII.A)
 - [ ] Migration tested on staging environment
 - [ ] Backup plan ready (downgrade tested)
 - [ ] Downtime window scheduled if needed (for large data migrations)
@@ -710,7 +710,7 @@ Every time you change database schema:
 12. ✅ Test downgrade: `flask db downgrade <revision>` (bare form aborts on a merge head)
 13. ✅ Re-upgrade: `flask db upgrade`
 14. ✅ **Verify single head:** `flask db heads` (still must show exactly 1)
-15. ✅ Run tests: `pytest tests/`
+15. ✅ Run the tests that cover the changed tables: `pytest <affected test files>`
 16. ✅ Commit model + migration together
 17. ✅ Confirm the change against `DOM-CORE-002` (canonical runtime schema); drops, renames and FK changes also go through the `SOP-DB-003` Schema Change Gate
 18. ✅ Update `CHANGELOG.md`

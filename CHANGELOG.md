@@ -30,6 +30,12 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **Agent guidance no longer tells agents to run the full test suite before every commit.** It now
+  matches `INV-ARC-017` §V.4 and `SOP-TEST-001`: run the narrowest tests that prove the change.
+  Guidance only; no rule or test changes.
+
+- <!-- notes: internal -->
+
   **The domain workflow now governs new domains as well as rebuilt ones.** `SOP-DEV-002`
   v1.1 is renamed *Canonical Domain Construction and Reconstruction Workflow*. It adds the
   `IMPLEMENT` disposition for new pages, inventories proposed surfaces alongside existing
