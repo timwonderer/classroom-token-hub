@@ -23,16 +23,18 @@ One row per event, newest first, with five columns: **Date**, **Type**, **Studen
 | --- | --- |
 | **Payroll** | A payroll run |
 | **Manual credit** | A one-time payment you made from **Manual Payments** |
-| **Reversal** | A full reversal of a payroll payment |
+| **Reversal** | A full reversal of a payment |
 | **Correction** | A separately recorded payroll recovery |
 
 **Amount** is green for money in, red for money out. Student names link to that student's detail page, so a row is a starting point rather than a dead end.
 
 An empty tab reads *No payroll records found.*
 
-## Recovering a payment
+## Reversing a manual payment
 
-For an eligible payroll or manual credit, select **Recover payment** to review the recovery preview before confirming. The system checks the original payment and any previous recovery. A full reversal or residual correction stays in history alongside the original payment.
+Select **Reverse** beside a manual payment you entered, review the preview, and confirm. The original payment stays in the history beside the reversal.
+
+A payroll run has no **Reverse** button. If a student was paid for time that shouldn't count, invalidate that work interval on the **Attendance** tab of [Student Detail](../classroom/student-detail.md). The app takes back what the interval paid, up to what is left of that payment. If the payment was already fully taken back, nothing more is taken.
 
 ## Filtering by date range
 

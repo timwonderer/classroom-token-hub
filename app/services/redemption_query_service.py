@@ -42,6 +42,8 @@ REDEMPTION_FEAT = "FEAT-STOR-002"
 APPROVAL_SOURCE = "api.approve_redemption"
 DENIAL_SOURCE = "redemption_denial"
 DECISION_SOURCES = (APPROVAL_SOURCE, DENIAL_SOURCE)
+# Redeeming a goal for the class. A request only where a student had asked.
+GOAL_REDEMPTION_SOURCE = "class_goal_redemption"
 
 # Immediate-use purchases also queue a FEAT-STOR-002 pending action, as a
 # reminder rather than a request (DOM-STORE-001 §VIII.E.3). A redemption
@@ -249,7 +251,13 @@ def list_resolved_redemptions(class_id: str, *, limit: int = 100) -> list[Redemp
         EntitlementEvent.query.filter(
             EntitlementEvent.class_id == class_id,
             EntitlementEvent.event_type.in_(("CONSUMED", "REVOKED")),
-            EntitlementEvent.payload["source"].as_string().in_(DECISION_SOURCES),
+            sa.or_(
+                EntitlementEvent.payload["source"].as_string().in_(DECISION_SOURCES),
+                sa.and_(
+                    EntitlementEvent.payload["source"].as_string() == GOAL_REDEMPTION_SOURCE,
+                    EntitlementEvent.payload["pending_action_id"].as_string().isnot(None),
+                ),
+            ),
         )
         .order_by(EntitlementEvent.timestamp.desc(), EntitlementEvent.event_id.desc())
         .limit(limit)

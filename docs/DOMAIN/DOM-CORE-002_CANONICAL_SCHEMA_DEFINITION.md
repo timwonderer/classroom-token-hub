@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-CORE-002 | 1.24 | 2026-12-22 | 1.23 | Constitutional |
+| DOM-CORE-002 | 1.25 | 2026-12-24 | 1.24 | Constitutional |
 
 ---
 
@@ -308,6 +308,9 @@ The protected-row `lineage_event_id` linkage is mandated narrowly by `INV-ARC-01
 - `pending_actions`
 - `insurance_claims` — durable insurance claim truth: one claim filed under one insurance entitlement, never an entitlement event (DOM-STORE-001 §VII.C, §VIII.E.1; registered in 1.10)
 - `insurance_claim_productivity_dates` — structured per-date evidence for a PRODUCTIVITY claim; child of `insurance_claims`, CASCADE-deleted (DOM-STORE-001 §VII.D; registered in 1.10)
+- `collective_goal_events` — append-only class-level outcomes of collective goals; class-scoped with no seat reference, CASCADE-deleted with the class (DOM-STORE-001 §VII.E; registered in 1.25)
+
+`collective_goal_events` columns: `id`, `class_id` (FK `classes`, CASCADE, indexed), `product_lineage_uuid`, `event_type`, `recorded_at` (UTC), `correlation_id`; all required. Check `ck_collective_goal_events_type` closes the vocabulary to `MET`, `EXPIRED`, `REDEEMED`, `REVERSED`. Unique partial indexes on `(class_id, product_lineage_uuid)`: `uq_collective_goal_events_completion` for `MET`/`EXPIRED` and `uq_collective_goal_events_resolution` for `REDEEMED`/`REVERSED`. Triggers refuse every update, and every delete outside class destruction.
 
 ---
 
@@ -490,6 +493,8 @@ class-scoped composite foreign key. This is group identity, not policy versionin
 
 
 **2026-12-22 amendment (owner-approved local WebAuthn cutover):** Specify minimal local WebAuthn records and transient operations.
+Version 1.25 (2026-12-24) registers `collective_goal_events` (DOM-STORE-001 v5.13; migration `b4d9e2f7a1c6`; owner ruling 2026-12-24).
+
 Version 1.23 (2026-11-27) adds the `awaiting_step_up` stage and the step-up challenge, consumed-token and retention columns of `credential_operations` (SPEC-IDEN-002 v1.4; DOM-IDEN-003 v2.16; migration `b1b2b4599b87`).
 
 Version 1.22 (2026-11-26) registers `credential_operations` and `users.credential_generation` for the credential lifecycle contract (SPEC-IDEN-002 v1.1; DOM-IDEN-003 v2.13). Schema contract only; implementation requires its own migration.

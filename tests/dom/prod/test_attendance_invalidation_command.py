@@ -6,6 +6,7 @@ from app.models import AttendanceIntervalInvalidation, AttendanceSession, Attend
 from app.feats.attendance_interval_invalidation_feat import preview_attendance_interval_invalidation as preview, invalidate_attendance_interval as execute
 from app.services.attendance_invalidation_service import AttendanceCorrectionDenied
 from app.services.attendance_service import calculate_seat_payroll_intervals
+from tests.helpers.payroll_fixture import allow_historical_payroll_recovery
 from tests.dom.prod.test_attendance_invalidation_lineage import _sources
 
 
@@ -107,7 +108,8 @@ def _paid_sources(app,posted=True,**source_options):
     return classroom,ctx,target,pairs,event
 
 
-def test_paid_interval_then_residual_recovers_exact_original_no_double_recovery(app):
+def test_paid_interval_then_residual_recovers_exact_original_no_double_recovery(app,monkeypatch):
+    allow_historical_payroll_recovery(monkeypatch)
     from app.feats.attendance_interval_invalidation_feat import preview_payroll_recovery,recover_payroll_payment
     _,ctx,target,pairs,event=_paid_sources(app)
     credit=Transaction.query.filter_by(class_id=ctx.class_id,idempotency_key='correction-original').one()
@@ -134,7 +136,8 @@ def test_pending_original_blocks_paid_invalidation(app):
     assert AttendanceIntervalInvalidation.query.count()==0
 
 
-def test_full_recovery_then_invalidate_does_not_recover_twice(app):
+def test_full_recovery_then_invalidate_does_not_recover_twice(app,monkeypatch):
+    allow_historical_payroll_recovery(monkeypatch)
     from app.feats.attendance_interval_invalidation_feat import preview_payroll_recovery,recover_payroll_payment
     _,ctx,target,pairs,event=_paid_sources(app)
     full=preview_payroll_recovery(ctx=ctx,payroll_event_id=event.id)

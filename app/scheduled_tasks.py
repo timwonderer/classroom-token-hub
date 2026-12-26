@@ -610,106 +610,100 @@ def run_insurance_renewal_job():
 
 
 def run_collective_goal_expiry_job():
-    """Sweep lapsed collective goals: EXPIRE the unmet ones and refund their buy-ins.
+    """Close lapsed collective goals, and settle outcomes a contributor is still owed.
 
-    DOM-STORE-001 §5 requires a collective-goal entitlement to "record EXPIRED
-    when the goal is not reached by the deadline and coordinate a lawful refund."
-    The purchase-time gate already stops a lapsed goal from selling; this job is
-    the other half — without it, students who bought into a goal that never
-    happened keep an unexercisable entitlement and stay charged for it.
+    DOM-STORE-001 §VIII.E.5. Two work-lists, both safe to repeat:
 
-    Only **unmet** goals are swept. A goal that reached its target before the
-    deadline stays GRANTED: the reward is owed and the teacher fulfils it by
-    hand, so expiring it would refund the students who actually won.
+    1. Goals with no recorded outcome whose deadline has passed, withdrawn ones
+       included, because their contributors still hold money in them. A goal whose
+       conditions hold is recorded as met instead of refunded. Every command that
+       can complete a goal records that itself; this is the final check.
+    2. Goals already redeemed, reversed or expired that have an unsettled
+       contribution on a claimed seat: a contributor whose seat was unclaimed at
+       the time and has since been claimed again.
 
-    The work-list is the product table itself — live goal products whose
-    deadline has passed — so there is no per-entitlement enumeration. Each goal
-    runs under its OWN top-level FEAT-STOR-002 context (isolated failure), and
-    the command skips lineages that already terminated, so re-runs are safe.
+    Each goal runs under its own top-level FEAT, so one failure is isolated.
     """
     from app.extensions import db
     from app.feats.collective_goal_expiry_feat import expire_lapsed_collective_goal
-    from app.models import StoreProduct
-    from app.services import store_service
+    from app.feats.entitlement_lifecycle_feat import settle_goal_redemption
+    from app.feats.transaction_void_feat import settle_goal_reversal
+    from app.models import CollectiveGoalEvent, StoreProduct
     from app.services.identity_service import resolve_teacher_seat_for_class
     from app.services.store import collective_goals
-    from app.utils.canonical_temporal_resolver import (
-        SYSTEM_LEVEL_EVALUATION,
-        canonical_temporal_resolver,
-    )
 
     logger = logging.getLogger(__name__)
     logger.info("Starting scheduled collective-goal expiry job")
 
-    now = canonical_temporal_resolver(
-        SYSTEM_LEVEL_EVALUATION, primitive="current_time"
-    ).canonical_now_utc
     try:
-        lapsed_products = (
-            StoreProduct.query
-            .filter(
-                StoreProduct.item_type == 'collective',
-                StoreProduct.availability_state == store_service.IN_USE,
-                StoreProduct.collective_goal_expires_at.isnot(None),
-                StoreProduct.collective_goal_expires_at <= now,
-            )
+        goals = (
+            db.session.query(StoreProduct.class_id, StoreProduct.product_lineage_uuid)
+            .filter(StoreProduct.item_type == 'collective')
+            .distinct()
             .order_by(StoreProduct.class_id.asc(), StoreProduct.product_lineage_uuid.asc())
             .all()
         )
+        recorded = {}
+        for event in CollectiveGoalEvent.query.all():
+            recorded.setdefault((event.class_id, event.product_lineage_uuid), set()).add(event.event_type)
+        unsettled = collective_goals.goals_with_unsettled_contributions()
     except Exception:
         db.session.rollback()
-        logger.exception("Collective-goal expiry job could not enumerate lapsed goals")
+        logger.exception("Collective-goal expiry job could not enumerate goals")
         return
 
-    expired = 0
-    refunded = 0
-    skipped = 0
-    failed = 0
-    unresolved = 0
-    for product in lapsed_products:
-        class_id = product.class_id
-        lineage = product.product_lineage_uuid
+    expired = refunded = settled = unresolved = failed = 0
+    for class_id, lineage in goals:
         try:
-            # Whether the goal was met is read through the shared authority, so
-            # this decision matches the progress bar both the student and the
-            # teacher were shown.
-            class_size = collective_goals.count_class_size(class_id)
-            target = collective_goals.resolve_goal_target(product, class_size)
-            participants = collective_goals.count_goal_participants(
-                class_id, [lineage]
-            ).get(lineage, 0)
-
-            if collective_goals.is_goal_met(participants, target):
-                # Met before the deadline — the reward stands, fulfilment is manual.
-                skipped += 1
+            outcomes = recorded.get((class_id, lineage), set())
+            if outcomes == {collective_goals.GOAL_MET}:
                 continue
+            if outcomes and (class_id, lineage) not in unsettled:
+                continue
+            product = collective_goals.newest_goal_version(class_id, lineage)
+            if not outcomes:
+                if (
+                    collective_goals.goal_became_another_item(class_id, lineage)
+                    and not collective_goals.standing_contributions(class_id, lineage)
+                ):
+                    continue
+                if not collective_goals.goal_has_lapsed(product) and (
+                    product.availability_state == "RETIRED"
+                    or not collective_goals.goal_conditions_hold(product)
+                ):
+                    continue
 
-            # The FEAT entry owns its own envelope, so this job must not open
-            # one — exactly one FEAT executes per invocation (INV-ARC-000
-            # §VIII.2), and nesting is refused.
-            result = expire_lapsed_collective_goal(
-                product=product,
-                class_id=class_id,
-                actor_seat_id=resolve_teacher_seat_for_class(class_id).id,
-                idempotency_key=f"goal-expiry:{class_id}:{lineage}",
+            command = dict(
+                class_id=class_id, actor_seat_id=resolve_teacher_seat_for_class(class_id).id,
             )
-            expired += result.entitlements_expired
-            refunded += result.purchases_refunded
-            unresolved += len(result.unresolved_correlations)
+            if collective_goals.GOAL_REDEEMED in outcomes:
+                settled += settle_goal_redemption(
+                    product_lineage_uuid=lineage,
+                    idempotency_key=f"goal-settle:{class_id}:{lineage}", **command)
+            elif collective_goals.GOAL_REVERSED in outcomes:
+                settled += settle_goal_reversal(
+                    product_lineage_uuid=lineage,
+                    idempotency_key=f"goal-settle:{class_id}:{lineage}", **command)
+            else:
+                result = expire_lapsed_collective_goal(
+                    product=product, idempotency_key=f"goal-expiry:{class_id}:{lineage}", **command)
+                expired += result.entitlements_expired
+                refunded += result.purchases_refunded
+                unresolved += len(result.unresolved_correlations)
         except Exception:
             failed += 1
             db.session.rollback()
             logger.exception(
-                "Collective-goal expiry failed for lineage %s in class %s",
+                "Collective-goal processing failed for lineage %s in class %s",
                 lineage, class_log_ref(class_id),
             )
             continue
 
     logger.info(
         "Collective-goal expiry job completed. Expired %s entitlement(s) across "
-        "%s refunded purchase(s); skipped %s met goal(s), %s unresolved "
+        "%s refunded purchase(s); settled %s returning contributor(s), %s unresolved "
         "purchase(s) left for review, %s goal(s) failed",
-        expired, refunded, skipped, unresolved, failed,
+        expired, refunded, settled, unresolved, failed,
     )
 
 

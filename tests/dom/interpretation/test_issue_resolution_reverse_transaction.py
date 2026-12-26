@@ -50,7 +50,7 @@ def test_DOM_SUP_001__issue_reverse_transaction_creates_reversal_for_unused_purc
     issue_ref = make_opaque_ref("issue", issue.id)
     page = client.get(f"/admin/issues/{issue_ref}").get_data(as_text=True)
     assert 'value="reverse_transaction"' in page
-    assert 'value="refund_transaction"' in page
+    assert 'value="refund_transaction"' not in page
 
     response = client.post(
         f"/admin/issues/{issue_ref}/resolve",
@@ -103,25 +103,24 @@ def test_SPEC_OPS_001__issue_reversal_matches_the_banking_reverse(client, app):
     assert removal.mechanism == reversal.mechanism
 
 
-def test_DOM_SUP_001__issue_refund_retains_the_item(client, app):
+def test_DOM_SUP_001__refund_and_keep_the_item_is_refused(client, app):
+    """Returning the money while the student keeps the item was never approved."""
     classroom, student, issue, tx = issue_reverse_success_state(client, app)
+    before = Transaction.query.count()
 
     response = client.post(
         f"/admin/issues/{make_opaque_ref('issue', issue.id)}/resolve",
         data={"action_type": "refund_transaction"},
-        follow_redirects=False,
+        follow_redirects=True,
     )
-    assert response.status_code == 302
+    assert "Please select a valid resolution action." in response.get_data(as_text=True)
 
     db.session.refresh(tx)
-    assert tx.reversal_transaction_id is None
-    reversal = get_exact_reversal(tx)
-    assert reversal is not None
-    assert reversal.original_transaction_id == tx.id
-    assert reversal.correlation_id == tx.correlation_id
-    assert reversal.amount == -tx.amount
+    db.session.refresh(issue)
+    assert get_exact_reversal(tx) is None
+    assert Transaction.query.count() == before
     assert _revocations(tx) == []
-    assert _item_removals(tx) == []
+    assert issue.teacher_resolution is None
 
 
 def test_DOM_SUP_001__issue_reverse_transaction_rejects_scope_mismatch(client, app):
