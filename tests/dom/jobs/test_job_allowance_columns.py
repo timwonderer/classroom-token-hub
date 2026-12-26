@@ -10,6 +10,7 @@ from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import EconomicEngine
 from app.services.class_configuration_query_service import economic_engine_effective_at
+from app.services.context_resolver import CanonicalContext
 from app.services.economic_configuration_commands import evolve_economic_engine
 from tests.helpers import temporal
 from tests.helpers.classroom_initializer import initialize
@@ -53,12 +54,15 @@ def test_contradictory_settings_are_refused(app, values):
 
 
 def test_an_unrelated_engine_change_keeps_the_jobs_settings(app):
-    class_id = initialize("chemistry_p1", app).class_id
+    room = initialize("chemistry_p1", app)
+    class_id = room.class_id
+    context = CanonicalContext(
+        user_id=room.teacher_user.id, class_id=class_id, seat_id=room.teacher_seat.id, actor_role="teacher")
     _record(class_id, jobs_allowance_mode="PERCENT", jobs_allowance_rate=Decimal("0.5"), jobs_contract_limit=3)
     with FEATContext("FEAT-CLASS-005", idempotency_key="engine:unrelated"):
         result = evolve_economic_engine(
-            class_id=class_id, updates={"economy_policy_mode": "tight"},
-            effective_at=temporal.now().isoformat(), idempotency_key="engine:unrelated")
+            canonical_context=context, class_id=class_id, updates={"economy_policy_mode": "tight"},
+            feature_list=["payroll"], idempotency_key="engine:unrelated")
     db.session.commit()
 
     assert result.success, result.error_message
