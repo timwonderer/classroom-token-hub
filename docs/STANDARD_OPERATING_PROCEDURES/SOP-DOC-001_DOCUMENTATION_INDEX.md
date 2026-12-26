@@ -296,6 +296,8 @@ Their surviving content lives at:
 
 - Register DOM-SUP-001 v1.13, FEAT-SUP-001 v1.2, SOP-OPS-002 v1.2 and SPEC-OPS-004 v1.11 for requester access, successive developer review, teacher-controlled publication and terminal closure.
 
+- Register FEAT-SUP-001 v1.3 for the class-scoped Student Issues navigation count.
+
 **Version 3.90 (2026-12-24):**
 
 - Register DOM-STORE-001 v5.13, DOM-CORE-002 v1.25, FEAT-STOR-001 v3.4, FEAT-STOR-002 v2.7 and FEAT-LED-002 v2.5: a collective goal's outcome is a class-owned, append-only record, and an unclaimed contributor is settled after the seat is claimed again (owner ruling 2026-12-24).

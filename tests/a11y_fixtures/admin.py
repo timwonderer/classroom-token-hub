@@ -287,6 +287,7 @@ def _view_issue(issue: dict, purchase_resolution=None):
             **admin_layout(current_page="issues"), "page_title": f"Issue #{issue['id']}", "issue": issue,
             "purchase_resolution": purchase_resolution, "issue_ref": "issue-ref-a11y-42",
             "transition_id": 7, "current_proposal": "The duplicate charge was corrected.",
+            "student_issues_needing_attention": 1,
             "proposal_history": [],
         }
     return build

@@ -14,8 +14,10 @@ and this project follows semantic versioning principles.
   **Read and close support tickets.** Teachers and students can open their
   retained tickets, including closed ones. Teachers can accept a developer
   proposal or return it for review, and choose what explanation to share when
-  closing a student ticket. Ticket links, labeled decision controls, and
-  requester status text make the workflow available without relying on badge color.
+  closing a student ticket. The Classroom menu shows how many student issues
+  need teacher attention in the selected class. Ticket links, labeled decision
+  controls, and requester status text make the workflow available without
+  relying on badge color.
 
 ### Fixed
 - <!-- notes: fixed -->

@@ -1,7 +1,7 @@
 # FEAT-SUP-001 — Issue Submission and Escalation
 
 Authority: INV-CORE-000, INV-ARC-005, INV-ARC-018, INV-ARC-019,
-DOM-SUP-001 §X–XI. Version 1.2, supersedes 1.1. Effective 2026-12-26.
+DOM-SUP-001 §§VIII, X–XI. Version 1.3, supersedes 1.2. Effective 2026-12-26.
 
 Student submissions capture immutable teacher-review context and the existing
 correlation pack. A selected transaction must belong to the submitting seat and
@@ -65,3 +65,10 @@ resolution before rendering. Keep notes, proposal history, return justification,
 diagnostics and audit details outside requester projections. Use the existing
 operator and adjudication authorization boundaries for their separate history
 views. Retained closed issues remain readable until lawful destruction.
+
+
+The teacher's Student Issues navigation shows a read-only count of the active
+owned class's student tickets awaiting teacher review, review of a developer
+proposal, or final closure. Use the same scope and status selection as the
+teacher queue. Developer work, closed issues, and direct teacher reports do
+not contribute. Project only the count to the navigation.

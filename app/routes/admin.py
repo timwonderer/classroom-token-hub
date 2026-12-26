@@ -10635,47 +10635,19 @@ def _resolve_issue_id_from_ref(issue_ref: str) -> int | None:
 @admin_bp.route('/issues')
 @admin_required
 def issues_queue():
-    """
-    Owner issue review queue.
-    Shows all student-submitted issues for this teacher's classes.
-    """
-    from app.models import Issue
+    """Show student issues in the active teacher-owned class."""
+    from app.services.support.teacher_queue import FINAL_REVIEW, PENDING_REVIEW, teacher_student_issues
 
-    user_id = g.canonical_context.user_id
-    canonical_context = getattr(g, "canonical_context", None)
+    canonical_context = g.canonical_context
     class_id = getattr(canonical_context, "class_id", None)
-    if class_id and not _admin_owns_class(g.canonical_context, class_id):
-        class_id = None
+    issues_query = teacher_student_issues(canonical_context)
 
-    # Filter by the active class scope; v2 issues are class-scoped by class_public_id.
-    if class_id:
-        class_row = get_class_economy(class_id)
-        active_class_public_id = class_row.class_public_id if class_row else None
-        issues_query = Issue.query.filter_by(class_public_id=active_class_public_id)
-    else:
-        issues_query = Issue.query.filter_by(class_public_id=None)
-    # The teacher's own tickets go straight to system support and never enter
-    # the teacher review lifecycle; this queue is for student tickets only.
-    issues_query = issues_query.filter(student_authored_clause())
-
-    # Get issues by status.
-    pending_rows = issues_query.filter(
-        Issue.status.in_([
-            Issue.STATUS_OPEN,
-            Issue.STATUS_TEACHER_REVIEW,
-            'submitted',
-            'teacher_review',
-        ])
-    ).order_by(Issue.submitted_at.desc()).all()
-
-    resolved_rows = issues_query.filter(
-        Issue.status.in_([
-            Issue.STATUS_TEACHER_FINAL_REVIEW,
-            Issue.STATUS_DEV_RESOLVED,
-            'teacher_resolved',
-            'developer_resolved',
-        ])
-    ).order_by(Issue.updated_at.desc()).limit(50).all()
+    pending_rows = issues_query.filter(Issue.status.in_(PENDING_REVIEW)).order_by(
+        Issue.submitted_at.desc(),
+    ).all()
+    resolved_rows = issues_query.filter(Issue.status.in_(FINAL_REVIEW)).order_by(
+        Issue.updated_at.desc(),
+    ).limit(50).all()
 
     escalated_rows = issues_query.filter(
         Issue.status.in_([

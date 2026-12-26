@@ -14,7 +14,7 @@ keywords: [issues, tickets, disputes, escalate, compensating transaction, deny i
 ## Opening the queue
 
 1. In the teacher sidebar, open **Classroom**.
-2. Select **Student Issues**.
+2. Select **Student Issues**. The number beside **Classroom** and **Student Issues** shows how many tickets need your attention in the selected class.
 
 Three tabs sit across the top. **Pending Review** shows a count when tickets are waiting:
 

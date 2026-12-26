@@ -344,3 +344,40 @@ def test_teacher_denies_a_developer_resolved_ticket_using_rendered_form(client):
     assert issue.teacher_notes == "Internal review notes"
     action = issue.resolution_actions.one()
     assert action.action_description == "The charge matches classroom policy"
+
+
+def test_teacher_navigation_counts_only_active_class_student_issues_awaiting_teacher(client):
+    from bs4 import BeautifulSoup
+    from tests.helpers.support_domain import initialize_support_teacher
+
+    classroom, _ = initialize_support_student("chemistry_p1", client, client.application)
+    issue = _student_submits(client, explanation="New issue in Chemistry")
+    ref = make_opaque_ref("issue", issue.id)
+    issue_path = f"/admin/issues/{ref}"
+    login_teacher(client, classroom)
+    _teacher_submits(client, title="Direct report excluded from student work")
+
+    def dashboard_badges():
+        response = client.get("/admin/")
+        assert response.status_code == 200
+        soup = BeautifulSoup(response.data, "html.parser")
+        classroom_menu = soup.find(id="admin-classroom-menu")
+        issue_link = soup.find(id="admin-classroom-links").find("a", href="/admin/issues")
+        return [item.select_one(".badge") for item in (classroom_menu, issue_link)]
+
+    assert [badge.get_text(strip=True) for badge in dashboard_badges()] == ["1", "1"]
+    initialize_support_teacher("ap_csp_p3", client, client.application)
+    assert dashboard_badges() == [None, None]
+
+    login_teacher(client, classroom)
+    assert _post(client, f"{issue_path}/escalate", issue, escalation_reason="Needs investigation").status_code == 302
+    assert dashboard_badges() == [None, None]
+    operator = _operator(client.application)
+    assert _post(
+        operator, f"/sysadmin/issues/{ref}/resolve", issue, resolution_note="Proposed outcome",
+    ).status_code == 302
+    assert [badge.get_text(strip=True) for badge in dashboard_badges()] == ["1", "1"]
+    assert _post(client, f"{issue_path}/resolve", issue, action_type="manual_adjustment").status_code == 302
+    assert [badge.get_text(strip=True) for badge in dashboard_badges()] == ["1", "1"]
+    assert _post(client, f"{issue_path}/close", issue, resolution_summary="Reviewed").status_code == 302
+    assert dashboard_badges() == [None, None]

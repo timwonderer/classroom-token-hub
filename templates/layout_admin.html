@@ -89,6 +89,7 @@
                 <span class="material-symbols-outlined" aria-hidden="true">dashboard</span> Dashboard
             </a>
 
+            {% set issue_count = student_issues_needing_attention|default(0) %}
             {% set classroom_open = current_page in ['students', 'attendance', 'hall_pass', 'announcements', 'issues'] %}
             {% set economy_open = current_page in ['economic_engine', 'payroll', 'store', 'banking', 'interpretation'] %}
             {% set bills_open = current_page in ['rent', 'insurance'] %}
@@ -103,6 +104,10 @@
                         <span class="d-flex align-items-center gap-2">
                             <span class="material-symbols-outlined" aria-hidden="true">school</span>
                             Classroom
+                            {% if issue_count %}
+                            <span class="badge bg-warning text-dark" aria-hidden="true">{{ issue_count }}</span>
+                            <span class="visually-hidden">{{ issue_count }} student {{ 'issue needs' if issue_count == 1 else 'issues need' }} attention</span>
+                            {% endif %}
                         </span>
                     </button>
                     <div id="admin-classroom-links" class="dropdown-menu position-static w-100 p-0 bg-transparent border-0{% if classroom_open %} show{% endif %}">
@@ -120,6 +125,10 @@
                         </a>
                         <a href="{{ url_for('admin.issues_queue') }}" class="nav-link nav-sub-link d-flex align-items-center gap-2 {% if current_page == 'issues' %}active{% endif %}" {% if current_page == 'issues' %}aria-current="page"{% endif %}>
                             <span class="material-symbols-outlined" aria-hidden="true">flag</span> Student Issues
+                            {% if issue_count %}
+                            <span class="badge bg-warning text-dark" aria-hidden="true">{{ issue_count }}</span>
+                            <span class="visually-hidden">{{ issue_count }} {{ 'issue needs' if issue_count == 1 else 'issues need' }} attention</span>
+                            {% endif %}
                         </a>
                     </div>
                 </div>
