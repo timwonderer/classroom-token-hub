@@ -15,7 +15,8 @@ audits, and superseded plans live in [`docs/archive/v2-tracking-2026/`](https://
 | [`BATCH-B_OPERATIONS_VERIFIER_POLICY_DECISION_PACKAGE_20260901.md`](BATCH-B_OPERATIONS_VERIFIER_POLICY_DECISION_PACKAGE_20260901.md) | Approved Operations verifier policy decisions, cited by SOP-DOC-001. |
 | [`FEAT_REGISTRY_RECONCILIATION_2026-09-19.md`](FEAT_REGISTRY_RECONCILIATION_2026-09-19.md) | FEAT registry against implementation, cited from `app/feats/`. |
 | [`DOMAIN_IMPLEMENTATION_PLAN_TEMPLATE.md`](DOMAIN_IMPLEMENTATION_PLAN_TEMPLATE.md) | Reusable SOP-DEV-002 plan template for a single domain. |
-| [`JOBS_V2_DECISION_PACKAGE_20261026.md`](JOBS_V2_DECISION_PACKAGE_20261026.md) | Current owner rulings for v2 Jobs, audit findings, build sequence and test requirements. Governing text is in DOM-JOB-001 and FEAT-JOB-001. |
+| [`JOBS_V2_DECISION_PACKAGE_20261026.md`](JOBS_V2_DECISION_PACKAGE_20261026.md) | Current owner rulings for v2 Jobs, audit findings and test requirements. Governing text is in DOM-JOB-001 and FEAT-JOB-001. |
+| [`DOMAIN_JOBS_IMPLEMENTATION_2026-12-26.md`](DOMAIN_JOBS_IMPLEMENTATION_2026-12-26.md) | SOP-DEV-002 plan for building Jobs: phase status, pull requests, read contracts and surface inventory. |
 | [`JOBS_V2_PHASE1_REVIEW_20261223.md`](JOBS_V2_PHASE1_REVIEW_20261223.md) | Historical Phase 1 review of the Jobs package. Evidence only; the package holds the current rulings. |
 
 The pre-launch ship tracker, `PRODUCTION_READINESS_2026-09.md`, was archived on 2026-09-28 after

@@ -74,15 +74,15 @@ hold a submission and revision history, and Store does not own the outcome of us
 | Late acceptance | Allowed after the release cutoff, with an explicit acknowledgment | DOM-JOB-001 §VIII.4 |
 | Editing and retiring | Repeating postings change next cycle; one-time at once. Retire by draining or releasing | DOM-JOB-001 §VII.1, §IX |
 | Ledger types | `job_deposit`, `job_payout`, `job_deposit_return`. No insurance, void or reversal | DOM-LED-001 INV-LED-017; FEAT-LED-002 §VI.1 |
-| Income | Payouts are Jobs income, not payroll or teacher support. Returns are refunds | SPEC-ITR-001 §10.2, §13.3.c |
+| Income | Payouts are Jobs income, not payroll or teacher support. Returns are not income | SPEC-ITR-001 §10.2, §13.3.c |
 | Guidance | 70% / 50% / 30% of CWI; cooldown formula; 50% deposit warning; advisory; no aggregate potential | SPEC-ECON-003 §4.10 |
-| "Ignore CWI warning" | One rule for rent, Store, insurance and Jobs: suppress the warning, not the calculation | DOM-POL-001A §V.G for Jobs; the shared rule ships with PR 2 |
+| "Ignore CWI warning" | One rule for rent, Store, insurance and Jobs: suppress the warning, not the calculation | DOM-POL-001A §V.G for Jobs; the shared rule ships with plan step S1 |
 | Pricing review | Jobs appears as review-only | SPEC-ECON-003 §4.8; FEAT-CLASS-005 §XI |
 | Recording and applying | "Apply immediately" never overrides an owning domain's boundary | SPEC-ECON-002 §V |
 | Portability | Version in force only; new identifiers; destination CWI and time zone; opt-out not carried; hidden without an allowance; skipped when Jobs is off | SPEC-CLASS-001 §VI–VII |
 | Free text | Encrypted by default, not thereby PII; never copied into a Ledger description. Jobs only for now | DOM-JOB-001 §X.1, §XI |
 | Time | A contract is a deadline-bounded fact. No invariant is amended | DOM-JOB-001 §VI.1 |
-| Shared money and CWI work | Only the pieces Jobs needs, through the existing paths | §6, PR 3 |
+| Shared money and CWI work | Only the pieces Jobs needs, through the existing paths | Plan step S2 |
 
 ---
 
@@ -125,7 +125,7 @@ Three further checks followed the owner's audit rulings:
 | While a class exists, its posting text is readable by anyone who can read the database, including any student a teacher names in it | Jobs postings | Ordinary teacher content, like announcements. Removing one student does not edit it |
 | Deleting a whole contract is found by the nightly check, not by the next command | Jobs | Until then a limit could be miscounted. No money moves for the missing contract |
 | A backup holds student text until the backup expires | Every student record | Retention was not checked |
-| Application logs were checked by reading the code, not by capturing output | Jobs | PR 6 must test it |
+| Application logs were checked by reading the code, not by capturing output | Jobs | Plan step 7 must test it |
 
 ---
 
@@ -199,24 +199,12 @@ The owner approved 1 and 2 and set the condition behind 3. Points 4 and 5 are fo
 
 ## 6. Implementation sequence
 
-Not authorized. Each step is one pull request.
-
-| PR | Contents | Done when |
-|---|---|---|
-| 1. Documents | §5 | Owner approves the merge |
-| 2. Common opt-out | One predicate for the health summary and pricing review, with its SPEC-ECON-003 §4.8 sentence | Opted-out rent, Store and insurance rows raise no warning; their calculation still shows. Independent of Jobs |
-| 3. Shared money and time | Credit plans through the FEAT-LED-000 path; `resolve_base(as_of=)`; allowance periods | Existing debit tests and fingerprints unchanged; period cases in §7 pass |
-| 4. Schema and guards | Four tables, `economic_engine` fields, CHECK values, one-return index, append-only and lineage triggers; void refusal; insurance deny-list; no Reverse button | Upgrade and downgrade rehearsed on PostgreSQL 14 |
-| 5. Audit | Registrations, completeness query, nightly extension, destruction evidence in every path that deletes a Seat or class: `remove_student_from_teacher_scope`, `delete_seat_with_profile` (used by FEAT-IDEN-006 and FEAT-CLASS-002) and `_destroy_class_scope_rows`. `collapse_universe` also deletes a class but nothing calls it; remove it | Every audit case in §7 passes on the real tables, before any contract can exist |
-| 6. Postings and allowance | Authoring, versions, retirement by draining, allowance and limit settings, guidance | Limits, formulas and boundaries pass |
-| 7. Accept, submit, review | Acceptance, deposit, submission, review, privacy rule, pages | Races, privacy and log tests pass |
-| 8. Release and deadlines | Release requests, teacher release and refund, release on retirement, settlement at :39 | One outcome and one return in every race; unclaimed Seats wait |
-| 9. Connections and switch-on | Income category, review rows, portability, user guides, then the `jobs` capability | Full suite green |
+Jobs is built under SOP-DEV-002. The phases, pull requests and surface inventory are in
+[`DOMAIN_JOBS_IMPLEMENTATION_2026-12-26.md`](DOMAIN_JOBS_IMPLEMENTATION_2026-12-26.md) ("the plan"). It
+replaces the nine-step list that stood here. Nothing in it is authorized.
 
 **Prerequisite for enabling Jobs, met December 26, 2026:** the separate Ledger integrity fixes are
 deployed (#2015 in v2.9.0, #2016 in v2.9.1).
-
-Release PRs 4–9 together, apart from the PostgreSQL, Python and service-account changes.
 
 ---
 
@@ -291,9 +279,9 @@ No ruling in §2 changes. No Jobs code, table or migration exists on `main`.
 
 | Changed on `main` | Effect on Jobs |
 |---|---|
-| Reversal is allowed only for listed operations (FEAT-LED-002 §VI.1.2, #2016) | The three Jobs types are already refused, because they are not listed. PR 4 adds the tests, not a new guard, and no Reverse button appears |
+| Reversal is allowed only for listed operations (FEAT-LED-002 §VI.1.2, #2016) | The three Jobs types are already refused, because they are not listed. Plan step 1 adds the tests, not a new guard, and no Reverse button appears |
 | A refund is defined as the reversal of a purchase (SPEC-OPS-001 v1.5 §VIII) | A deposit return is not one. DOM-LED-001 INV-LED-017 now says so |
-| Collective goals record a class outcome and settle an unclaimed student after re-claim (#2016) | Same pattern as rulings B and K. PR 8 should follow its lock order and hourly settlement instead of inventing another |
-| Migration head is `b4d9e2f7a1c6` | PR 4 builds on the head at that time. #2032, open, adds `162fb79a0fc3` |
+| Collective goals record a class outcome and settle an unclaimed student after re-claim (#2016) | Same pattern as rulings B and K. Plan step 5 should follow its lock order and hourly settlement instead of inventing another |
+| Migration head is `b4d9e2f7a1c6` | Plan step 1 builds on the head at that time. #2032, open, adds `162fb79a0fc3` |
 
-`pay_period_containing` is unchanged and still needs the PR 3 fix.
+`pay_period_containing` is unchanged and still needs the fix in plan step S2.
