@@ -57,8 +57,13 @@ def test_each_state_allows_exactly_its_transitions(jobs, contract, name):
 
 def test_a_default_is_refunded_once(jobs, contract):
     events = jobs.events(("DEPOSIT_REFUNDED", jobs.at(LATE, 9)))
-    assert lawful_actions(contract, jobs.posting(), events, None, jobs.at(LATE, 10),
-                          actor_role="teacher", seat_claimed=True) == set()
+
+    def allowed(at):
+        return lawful_actions(contract, jobs.posting(), events, None, at, actor_role="teacher", seat_claimed=True)
+
+    assert allowed(temporal.shifted(jobs.at(LATE, 9), seconds=-1)) == {"DEPOSIT_REFUNDED"}
+    assert allowed(jobs.at(LATE, 9)) == set()
+    assert allowed(jobs.at(LATE, 10)) == set()
 
 
 def test_there_is_no_refund_without_a_deposit(jobs, contract):
