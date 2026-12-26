@@ -1,7 +1,7 @@
 # Classroom Token Hub - Development Priorities
 
 **Last Reviewed:** 2026-11-03 UTC
-**Latest Recorded Application Deployment:** [v2.8.1 (`2dccf8c`)](docs/ops/audits/DEPLOY_2026-12-23_2dccf8c.md), 2026-12-23 UTC. This is release-record evidence, not a live production check
+**Latest Recorded Application Deployment:** [v2.9.0 (`a51e188`)](docs/ops/audits/DEPLOY_2026-12-26_a51e188.md), 2026-12-26 UTC. This is release-record evidence, not a live production check
 **Engineering State:** v2 in production; post-launch hardening
 **Integration Target:** `main` (feature branches and worktrees may differ)
 
@@ -59,16 +59,16 @@ on a custom database URL.
 
 ### Released baseline
 
-The latest application deployment record is [v2.8.1](docs/ops/audits/DEPLOY_2026-12-23_2dccf8c.md).
-It gives the login page notice four levels, a title, a description and a required expiry
-([#2005](https://github.com/timwonderer/classroom-token-hub/pull/2005)). There is no migration, and head `e6f0a4b8c2d5` is forward-only. The supported
-fresh-install release is v2.7.0; the recommended release for running installations stays v2.8.0,
-which fixed two problems when hourly jobs miss runs ([record](docs/ops/audits/DEPLOY_2026-12-21_3a3b7ed.md)).
-One release-scoped check is partial: the student login page has not been viewed in a browser with a
-notice posted ([#2008](https://github.com/timwonderer/classroom-token-hub/issues/2008), parent [#2007](https://github.com/timwonderer/classroom-token-hub/issues/2007)).
-Its follow-ups are [#2011](https://github.com/timwonderer/classroom-token-hub/issues/2011) (retire the previous notice once the owner authorizes it),
-[#1994](https://github.com/timwonderer/classroom-token-hub/issues/1994) (a durable `AUDIT_VERIFICATION_PATH` on production) and
-[#1995](https://github.com/timwonderer/classroom-token-hub/issues/1995) (test packages left in the production venv).
+The latest application deployment record is [v2.9.0](docs/ops/audits/DEPLOY_2026-12-26_a51e188.md).
+Passkeys are now WebAuthn credentials held by the application ([#2013](https://github.com/timwonderer/classroom-token-hub/pull/2013)), and neither half of
+a checking and savings transfer can be reversed ([#2015](https://github.com/timwonderer/classroom-token-hub/pull/2015)). Migration `fa23d9ce07a1` is
+forward-only and reset every staff passkey. The supported fresh-install release is v2.7.0; the
+recommended release for running installations is v2.9.0.
+Three release-scoped checks are open (parent [#2020](https://github.com/timwonderer/classroom-token-hub/issues/2020)): the server-side transfer refusal
+([#2023](https://github.com/timwonderer/classroom-token-hub/issues/2023)), authenticator replacement ([#2024](https://github.com/timwonderer/classroom-token-hub/issues/2024)), and the credential cleanup job with teacher
+account deletion ([#2025](https://github.com/timwonderer/classroom-token-hub/issues/2025)). Its follow-ups are [#2026](https://github.com/timwonderer/classroom-token-hub/issues/2026) (unused `passwordless` package on
+production), [#2011](https://github.com/timwonderer/classroom-token-hub/issues/2011) (retire the previous login notice), [#1994](https://github.com/timwonderer/classroom-token-hub/issues/1994) (a durable
+`AUDIT_VERIFICATION_PATH` on production) and [#1995](https://github.com/timwonderer/classroom-token-hub/issues/1995) (test packages left in the production venv).
 
 Recent releases also delivered Copy Configuration between classes, canonical temporal resolution,
 Hugo + Hextra developer documentation, and the host-side production release gate. The application,

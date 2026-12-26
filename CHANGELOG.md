@@ -10,6 +10,8 @@ and this project follows semantic versioning principles.
 
 ## [2.9.0] - 2026-12-26 — Local passkeys
 
+Released as `a51e188` on 2026-12-26 at 00:07 UTC by release run [51868568726](https://github.com/timwonderer/classroom-token-hub/actions/runs/51868568726). Migration `fa23d9ce07a1`. Record: [DEPLOY_2026-12-26_a51e188.md](docs/ops/audits/DEPLOY_2026-12-26_a51e188.md).
+
 ### Changed
 - <!-- notes: security-reliability -->
 
