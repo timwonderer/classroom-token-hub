@@ -41,7 +41,9 @@ def test_direct_teacher_can_return_then_accept_only_the_current_proposal(client)
     first_work_id = str(latest_transition_id(issue))
     assert _post(operator, resolve, issue, resolution_note="First proposal").status_code == 302
     first_proposal = str(latest_transition_id(issue))
-    assert b"First proposal" in client.get(view).data
+    detail = client.get(view).data
+    assert b"First proposal" in detail
+    assert b'id="adminContextualHelp"' in detail
     assert b"awaiting your review" in client.get(view).data
     assert _post(client, decision, issue, decision="return", justification=" ").status_code == 400
     assert _post(client, decision, issue, decision="return", justification="Investigate again").status_code == 302
@@ -96,9 +98,18 @@ def test_student_sees_only_the_teachers_final_publication(client, publication, e
     login_teacher(client, classroom)
     assert _post(client, f"{teacher_path}/resolve", issue, action_type="manual_adjustment", teacher_notes="Internal resolution notes").status_code == 302
     assert _post(client, f"{teacher_path}/return", issue, justification="Too late").status_code == 409
+    if publication == "none":
+        response = _post(
+            client, f"{teacher_path}/close", issue, publication="none",
+            resolution_summary="Internal closure summary", student_resolution="Do not discard this draft",
+        )
+        assert response.headers["Location"].startswith("/admin/issues/")
+        assert issue.status == Issue.STATUS_TEACHER_FINAL_REVIEW
+        assert issue.closed_at is None and issue.student_facing_resolution is None
     assert _post(
         client, f"{teacher_path}/close", issue, publication=publication,
-        resolution_summary="Internal closure summary", student_resolution="<em>Teacher explanation</em>",
+        resolution_summary="Internal closure summary",
+        student_resolution="" if publication == "none" else "<em>Teacher explanation</em>",
     ).status_code == 302
     for action in ("resolve", "escalate", "close", "return"):
         assert _post(client, f"{teacher_path}/{action}", issue).status_code in (404, 409)
@@ -294,3 +305,42 @@ def test_student_history_pagination_reopens_my_issues_and_links_to_older_ticket(
     oldest_row = soup.find("p", string="Oldest retained student report").find_parent(class_="list-group-item")
     detail = oldest_row.find("a")["href"]
     assert b"Oldest retained student report" in client.get(detail).data
+
+
+
+def test_teacher_denies_a_developer_resolved_ticket_using_rendered_form(client):
+    from bs4 import BeautifulSoup
+
+    classroom, _ = initialize_support_student("chemistry_p1", client, client.application)
+    issue = _student_submits(client, explanation="Report awaiting a classroom decision")
+    ref = make_opaque_ref("issue", issue.id)
+    teacher_path = f"/admin/issues/{ref}"
+    login_teacher(client, classroom)
+    assert _post(client, f"{teacher_path}/escalate", issue, escalation_reason="Investigate").status_code == 302
+    operator = _operator(client.application)
+    assert _post(
+        operator, f"/sysadmin/issues/{ref}/resolve", issue, resolution_note="Working as configured",
+    ).status_code == 302
+
+    response = client.get(teacher_path)
+    assert response.status_code == 200
+    page = BeautifulSoup(response.data, "html.parser")
+    form = page.find("form", id="resolveForm")
+    assert form.find("textarea", attrs={"name": "denial_reason"})
+    assert page.find("script", string=lambda text: text and "denialReasonDiv" in text)
+    assert page.find(id="escalateModal") is None
+    payload = {field["name"]: field["value"] for field in form.select('input[type="hidden"]')}
+    payload.update(action_type="deny_issue", teacher_notes="Internal review notes", denial_reason=" ")
+    refused = client.post(form["action"], data=payload, follow_redirects=True)
+    assert b"Enter a reason for denying the issue." in refused.data
+    db.session.refresh(issue)
+    assert issue.status == Issue.STATUS_DEV_RESOLVED
+    assert issue.resolution_actions.count() == 0
+
+    payload["denial_reason"] = "The charge matches classroom policy"
+    assert client.post(form["action"], data=payload).status_code == 302
+    db.session.refresh(issue)
+    assert issue.status == Issue.STATUS_TEACHER_FINAL_REVIEW
+    assert issue.teacher_notes == "Internal review notes"
+    action = issue.resolution_actions.one()
+    assert action.action_description == "The charge matches classroom policy"

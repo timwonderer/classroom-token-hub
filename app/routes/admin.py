@@ -9311,7 +9311,7 @@ def requester_ticket(issue_ref):
     ).first_or_404()
     ticket = requester_view(issue, "teacher")
     return render_template(
-        "admin_requester_ticket.html", ticket=ticket,
+        "admin_requester_ticket.html", current_page="help", ticket=ticket,
     )
 
 
@@ -9326,7 +9326,7 @@ def requester_ticket_review(issue_ref):
     ).add_columns(transition_id_column()).first_or_404()
     ticket = requester_view(issue, "teacher")
     return render_template(
-        "admin_requester_ticket.html", ticket=ticket, adjudication=True,
+        "admin_requester_ticket.html", current_page="help", ticket=ticket, adjudication=True,
         transition_id=transition_id,
         proposal_history=build_proposal_history(issue),
     )
@@ -10947,10 +10947,11 @@ def resolve_issue(issue_ref):
             )
 
         elif action_type == 'deny_issue':
-            # Deny the issue
             denial_reason = request.form.get('denial_reason', '').strip()
+            if not denial_reason:
+                flash("Enter a reason for denying the issue.", "error")
+                return redirect(url_for('admin.view_issue', issue_ref=issue_ref))
             issue.teacher_resolution = 'Denied'
-            resolution_notes = denial_reason  # Reassign to preserve denial reason
             record_resolution_action(
                 issue, 'deny_issue', 'teacher', teacher_public_id,
                 action_description=denial_reason
@@ -11111,13 +11112,18 @@ def close_issue(issue_ref):
         return redirect(url_for('admin.view_issue', issue_ref=make_opaque_ref('issue', issue.id)))
 
     publication = request.form.get("publication", "none")
+    explanation = request.form.get("student_resolution", "").strip()
+    if publication == "none" and explanation:
+        flash("Choose Share teacher explanation or clear the explanation before closing.", "error")
+        return redirect(url_for('admin.view_issue', issue_ref=issue_ref))
+
     student_resolution = None
     if publication == "developer":
         student_resolution = issue.developer_requester_resolution
         if not student_resolution:
             abort(400, "There is no current developer resolution to share.")
     elif publication == "teacher":
-        student_resolution = request.form.get("student_resolution", "").strip()
+        student_resolution = explanation
         if not student_resolution:
             abort(400, "Enter a student-facing explanation.")
     elif publication != "none":

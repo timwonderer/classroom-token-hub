@@ -20,7 +20,7 @@
 {% endcall %}
 
 {% call help.topic('issue-record', 'history', 'Notes and the status record') %}
-<p><strong>Notes are internal.</strong> The denial reason is the part the student is owed, so write that one for them.</p>
+<p><strong>Notes are internal.</strong> The denial reason records your decision. Choose what to share with the student when you close the ticket.</p>
 <p class="mb-0 text-muted">Status History at the bottom is the record of who moved this ticket and when. Nothing is deleted from it.</p>
 {% endcall %}
 {% endblock %}
@@ -271,7 +271,7 @@
                         <input type="hidden" name="transition_id" value="{{ transition_id }}">
                         <label class="form-label" for="returnJustification">Reason for returning the ticket</label>
                         <textarea class="form-control mb-2" id="returnJustification" name="justification" required></textarea>
-                        <button class="btn btn-outline-primary">Return to developer</button>
+                        <button type="submit" class="btn btn-outline-primary">Return to developer</button>
                     </form>
                     {% endif %}
                     <form method="POST" action="{{ url_for('admin.resolve_issue', issue_ref=issue_ref) }}" id="resolveForm">
@@ -531,6 +531,8 @@
     </div>
 </div>
 
+{% endif %}
+
 <script>
 // Show/hide denial reason field
 const actionType = document.getElementById('actionType');
@@ -546,7 +548,20 @@ if (actionType) {
         }
     });
 }
+// Keep a draft explanation on the page if the selected option would discard it.
+const publication = document.getElementById('publication');
+const studentResolution = document.getElementById('studentResolution');
+if (publication && studentResolution) {
+    const checkDisclosure = () => {
+        const wouldDiscard = publication.value === 'none' && studentResolution.value.trim();
+        studentResolution.setCustomValidity(wouldDiscard
+            ? 'Choose Share teacher explanation or clear this explanation.'
+            : '');
+    };
+    publication.addEventListener('change', checkDisclosure);
+    studentResolution.addEventListener('input', checkDisclosure);
+    checkDisclosure();
+}
 </script>
 
-{% endif %}
 {% endblock %}

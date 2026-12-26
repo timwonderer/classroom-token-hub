@@ -1,6 +1,11 @@
 {% extends "layout_student.html" %}
 {% block page_title %}{{ ticket.title }}{% endblock %}
 {% block page_icon %}help_outline{% endblock %}
+{% block contextual_help_body %}
+<p>Your ticket shows your submission and its current status. If your teacher shared
+an explanation at closure, you can read it here. Use My Issues to open another
+report from this class.</p>
+{% endblock %}
 {% block content %}
 <a href="{{ url_for('student.help_support', tab='issues') }}">My Issues</a>
 {% include "support/requester_detail.html" %}
