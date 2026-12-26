@@ -17,7 +17,10 @@ def contract(jobs):
 
 def _events(jobs, *types):
     """One event a day from the day after acceptance, at noon."""
-    return jobs.events(*[(t, jobs.at(date(2026, 9, 15 + n), 12)) for n, t in enumerate(types)])
+    first = jobs.at(date(2026, 9, 15), 12)
+    return jobs.events(*[
+        (t, temporal.calendar_days_later(first, n, class_id=jobs.class_id)) for n, t in enumerate(types)
+    ])
 
 
 # events, state just before the deadline, state at the deadline

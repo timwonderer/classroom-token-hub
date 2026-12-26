@@ -44,9 +44,9 @@ TERMINAL_EVENT_STATES = {
 }
 
 
-def contract_state(contract, events, release, at) -> ContractState:
-    """The first rule of DOM-JOB-001 §VI.3 that matches at instant ``at``."""
-    recorded = [
+def event_types_recorded_by(contract, events, at) -> list:
+    """The types of the events recorded at or before ``at``, in order."""
+    return [
         event.event_type
         for event in sorted(events, key=lambda event: event.event_number)
         if not canonical_temporal_resolver(
@@ -54,6 +54,11 @@ def contract_state(contract, events, release, at) -> ContractState:
             primitive="later_than", candidate=event.occurred_at, reference=at,
         ).is_later
     ]
+
+
+def contract_state(contract, events, release, at) -> ContractState:
+    """The first rule of DOM-JOB-001 §VI.3 that matches at instant ``at``."""
+    recorded = event_types_recorded_by(contract, events, at)
     for event_type in recorded:
         if event_type in TERMINAL_EVENT_STATES:
             return TERMINAL_EVENT_STATES[event_type]

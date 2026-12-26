@@ -5,7 +5,7 @@ An action is named by the event it records.
 
 from __future__ import annotations
 
-from app.services.jobs.contract_state import ContractState, JobEvent, contract_state
+from app.services.jobs.contract_state import ContractState, JobEvent, contract_state, event_types_recorded_by
 from app.services.jobs.cycles import release_cutoff_at
 from app.utils.canonical_temporal_resolver import CLASS_LEVEL_EVALUATION, canonical_temporal_resolver
 
@@ -50,7 +50,7 @@ def lawful_actions(contract, posting, events, release, at, *, actor_role, seat_c
         actions.discard(JobEvent.RETURNED)
 
     # Nothing to refund when no deposit was paid or it already went back.
-    if not posting.deposit_cents or any(event.event_type == JobEvent.DEPOSIT_REFUNDED for event in events):
+    if not posting.deposit_cents or JobEvent.DEPOSIT_REFUNDED in event_types_recorded_by(contract, events, at):
         actions.discard(JobEvent.DEPOSIT_REFUNDED)
 
     return frozenset(actions)
