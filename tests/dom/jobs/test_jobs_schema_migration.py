@@ -111,7 +111,9 @@ def test_models_and_migration_describe_the_same_tables(app):
         uniques = [c for c in model.constraints if isinstance(c, sa.UniqueConstraint)]
         migrated_uniques = {c["name"]: tuple(c["column_names"]) for c in inspector.get_unique_constraints(table)}
         assert sorted(migrated_uniques.values()) == sorted(tuple(c.name for c in u.columns) for u in uniques)
-        assert {u.name for u in uniques if u.name} <= migrated_uniques.keys()
+        for unique in uniques:
+            if unique.name:
+                assert migrated_uniques[unique.name] == tuple(c.name for c in unique.columns)
         assert {c["name"] for c in inspector.get_check_constraints(table)} == {
             c.name for c in model.constraints if isinstance(c, sa.CheckConstraint)}
         named = {i["name"] for i in inspector.get_indexes(table) if not i.get("duplicates_constraint")}
