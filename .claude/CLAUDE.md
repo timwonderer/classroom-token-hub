@@ -17,10 +17,8 @@ that say "never merge to `main`" describe the former v1 branch and no longer app
 ## Commands
 
 ```bash
-# Run all tests (requires TEST_DATABASE_URL in .env pointing to a Postgres DB)
-pytest
-
-# Run a single test file
+# Run the tests that cover your change, not the full suite (INV-ARC-017 §V.4).
+# Requires TEST_DATABASE_URL in .env pointing to a Postgres DB.
 pytest tests/dom/identity/test_student_recovery.py
 
 # Run tests matching a pattern
