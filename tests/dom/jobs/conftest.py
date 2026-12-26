@@ -117,7 +117,11 @@ class JobRoom:
     def contract(self, posting, seat, accepted_at, deadline_at=None, **columns):
         """Accepted in the week of ``accepted_at`` and due at its end, unless told otherwise."""
         week = temporal.class_week_bounds(self.class_id, accepted_at)
-        columns = {"cycle_start": temporal.class_date_of(week[0], self.class_id), **columns}
+        columns = {
+            "cycle_start": temporal.class_date_of(week[0], self.class_id),
+            # FEATContext adds this prefix to any other identifier, and a Ledger row must match its context.
+            "correlation_id": f"corr_{uuid4().hex}", **columns,
+        }
         return self._save(lambda: record_job_row(job_contract(
             posting, seat, accepted_at=accepted_at, deadline_at=deadline_at or week[1], **columns)))
 
