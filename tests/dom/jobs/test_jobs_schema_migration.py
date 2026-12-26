@@ -70,6 +70,17 @@ def test_downgrade_removes_everything_and_upgrade_restores_it(migrated):
     assert _snapshot(connection) == before
 
 
+def test_a_renamed_type_constraint_is_replaced_not_duplicated(migrated):
+    connection, migration = migrated
+    migration.downgrade()
+    connection.execute(sa.text(
+        f"ALTER TABLE ledger_transaction RENAME CONSTRAINT {migration.TYPE_CHECK} TO deployed_under_another_name"))
+    migration.upgrade()
+    listing_types = [c["name"] for c in sa.inspect(connection).get_check_constraints("ledger_transaction")
+                     if "'internal_transfer'" in c["sqltext"]]
+    assert listing_types == [migration.TYPE_CHECK]
+
+
 def test_downgrade_refuses_while_a_posting_exists(app, request):
     room = initialize("chemistry_p1", app)
     with FEATContext("FEAT-TEST-SETUP", idempotency_key="jobs:migration"):
@@ -97,6 +108,10 @@ def test_models_and_migration_describe_the_same_tables(app):
         model = db.metadata.tables[table]
         assert {c["name"]: c["nullable"] for c in inspector.get_columns(table)} == {
             c.name: c.nullable for c in model.columns}
+        uniques = [c for c in model.constraints if isinstance(c, sa.UniqueConstraint)]
+        migrated_uniques = {c["name"]: tuple(c["column_names"]) for c in inspector.get_unique_constraints(table)}
+        assert sorted(migrated_uniques.values()) == sorted(tuple(c.name for c in u.columns) for u in uniques)
+        assert {u.name for u in uniques if u.name} <= migrated_uniques.keys()
         assert {c["name"] for c in inspector.get_check_constraints(table)} == {
             c.name for c in model.constraints if isinstance(c, sa.CheckConstraint)}
         named = {i["name"] for i in inspector.get_indexes(table) if not i.get("duplicates_constraint")}

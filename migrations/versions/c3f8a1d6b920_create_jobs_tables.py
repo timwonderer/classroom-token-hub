@@ -144,6 +144,10 @@ def index_exists(table_name, index_name):
     return any(i['name'] == index_name for i in sa.inspect(op.get_bind()).get_indexes(table_name))
 
 
+def foreign_key_exists(table_name, fk_name):
+    return any(fk['name'] == fk_name for fk in sa.inspect(op.get_bind()).get_foreign_keys(table_name))
+
+
 def check_constraint_exists(table_name, constraint_name):
     return any(c['name'] == constraint_name for c in sa.inspect(op.get_bind()).get_check_constraints(table_name))
 
@@ -166,8 +170,10 @@ def _instant(name, nullable=False):
 
 def _replace_type_check(types):
     listed = ', '.join(f"'{value}'" for value in types)
-    if check_constraint_exists(LEDGER, TYPE_CHECK):
-        op.execute(sa.text(f'ALTER TABLE {LEDGER} DROP CONSTRAINT {TYPE_CHECK}'))
+    # Found by content, whatever a deployment named it: only the vocabulary lists every type.
+    for check in sa.inspect(op.get_bind()).get_check_constraints(LEDGER):
+        if all(f"'{value}'" in check['sqltext'] for value in PREVIOUS_TYPES):
+            op.drop_constraint(check['name'], LEDGER, type_='check')
     # NOT VALID, as every earlier revision of this constraint left it.
     op.execute(sa.text(
         f'ALTER TABLE {LEDGER} ADD CONSTRAINT {TYPE_CHECK} CHECK (type IS NULL OR type IN ({listed})) NOT VALID'))
@@ -344,9 +350,7 @@ def downgrade():
 
     op.drop_index(RETURN_INDEX, table_name=LEDGER)
     _replace_type_check(PREVIOUS_TYPES)
-    for name in ENGINE_CHECKS:
-        op.drop_constraint(name, 'economic_engine', type_='check')
-    for name in ENGINE_COLUMNS:
+    for name in ENGINE_COLUMNS:  # PostgreSQL drops each column's checks with it
         op.drop_column('economic_engine', name)
     for table in reversed(TABLES):
         op.drop_table(table)
