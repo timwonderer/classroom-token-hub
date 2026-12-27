@@ -19,7 +19,7 @@ from app.services.context_resolver import CanonicalContext
 from app.utils import student_deletion
 from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
 from tests.dom.identity.test_teacher_destruction_races import _retention
-from tests.dom.jobs.test_job_evidence import accept, act, before_command, command, history, nightly, tamper
+from tests.dom.jobs.test_job_evidence import accept, act, command, history, nightly, tamper
 from tests.helpers.canonical_classroom import login_teacher
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.destruction import manual_proof
@@ -102,7 +102,6 @@ def test_destroying_a_seat_is_lawful_and_later_deletion_is_not(client, app, dest
     event = AuditEvent.query.filter_by(class_id=room.class_id, operation="DELETE").one()
     assert (event.seat_id, event.actor_id_hash, event.actor_type) == (None, None, None)
     assert nightly(room.class_id) == ("VERIFIED", None)
-    assert before_command(room.class_id, kept) == ("COMPLETE", None)
 
     tamper("DELETE FROM job_contracts WHERE id = :id", id=kept)
     assert nightly(room.class_id) == ("INVALID", "UNEXPLAINED_DELETION")
@@ -162,7 +161,6 @@ def test_destroying_a_class_is_lawful(client, app, entry):
                                   {"c": room.class_id}).scalar() == 0
     assert _deletions(room.class_id) == [("classes", room.class_id)]
     assert nightly(room.class_id) == nightly(survivor.class_id) == ("VERIFIED", None)
-    assert before_command(survivor.class_id, kept.done) == ("COMPLETE", None)
 
     tamper("DELETE FROM job_postings WHERE policy_uuid = :p", p=kept.spare)
     assert nightly(survivor.class_id) == ("INVALID", "UNEXPLAINED_DELETION")
@@ -246,7 +244,6 @@ def test_a_failed_seat_destruction_changes_nothing(jobs_room, monkeypatch, modul
     monkeypatch.undo()
     db.session.rollback()
     assert _signed_total() == before
-    assert before_command(room.class_id, jobs.done) == ("COMPLETE", None)
     assert nightly(room.class_id) == ("VERIFIED", None)
 
 
@@ -265,7 +262,6 @@ def test_a_failed_class_destruction_changes_nothing(jobs_room, monkeypatch, modu
     monkeypatch.undo()
     db.session.rollback()
     assert _signed_total() == before
-    assert before_command(room.class_id, jobs.done) == ("COMPLETE", None)
     assert nightly(room.class_id) == ("VERIFIED", None)
 
 

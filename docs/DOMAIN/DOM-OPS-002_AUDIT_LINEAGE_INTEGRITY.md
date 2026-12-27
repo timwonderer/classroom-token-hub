@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |:---|:---|:---|:---|:---|
-| DOM-OPS-002 | 1.18 | 2026-12-23 | 1.17 | Constitutional |
+| DOM-OPS-002 | 1.19 | 2026-12-27 | 1.18 | Constitutional |
 
 ---
 
@@ -469,22 +469,17 @@ place of one §6.2 call per record.
 
 ### 6.2D Contract-evidence completeness query
 
-§6.2 starts from a row, so it cannot see a row that was deleted. Operations owns a pure query that compares signed events with rows in both directions, over the existing chain. The originating FEAT supplies the current Jobs and Policies rows; Operations supplies the events and the conclusion (INV-ARC-021 §V.1). It returns `COMPLETE`, `INVALID` or `UNAVAILABLE` with a bounded reason. Anything but `COMPLETE` grants no authority.
+After the complete class-chain walk in §6.3, Operations compares signed events
+with the current Jobs, Policies and Ledger rows supplied by FEAT composition
+(INV-ARC-021 §V). This is historical integrity verification. Jobs command
+admission follows DOM-JOB-001 §XII.2. It does not use historical verification
+results or the shared creation-evidence queries as admission prerequisites.
 
-**One contract**, used before every change or settlement. All of these must hold:
-
-1. Each supplied row has exactly one linked INSERT event, whose HMAC verifies and whose digest matches the row's current protected fields.
-2. The INSERT events found for the contract's signed `correlation_id` in the Jobs tables match the supplied contract and event rows exactly. None is missing on either side. The accepted posting version and the family's release decision are looked up by their row keys: each has both a row and an INSERT event, or, for a release decision, neither.
-3. `event_number` runs from 1 without gaps, in the same order as the signed chain sequence.
-4. The complete class chain and its head verify in the same invocation, under the walk, budget and outcome rules of §6.2C. A row outside a continuous chain is not lawful (INV-ARC-016 §V).
-
-The cost therefore grows with the class chain. A chain beyond the §6.2C budget is `UNAVAILABLE`, and the command refuses.
-
-**One class**, used by §6.3 after the complete chain walk. In addition:
+For the class:
 
 1. Every signed `job_contracts` INSERT has a live row or a signed DELETE under §2.6.
 2. No row exists for a contract or class with a signed DELETE.
-3. Every live contract passes the one-contract conditions, and every signed posting or release-decision INSERT has a live row that matches it.
+3. For every live contract, the contract, events, exact accepted posting version and any release decision must match their unique signed INSERTs and current protected payloads. The signed contract correlation must match the current contract, event and Ledger sets in both directions. Event numbers must be gapless and ordered by signed sequence. Every signed posting and release-decision INSERT must have a matching live row.
 4. The contract's Ledger effects verify under their own registration and satisfy the provenance rule the owning domain states (`DOM-JOB-001` §XII.4).
 
 When the class is gone, its signed `classes` DELETE stands for every missing contract, posting and release decision, and conditions 1, 3 and 4 have no live rows to test.
@@ -493,15 +488,14 @@ The chain head is read again after the rows. If it differs from the head the wal
 
 Otherwise, a signed INSERT with neither a row nor destruction evidence is an unauthorized deletion and is `INVALID`.
 
-**Limits.** This query makes tampering evident to the scheduled and command-time checks when the person tampering can write to the database but does not hold `AUDIT_HMAC_KEY`. It does not make records tamper-proof, and no document or page may describe it that way. The known limits are:
+**Limits.** This query makes tampering evident to the scheduled checks when the person tampering can write to the database but does not hold `AUDIT_HMAC_KEY`. It does not make records tamper-proof, and no document or page may describe it that way. The known limits are:
 
 - A holder of the signing key can forge evidence.
 - Someone who bypasses the append-only guards can remove the newest events of a class chain, together with their rows, and rewrite the unsigned chain head to match. The shorter chain is then consistent. This applies to every protected table, not only Jobs. Detecting it needs a copy of the chain head outside the database, which this document does not authorize.
-- Deletion of a whole contract is found by the class form, not by a command on another contract.
 
 ### 6.3 Scheduled checks and fresh-install acceptance
 
-In the same one-class execution, after a chain that contains Jobs events verifies, the nightly job applies the class form of §6.2D and reduces its result to the same bounded outcome. A head that moves during it is handled like one that moves during the walk: the scope is checked once more, then reported `DEGRADED`.
+In the same one-class execution, after a chain that contains Jobs events verifies, the nightly job applies the class completeness check in §6.2D and reduces its result to the same bounded outcome. A head that moves during it is handled like one that moves during the walk: the scope is checked once more, then reported `DEGRADED`.
 
 The nightly job inspects each stored head with `verify_chain(scope)`. The chain head is read as an independent scalar snapshot before and after the walk. The walk covers every event through one past the head and checks sequence, continuity and HMAC. `VERIFIED` is returned only when the walk ends exactly at the head (sequence, event count and hash); a head/walk disagreement is `INVALID` (`CHAIN_HEAD_MISMATCH`). A head that moves during the walk, a missing head, a missing signing key, a walk limit below the head or an infrastructure failure is `DEGRADED`; a scope whose head moves is walked once more before it is reported. A verified chain prefix is never reported as `VERIFIED`. An empty set of scopes supplies no evidence of business execution. The coordinator reads only the `chain_scope` keys of `chain_heads` and dispatches one verification execution per scope under DOM-OPS-001 INV-OPS-005A. Each execution reduces its result to state, failure type, events walked and duration before it returns; no scope or class identifier leaves it. The coordinator appends one aggregate run record (counts per state and dispatch failures, never identifiers) to append-only evidence. The derived `invariant_verification` outcome is read from the newest record by `/health/status`, which never runs a check.
 
@@ -553,6 +547,8 @@ This taxonomy is defined as canonical in `INV-ARC-016`. The operational semantic
 ---
 
 ## 9. Amendment
+
+Version 1.19 (2026-12-27; owner ruling) confines Jobs historical completeness to scheduled verification and leaves creation evidence for other consumers under §§6.2–6.2C.
 
 Version 1.18 (2026-12-23; owner rulings on Jobs) registers four Jobs tables in §5.4, adds signed destruction evidence (§2.6) and the completeness query (§6.2D), and applies it nightly (§6.3). The canonical payload, HMAC message, signature versions and emit path are unchanged, and no existing event is reinterpreted. Records the limits of detection. Contract only; no runtime registry change is included.
 

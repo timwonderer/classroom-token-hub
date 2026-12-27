@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-JOB-001 | 1.0 | 2026-12-23 | None | Normative |
+| FEAT-JOB-001 | 1.1 | 2026-12-27 | 1.0 | Normative |
 
 ---
 
@@ -56,9 +56,13 @@ A command reads the canonical time once, after it holds its locks. That instant 
 
 Acceptance mints the contract's `correlation_id`. Every later command on that contract, settlement included, runs under it. Retire and release has its own.
 
-### 4. Evidence first
+### 4. Transaction-time validation
 
-After its locks and before any write, a command on an existing contract makes the check in `DOM-JOB-001` §XII.2. Acceptance makes the check for the posting version it will bind. A failed or unavailable check refuses with `INTEGRITY_UNVERIFIED`.
+Use the owning domains to apply DOM-JOB-001 §XII.2 before writing. Resolve the
+exact posting version in class scope and validate its contract binding for
+existing contracts. Resolve current lifecycle state and validate participating
+records and Ledger effects under the command's locks. Operations verifies
+historical evidence through the scheduled check.
 
 ### 5. Idempotency
 
@@ -69,7 +73,7 @@ After its locks and before any write, a command on an existing contract makes th
 | Payout, return | `DOM-JOB-001` §XII.4 |
 | Retire and release | posting family |
 
-**Retries come first.** After authority, the locks and the evidence check, and before any gate, funding, state or staleness check, a command looks for its own accepted result within its class and Seat:
+**Retries come first.** After authority and locking, and before any gate, funding, state or staleness check, a command looks for its own accepted result within its class and Seat:
 
 - **Accept:** the Seat's contract for this posting family and the cycle start the student confirmed. The request's cycle start only finds an existing contract; it never selects the cycle of a new one.
 - **Contract action:** the event of that contract recorded under the same key.
@@ -120,7 +124,7 @@ It writes no student Seat, contract, contract event or Ledger row. The confirmat
 
 A scheduled job runs hourly. It lists the classes, whether or not Jobs is enabled there, and dispatches each one separately. Within one `class_id` it selects contracts with a deposit whose derived state is RELEASED or LAPSED, that have no terminal event and that have no `job_deposit_return`, on claimed Seats. No query reads contracts across classes.
 
-Each contract is settled in its own FEAT transaction: take the locks, read the clock, make the evidence check, check every selection condition again, and post the full deposit return with `mechanism = SYSTEM`. One failure does not stop the others. A failed evidence check is reported as an integrity failure without student or class details.
+Each contract is settled in its own FEAT transaction: take the locks, read the clock, validate the participating domain and Ledger records, check every selection condition again, and post the full deposit return with `mechanism = SYSTEM`. One failure does not stop the others. Report failures without student or class details.
 
 A terminal event means a teacher's command already decided the deposit in its own transaction. Settlement never adds to that decision, including when the teacher returned nothing.
 
@@ -143,7 +147,9 @@ Implementation is complete only when tests on PostgreSQL show:
 
 - the last spot, a double accept, two postings accepted at once, accept against retire, submit against the deadline, and a teacher action against settlement each have one lawful outcome;
 - every refused command leaves contracts, events, balances and Ledger rows unchanged;
-- altering, inserting, deleting or reordering an event, substituting a Seat or a policy version, altering a posting's terms, and altering a deposit-to-return link are each detected by the command and by the scheduled check, and no money moves;
+- commands refuse invalid scope, policy bindings and monetary effects under the owning domains' rules;
+- unrelated audit-chain length and concurrent lawful audit activity do not cause historical proof denials at command admission;
+- the scheduled check detects altered, inserted, deleted and reordered records and incorrect monetary effects;
 - lawful Seat and class destruction raise no alarm, and an unlawful deletion afterwards still does;
 - every structural guard ships with a mutation proof (`SOP-TEST-003` §IX.A).
 
@@ -154,3 +160,5 @@ Increment the version and effective date, identify superseded rules, and preserv
 ### Change Notes
 
 **1.0 (2026-12-23)** establishes the contract under the owner rulings of 2026-12-23.
+
+**1.1 (2026-12-27)** applies the owner ruling separating Jobs transaction-time validation from scheduled historical integrity verification.

@@ -29,7 +29,7 @@ JOB_TABLES = (POSTINGS, CONTRACTS, EVENTS, RELEASES)
 
 @dataclass(frozen=True)
 class JobEvidence:
-    """``COMPLETE``, ``INVALID`` or ``UNAVAILABLE``. Only ``COMPLETE`` grants authority."""
+    """``COMPLETE``, ``INVALID`` or ``UNAVAILABLE``. Scheduled integrity outcome."""
     status: str
     reason: str | None = None
 
@@ -111,29 +111,6 @@ def _contract_failure(class_id, signed, records):
     if [event.event_number for event in ordered] != list(range(1, len(ordered) + 1)) or positions != sorted(positions):
         return "EVENT_ORDER_MISMATCH"
     return None
-
-
-def verify_contract_evidence(
-    class_id, records, *, max_chain_events=verifier.CREATION_PROOF_MAX_CHAIN_EVENTS,
-) -> JobEvidence:
-    """Compare one contract's rows, read after the FEAT's locks, with the class chain walked in this call."""
-    contract = records.contract
-    with db.session.no_autoflush:
-        named = {_key(row) for row in (contract, *records.events, *records.effects,
-                                       *(r for r in (records.posting, records.release) if r is not None))}
-        named |= {(RELEASES, contract.posting_family_id), (CLASSES, class_id)}
-        try:
-            signed, denied = verifier.authenticate_class_chain(
-                class_id, max_chain_events,
-                lambda item: item.correlation_id == contract.correlation_id or (item.table_name, item.row_pk) in named,
-            )
-        except SQLAlchemyError:
-            logger.exception("Contract-evidence read failed for class scope")
-            return JobEvidence("UNAVAILABLE", "AUDIT_INFRASTRUCTURE_UNAVAILABLE")
-        if denied:
-            return JobEvidence(*denied)
-        failure = _contract_failure(class_id, _SignedEvents(signed), records)
-    return JobEvidence("INVALID", failure) if failure else JobEvidence("COMPLETE")
 
 
 def class_records_failure(class_id, records) -> str | None:

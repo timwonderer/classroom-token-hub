@@ -107,7 +107,11 @@ Altered text, a swapped policy or Seat, a deleted final or middle event, an inse
 reordered events were each detected by both the per-contract and the nightly check. The per-contract
 check took 1.9 ms with 2,005 events in the chain; the nightly chain walk took 0.035 s.
 
-**Changed on December 26, 2026:** the prototype's per-contract check did not walk the chain, which
+**December 27, 2026 owner ruling:** Jobs command admission uses transaction-time domain and
+Ledger validation. Operations retains nightly full-chain verification and Jobs completeness.
+This supersedes the December 26 review change and the command-time verification portion of ruling E.
+
+**Historical change on December 26, 2026:** the prototype's per-contract check did not walk the chain, which
 INV-ARC-016 §V requires. The contract now requires the walk, so the 1.9 ms figure no longer applies;
 expect at least the 0.035 s of the walk at that length.
 
@@ -275,11 +279,11 @@ every read is tested against a second class.
 - "Spots left" is correct with unclaimed holders, and no page reveals them.
 
 **Audit**
-- Each of these is detected by the command and by the nightly check, and no money moves: altered text,
+- The nightly check detects altered text,
   amount or time; swapped policy or Seat; an altered posting; an inserted event; a deleted middle or
   final event; reordering; a deleted release decision; an altered deposit-to-return link.
 - A lawful change during the nightly check never reports `INVALID`.
-- A break anywhere in the class chain, or a chain over budget, stops the command.
+- An unrelated audit-chain length or concurrent lawful append does not deny command admission.
 - A whole contract deleted, with the audit `seat_id` also rewritten, is detected nightly.
 - Student, class and teacher destruction through every entry point raise no alarm, including for a
   class with postings and release decisions. An unlawful
