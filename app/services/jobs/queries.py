@@ -16,12 +16,16 @@ from app.services.jobs.acceptance import count_spots_used
 from app.services.jobs.contract_state import TERMINAL_EVENT_STATES, ContractState, contract_state
 
 
-def contracts_by_ids(class_id, contract_ids) -> list[JobContract]:
-    return JobContract.query.filter(JobContract.class_id == class_id, JobContract.id.in_(contract_ids)).all()
+def contracts_by_ids(class_id, contract_ids, at) -> list[JobContract]:
+    """Those of the contracts accepted by ``at``."""
+    return JobContract.query.filter(
+        JobContract.class_id == class_id, JobContract.id.in_(contract_ids), JobContract.accepted_at <= at).all()
 
 
-def seat_contracts(class_id, seat_id) -> list[JobContract]:
-    return JobContract.query.filter(JobContract.class_id == class_id, JobContract.seat_id == seat_id).all()
+def seat_contracts(class_id, seat_id, at) -> list[JobContract]:
+    """What the Seat had accepted by ``at``."""
+    return JobContract.query.filter(
+        JobContract.class_id == class_id, JobContract.seat_id == seat_id, JobContract.accepted_at <= at).all()
 
 
 def contracts_without_a_decision(class_id) -> list[JobContract]:
@@ -62,13 +66,13 @@ def contract_states(context, contracts, events, at) -> dict[int, ContractState]:
     }
 
 
-def spots_used(context, cycles) -> dict[str, int]:
-    """Spots used in each posting family's cycle, unclaimed Seats included (§VIII.2)."""
+def spots_used(context, cycles, at) -> dict[str, int]:
+    """Spots used by ``at`` in each posting family's cycle, unclaimed Seats included (§VIII.2)."""
     contracts = db.session.query(
         JobContract.class_id, JobContract.posting_family_id, JobContract.cycle_start,
     ).filter(
         JobContract.class_id == context.class_id, JobContract.posting_family_id.in_(list(cycles)),
-        JobContract.cycle_start.in_({cycle.cycle_start for cycle in cycles.values()}),
+        JobContract.cycle_start.in_({cycle.cycle_start for cycle in cycles.values()}), JobContract.accepted_at <= at,
     ).all()
     return {
         family_id: count_spots_used(context, contracts, family_id, cycle.cycle_start)

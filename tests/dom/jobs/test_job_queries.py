@@ -13,6 +13,7 @@ from sqlalchemy import event as sa_event
 
 from app.extensions import db
 from app.feats import job_contract_reads
+from app.feats.base import FEATContext
 from app.feats.job_contract_reads import (
     AllowancePosition,
     AllowanceStatus,
@@ -50,7 +51,7 @@ def jobs_on(monkeypatch):
 
 
 def _states(context, contract_ids, at):
-    contracts = contracts_by_ids(context.class_id, contract_ids)
+    contracts = contracts_by_ids(context.class_id, contract_ids, at)
     return contract_states(context, contracts, events_by_contract(context.class_id, contracts), at)
 
 
@@ -83,15 +84,17 @@ def test_cycles_and_spots_belong_to_one_class(open_room, other_key):
     room.contract(posting, room.seats[0], room.at(5))
     cycles = governing_cycles(room.context(), [posting.posting_family_id], room.at(5))
     assert governing_cycles(other.context(), [posting.posting_family_id], room.at(5)) == {}
-    assert spots_used(room.context(), cycles) == {posting.posting_family_id: 1}
-    assert spots_used(other.context(), cycles) == {posting.posting_family_id: 0}
+    assert spots_used(room.context(), cycles, room.at(5)) == {posting.posting_family_id: 1}
+    assert spots_used(other.context(), cycles, room.at(5)) == {posting.posting_family_id: 0}
 
 
 def test_a_posting_hidden_since_it_was_loaded_reads_as_hidden(open_room):
     room = open_room()
     posting = room.posting()
     assert posting.availability_state == "IN_USE"  # now loaded in this session
-    db.session.execute(db.text("UPDATE job_postings SET availability_state = 'HIDDEN'"))
+    with FEATContext("FEAT-TEST-SETUP", idempotency_key="jobs:hide"):
+        db.session.execute(db.text("UPDATE job_postings SET availability_state = 'HIDDEN'"))
+    assert posting.__dict__["availability_state"] == "IN_USE"  # and still loaded, now stale
     cycle = governing_cycles(room.context(), [posting.posting_family_id], OPENED)[posting.posting_family_id]
     assert cycle.posting.availability_state == "HIDDEN"
 
@@ -105,8 +108,8 @@ def test_spots_count_unclaimed_seats_and_only_the_current_cycle(open_room):
     room.unclaim(room.seats[1])
     families = [posting.posting_family_id, unused.posting_family_id]
 
-    assert spots_used(room.context(), governing_cycles(room.context(), families, room.at(5))) == dict(zip(families, [1, 0]))
-    assert spots_used(room.context(), governing_cycles(room.context(), families, room.at(12))) == dict(zip(families, [2, 0]))
+    assert spots_used(room.context(), governing_cycles(room.context(), families, room.at(5)), room.at(5)) == dict(zip(families, [1, 0]))
+    assert spots_used(room.context(), governing_cycles(room.context(), families, room.at(12)), room.at(12)) == dict(zip(families, [2, 0]))
 
 
 # --- states and actions --------------------------------------------------------
@@ -480,6 +483,34 @@ def test_each_deposit_is_judged_as_if_accepted_alone(ready):
         True, True, True, True, False]
 
 
+def test_an_acceptance_counts_from_its_own_instant(ready):
+    """One spot, a contract limit of one, and the same cycle: a later acceptance blocks nothing earlier."""
+    ready.engine(OPENED, jobs_allowance_mode="NO_LIMIT", jobs_contract_limit=1)
+    posting = ready.posting(spots=1)
+    contract = ready.contract(posting, ready.seats[0], ready.at(13))
+    before = temporal.shifted(ready.at(13), seconds=-1)
+    limited = (Gate.SPOT_LEFT, Gate.NOT_ACCEPTED_THIS_CYCLE, Gate.BELOW_CONTRACT_LIMIT)
+    assert [_check(ready, posting, before).gates[gate] for gate in limited] == [True] * 3
+    assert [_check(ready, posting, ready.at(13)).gates[gate] for gate in limited] == [False] * 3
+
+    student = ready.context(ready.seats[0])
+    assert student_contract_history(student, before) == allowed_actions(student, [contract.id], before) == {}
+    assert contract.id in student_contract_history(student, ready.at(13))
+    assert allowed_actions(student, [contract.id], ready.at(13))[contract.id]
+
+
+def test_a_context_from_before_a_new_claim_reads_nothing_of_the_seat(ready):
+    """The Seat is claimed, but no longer by the person this context names."""
+    posting = ready.posting()
+    contract = ready.contract(posting, ready.seats[0], ready.at(5))
+    stale = replace(ready.context(ready.seats[0]), user_id=ready.context(ready.seats[1]).user_id)
+    assert student_contract_history(stale, ready.at(6)) == {}
+    assert allowed_actions(stale, [contract.id], ready.at(6)) == {contract.id: frozenset()}
+    check = acceptance_checks(
+        stale, [posting.posting_family_id], ready.at(12), no_release_acknowledged=False)[posting.posting_family_id]
+    assert not check.gates[Gate.SEAT_CLAIMED]
+
+
 # --- purity and cost -----------------------------------------------------------
 
 @contextmanager
@@ -498,7 +529,7 @@ def _statements():
 
 READS = {
     "cycles": lambda r, families, ids: governing_cycles(r.context(), families, r.at(12)),
-    "spots": lambda r, families, ids: spots_used(r.context(), governing_cycles(r.context(), families, r.at(12))),
+    "spots": lambda r, families, ids: spots_used(r.context(), governing_cycles(r.context(), families, r.at(12)), r.at(12)),
     "states": lambda r, families, ids: _states(r.context(), ids, r.at(12)),
     "actions": lambda r, families, ids: allowed_actions(r.context(), ids, r.at(12)),
     "due": lambda r, families, ids: contracts_due_return(_scheduled(r), r.at(12)),

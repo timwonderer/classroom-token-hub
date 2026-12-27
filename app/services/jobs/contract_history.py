@@ -37,13 +37,14 @@ class TeacherHistoryEvent:
 
 
 def student_contract_history(context, at) -> dict[int, tuple[StudentHistoryEvent, ...]]:
-    """Events by ``at`` of every contract the context's own claimed Seat holds, by contract id.
+    """Events by ``at`` of every contract held by the Seat the context's user now claims, by contract id.
 
     A contract that is not the Seat's is absent. Text from before the current
     claim is withheld, whoever held the Seat then.
     """
     history = defaultdict(tuple)
-    for contract_id, claimed_at, event in _rows(context.class_id, at, JobContract.seat_id == context.seat_id):
+    mine = db.and_(JobContract.seat_id == context.seat_id, Seat.user_id == context.user_id)
+    for contract_id, claimed_at, event in _rows(context.class_id, at, mine):
         history[contract_id] += () if event is None else (_student_event(context, event, claimed_at, at),)
     return dict(history)
 
@@ -78,7 +79,7 @@ def _rows(class_id, at, which_contracts) -> list:
             JobContractEvent.occurred_at <= at,
         ),
     ).filter(
-        JobContract.class_id == class_id, which_contracts,
+        JobContract.class_id == class_id, JobContract.accepted_at <= at, which_contracts,
     ).order_by(JobContract.id, JobContractEvent.event_number).all()
 
 

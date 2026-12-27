@@ -61,10 +61,11 @@ def _accepted_postings(class_id, contracts):
     return postings_by_uuid(class_id, {c.policy_uuid for c in contracts})
 
 
-def _claimed_seat_ids(class_id, seat_ids) -> set[int]:
-    """``user_id`` is the test of a claim (DOM-IDEN-002 §VIII)."""
+def _claimed_seat_ids(class_id, seat_ids, *, by=None) -> set[int]:
+    """``user_id`` is the test of a claim (DOM-IDEN-002 §VIII); ``by`` asks for one person's."""
+    held = Seat.user_id.isnot(None) if by is None else Seat.user_id == by
     return {seat_id for (seat_id,) in db.session.query(Seat.id).filter(
-        Seat.class_id == class_id, Seat.id.in_(seat_ids), Seat.role == "student", Seat.user_id.isnot(None),
+        Seat.class_id == class_id, Seat.id.in_(seat_ids), Seat.role == "student", held,
     )}
 
 
@@ -89,9 +90,10 @@ def allowed_actions(context, contract_ids, at) -> dict[int, frozenset[JobEvent]]
     they own; any other contract is absent. Nobody acts while the Seat is unclaimed.
     """
     class_id = context.class_id
-    contracts = contracts_by_ids(class_id, contract_ids)
+    contracts = contracts_by_ids(class_id, contract_ids, at)
+    holder = None
     if context.actor_role == "student":
-        mine = STUDENT_ACTIONS
+        mine, holder = STUDENT_ACTIONS, context.user_id
         contracts = [c for c in contracts if c.seat_id == context.seat_id]
     elif context.actor_role == "teacher" and verify_teacher_owns_class(class_id, context.user_id):
         mine = TEACHER_ACTIONS
@@ -100,7 +102,7 @@ def allowed_actions(context, contract_ids, at) -> dict[int, frozenset[JobEvent]]
     postings = _accepted_postings(class_id, contracts)
     events = events_by_contract(class_id, contracts)
     releases = releases_by_family(class_id, contracts)
-    claimed = _claimed_seat_ids(class_id, {c.seat_id for c in contracts})
+    claimed = _claimed_seat_ids(class_id, {c.seat_id for c in contracts}, by=holder)
     return {
         c.id: mine & open_transitions(
             context, c, postings[c.policy_uuid], events[c.id], releases.get(c.posting_family_id), at,
@@ -162,7 +164,7 @@ def allowance_position(context, at) -> AllowancePosition:
     period = pay_period_containing(class_id, at)
     used = 0
     if period is not None:
-        contracts = seat_contracts(class_id, context.seat_id)
+        contracts = seat_contracts(class_id, context.seat_id, at)
         used = sum_allowance_used_cents(context, contracts, _accepted_postings(class_id, contracts), period, at)
 
     timeline = economic_engine_timeline(class_id)
@@ -241,9 +243,9 @@ def acceptance_checks(context, posting_family_ids, at, *, no_release_acknowledge
     """
     class_id, seat_id = context.class_id, context.seat_id
     cycles = governing_cycles(context, posting_family_ids, at)
-    spots = spots_used(context, cycles)
+    spots = spots_used(context, cycles, at)
     allowance = allowance_position(context, at)
-    contracts = seat_contracts(class_id, seat_id)
+    contracts = seat_contracts(class_id, seat_id, at)
     events = events_by_contract(class_id, contracts)
     # Without a period the allowance gate already refuses, so there is nothing to count.
     counts = (
@@ -255,7 +257,7 @@ def acceptance_checks(context, posting_family_ids, at, *, no_release_acknowledge
     jobs_ready = (
         get_class_feature(class_id, "jobs", at) is not None and allowance.status != AllowanceStatus.NOT_CHOSEN
     )
-    seat_claimed = bool(_claimed_seat_ids(class_id, [seat_id]))
+    seat_claimed = bool(_claimed_seat_ids(class_id, [seat_id], by=context.user_id))
     affordable = _affordable_deposits(
         class_id, seat_id, {cycle.posting.deposit_cents for cycle in cycles.values()}, at)
     checks = {}
