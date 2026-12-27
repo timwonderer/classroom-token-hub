@@ -24,7 +24,6 @@ export PATH="${CTH_BACKUP_PG_BIN:-/opt/homebrew/opt/postgresql@14/bin}:$PATH"   
 export CTH_BACKUP_SOURCE_URL="$(cat ~/cth-backup/source_url)"
 export CTH_BACKUP_VERIFY_URL='postgresql://postgres:verify@127.0.0.1:55432/cth_backup_verify'
 export CTH_BACKUP_AGE_RECIPIENTS_FILE=~/cth-backup/recipients.txt
-export CTH_BACKUP_STATE_DIR=${CTH_BACKUP_STATE_DIR:-~/cth-backup/prerelease-$(date -u +%F)}
 unset CTH_BACKUP_REMOTE
 PY=~/cth-backup-venv/bin/python
 TOOL="$(cd "$(dirname "$0")" && pwd)/cth_db_backup.py"
@@ -45,11 +44,24 @@ close_tunnel() {
   rm -f "$SOCK"
 }
 
+# Owner ruling 2026-12-26 (SOP-DB-005 §VIII): points are written to the backup drive only, never to this computer.
+use_drive() {
+  local root
+  root="$("$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import cth_backup_scheduled as s; print(s.points_root(s.settings()))' \
+    "$(dirname "$TOOL")")" || exit 1
+  export CTH_BACKUP_STATE_DIR="${CTH_BACKUP_STATE_DIR:-$root/prerelease-$(date -u +%F)}"
+  case "$CTH_BACKUP_STATE_DIR" in
+    *..*) echo "CTH_BACKUP_STATE_DIR must not contain .."; exit 1 ;;
+    "$root"/prerelease-*) ;;
+    *) echo "CTH_BACKUP_STATE_DIR must be a prerelease-* folder in $root"; exit 1 ;;
+  esac
+}
+
 latest() { ls -t "$CTH_BACKUP_STATE_DIR"/points/*."$1" 2>/dev/null | head -1 || true; }   # this run's state dir only
-# Owner ruling 2026-11-25 (SOP-DB-005 §VIII): a verified point invalidates every older one, wherever it is.
+# A verified pre-release point deletes every older pre-release one, never the scheduled point (SOP-DB-005 §VIII).
 # The scheduled runner's cleanup does it, holding each folder's run.lock so a run in progress is never touched.
 drop_older_prerelease() {
-  "$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import cth_backup_scheduled as s; s.drop_older_prerelease(sys.argv[2], print)' \
+  "$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import cth_backup_scheduled as s; s.drop_older_prerelease(s.points_root(s.settings()), sys.argv[2], print)' \
     "$(dirname "$TOOL")" "$1"
 }
 
@@ -64,6 +76,7 @@ backup)
     || { echo "$PY does not run ('$PY --version' failed): rebuild the backup venv before releasing"; exit 1; }
   "$PY" -c 'import psycopg2' >/dev/null 2>&1 \
     || { echo "$PY cannot import psycopg2: rebuild the backup venv (pip install psycopg2-binary) before releasing"; exit 1; }
+  use_drive   # before production is touched
   # A new point invalidates any earlier counts/restore receipt for this state dir: `evidence` must not
   # be able to read a stale .ok left over from a previous point taken the same day.
   rm -f "$CTH_BACKUP_STATE_DIR/counts.ok" "$CTH_BACKUP_STATE_DIR/restore.ok"
@@ -106,6 +119,7 @@ backup)
   latest manifest.json
   ;;
 counts)
+  use_drive
   # Live counts must be read with the application still stopped, or they drift from the point.
   M=$(latest manifest.json); [ -n "$M" ] || { echo "no point in $CTH_BACKUP_STATE_DIR (set CTH_BACKUP_STATE_DIR to the backup's directory)"; exit 1; }
   open_tunnel
@@ -134,6 +148,7 @@ restore)
   # Last step: the tunnel is closed and any identity deleted however this exits, including the guards below.
   trap 'if [ -f "$ID" ]; then { rm -P "$ID" 2>/dev/null || rm -f "$ID"; }; echo "identity deleted"; fi; close_tunnel' EXIT
   [ -f "$ID" ] || { echo "missing $ID"; exit 1; }
+  use_drive
   # recipients.txt may hold several keys (the owner's and a YubiKey, SOP-DB-005 D6); this identity must be one.
   grep -qxF "$(age-keygen -y "$ID")" "$CTH_BACKUP_AGE_RECIPIENTS_FILE" \
     || { echo "identity is not one of the keys in recipients.txt"; exit 1; }
@@ -162,6 +177,7 @@ evidence)
   # infra/release-gate/README.md.
   REVISION="${2:-}"
   [[ "$REVISION" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "usage: $0 evidence <40-character revision SHA>"; exit 2; }
+  use_drive
   M=$(latest manifest.json); [ -n "$M" ] || { echo "no point in $CTH_BACKUP_STATE_DIR (run backup first)"; exit 1; }
   # A manifest existing only means `backup` once produced a point in this state dir — it says nothing
   # about whether `counts` or `restore` were ever run against it, let alone passed. Require both

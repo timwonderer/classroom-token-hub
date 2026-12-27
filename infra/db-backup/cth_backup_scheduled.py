@@ -7,7 +7,7 @@
     cth_backup_scheduled.py drill    # restore drill: newest point on the drive, decrypted with the identity in
                                      # ~/cth-backup/identity.txt (deleted on exit), restored and checked
 
-Runs ``cth_db_backup.py`` (same directory) with the drive as its off-host copy, on macOS or Linux. The scheduler
+Runs ``cth_db_backup.py`` (same directory), writing only to the drive, on macOS or Linux. The scheduler
 is the platform's own: launchd (``macos/``) or systemd user units (``linux/``). Governed by SOP-DB-005;
 install steps in ``README.md``. Uses its own tunnel port, verify container and state directory, so it never
 touches what ``prerelease.sh`` owns.
@@ -120,7 +120,14 @@ def drive_mounted(path):
     return os.path.ismount(path)
 
 
-# --------------------------------------------------------------------------- one copy (SOP-DB-005 §VIII)
+# --------------------------------------------------------------------------- points on the drive (SOP-DB-005 §VIII)
+
+
+def points_root(cfg):
+    """The drive's backup folder. No point is ever written to this computer, so an absent drive refuses."""
+    if not drive_mounted(cfg["drive"]):
+        raise SystemExit(f"the backup drive {cfg['drive']} is not attached and unlocked; no backup is kept on this computer")
+    return cfg["drive"] / "cth-db-backups"
 
 
 def newest_stamp(folder):
@@ -130,13 +137,13 @@ def newest_stamp(folder):
     return ""
 
 
-def prerelease_folders():
-    return sorted(p for p in ROOT.glob("prerelease-*") if p.is_dir())
+def prerelease_folders(root):
+    return sorted(p for p in root.glob("prerelease-*") if p.is_dir())
 
 
-def drop_older_prerelease(stamp, out):
+def drop_older_prerelease(root, stamp, out):
     """Delete every pre-release point older than stamp; a folder left with no point goes too."""
-    for folder in prerelease_folders():
+    for folder in prerelease_folders(root):
         # A pre-release run in progress holds its folder's run.lock (cth_db_backup.py) and may have no point yet.
         with open(folder / "run.lock", "a") as fh:
             try:
@@ -165,36 +172,37 @@ def save_state(state_dir, change):
     os.replace(tmp, path)
 
 
-def adopt_identities(folder, state_dir):
-    """The destruction check compares production with the newest point's identities; make that the pre-release one.
+def watch_identities(folder, state_dir):
+    """Add a pre-release point's identities to those the destruction check compares with production.
 
-    Off the drive, so status reports DEGRADED until the next nightly point replaces it (SOP-DB-005 §IX).
+    One created after the scheduled point and destroyed after the release is then still noticed, and the
+    baseline that follows deletes both points.
     """
-    newest = json.loads((folder / "state.json").read_text())["newest_point"]
-    save_state(state_dir, lambda state: state.update(newest_point={**newest, "off_host": False}))
+    extra = json.loads((folder / "state.json").read_text())["newest_point"]["identities"]
+
+    def change(state):
+        if state.get("newest_point"):
+            ids = state["newest_point"]["identities"]
+            state["newest_point"]["identities"] = {
+                k: sorted({*ids.get(k, []), *extra.get(k, [])}) for k in {*ids, *extra}}
+
+    save_state(state_dir, change)
 
 
-def one_copy(remote, state_dir, out):
-    """Owner ruling 2026-11-25: one copy of one point exists, the newest verified one, whatever took it.
+def tidy_points(root, state_dir, out):
+    """Owner ruling 2026-12-26: the scheduled point is the backup; a pre-release point only covers its release.
 
-    A point on the drive is verified once its manifest is there. A pre-release point is verified once its restore
-    passed (restore.ok). The newest of them stays; everything else goes, including the tool's copy on this computer.
+    The newest scheduled point deletes every older pre-release point. A newer pre-release point stays beside it
+    until the next scheduled one, and never deletes it.
     """
-    drive = newest_stamp(remote)
-    pre, pre_folder = max(((newest_stamp(f / "points"), f) for f in prerelease_folders()
-                           if (f / "restore.ok").exists()), default=("", None))
-    if pre and pre > drive:
-        for name in os.listdir(remote):
-            if name.startswith("cth-db-"):
-                (remote / name).unlink()
-                out(f"deleted the drive's point {name}: pre-release point {pre} is newer")
-        adopt_identities(pre_folder, state_dir)
-    elif drive:
-        drop_older_prerelease(drive, out)
-    with contextlib.suppress(FileNotFoundError):
-        for name in os.listdir(state_dir / "points"):
-            if name.startswith("cth-db-"):
-                (state_dir / "points" / name).unlink()
+    drive = newest_stamp(root / "production")
+    if drive:
+        drop_older_prerelease(root, drive, out)
+    for folder in prerelease_folders(root):
+        if (folder / "restore.ok").exists() and newest_stamp(folder / "points") > drive:
+            watch_identities(folder, state_dir)
+    for leftover in (root / "incoming").glob("cth-db-*"):
+        leftover.unlink()
 
 
 # --------------------------------------------------------------------------- production and the verify database
@@ -276,7 +284,8 @@ def run(cmd, cfg):
     if cmd == "check" and time.localtime().tm_hour == NIGHTLY_HOUR:
         out("the nightly backup runs this hour; nothing done")
         return 0
-    remote = cfg["drive"] / "cth-db-backups" / "production"
+    root = cfg["drive"] / "cth-db-backups"
+    remote = root / "production"
     state_dir = BASE / "state"
     if not drive_mounted(cfg["drive"]):
         out(f"{cfg['drive']} is not mounted; nothing done")
@@ -284,6 +293,7 @@ def run(cmd, cfg):
             notify("Nightly backup skipped: the backup drive is not attached and unlocked.")
         return 0 if cmd in ("backup", "check") else 1
     remote.mkdir(parents=True, exist_ok=True)
+    (root / "incoming").mkdir(exist_ok=True)  # a check that finishes an earlier run lists it
 
     env = dict(os.environ)
     path = [cfg["pg_bin"]] if cfg["pg_bin"] else []
@@ -294,8 +304,9 @@ def run(cmd, cfg):
     os.environ.update(PATH=env["PATH"], **({"DOCKER_HOST": env["DOCKER_HOST"]} if "DOCKER_HOST" in env else {}))
     env.update(
         CTH_BACKUP_STATE_DIR=str(state_dir),
+        CTH_BACKUP_POINTS_DIR=str(root / "incoming"),  # the working copy is on the drive too, never on this computer
         CTH_BACKUP_REMOTE=str(remote),
-        # Owner ruling 2026-11-25 (SOP-DB-005 §VIII): one point; one_copy() removes the local copy after.
+        # Owner ruling 2026-11-25 (SOP-DB-005 §VIII): one scheduled point; tidy_points() removes the working copy after.
         CTH_BACKUP_KEEP_REMOTE="1",
         CTH_BACKUP_KEEP_LOCAL="1",
         CTH_BACKUP_AGE_RECIPIENTS_FILE=str(ROOT / "recipients.txt"),
@@ -336,7 +347,7 @@ def run(cmd, cfg):
             out("start")
             rc = run_tool([cmd], env)
     if rc == 0:
-        one_copy(remote, state_dir, out)
+        tidy_points(root, state_dir, out)
         out("done")
     return rc
 

@@ -2,7 +2,8 @@
 
 SOP-DB-005: the operator's computer (macOS or Linux) runs the runner nightly (`backup`) and hourly
 (`check`). It must do nothing while the backup drive is absent or the application is stopped for a release,
-and, owner ruling 2026-11-25, exactly one copy of the newest verified point may exist, whatever took it.
+and, owner ruling 2026-12-26, no point may be written to this computer: the scheduled point is the backup, and a
+pre-release point sits beside it on the drive only until the next scheduled one.
 
 The runner is loaded in-process with production, docker and the backup tool replaced, in a throwaway HOME.
 Nothing reaches a network or a database.
@@ -58,14 +59,16 @@ def env(tmp_path, monkeypatch):
         calls.append(("container", "removed"))
 
     def run_tool(args, env):
-        calls.append(("tool", args, env["CTH_BACKUP_REMOTE"], env["CTH_BACKUP_KEEP_REMOTE"], env["CTH_BACKUP_KEEP_LOCAL"]))
+        calls.append(("tool", args, env["CTH_BACKUP_REMOTE"], env["CTH_BACKUP_KEEP_REMOTE"], env["CTH_BACKUP_KEEP_LOCAL"],
+                      env["CTH_BACKUP_POINTS_DIR"]))
         return state["tool_rc"]
 
     monkeypatch.setattr(mod, "tunnel", tunnel)
     monkeypatch.setattr(mod, "verify_container", container)
     monkeypatch.setattr(mod, "run_tool", run_tool)
     remote = drive / "cth-db-backups" / "production"
-    return {"mod": mod, "calls": calls, "state": state, "root": root, "drive": drive, "remote": remote}
+    return {"mod": mod, "calls": calls, "state": state, "root": root, "drive": drive, "remote": remote,
+            "points": drive / "cth-db-backups"}
 
 
 def kinds(env):
@@ -86,7 +89,7 @@ def point(folder, stamp, *, verified_prerelease=False):
 def test_backup_runs_the_tool_against_the_drive_keeping_one_point(env):
     assert env["mod"].main(["backup"]) == 0
     tool = [c for c in env["calls"] if c[0] == "tool"][0]
-    assert tool[1:] == (["backup"], str(env["remote"]), "1", "1")
+    assert tool[1:] == (["backup"], str(env["remote"]), "1", "1", str(env["drive"] / "cth-db-backups" / "incoming"))
     assert env["calls"][-2:] == [("container", "removed"), ("tunnel", "closed")]
     assert "notify" not in kinds(env)
 
@@ -156,7 +159,7 @@ def test_tool_failure_fails_the_run_notifies_and_cleans_up(env):
 
 def test_a_failed_run_deletes_nothing(env):
     point(env["remote"], "20261126T031500Z")
-    older = env["root"] / "prerelease-2026-11-25"
+    older = env["points"] / "prerelease-2026-11-25"
     point(older, "20261125T200141Z", verified_prerelease=True)
     env["state"]["tool_rc"] = 1
     env["mod"].main(["backup"])
@@ -190,7 +193,7 @@ def test_another_run_holding_the_lock_means_this_check_exits(env):
 
 def test_a_verified_point_on_the_drive_deletes_older_prerelease_points(env):
     point(env["remote"], "20261126T031500Z")
-    older, newer, abandoned = (env["root"] / f"prerelease-{n}" for n in ("2026-11-25", "2026-11-27", "x"))
+    older, newer, abandoned = (env["points"] / f"prerelease-{n}" for n in ("2026-11-25", "2026-11-27", "x"))
     point(older, "20261125T200141Z", verified_prerelease=True)
     point(newer, "20261127T200000Z")
     abandoned.mkdir()
@@ -199,35 +202,37 @@ def test_a_verified_point_on_the_drive_deletes_older_prerelease_points(env):
     assert newer.exists()
 
 
-def test_a_newer_verified_prerelease_point_deletes_the_drive_point(env):
+def test_a_release_never_deletes_the_scheduled_point(env):
+    """Owner ruling 2026-12-26: the nightly is the main backup; a pre-release point only covers its release."""
     point(env["remote"], "20261125T031500Z")
-    release = env["root"] / "prerelease-2026-11-25"
+    release = env["points"] / "prerelease-2026-11-25"
     point(release, "20261125T200141Z", verified_prerelease=True)
     assert env["mod"].main(["check"]) == 0
-    assert list(env["remote"].iterdir()) == []
+    assert len(list(env["remote"].iterdir())) == 2
     assert release.exists()
+    point(env["remote"], "20261126T031500Z")  # the next nightly
+    assert env["mod"].main(["backup"]) == 0
+    assert not release.exists()
 
 
-def test_the_destruction_check_then_compares_against_the_prerelease_point(env):
+def test_the_destruction_check_also_watches_the_prerelease_points_identities(env):
     """Review on #1873: an identity created after the scheduled point and destroyed after the pre-release point
-    went unnoticed while the check still compared against the deleted scheduled point."""
+    must still be noticed. Those only in the scheduled point stay watched too."""
     state = env["root"] / "scheduled" / "state"
     state.mkdir()
-    (state / "state.json").write_text(json.dumps({"newest_point": {"stem": "old", "identities": {"seats": []}},
-                                                  "points": ["old"]}))
+    (state / "state.json").write_text(json.dumps({"newest_point": {"stem": "old", "off_host": True,
+                                                                   "identities": {"seats": [3]}}, "points": ["old"]}))
     point(env["remote"], "20261125T031500Z")
-    point(env["root"] / "prerelease-2026-11-25", "20261125T200141Z", verified_prerelease=True)
+    point(env["points"] / "prerelease-2026-11-25", "20261125T200141Z", verified_prerelease=True)
     assert env["mod"].main(["check"]) == 0
     saved = json.loads((state / "state.json").read_text())
-    assert saved["newest_point"]["identities"] == {"seats": [7]}
-    assert saved["newest_point"]["off_host"] is False
-    assert saved["points"] == ["old"]
+    assert saved["newest_point"] == {"stem": "old", "off_host": True, "identities": {"seats": [3, 7]}}
 
 
 def test_older_points_go_even_from_a_folder_with_a_newer_one(env):
     """Review on #1873: a folder holding a newer point kept its older ones."""
     point(env["remote"], "20261126T031500Z")
-    folder = env["root"] / "prerelease-2026-11-27"
+    folder = env["points"] / "prerelease-2026-11-27"
     point(folder, "20261125T200000Z")
     point(folder, "20261127T200000Z")
     assert env["mod"].main(["check"]) == 0
@@ -238,8 +243,8 @@ def test_older_points_go_even_from_a_folder_with_a_newer_one(env):
 def test_a_prerelease_run_in_progress_is_never_deleted(env):
     """Review on #1873: a scheduled run could delete the folder a pre-release dump was writing into."""
     point(env["remote"], "20261126T031500Z")
-    running = env["root"] / "prerelease-2026-11-27"
-    running.mkdir()
+    running = env["points"] / "prerelease-2026-11-27"
+    running.mkdir(parents=True)
     import fcntl
     with open(running / "run.lock", "w") as fh:
         fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -249,17 +254,22 @@ def test_a_prerelease_run_in_progress_is_never_deleted(env):
 
 def test_an_unverified_prerelease_point_deletes_nothing_on_the_drive(env):
     point(env["remote"], "20261125T031500Z")
-    point(env["root"] / "prerelease-2026-11-25", "20261125T200141Z")  # no restore.ok
+    point(env["points"] / "prerelease-2026-11-25", "20261125T200141Z")  # no restore.ok
     assert env["mod"].main(["check"]) == 0
     assert list(env["remote"].iterdir()) != []
 
 
-def test_this_computer_keeps_no_second_copy_of_the_drive_point(env):
-    point(env["remote"], "20261126T031500Z")
-    local = env["root"] / "scheduled" / "state" / "points"
-    point(local, "20261126T031500Z")
+def test_the_working_copy_is_on_the_drive_and_does_not_outlive_the_run(env, monkeypatch):
+    def run_tool(args, tool_env):
+        point(Path(tool_env["CTH_BACKUP_POINTS_DIR"]), "20261126T031500Z")
+        point(env["remote"], "20261126T031500Z")
+        return 0
+
+    monkeypatch.setattr(env["mod"], "run_tool", run_tool)
     assert env["mod"].main(["backup"]) == 0
-    assert list(local.iterdir()) == []
+    assert list((env["points"] / "incoming").iterdir()) == []
+    assert len(list(env["remote"].iterdir())) == 2
+    assert not [f for f in env["root"].rglob("*") if f.name.startswith("cth-db-")]
 
 
 def test_usage():

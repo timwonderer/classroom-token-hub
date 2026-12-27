@@ -73,7 +73,7 @@ def env():
     # a test using it to simulate the backup tool failing never gets past the prerequisite check at all.
     tool.write_text(
         '#!/bin/bash\n'
-        'echo "tool $*"\n'
+        '[[ "$*" == *cth_backup_scheduled* ]] || echo "tool $*"\n'
         'case "$*" in\n'
         f'  *cth_backup_scheduled*) exec {sys.executable} "$@" ;;  # the real point cleanup\n'
         '  *"backup --reason manual"*) exit "${FAKE_TOOL_FAILS:-0}" ;;\n'
@@ -82,8 +82,17 @@ def env():
     )
     tool.chmod(0o755)
 
+    drive = root / "d"
+    drive.mkdir()
+    # The script asks the real runner whether the drive is mounted; a temporary folder never is.
+    (stubs / "sitecustomize.py").write_text(
+        "import os\nreal = os.path.ismount\n"
+        "os.path.ismount = lambda p: 'FAKE_NO_DRIVE' not in os.environ if str(p) == os.environ.get('CTH_BACKUP_DRIVE') else real(p)\n")
+
     base = {
         "HOME": str(home),
+        "CTH_BACKUP_DRIVE": str(drive),
+        "PYTHONPATH": str(stubs),
         "PATH": f"{stubs}:/usr/bin:/bin:/usr/sbin:/sbin",
         "STUB_LOG": str(state / "calls.log"),
         "STUB_STATE": str(state),
@@ -94,7 +103,7 @@ def env():
         # regardless of what is installed on the host running the tests.
         "CTH_BACKUP_PG_BIN": str(stubs),
     }
-    yield {"root": root, "home": home, "state": state, "base": base}
+    yield {"root": root, "home": home, "state": state, "base": base, "points": drive / "cth-db-backups"}
     shutil.rmtree(root, ignore_errors=True)
 
 
@@ -150,7 +159,7 @@ def test_restore_closes_the_tunnel_and_deletes_the_identity(env):
     identity = env["home"] / "cth-backup" / "identity.txt"
     identity.write_text("AGE-SECRET-KEY-FAKE\n")
 
-    result = run(env, "restore", CTH_BACKUP_STATE_DIR=env["home"] / "cth-backup" / "empty-run")
+    result = run(env, "restore", CTH_BACKUP_STATE_DIR=env["points"] / "prerelease-empty")
     # No point in that state dir: restore exits early, which must still close the tunnel and delete the identity.
     assert result.returncode != 0
     assert not tunnel_open(env)
@@ -158,7 +167,7 @@ def test_restore_closes_the_tunnel_and_deletes_the_identity(env):
 
 
 def test_restore_closes_the_tunnel_after_a_successful_restore(env):
-    state_dir = env["home"] / "cth-backup" / "run"
+    state_dir = env["points"] / "prerelease-run"
     (state_dir / "points").mkdir(parents=True)
     assert run(env, "backup", CTH_BACKUP_STATE_DIR=state_dir).returncode == 0
     (state_dir / "points" / "cth-db-20261126T200000Z-manual.dump.age").write_text("x")
@@ -252,11 +261,11 @@ def _point(folder, stamp):
 def test_a_passing_restore_deletes_every_older_prerelease_point(env):
     """Owner ruling 2026-11-25 (SOP-DB-005 §VIII): a verified point invalidates every older one."""
     backups = env["home"] / "cth-backup"
-    current, older, newer, empty = (backups / f"prerelease-{n}" for n in ("2026-11-26", "2026-11-20", "2026-11-27", "x"))
+    current, older, newer, empty = (env["points"] / f"prerelease-{n}" for n in ("2026-11-26", "2026-11-20", "2026-11-27", "x"))
     _point(older, "20261120T200000Z")
     _point(newer, "20261127T200000Z")
-    empty.mkdir()
-    (backups / "prerelease-v2.2.1.sh").write_text("# a script, not a point\n")
+    empty.mkdir(parents=True)
+    (env["points"] / "prerelease-v2.2.1.sh").write_text("# a script, not a point\n")
     assert run(env, "backup", CTH_BACKUP_STATE_DIR=current).returncode == 0
     _point(current, "20261126T200000Z")
     (backups / "identity.txt").write_text("AGE-SECRET-KEY-FAKE\n")
@@ -266,13 +275,13 @@ def test_a_passing_restore_deletes_every_older_prerelease_point(env):
     assert result.returncode == 0, result.stdout + result.stderr
     assert current.exists() and newer.exists()
     assert not older.exists() and not empty.exists()
-    assert (backups / "prerelease-v2.2.1.sh").exists()
+    assert (env["points"] / "prerelease-v2.2.1.sh").exists()
 
 
 def test_a_passing_restore_deletes_an_older_point_in_its_own_folder(env):
     """Review on #1873: two releases on one UTC day share a folder, and the tool keeps two points in it."""
     backups = env["home"] / "cth-backup"
-    current = backups / "prerelease-2026-11-26"
+    current = env["points"] / "prerelease-2026-11-26"
     assert run(env, "backup", CTH_BACKUP_STATE_DIR=current).returncode == 0
     _point(current, "20261126T090000Z")
     _point(current, "20261126T200000Z")
@@ -288,7 +297,7 @@ def test_a_passing_restore_deletes_an_older_point_in_its_own_folder(env):
 def test_a_passing_restore_deletes_older_points_beside_a_newer_one(env):
     """Review on #1873: another folder holding a newer point kept its older ones."""
     backups = env["home"] / "cth-backup"
-    current, other = backups / "prerelease-2026-11-26", backups / "prerelease-2026-11-27"
+    current, other = env["points"] / "prerelease-2026-11-26", env["points"] / "prerelease-2026-11-27"
     _point(other, "20261125T200000Z")
     _point(other, "20261127T200000Z")
     assert run(env, "backup", CTH_BACKUP_STATE_DIR=current).returncode == 0
@@ -304,7 +313,7 @@ def test_the_point_restored_is_the_boundary_not_the_newest_name(env):
     """Review on #1873: `latest` picks by mtime, so the newest name may not be the point that passed."""
     import os
     backups = env["home"] / "cth-backup"
-    current = backups / "prerelease-2026-11-26"
+    current = env["points"] / "prerelease-2026-11-26"
     assert run(env, "backup", CTH_BACKUP_STATE_DIR=current).returncode == 0
     _point(current, "20261126T090000Z")
     _point(current, "20261126T200000Z")
@@ -320,7 +329,7 @@ def test_a_passing_restore_never_deletes_a_folder_whose_run_is_in_progress(env):
     """Review on #1873: the older folder's run.lock is held by a pre-release run still writing into it."""
     import fcntl
     backups = env["home"] / "cth-backup"
-    current, running = backups / "prerelease-2026-11-26", backups / "prerelease-2026-11-20"
+    current, running = env["points"] / "prerelease-2026-11-26", env["points"] / "prerelease-2026-11-20"
     running.mkdir(parents=True)
     assert run(env, "backup", CTH_BACKUP_STATE_DIR=current).returncode == 0
     _point(current, "20261126T200000Z")
@@ -333,7 +342,7 @@ def test_a_passing_restore_never_deletes_a_folder_whose_run_is_in_progress(env):
 
 def test_a_failed_restore_deletes_no_older_point(env):
     backups = env["home"] / "cth-backup"
-    current, older = backups / "prerelease-2026-11-26", backups / "prerelease-2026-11-20"
+    current, older = env["points"] / "prerelease-2026-11-26", env["points"] / "prerelease-2026-11-20"
     _point(older, "20261120T200000Z")
     _point(current, "20261126T200000Z")
 
@@ -347,7 +356,7 @@ def test_restore_accepts_an_identity_that_is_one_of_several_recipients(env):
     """recipients.txt holds several recipients: the owner's key and a YubiKey (SOP-DB-005 D6)."""
     backups = env["home"] / "cth-backup"
     (backups / "recipients.txt").write_text("age1yubikey1one\nage1fake\nage1yubikey1two\n")
-    current = backups / "prerelease-2026-11-26"
+    current = env["points"] / "prerelease-2026-11-26"
     _point(current, "20261126T200000Z")
     (backups / "identity.txt").write_text("AGE-SECRET-KEY-FAKE\n")
 
@@ -356,7 +365,7 @@ def test_restore_accepts_an_identity_that_is_one_of_several_recipients(env):
 
 def test_restore_refuses_an_identity_that_is_no_recipient(env):
     backups = env["home"] / "cth-backup"
-    current = backups / "prerelease-2026-11-26"
+    current = env["points"] / "prerelease-2026-11-26"
     _point(current, "20261126T200000Z")
     (backups / "identity.txt").write_text("AGE-SECRET-KEY-FAKE\n")
 
@@ -364,3 +373,26 @@ def test_restore_refuses_an_identity_that_is_no_recipient(env):
 
     assert result.returncode != 0
     assert "not one of the keys" in result.stdout
+
+
+def test_no_drive_means_no_backup_and_production_is_never_touched(env):
+    """Owner ruling 2026-12-26: points go to the drive only, never to this computer."""
+    result = run(env, "backup", FAKE_NO_DRIVE=1)
+    assert result.returncode != 0
+    assert "not attached" in result.stderr
+    assert ssh_calls(env) == []
+
+
+def test_a_folder_on_this_computer_is_refused(env):
+    for folder in (env["home"] / "cth-backup" / "prerelease-2026-12-26",
+                   f"{env['points']}/prerelease-x/../../../h/cth-backup"):
+        result = run(env, "backup", CTH_BACKUP_STATE_DIR=folder)
+        assert result.returncode != 0 and "CTH_BACKUP_STATE_DIR must" in result.stdout
+    assert ssh_calls(env) == []
+
+
+def test_restore_without_the_drive_still_deletes_the_identity(env):
+    identity = env["home"] / "cth-backup" / "identity.txt"
+    identity.write_text("AGE-SECRET-KEY-FAKE\n")
+    assert run(env, "restore", FAKE_NO_DRIVE=1).returncode != 0
+    assert not identity.exists()

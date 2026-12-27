@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DEP-002 | 1.32 | 2026-12-22 | 1.31 | Normative |
+| SOP-DEP-002 | 1.33 | 2026-12-26 | 1.32 | Normative |
 
 ## I. Purpose
 
@@ -167,8 +167,9 @@ advisory and are recorded as such, never as the independent verifier.
 **In the window**
 
 4. **Restrict access** with Cloudflare Access (§VI gate verification).
-5. **Backup.** `bash infra/db-backup/prerelease.sh backup` stops the application, takes one point into
-   `~/cth-backup/prerelease-<UTC date>/` and verifies it. The source URL comes from `~/cth-backup/source_url`; no
+5. **Backup.** With the backup drive attached and unlocked, `bash infra/db-backup/prerelease.sh backup` stops the
+   application, takes one point into the drive's `cth-db-backups/prerelease-<UTC date>/` and verifies it. Without the
+   drive it refuses before touching production. The source URL comes from `~/cth-backup/source_url`; no
    one types a credential. The application stays stopped until the release workflow restarts it.
 6. **Point against live.** `bash infra/db-backup/prerelease.sh counts` must report `manifest == live`.
 7. **Restore check.** The owner copies the `age` key to the clipboard and runs
@@ -488,6 +489,9 @@ Record:
 > **v1.11 (2026-10-14), documentation modernization.** §VIII and §X's verification checklist cited verification routes by `join_code`: `/admin/export-students?join_code=<owned-join-code>` and `POST /student/switch-class/<join_code>`. Checked against the live routes — `/admin/export-students` takes no query parameter at all (the class comes from the admin's session/sidebar context via `_resolve_admin_class_context`), and `/student/switch-class/<class_id>` takes `class_id` as its path parameter, not `join_code`. Corrected both to match, bringing this document in line with `SOP-DEP-001` §XI, which already states the canonical route takes `class_id` and that `join_code` there is the retired alias form.
 
 Revisions to this document require incrementing the version number, updating the Effective Date, and populating the Supersedes field. Subordinate to CORE changes.
+
+**Version 1.33 (2026-12-26):** §VII.A step 5: the pre-release point is written to the backup drive, never to the operator's
+computer (SOP-DB-005 1.3; owner ruling 2026-12-26).
 
 **Version 1.32 (2026-12-22):** §VI: `guarded-ci.sh` also accepts the login notice with levels
 (`login-page-notice.yml`, DOM-OPS-001 §Login Page Notice) beside the previous one, until the previous one is
