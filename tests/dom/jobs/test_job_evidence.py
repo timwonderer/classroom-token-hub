@@ -337,7 +337,7 @@ def test_evidence_for_a_surviving_row_is_reported(jobs, table):
 
 def test_a_command_cannot_commit_evidence_for_a_row_it_kept(jobs):
     with pytest.raises(InvariantViolation):
-        job_evidence.confirm_seat_destruction([jobs.done])
+        job_evidence.confirm_seat_destruction(jobs.class_id, [jobs.done])
     with pytest.raises(InvariantViolation):
         job_evidence.confirm_class_destruction(jobs.class_id)
 
