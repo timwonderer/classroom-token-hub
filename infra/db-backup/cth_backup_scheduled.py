@@ -198,11 +198,13 @@ def tidy_points(root, state_dir, out):
     drive = newest_stamp(root / "production")
     if drive:
         drop_older_prerelease(root, drive, out)
-    for folder in prerelease_folders(root):
+        drop_older_prerelease(ROOT, drive, out)  # left on this computer by versions before 2026-12-26
+    for folder in prerelease_folders(root) + prerelease_folders(ROOT):
         if (folder / "restore.ok").exists() and newest_stamp(folder / "points") > drive:
             watch_identities(folder, state_dir)
-    for leftover in (root / "incoming").glob("cth-db-*"):
-        leftover.unlink()
+    for working in (root / "incoming", state_dir / "points"):  # the second: this computer, before 2026-12-26
+        for leftover in working.glob("cth-db-*"):
+            leftover.unlink()
 
 
 # --------------------------------------------------------------------------- production and the verify database

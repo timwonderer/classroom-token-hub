@@ -575,7 +575,7 @@ def apply_retention(cfg, state):
 
 def audit_remote(cfg):
     """Re-hash every retained off-host point against its manifest."""
-    with tempfile.TemporaryDirectory(dir=cfg.state_dir) as tmp:
+    with tempfile.TemporaryDirectory(dir=cfg.points_dir) as tmp:  # manifests stay where points may be written
         for stem, p in sorted(points_from_names(remote_names(cfg)).items()):
             mname = f"{stem}.manifest.json"
             aname = f"{stem}.dump.age"

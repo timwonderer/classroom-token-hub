@@ -73,7 +73,7 @@ def env():
     # a test using it to simulate the backup tool failing never gets past the prerequisite check at all.
     tool.write_text(
         '#!/bin/bash\n'
-        '[[ "$*" == *cth_backup_scheduled* ]] || echo "tool $*"\n'
+        '[[ "$*" == *cth_backup_scheduled* ]] || echo "tool $* points=${CTH_BACKUP_POINTS_DIR:-unset}"\n'
         'case "$*" in\n'
         f'  *cth_backup_scheduled*) exec {sys.executable} "$@" ;;  # the real point cleanup\n'
         '  *"backup --reason manual"*) exit "${FAKE_TOOL_FAILS:-0}" ;;\n'
@@ -389,6 +389,13 @@ def test_a_folder_on_this_computer_is_refused(env):
         result = run(env, "backup", CTH_BACKUP_STATE_DIR=folder)
         assert result.returncode != 0 and "CTH_BACKUP_STATE_DIR must" in result.stdout
     assert ssh_calls(env) == []
+
+
+def test_an_exported_points_dir_cannot_move_the_point_off_the_drive(env):
+    """Review on #2040: the tool prefers CTH_BACKUP_POINTS_DIR to the checked CTH_BACKUP_STATE_DIR."""
+    result = run(env, "backup", CTH_BACKUP_POINTS_DIR=env["home"] / "cth-backup" / "points")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "backup --reason manual points=unset" in result.stdout
 
 
 def test_restore_without_the_drive_still_deletes_the_identity(env):

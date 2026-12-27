@@ -24,7 +24,7 @@ export PATH="${CTH_BACKUP_PG_BIN:-/opt/homebrew/opt/postgresql@14/bin}:$PATH"   
 export CTH_BACKUP_SOURCE_URL="$(cat ~/cth-backup/source_url)"
 export CTH_BACKUP_VERIFY_URL='postgresql://postgres:verify@127.0.0.1:55432/cth_backup_verify'
 export CTH_BACKUP_AGE_RECIPIENTS_FILE=~/cth-backup/recipients.txt
-unset CTH_BACKUP_REMOTE
+unset CTH_BACKUP_REMOTE CTH_BACKUP_POINTS_DIR   # points go under CTH_BACKUP_STATE_DIR, which use_drive checks
 PY=~/cth-backup-venv/bin/python
 TOOL="$(cd "$(dirname "$0")" && pwd)/cth_db_backup.py"
 REDACT='s#postgresql://[^ ]*@#postgresql://[redacted]@#g'

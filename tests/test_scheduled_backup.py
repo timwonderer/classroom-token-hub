@@ -272,6 +272,41 @@ def test_the_working_copy_is_on_the_drive_and_does_not_outlive_the_run(env, monk
     assert not [f for f in env["root"].rglob("*") if f.name.startswith("cth-db-")]
 
 
+def test_points_an_earlier_version_left_on_this_computer_are_deleted(env):
+    """Review on #2040: after the move to the drive nothing cleaned up the old folders on the computer."""
+    old, newer = env["root"] / "prerelease-2026-11-25", env["root"] / "prerelease-2026-11-27"
+    point(old, "20261125T200141Z", verified_prerelease=True)
+    point(newer, "20261127T200000Z", verified_prerelease=True)
+    leftover = env["root"] / "scheduled" / "state" / "points"
+    point(leftover, "20261125T031500Z")
+    point(env["remote"], "20261126T031500Z")
+    assert env["mod"].main(["check"]) == 0
+    assert not old.exists() and newer.exists()
+    assert list(leftover.iterdir()) == []
+
+
+def test_the_audit_copies_manifests_only_where_points_may_be_written(tmp_path, monkeypatch):
+    """Review on #2040: the audit copied each manifest into the state directory on the computer."""
+    spec = importlib.util.spec_from_file_location("cth_db_backup_audit", RUNNER.with_name("cth_db_backup.py"))
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    points = tmp_path / "drive"
+    points.mkdir()
+    cfg = tool.Config({"CTH_BACKUP_STATE_DIR": str(tmp_path / "computer"), "CTH_BACKUP_POINTS_DIR": str(points),
+                       "CTH_BACKUP_REMOTE": "remote"})
+    stem, copied = "cth-db-20261126T031500Z-scheduled", []
+
+    def rclone(cfg, verb, src, dst):
+        copied.append(Path(dst))
+        Path(dst).write_text(json.dumps({"artifact_sha256": "abc"}))
+
+    monkeypatch.setattr(tool, "remote_names", lambda cfg: [f"{stem}.dump.age", f"{stem}.manifest.json"])
+    monkeypatch.setattr(tool, "remote_sha256", lambda cfg, name: "abc")
+    monkeypatch.setattr(tool, "rclone", rclone)
+    tool.audit_remote(cfg)
+    assert copied and all(points in p.parents for p in copied)
+
+
 def test_usage():
     import subprocess, sys
     proc = subprocess.run([sys.executable, str(RUNNER), "bogus"], capture_output=True, text=True)
