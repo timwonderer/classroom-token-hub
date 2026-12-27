@@ -307,7 +307,7 @@ def test_only_this_seats_acceptances_in_this_period_use_its_allowance(open_room,
     def used(context, at):
         return allowance_position(context, at).used_cents
 
-    assert used(room.context(room.seats[0]), room.at(5)) == 1700  # a rejection gives nothing back
+    assert used(room.context(room.seats[0]), room.at(10)) == 1700  # a rejection gives nothing back
     assert used(room.context(room.seats[0]), room.at(11)) == 1000
     assert used(room.context(room.seats[1]), room.at(5)) == 1000
     assert used(replace(room.context(room.seats[0]), class_id=other.class_id), room.at(5)) == 0
