@@ -43,11 +43,6 @@ and this project follows semantic versioning principles.
   amount is recommended no cooldown. It also states that the guidance is advisory and that a
   percentage allowance needs an established CWI.
 
-  **Contract rules for v2 Jobs.** `app/services/jobs/` derives a contract's state, the actions
-  that state admits, the money each outcome owes, posting cycles and the acceptance rules Jobs
-  answers (`DOM-JOB-001` §VI–§VIII). The rules refuse rows from outside the established context,
-  read neither the database nor the clock, and grant no permission. Nothing calls them yet.
-
 - <!-- notes: internal -->
 
   **Queries for v2 Jobs.** Class-scoped reads of posting cycles, spots, allowance, acceptance
@@ -93,8 +88,6 @@ and this project follows semantic versioning principles.
   Before the first payday, the pay period shown with the class weekly income started in the
   future. It now contains today and never runs past the date a new payroll setting takes
   effect (`DOM-JOB-001` §VII.2). Paydays and pay amounts do not change.
-
-- <!-- notes: fixed -->
 
   Enforce the Store-only reversal rule at the Ledger boundary for Support
   tickets and remove the obsolete student bug-reward promise.
