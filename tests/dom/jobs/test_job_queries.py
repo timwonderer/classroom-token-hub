@@ -470,6 +470,16 @@ def test_a_posting_without_a_deposit_is_affordable_below_zero(ready):
     assert _check(ready, ready.posting(deposit_cents=100)).blocked_by == Gate.DEPOSIT_AFFORDABLE
 
 
+def test_each_deposit_is_judged_as_if_accepted_alone(ready):
+    """The first Seat holds $20.00: either $15.00 deposit fits, though not both."""
+    postings = [ready.posting(payout_cents=5000, deposit_cents=cents) for cents in (0, 1500, 1500, 2000, 2001)]
+    checks = acceptance_checks(
+        ready.context(ready.seats[0]), [p.posting_family_id for p in postings], ready.at(12),
+        no_release_acknowledged=False)
+    assert [checks[p.posting_family_id].gates[Gate.DEPOSIT_AFFORDABLE] for p in postings] == [
+        True, True, True, True, False]
+
+
 # --- purity and cost -----------------------------------------------------------
 
 @contextmanager
@@ -506,7 +516,7 @@ def test_INV_ARC_007__a_read_only_selects_and_costs_the_same_for_a_longer_list(r
     families, ids = [], []
 
     def add():
-        posting = ready.posting()
+        posting = ready.posting(deposit_cents=100 * (len(families) + 1))  # a different deposit each time
         contract = ready.contract(posting, ready.seats[0], ready.at(5))
         ready.event(contract, 1, "SUBMITTED", ready.at(6), text="Done.")
         ready.event(contract, 2, "RETURNED", ready.at(7), text="Again.")

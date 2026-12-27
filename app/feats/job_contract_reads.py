@@ -51,7 +51,7 @@ from app.services.jobs.queries import (
     seat_contracts,
     spots_used,
 )
-from app.services.ledger_resolution_service import build_intended_ledger_plan, resolve_intended_ledger_plan
+from app.services.ledger_resolution_service import build_intended_ledger_plan, resolve_alternative_ledger_plans
 from app.services.payroll.schedule import pay_period_containing
 from app.utils.canonical_temporal_resolver import CLASS_LEVEL_EVALUATION, canonical_temporal_resolver
 
@@ -256,11 +256,8 @@ def acceptance_checks(context, posting_family_ids, at, *, no_release_acknowledge
         get_class_feature(class_id, "jobs", at) is not None and allowance.status != AllowanceStatus.NOT_CHOSEN
     )
     seat_claimed = bool(_claimed_seat_ids(class_id, [seat_id]))
-    # The Ledger resolution reads balances on each call, so ask once per amount.
-    affordable = {
-        cents: _deposit_affordable(class_id, seat_id, cents, at)
-        for cents in {cycle.posting.deposit_cents for cycle in cycles.values()}
-    }
+    affordable = _affordable_deposits(
+        class_id, seat_id, {cycle.posting.deposit_cents for cycle in cycles.values()}, at)
     checks = {}
     for family_id, cycle in cycles.items():
         posting = cycle.posting
@@ -291,15 +288,18 @@ def acceptance_checks(context, posting_family_ids, at, *, no_release_acknowledge
     return checks
 
 
-def _deposit_affordable(class_id, seat_id, deposit_cents, at) -> bool:
+def _affordable_deposits(class_id, seat_id, amounts, at) -> dict[int, bool]:
     """§X.2: the Ledger's own funding rule must leave checking at zero or above."""
-    if not deposit_cents:
-        return True
-    return resolve_intended_ledger_plan(
-        plan=build_intended_ledger_plan(
-            seat_id=seat_id, class_id=class_id, debit_amount=Decimal(deposit_cents) / 100,
-            description="Job deposit", transaction_type="job_deposit",
-            actor_seat_id=seat_id, target_seat_id=seat_id, mechanism="self",
-        ),
-        banking_directive=get_banking_directive(class_id, at),
-    ).checking_after >= 0
+    charged = sorted(amounts - {0})
+    affordable = {0: True}
+    if charged:
+        resolved = resolve_alternative_ledger_plans(
+            plans=[build_intended_ledger_plan(
+                seat_id=seat_id, class_id=class_id, debit_amount=Decimal(cents) / 100,
+                description="Job deposit", transaction_type="job_deposit",
+                actor_seat_id=seat_id, target_seat_id=seat_id, mechanism="self",
+            ) for cents in charged],
+            banking_directive=get_banking_directive(class_id, at),
+        )
+        affordable.update((cents, plan.checking_after >= 0) for cents, plan in zip(charged, resolved))
+    return affordable
