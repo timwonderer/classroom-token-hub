@@ -43,6 +43,8 @@ and this project follows semantic versioning principles.
   pre-release backups no longer touch the operator's computer, and `prerelease.sh` refuses before stopping production
   when the drive is absent. A release no longer deletes the nightly backup: its own backup sits beside the nightly
   and is removed by the next verified scheduled one.
+  A scheduled job that has lost its connection to Colima restarts it once, only after a completed listing shows no
+  container running; a listing that fails is never read as none.
 
 - <!-- notes: internal -->
 

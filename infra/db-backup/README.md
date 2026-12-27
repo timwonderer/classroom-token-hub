@@ -155,6 +155,11 @@ every run) and state directory, so it never touches what `prerelease.sh` owns. I
 runs (`caffeinate` on macOS, `systemd-inhibit` on Linux), and posts a desktop notification on any failure where the
 platform has one (`osascript`, `notify-send`).
 
+Colima can keep running after the computer's connection to it is lost (the login session ended, or a firewall's network
+filter started). The job then restarts Colima once and tries again, but only after a completed listing, made inside
+Colima, shows no container running. If any container is running, or the listing fails, it restarts nothing and the run
+fails: run `colima restart` once nothing in it is needed.
+
 | Platform | Scheduler | Drive mounts at | Logs |
 |---|---|---|---|
 | macOS | launchd, [`macos/`](macos/) | `/Volumes/CTH-DR` | `~/Library/Logs/cth-db-backup/` |

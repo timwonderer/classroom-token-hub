@@ -14,6 +14,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -351,3 +352,69 @@ def test_a_port_already_in_use_is_never_taken_for_production(tmp_path, monkeypat
         with pytest.raises(RuntimeError, match="already in use"):
             with mod.tunnel({"tunnel_port": other.getsockname()[1], "ssh_host": "nowhere"}):
                 pass
+
+
+@pytest.fixture
+def colima(monkeypatch):
+    """Colima running, with this computer's connection to it lost until it is restarted."""
+    mod = _load()
+    vm = {"connected": False, "ports": True, "run_rc": 0, "listing": (0, "LISTED\n"), "commands": []}
+
+    def run(args, **kwargs):
+        vm["commands"].append(args[:2])
+        rc, stdout = 0, ""
+        if args[:2] == ["colima", "ssh"]:
+            if vm["listing"] == "timeout":
+                raise subprocess.TimeoutExpired(args, 60)
+            rc, stdout = vm["listing"]
+        elif args[:2] == ["colima", "restart"]:
+            vm["connected"] = vm["ports"] = True
+        elif args[0] == "docker":
+            rc = 0 if vm["connected"] else 1
+            if args[1] == "run" and vm["connected"]:
+                rc = vm["run_rc"]
+        elif args[0] == "pg_isready":
+            rc = 0 if vm["ports"] else 2
+        if rc and kwargs.get("check"):
+            raise subprocess.CalledProcessError(rc, args)
+        return subprocess.CompletedProcess(args, rc, stdout, "")
+
+    monkeypatch.setattr(mod.subprocess, "run", run)
+    monkeypatch.setattr(mod.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(mod.time, "sleep", lambda seconds: None)
+    vm["start"] = lambda: mod.verify_container({"verify_port": 1}, ["db"]).__enter__()
+    vm["restarts"] = lambda: vm["commands"].count(["colima", "restart"])
+    return vm
+
+
+@pytest.mark.parametrize("lost", ["docker", "port"])
+def test_a_lost_connection_restarts_an_idle_colima_once(colima, lost):
+    if lost == "port":  # Docker answers but the container's port is not forwarded (2026-12-26)
+        colima.update(connected=True, ports=False)
+    assert colima["start"]().startswith("postgresql://")
+    assert colima["restarts"]() == 1
+
+
+@pytest.mark.parametrize("listing", [
+    (1, ""), (255, ""), (0, ""), (0, "\n"), (1, "LISTED\n"), (0, "LISTED\ntruncated"), (0, "abc123\n"), "timeout",
+], ids=repr)
+def test_containers_that_could_not_be_listed_are_not_zero_containers(colima, listing):
+    """Owner ruling 2026-12-27: failing to list the running containers never permits a restart."""
+    colima["listing"] = listing
+    with pytest.raises(RuntimeError, match="could not be listed"):
+        colima["start"]()
+    assert colima["restarts"]() == 0
+
+
+def test_a_running_container_stops_the_restart(colima):
+    colima["listing"] = (0, "abc123\ndef456\nLISTED\n")
+    with pytest.raises(RuntimeError, match="2 container"):
+        colima["start"]()
+    assert colima["restarts"]() == 0
+
+
+def test_a_container_docker_refuses_is_not_a_lost_connection(colima):
+    colima.update(connected=True, run_rc=125)
+    with pytest.raises(subprocess.CalledProcessError):
+        colima["start"]()
+    assert colima["restarts"]() == 0

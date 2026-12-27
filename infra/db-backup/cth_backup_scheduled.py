@@ -244,23 +244,61 @@ def app_active(cfg):
                            f"systemctl is-active --quiet {cfg['service']}"]).returncode == 0
 
 
+def docker_answers():
+    return subprocess.run(["docker", "info"], capture_output=True).returncode == 0
+
+
+def restart_idle_colima():
+    """Restart Colima, only once a completed listing proves that nothing else is running in it.
+
+    Colima can keep running after this computer's connection to it is lost, and only a restart brings that back.
+    The listing is made inside the virtual machine because Docker cannot be reached from here. A listing that fails
+    or is cut short is not an empty one, so it must exit 0 and end with the marker (owner ruling 2026-12-27).
+    """
+    listing = (f"sudo docker rm -f {CONTAINER} >/dev/null 2>&1; "  # this job's own container, thrown away anyway
+               "sudo docker ps --quiet && echo LISTED")
+    try:
+        done = subprocess.run(["colima", "ssh", "--", "sh", "-c", listing], capture_output=True, text=True, timeout=60)
+        lines = done.stdout.split()
+        listed = done.returncode == 0 and lines[-1:] == ["LISTED"]
+    except subprocess.TimeoutExpired:
+        listed = False
+    if not listed:
+        raise RuntimeError("lost the connection to Colima; not restarted: its running containers could not be listed")
+    if len(lines) > 1:
+        raise RuntimeError(f"lost the connection to Colima; not restarted: {len(lines) - 1} container(s) running in it")
+    log("colima", "connection lost and no container running; restarting")
+    subprocess.run(["colima", "restart"], check=True, capture_output=True, timeout=300)
+
+
+def start_container(cfg):
+    subprocess.run(["docker", "rm", "-f", CONTAINER], capture_output=True)
+    subprocess.run(["docker", "run", "--rm", "-d", "--name", CONTAINER, "-e", "POSTGRES_PASSWORD=verify",
+                    "-p", f"127.0.0.1:{cfg['verify_port']}:5432", "--tmpfs", "/var/lib/postgresql/data",
+                    "postgres:14"], check=True, capture_output=True)
+    ready = ["pg_isready", "-h", "127.0.0.1", "-p", str(cfg["verify_port"]), "-U", "postgres"]
+    for _ in range(30):
+        if subprocess.run(ready, capture_output=True).returncode == 0:
+            return
+        time.sleep(1)
+    raise RuntimeError("verify container did not become ready")
+
+
 @contextlib.contextmanager
 def verify_container(cfg, databases):
     """A throwaway PostgreSQL 14 with its data on tmpfs: removing it erases the plaintext it held."""
-    if subprocess.run(["docker", "info"], capture_output=True).returncode != 0 and shutil.which("colima"):
+    colima = shutil.which("colima")
+    if colima and not docker_answers():
         subprocess.run(["colima", "start"], capture_output=True)  # shortcut: leaves colima running afterwards
-    subprocess.run(["docker", "rm", "-f", CONTAINER], capture_output=True)
     try:
-        subprocess.run(["docker", "run", "--rm", "-d", "--name", CONTAINER, "-e", "POSTGRES_PASSWORD=verify",
-                        "-p", f"127.0.0.1:{cfg['verify_port']}:5432", "--tmpfs", "/var/lib/postgresql/data",
-                        "postgres:14"], check=True, capture_output=True)
-        ready = ["pg_isready", "-h", "127.0.0.1", "-p", str(cfg["verify_port"]), "-U", "postgres"]
-        for _ in range(30):
-            if subprocess.run(ready, capture_output=True).returncode == 0:
-                break
-            time.sleep(1)
-        else:
-            raise RuntimeError("verify container did not become ready")
+        try:
+            start_container(cfg)
+        except (subprocess.CalledProcessError, RuntimeError) as exc:
+            # Docker refusing the container while it answers is not a lost connection; a restart would not help.
+            if not colima or (isinstance(exc, subprocess.CalledProcessError) and docker_answers()):
+                raise
+            restart_idle_colima()
+            start_container(cfg)
         for name in databases:
             subprocess.run(["docker", "exec", CONTAINER, "createdb", "-U", "postgres", name], check=True)
         yield f"postgresql://postgres:verify@127.0.0.1:{cfg['verify_port']}"
