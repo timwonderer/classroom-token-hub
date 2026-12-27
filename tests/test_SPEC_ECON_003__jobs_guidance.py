@@ -52,16 +52,16 @@ def _cooldown(payout, mode, job_type="PART_TIME", cwi=CWI, is_repeating=True):
     )
 
 
-# Part-Time at CWI $300: p = payout / 300. Each mode's (1 - r) splits into four
+# Part-Time at CWI $300: the gap from the recommended payout to $300 splits into four
 # equal steps, and a payout exactly on a step belongs to the lower cooldown.
 @pytest.mark.parametrize("mode,payout,expected", [
     ("tight", "1.00", 0),
-    ("tight", "210.00", 0),         # p = r
-    ("tight", "210.01", 1),         # just above r
+    ("tight", "210.00", 0),         # the recommendation
+    ("tight", "210.01", 1),         # one cent above it
     ("tight", "232.50", 1),
     ("tight", "232.51", 2),
-    ("tight", "300.00", 4),         # p = 1
-    ("tight", "3000.00", 4),        # p > 1
+    ("tight", "300.00", 4),         # the full reference
+    ("tight", "3000.00", 4),        # far above it
     ("default", "150.00", 0),
     ("default", "150.01", 1),
     ("default", "187.50", 1),
@@ -85,10 +85,39 @@ def test_cooldown_steps(mode, payout, expected):
 
 @pytest.mark.parametrize("job_type,on_step", [("SIDE_GIG", "17.50"), ("SPECIAL_PROJECT", "525.00")])
 def test_cooldown_normalizes_the_payout_to_a_week(job_type, on_step):
-    # Default mode's third step ends at p = 0.875: $122.50 a week at CWI $140.
+    # Default mode's third step ends at 0.875 of CWI: $122.50 a week at CWI $140.
     cwi = Decimal("140")
     assert _cooldown(on_step, "default", job_type, cwi) == 3
     assert _cooldown(Decimal(on_step) + Decimal("0.01"), "default", job_type, cwi) == 4
+
+
+@pytest.mark.parametrize("mode,job_type,cwi,recommended", [
+    ("default", "SIDE_GIG", "300", "21.43"),            # 21.4285... rounds up
+    ("comfortable", "SPECIAL_PROJECT", "300", "385.71"),  # 385.7142... rounds down
+    ("default", "PART_TIME", "300.01", "150.01"),       # 150.005 rounds half up
+])
+def test_cooldown_is_measured_from_the_rounded_recommendation(mode, job_type, cwi, recommended):
+    cwi, cent = Decimal(cwi), Decimal("0.01")
+    reference = recommended_job_payout(cwi=cwi, mode=mode, job_type=job_type)
+    assert str(reference) == recommended
+    assert [_cooldown(reference + step, mode, job_type, cwi) for step in (-cent, 0, cent)] == [0, 0, 1]
+
+
+@pytest.mark.parametrize("payout,expected", [
+    # Side Gig, default, CWI $200: full reference $28.5714..., recommended $14.2857... = $14.29.
+    # From $14.29 the steps end at 17.8603..., 21.4307... and 25.0010... Measured from the
+    # unrounded reference, 17.86 and 21.43 would each be one cycle more.
+    ("17.86", 1), ("17.87", 2), ("21.43", 2), ("21.44", 3), ("25.00", 3), ("25.01", 4),
+    ("28.57", 4), ("28.58", 4),
+])
+def test_cooldown_steps_after_rounding(payout, expected):
+    assert _cooldown(payout, "default", "SIDE_GIG", Decimal("200")) == expected
+
+
+def test_cooldown_when_rounding_reaches_the_full_reference():
+    # CWI $0.07: a full day is $0.01, and 70% of it also rounds to $0.01.
+    assert _cooldown("0.01", "tight", "SIDE_GIG", Decimal("0.07")) == 0
+    assert _cooldown("0.02", "tight", "SIDE_GIG", Decimal("0.07")) == 4
 
 
 def test_one_time_posting_has_no_cooldown():

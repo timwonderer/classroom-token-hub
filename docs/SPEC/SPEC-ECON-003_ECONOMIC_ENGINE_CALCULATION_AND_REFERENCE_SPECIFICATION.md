@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-ECON-003    | 2.7 | 2026-12-26 | 2.6 |       Normative |
+| SPEC-ECON-003    | 2.8 | 2026-12-26 | 2.7 |       Normative |
 
 ---
 
@@ -858,7 +858,7 @@ payout, and MUST route the teacher to Insurance Management.
 #### 4.10.1 Payout reference
 
 ```text
-recommended_payout = CWI × mode_reference × reference_days / 7
+recommended_payout = round_to_cents(CWI × mode_reference × reference_days / 7)
 ```
 
 | Economic Mode | `mode_reference` |
@@ -868,9 +868,14 @@ recommended_payout = CWI × mode_reference × reference_days / 7
 | `comfortable` | 30% |
 
 `reference_days` is 1 for a Side Gig, 7 for a Part-Time job and 30 for a Special
-Project. Thirty is an authoring normalization, not the length of a contract. The
-result is rounded once, at the end, to cents. It is an advisory upper reference,
-not a minimum or a cap.
+Project. Thirty is an authoring normalization, not the length of a contract. Every
+step before the last is exact; the result is rounded once, at the end, to the nearest
+cent, with a half cent rounding up. It is an advisory upper reference, not a minimum
+or a cap.
+
+The rounded result is the only payout reference. The page displays it, a configured
+payout is compared with it, and the cooldown recommendation (§4.10.2) is calculated
+from it. No unrounded reference and no tolerance is used for any of these.
 
 | CWI $300 | Side Gig | Part-Time | Special Project |
 | --- | ---: | ---: | ---: |
@@ -885,15 +890,26 @@ length of the work.
 #### 4.10.2 Cooldown recommendation
 
 ```text
-p = (payout × 7 / reference_days) / CWI
-r = mode_reference
+full_reference = CWI × reference_days / 7
 
-cooldown_cycles = 0                                        when p ≤ r
-cooldown_cycles = min(4, ceil(4 × (min(p, 1) − r) / (1 − r)))   when p > r
+cooldown_cycles = 0        when payout ≤ recommended_payout
+cooldown_cycles = 4        when payout > recommended_payout and payout ≥ full_reference
+cooldown_cycles = ceil(4 × (payout − recommended_payout)
+                         / (full_reference − recommended_payout))   otherwise
 ```
 
-The calculation uses exact decimals. It is advisory; the teacher may choose any
-cooldown, including zero. One-time postings have none.
+`recommended_payout` is the rounded reference of §4.10.1. `full_reference` is an
+intermediate value and is not rounded. A payout equal to the recommended payout is
+therefore always recommended zero cycles. One-time postings have none.
+
+#### 4.10.2A Authority of the guidance
+
+The payout and cooldown recommendations are advisory. The Economic Engine calculates
+and advises, the teacher configures, and Jobs enforces the cooldown recorded in the
+governing posting version (`DOM-JOB-001` §VIII), never the recommended one. A
+recommendation MUST NOT impose or change a cooldown, replace the teacher's choice, or
+refuse an otherwise lawful posting because its payout exceeds the reference. A teacher
+may set a payout above the reference with a cooldown of zero.
 
 #### 4.10.3 Deposit warning
 
@@ -920,6 +936,10 @@ because pricing guidance uses the current one.
 
 Jobs payouts never change CWI. Jobs requires an established CWI before it is
 enabled.
+
+A percentage allowance is refused while the class has no established CWI. The refusal
+names the missing prerequisite and directs the teacher to the Economic Engine
+settings. No other income reference may stand in for CWI.
 
 ---
 
@@ -1135,6 +1155,8 @@ Revisions to this document must:
 3. remain consistent with the class-economy authority chain.
 
 ### Revision history
+
+- **2.8 (2026-12-26)**, owner rulings 2026-12-26 — §4.10.1 makes the payout reference rounded to cents the only reference, and §4.10.2 calculates the cooldown from it, so a payout equal to the recommendation is recommended zero cycles. Adds §4.10.2A (the guidance is advisory; Jobs enforces the recorded cooldown). §4.10.5 refuses a percentage allowance without an established CWI. The $300 table is unchanged.
 
 - **2.7 (2026-12-26)**, owner approval 2026-12-26 — §4.8 states one "Ignore CWI warning" rule for the health summary, the live warning and the pricing review. No formula or reference changes.
 - **2.6 (2026-12-23)**, owner rulings 2026-12-23 — Adds §4.10 (Jobs payout reference, cooldown, deposit warning and allowance), its rows in §4.9 and §8, and review-only job postings in §4.8. No existing formula or reference changes.

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.94 | 2026-12-26 | 3.93 | Normative |
+| SOP-DOC-001 | 3.95 | 2026-12-26 | 3.94 | Normative |
 
 ---
 
@@ -293,6 +293,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.95 (2026-12-26):**
+- Register SPEC-ECON-003 v2.8: one rounded Jobs payout reference, the authority of Jobs guidance, and no percentage allowance without a CWI.
 
 **Version 3.94 (2026-12-26):**
 - Register SPEC-ECON-003 v2.7: one "Ignore CWI warning" rule for the health summary, the live warning and the pricing review.
