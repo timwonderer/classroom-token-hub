@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-TIME-001 | 1.3 | 2026-10-24 | 1.2 | Implementation Spec |
+| SPEC-TIME-001 | 1.4 | 2026-12-27 | 1.3 | Implementation Spec |
 
 ---
 
@@ -194,6 +194,7 @@ Permitted primitive names:
 - `minimum_period_duration`
 - `shift_calendar_days`
 - `localize_timestamp`
+- `calendar_days_between`
 
 The resolver must not expose additional public temporal primitives without amending this spec.
 
@@ -638,6 +639,34 @@ Returns:
 |---|---|
 | `is_same` | `candidate` and `reference` are the same instant, whatever offsets they carry |
 
+### 17. `calendar_days_between`
+
+Purpose:
+
+Count the calendar days from one timestamp's class-local date to another's.
+
+Accepts:
+
+| Input | Required | Notes |
+| --- | --- | --- |
+| `start` | Yes | A timezone-aware timestamp |
+| `end` | Yes | A timezone-aware timestamp |
+
+Returns:
+
+| Result Field | Meaning |
+| --- | --- |
+| `calendar_days` | Integer: the class-local date of `end` minus the class-local date of `start` |
+
+Rules:
+
+- CLE only, with canonical execution context. An SLE request fails closed.
+- Only the two dates count, never the times of day: two instants on one class-local date are `0` days apart, and one minute either side of midnight is `1`.
+- The count is never derived from elapsed time. A calendar day is 23, 24 or 25 elapsed hours, so dividing seconds by 86,400 is not a day count.
+- The count is negative when `end` falls on an earlier date than `start`.
+- A missing or naive timestamp fails closed. Neither timestamp defaults to the current time.
+- The caller decides what the count means. The resolver performs no pricing, proration or rounding.
+
 ---
 
 ## X. Browser Timezone Contract
@@ -720,6 +749,7 @@ The following are prohibited outside `canonical_temporal_resolver`:
 - `datetime.now()`
 - `datetime.utcnow()`
 - raw `end - start` duration math
+- subtracting two dates to count days: use `calendar_days_between`
 - direct comparison of two timestamps to make a decision (`a < b`, `a == b`): use `earlier_than`, `later_than`, `between_boundaries` or `same_instant`. Ordering a collection by its timestamps (`sorted`, `min`, `max`) is not a decision and may compare directly (owner ruling 2026-10-24)
 - direct timezone conversion
 - raw `.date()` derivation for business logic
@@ -801,6 +831,8 @@ Targeted tests must prove:
 29. `localize_timestamp` returns the instant in the resolved authority and its local date, and rejects a naive timestamp.
 30. `same_instant` compares instants regardless of offset and rejects a naive timestamp.
 31. `elapsed_duration` sums intervals exactly and truncates the total once.
+32. `calendar_days_between` counts class-local dates across DST changes, leap days, month ends and year ends, and returns `0` for one local date.
+33. `calendar_days_between` fails closed for SLE, without class context, and on missing or naive timestamps.
 
 A structural guard enforces §XII and §XIII over `app/`: `tests/test_SPEC_TIME_001__resolver_is_the_only_time_tool.py`, with its detector in `tests/guards/temporal_resolver_conformance.py` and a mutation proof for each prohibited pattern. It must fail when it scans fewer files than `app/` holds; its predecessor scanned a path that no longer existed and passed while checking nothing.
 
@@ -842,6 +874,8 @@ When migrating existing code:
 ---
 
 ## XVII. Amendment
+
+**Version 1.4 (2026-12-27):** adds `calendar_days_between` (§IX.17), its prohibited alternative (§XII) and tests 32–33 (owner ruling 2026-12-27), under `INV-ARC-015` v2.4. `SPEC-ECON-003` §4.10.4 assigns the day count of an allowance period to the resolver, which had no primitive for it. The structural guard does not yet detect date subtraction; `app/utils/economy_balance.py` still counts a pay period's days that way.
 
 **Version 1.3 (2026-10-24):** adds `shift_calendar_days` (§IX.14; owner ruling 2026-10-24) `localize_timestamp` (§IX.15) and `same_instant` (§IX.16) (owner rulings 2026-10-24). Moving a date by an arbitrary number of calendar days and expressing a timestamp in the authority had no primitive, so callers did it with `timedelta`, `astimezone` and `.date()`. §XIII names the resolver's `utc_now()` as its internal clock and test seam, removes `ensure_utc` and `advance_local_calendar_days` from the module's exports, and permits one private column-default callable in `app/models.py`. §IX.9: `elapsed_duration` sums exactly and truncates once (owner ruling 2026-10-24). §XII: a decision may not compare two timestamps directly; ordering may (owner ruling 2026-10-24). §XIII: private helpers that only wrap a resolver call are not permitted in application code (owner ruling 2026-10-24). §X: server-rendered times are produced by page builders, never in templates (`INV-ARC-022` §V.8, `SPEC-UI-001`; owner ruling 2026-10-25 by authority). §XIV adds tests 25–31 and the structural guard. Found 2026-10-24: 464 prohibited operations in 72 application files, undetected because the previous guard scanned a non-existent directory.
 

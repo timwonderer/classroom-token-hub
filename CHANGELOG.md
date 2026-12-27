@@ -51,6 +51,12 @@ and this project follows semantic versioning principles.
   that need several domains are composed in `app/feats/job_contract_reads.py`. No page uses them
   yet.
 
+- <!-- notes: internal -->
+
+  **The temporal resolver counts calendar days.** `calendar_days_between` returns the number of
+  class-local dates between two timestamps, whatever the clock changes in between
+  (`INV-ARC-015` v2.4, `SPEC-TIME-001` v1.4). The Jobs allowance uses it.
+
 ### Changed
 - <!-- notes: internal -->
 

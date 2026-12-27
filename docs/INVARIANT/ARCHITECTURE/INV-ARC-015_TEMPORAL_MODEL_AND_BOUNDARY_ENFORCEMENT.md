@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| INV-ARC-015      | 2.3     | 2026-11-25     | 2.2        | Constitutional   |
+| INV-ARC-015      | 2.4     | 2026-12-27     | 2.3        | Constitutional   |
 
 ---
 
@@ -95,12 +95,13 @@ The Canonical Temporal Evaluation helper SHALL:
    - time-until evaluation
    - current evaluation day derivation
    - boundary derivation for the current evaluation day
+   - calendar-day count between two timestamps, by their dates in Canonical Class Timezone
 6. Prevent callers from independently deriving or interpreting temporal state.
 7. Fail closed when Canonical Class Timezone cannot be established for a CLE.
 
 All DOM specifications, FEAT specifications, runtime services, and tests SHALL use the Canonical Temporal Evaluation helper for all temporal logic.
 
-Business logic, route handlers, domain services, FEAT implementations, scheduled jobs, and tests SHALL NOT perform direct datetime comparisons, direct timezone conversions, direct current-time reads, or independent day-boundary derivation. Such logic SHALL be expressed through the Canonical Temporal Evaluation helper primitives.
+Business logic, route handlers, domain services, FEAT implementations, scheduled jobs, and tests SHALL NOT perform direct datetime comparisons, direct timezone conversions, direct current-time reads, independent day-boundary derivation, or independent calendar-day counting. Such logic SHALL be expressed through the Canonical Temporal Evaluation helper primitives.
 
 ---
 
@@ -224,6 +225,7 @@ The following MUST be enforced through CI and runtime guards:
 - No direct current-time reads outside the Canonical Temporal Evaluation helper
 - No direct timezone conversion outside the Canonical Temporal Evaluation helper
 - No independent day-boundary derivation outside the Canonical Temporal Evaluation helper
+- No independent calendar-day counting outside the Canonical Temporal Evaluation helper
 
 ---
 
@@ -245,6 +247,11 @@ The display corollary (SS X.2):
 ## XIV. Amendment
 
 ### Revision History
+
+> [!IMPORTANT]
+> **v2.4 (2026-12-27), calendar-day count.** Adds the calendar-day count between two timestamps to the
+> primitives of §VII, and forbids counting calendar days outside the helper (§VII, §XII). Owner ruling
+> 2026-12-27. `SPEC-TIME-001` §IX.17 defines the primitive. The temporal model is unchanged.
 
 > [!IMPORTANT]
 > **v2.3 (2026-11-25), documentation modernization.** Relocated the v2.2 note below from the top of the

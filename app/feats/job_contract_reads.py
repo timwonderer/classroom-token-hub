@@ -210,16 +210,11 @@ def allowance_position(context, at) -> AllowancePosition:
     if not base.has_cwi:
         return AllowancePosition(AllowanceStatus.NO_CWI, period, used)
 
-    first_day, last_day = (
-        canonical_temporal_resolver(
-            CLASS_LEVEL_EVALUATION, canonical_execution_context=context, reference_time_utc=at,
-            primitive="localize_timestamp", timestamp=boundary,
-        ).evaluation_date
-        for boundary in (start, end)
-    )
-    limit = jobs_allowance(
-        cwi=base.cwi, allowance_percent=engine.jobs_allowance_rate, period_days=(last_day - first_day).days,
-    )
+    period_days = canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=context, reference_time_utc=at,
+        primitive="calendar_days_between", start=start, end=end,
+    ).calendar_days
+    limit = jobs_allowance(cwi=base.cwi, allowance_percent=engine.jobs_allowance_rate, period_days=period_days)
     return AllowancePosition(AllowanceStatus.LIMITED, period, used, int(limit * 100))
 
 

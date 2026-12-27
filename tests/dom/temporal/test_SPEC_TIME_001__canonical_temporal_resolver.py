@@ -720,3 +720,48 @@ def test_elapsed_duration_sums_exactly_and_truncates_once():
     intervals = [(REF + i * timedelta(seconds=10), REF + i * timedelta(seconds=10) + half) for i in range(3)]
     ev = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="elapsed_duration", intervals=intervals)
     assert ev.elapsed_seconds == 1
+
+
+# ---------------------------------------------------------------------------
+# §XIV-32..33: calendar_days_between (SPEC-TIME-001 1.4)
+# ---------------------------------------------------------------------------
+
+def _days_between(start, end, *, evaluation_type=CLASS_LEVEL_EVALUATION, context=FakeContext("cls-1")):
+    return canonical_temporal_resolver(
+        evaluation_type, canonical_execution_context=context,
+        primitive="calendar_days_between", reference_time_utc=REF, start=start, end=end,
+    ).calendar_days
+
+
+@pytest.mark.parametrize("start, end, days", [
+    # Class-local midnights in New York, across each clock change: 167 and 169 elapsed hours.
+    pytest.param(_utc(2026, 3, 7, 5), _utc(2026, 3, 14, 4), 7, id="spring-forward week"),
+    pytest.param(_utc(2026, 10, 31, 4), _utc(2026, 11, 7, 5), 7, id="fall-back week"),
+    pytest.param(_utc(2026, 3, 8, 5), _utc(2026, 3, 9, 4), 1, id="23-hour day"),
+    pytest.param(_utc(2026, 11, 1, 4), _utc(2026, 11, 2, 4, 59), 0, id="25-hour day, one date"),
+    pytest.param(_utc(2028, 2, 28, 17), _utc(2028, 3, 1, 17), 2, id="leap February"),
+    pytest.param(_utc(2027, 2, 28, 17), _utc(2027, 3, 1, 17), 1, id="ordinary February"),
+    pytest.param(_utc(2026, 4, 30, 16), _utc(2026, 5, 1, 16), 1, id="month end"),
+    pytest.param(_utc(2026, 12, 31, 17), _utc(2027, 1, 1, 17), 1, id="year end"),
+    pytest.param(_utc(2028, 1, 1, 17), _utc(2029, 1, 1, 17), 366, id="leap year"),
+    pytest.param(REF, REF, 0, id="same instant"),
+    pytest.param(_utc(2026, 7, 20, 23), _utc(2026, 7, 21, 1), 0, id="two UTC dates, one local date"),
+    pytest.param(_utc(2026, 7, 21, 3, 59), _utc(2026, 7, 21, 4), 1, id="one UTC date, two local dates"),
+])
+def test_calendar_days_between_counts_class_local_dates(start, end, days):
+    counted = _days_between(start, end)
+    assert (counted, type(counted)) == (days, int)
+    assert _days_between(end, start) == -days
+
+
+@pytest.mark.parametrize("inputs", [
+    dict(start=None, end=REF),
+    dict(start=REF, end=None),
+    dict(start=REF.replace(tzinfo=None), end=REF),
+    dict(start=REF, end=REF.replace(tzinfo=None)),
+    dict(start=REF, end=REF, context=None),
+    dict(start=REF, end=REF, evaluation_type=SYSTEM_LEVEL_EVALUATION),
+], ids=["no start", "no end", "naive start", "naive end", "no context", "SLE"])
+def test_calendar_days_between_fails_closed(inputs):
+    with pytest.raises(TemporalResolutionError):
+        _days_between(**inputs)
