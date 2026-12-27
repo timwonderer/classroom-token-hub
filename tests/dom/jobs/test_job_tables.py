@@ -86,14 +86,14 @@ def test_lineage_borrowed_from_another_row_cannot_commit(jobs):
     "UPDATE job_postings SET payout_cents = 500",
     "UPDATE job_postings SET title = 'Changed'",
     "UPDATE job_postings SET payout_cents = 500, availability_state = 'RETIRED'",
-    "UPDATE job_contracts SET deadline_at = deadline_at + interval '1 day'",
+    "UPDATE job_contracts SET deadline_at = :instant",
     "UPDATE job_contract_events SET body = 'x'::bytea",
     "UPDATE job_contract_events SET lineage_token = 'forged'",
-    "UPDATE job_posting_releases SET released_at = now()",
+    "UPDATE job_posting_releases SET released_at = :instant",
 ])
 def test_recorded_rows_cannot_be_rewritten(jobs, statement):
     with pytest.raises(sa.exc.DBAPIError, match="append-only"):
-        _sql(statement)
+        _sql(statement, **({"instant": temporal.now()} if ":instant" in statement else {}))
     db.session.rollback()
 
 
