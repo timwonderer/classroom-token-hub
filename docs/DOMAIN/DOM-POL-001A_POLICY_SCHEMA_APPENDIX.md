@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-POL-001A | 2.6 | 2026-10-28 | 2.5 | Constitutional Appendix |
+| DOM-POL-001A | 2.7 | 2026-12-23 | 2.6 | Constitutional Appendix |
 
 ## I. Purpose
 
@@ -23,6 +23,7 @@ This appendix covers the domain-level persistence definitions currently establis
 - Store and Entitlements
 - Obligations
 - Class Configuration
+- Jobs
 
 It does not add new authority, new tables, or new persistence rules.
 
@@ -190,6 +191,39 @@ These terms are frozen with the purchased policy version: a later submission cha
 
 "Pay frequency" in the owner's list is `pay_schedule_type` with the anchored derivation, not a stored number of days: the former `payroll_frequency_days` column is dropped (operator ruling 2026-09-30). No other column is legal. In particular there is no availability state, section/`block` label, stored next payroll date, update timestamp, surrogate integer id, or form-presentation state (the rate's entry unit, a simple/advanced mode); the teacher form converts entered values into these columns and stores nothing else. `(class_id, effective_date, created_at)` is unique, so the row in force at any instant is determined.
 
+### G. Job postings
+
+`job_postings` holds immutable posting versions, consumed by `DOM-JOB-001`.
+
+| Column | Meaning |
+|---|---|
+| `policy_uuid` | Primary key; the version identity (`DOM-POL-001` §VI.0) |
+| `class_id` | Class boundary (FK, cascade) |
+| `posting_family_id` | The posting concept, stable across its versions |
+| `title`, `expectation` | Teacher-authored text shown to students; `expectation` is markdown |
+| `job_type` | `SIDE_GIG`, `PART_TIME` or `SPECIAL_PROJECT` |
+| `is_repeating` | Whether it repeats. The job type fixes the cadence (`DOM-JOB-001` §VII.1) |
+| `deadline_at` | Required for a one-time posting, absent for a repeating one. Entered as a class-local date and time; 23:59 when no time is given |
+| `spots` | Acceptances allowed per cycle |
+| `payout_cents`, `deposit_cents` | Within the limits of `DOM-JOB-001` §VI.6 |
+| `release_cutoff_days` | Days before the deadline when student release closes; absent for a Side Gig |
+| `acceptance_quota` | Optional limit per allowance period |
+| `cooldown_cycles` | Whole cycles, zero or more; zero for a one-time posting |
+| `rejection_limit`, `release_limit` | Optional eligibility conditions |
+| `bypass_cwi_warnings` | "Ignore CWI warning". Suppresses warnings, never a calculation, gate or term |
+| `availability_state` | `IN_USE`, `HIDDEN` or `RETIRED` |
+| `text_nonce` | Random value, never shown or copied, that keeps the posting text from being guessed from its audit digest (`DOM-JOB-001` §XII.3) |
+| `created_at` | When the version was recorded |
+| `lineage_event_id`, `lineage_token`, `lineage_version` | Audit linkage |
+
+Rules:
+
+- **Fixed identity.** `job_type` and `is_repeating` never change within a family. A teacher who wants another type retires the posting and creates a new one. The new family starts with its own spots, quota and cooldown. The class allowance already used is unaffected.
+- **Selection.** For a repeating posting, the cycle selects the version, so an edit governs from the next cycle and both versions are `IN_USE` until then. A one-time posting's edit governs at once (`DOM-JOB-001` §VII.1). A rule that allows only one `IN_USE` row per family does not apply here.
+- **Hide and retire** apply to every selectable version of the family.
+- **No version pointer.** Order follows `created_at` and the row identity. Contracts never move to a successor.
+- **Protection.** Every column except `availability_state` is immutable and audit-protected (`DOM-OPS-002` §5.4), because a contract's payout and deposit are read from this row.
+
 ## VI. Deferred Policy Schema Areas
 
 The following are intentionally deferred and are not fixed by this appendix:
@@ -248,6 +282,8 @@ and display `name`. Class deletion cascades groups. Policies reference it throug
 class-scoped composite foreign key. This is group identity, not policy versioning.
 
 ## VIII. Amendment
+
+**2.7 (2026-12-23)** adds §V.G, the `job_postings` family (owner rulings 2026-12-23; `DOM-JOB-001`).
 
 Revisions to this appendix must:
 

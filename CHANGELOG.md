@@ -19,6 +19,14 @@ and this project follows semantic versioning principles.
   controls, and requester status text make the workflow available without
   relying on badge color.
 
+- <!-- notes: internal -->
+
+  **Governing documents for v2 Jobs.** New `DOM-JOB-001` and `FEAT-JOB-001` define
+  contract-based classroom jobs, with matching amendments to the Ledger, Policies,
+  Class Configuration, Operations, Economic Engine, Interpretation and portability
+  contracts. Documentation only: Jobs is not implemented and nothing changes for
+  teachers or students.
+
 ### Changed
 - <!-- notes: internal -->
 
@@ -28,7 +36,20 @@ and this project follows semantic versioning principles.
   ones, and lets legacy deletion be marked not applicable only on recorded evidence. Its
   phases, gates and independent certification are unchanged. Documentation only.
 
+- <!-- notes: internal -->
+
+  **Shared groundwork for v2 Jobs.** The Ledger plan path accepts credits as well as
+  debits, and the class weekly income can be read as of any instant. Existing debits,
+  retries and stored fingerprints are unchanged, and nothing uses the new paths yet.
+
 ### Fixed
+- <!-- notes: fixed -->
+
+  **The current pay period is right before the first payday and around a payroll change.**
+  Before the first payday, the pay period shown with the class weekly income started in the
+  future. It now contains today and never runs past the date a new payroll setting takes
+  effect (`DOM-JOB-001` §VII.2). Paydays and pay amounts do not change.
+
 - <!-- notes: fixed -->
 
   Enforce the Store-only reversal rule at the Ledger boundary for Support

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---| --- | --- | --- |
-| FEAT-CLASS-006 | 1.1 | 2026-12-16 | 1.0 | Normative |
+| FEAT-CLASS-006 | 1.2 | 2026-12-23 | 1.1 | Normative |
 
 ---
 
@@ -98,7 +98,8 @@ never select, switch, or authorize a target.
 2. Re-evaluate the authoritative state under those locks (§IV.2).
 3. Clear each affected principal’s active Class and Seat pointers together
    under lock before either foreign-key cascade (`INV-ARC-012` §V).
-4. Destroy the class-scoped records and the class's Seats in the same transaction.
+4. Emit the class destruction evidence of `DOM-OPS-002` §2.6. Failure to emit rolls back the destruction.
+5. Destroy the class-scoped records and the class's Seats in the same transaction.
 
 ### IV.1 Lock order
 
@@ -225,5 +226,7 @@ class-boundary creation only, and every reference designating it for destruction
 has been retargeted here.
 
 ## Amendment
+
+**v1.2 · 2026-12-23.** Record signed destruction evidence before class teardown (`DOM-OPS-002` v1.18). What is destroyed, and what survives, does not change.
 
 **Ratified v1.1 · 2026-12-16 · #1972.** Coordinate complete roster locking and surviving membership checks.

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |:---|:---|:---|:---|:---|
-| DOM-OPS-002 | 1.17 | 2026-12-22 | 1.16 | Constitutional |
+| DOM-OPS-002 | 1.18 | 2026-12-23 | 1.17 | Constitutional |
 
 ---
 
@@ -166,6 +166,27 @@ execution after an authorized confirmed rollback. No partial mutation or survivi
 target is authorized. Existing immutable historical outcomes stay as issued.
 FEAT-IDEN-108 may report non-identifying aggregate expiry results.
 
+### 2.6 Lawful destruction evidence
+
+Destroying a Seat or class removes its Jobs rows by cascade. So that lawful destruction can be told from unauthorized deletion, the destroying command emits signed evidence through `emit_audit_event()` in the same transaction as the deletion, before it deletes anything:
+
+| Destruction | Event |
+|---|---|
+| A student Seat, class surviving | One per contract the Seat holds: `table_name = job_contracts`, `row_pk` = contract id, `operation = DELETE` |
+| A class | One: `table_name = classes`, `row_pk` = `class_id`, `operation = DELETE` |
+
+Each is written to the class chain. It is an event envelope like §2.5, not a snapshot of the row. Its payload has no business fields. `seat_id`, `actor_id_hash` and every principal identifier are absent, and it carries no text or digest of text.
+
+Every command that destroys a Seat or class emits this evidence. The authorized emitters are `FEAT-IDEN-006`, `FEAT-CLASS-002` where it delegates to Seat deletion, `FEAT-CLASS-006` and `FEAT-IDEN-007`. No path may delete a Seat or class without it. A Seat without contracts needs no event. The unsigned `seat_id` and `class_id` columns of `audit_events` are never used to decide whether a deletion was lawful.
+
+**Evidence and deletion succeed or fail together.**
+
+- One transaction covers both, with no intermediate commit. If the evidence cannot be written, nothing is deleted. If the deletion fails, the evidence rolls back with it, so an uncommitted deletion leaves no event.
+- Before committing, the command confirms that the rows its evidence names are gone.
+- Evidence for a row that still exists is `INVALID` under §6.2D, never proof of deletion.
+
+The evidence supports verification only. It is not a tombstone, and no domain may read it to restore, count or attribute a destroyed record.
+
 ---
 
 ## 3. State Classification
@@ -287,6 +308,13 @@ The `transactions` row above describes the historical surface; it does not subst
 | `payroll_event` | `id`, `class_id`, `payroll_cycle_id`, `actor_seat_id`, `target_seat_id`, `correlation_id`, `idempotency_key`, `policy_uuid`, `mechanism`, `payroll_event_type`, `recorded_at`, `summary_json` |
 | `ledger_transaction` (version 2) | `id`, `class_id`, `actor_seat_id`, `target_seat_id`, `mechanism`, `amount_cents`, `timestamp`, `account_type`, `description`, `correlation_id`, `feat_code`, `idempotency_key`, `policy_id`, `type`, `posting_sequence`, `command_reservation_id` |
 | `ledger_transaction` (version 3) | `id`, `class_id`, `actor_seat_id`, `target_seat_id`, `mechanism`, `amount_cents`, `timestamp`, `account_type`, `description`, `correlation_id`, `feat_code`, `idempotency_key`, `policy_id`, `type`, `posting_sequence`, `command_reservation_id`, `compensation_origin_locator`, `compensation_amount_cents`, `correction_intent_locator` |
+
+| `job_postings` | `policy_uuid`, `class_id`, `posting_family_id`, `title`, `expectation`, `job_type`, `is_repeating`, `deadline_at`, `spots`, `payout_cents`, `deposit_cents`, `release_cutoff_days`, `acceptance_quota`, `cooldown_cycles`, `rejection_limit`, `release_limit`, `bypass_cwi_warnings`, `text_nonce`, `created_at` |
+| `job_contracts` | `id`, `public_id`, `class_id`, `seat_id`, `posting_family_id`, `policy_uuid`, `cycle_start`, `deadline_at`, `accepted_at`, `no_release_acknowledged`, `correlation_id`, `idempotency_key` |
+| `job_contract_events` | `id`, `class_id`, `contract_id`, `event_number`, `event_type`, `actor_seat_id`, `amount_cents`, `body`, `text_nonce`, `occurred_at`, `correlation_id`, `idempotency_key` |
+| `job_posting_releases` | `posting_family_id`, `class_id`, `released_at`, `actor_seat_id`, `correlation_id`, `idempotency_key` |
+
+The four Jobs registrations use signature version 1's format. The audited row key is `policy_uuid` for a posting and `posting_family_id` for a release decision. `body` is signed as plaintext and stored encrypted. In both tables that carry it, `text_nonce` keeps the digest from being tested by guessing (`DOM-JOB-001` §XII.3). `availability_state` of a posting is mutable and is not signed. These tables have no rows from before lineage, so each row requires it. A row without lineage keeps the state `UNVERIFIED` (INV-ARC-016 §VI) and separately fails the completeness check of §6.2D.
 
 The row marked `ledger_transaction` (version 2) is the retained **signature version 2** registry. Every listed attribute must exist in the model/schema and emitter; signing an absent attribute as `None` is prohibited. Creation freezes all sixteen fields before INSERT, including command reservation, initiating FEAT, command key, and immutable class posting sequence. The FEAT emits that final creation payload once; cursor reconciliation and informational `posted_at` initialization do not alter it. Version 2 changes the protected payload schema, not the HMAC algorithm or key, and does not require re-signing any accepted event.
 
@@ -439,7 +467,41 @@ their atomicity and existing integrity denials. The single-row §6.2 query is un
 FEAT-PROD-005/003/006 reconstruction and Ledger reversal-input coordination compose this query in
 place of one §6.2 call per record.
 
+### 6.2D Contract-evidence completeness query
+
+§6.2 starts from a row, so it cannot see a row that was deleted. Operations owns a pure query that compares signed events with rows in both directions, over the existing chain. The originating FEAT supplies the current Jobs and Policies rows; Operations supplies the events and the conclusion (INV-ARC-021 §V.1). It returns `COMPLETE`, `INVALID` or `UNAVAILABLE` with a bounded reason. Anything but `COMPLETE` grants no authority.
+
+**One contract**, used before every change or settlement. All of these must hold:
+
+1. Each supplied row has exactly one linked INSERT event, whose HMAC verifies and whose digest matches the row's current protected fields.
+2. The INSERT events found for the contract's signed `correlation_id` in the Jobs tables match the supplied contract and event rows exactly. None is missing on either side. The accepted posting version and the family's release decision are looked up by their row keys: each has both a row and an INSERT event, or, for a release decision, neither.
+3. `event_number` runs from 1 without gaps, in the same order as the signed chain sequence.
+4. The complete class chain and its head verify in the same invocation, under the walk, budget and outcome rules of §6.2C. A row outside a continuous chain is not lawful (INV-ARC-016 §V).
+
+The cost therefore grows with the class chain. A chain beyond the §6.2C budget is `UNAVAILABLE`, and the command refuses.
+
+**One class**, used by §6.3 after the complete chain walk. In addition:
+
+1. Every signed `job_contracts` INSERT has a live row or a signed DELETE under §2.6.
+2. No row exists for a contract or class with a signed DELETE.
+3. Every live contract passes the one-contract conditions, and every signed posting or release-decision INSERT has a live row that matches it.
+4. The contract's Ledger effects verify under their own registration and satisfy the provenance rule the owning domain states (`DOM-JOB-001` §XII.4).
+
+When the class is gone, its signed `classes` DELETE stands for every missing contract, posting and release decision, and conditions 1, 3 and 4 have no live rows to test.
+
+The chain head is read again after the rows. If it differs from the head the walk verified, the result is `UNAVAILABLE` (`EVIDENCE_CHANGED_DURING_READ`), never `INVALID`, so a lawful concurrent commit raises no false alarm.
+
+Otherwise, a signed INSERT with neither a row nor destruction evidence is an unauthorized deletion and is `INVALID`.
+
+**Limits.** This query makes tampering evident to the scheduled and command-time checks when the person tampering can write to the database but does not hold `AUDIT_HMAC_KEY`. It does not make records tamper-proof, and no document or page may describe it that way. The known limits are:
+
+- A holder of the signing key can forge evidence.
+- Someone who bypasses the append-only guards can remove the newest events of a class chain, together with their rows, and rewrite the unsigned chain head to match. The shorter chain is then consistent. This applies to every protected table, not only Jobs. Detecting it needs a copy of the chain head outside the database, which this document does not authorize.
+- Deletion of a whole contract is found by the class form, not by a command on another contract.
+
 ### 6.3 Scheduled checks and fresh-install acceptance
+
+In the same one-class execution, after a chain that contains Jobs events verifies, the nightly job applies the class form of §6.2D and reduces its result to the same bounded outcome. A head that moves during it is handled like one that moves during the walk: the scope is checked once more, then reported `DEGRADED`.
 
 The nightly job inspects each stored head with `verify_chain(scope)`. The chain head is read as an independent scalar snapshot before and after the walk. The walk covers every event through one past the head and checks sequence, continuity and HMAC. `VERIFIED` is returned only when the walk ends exactly at the head (sequence, event count and hash); a head/walk disagreement is `INVALID` (`CHAIN_HEAD_MISMATCH`). A head that moves during the walk, a missing head, a missing signing key, a walk limit below the head or an infrastructure failure is `DEGRADED`; a scope whose head moves is walked once more before it is reported. A verified chain prefix is never reported as `VERIFIED`. An empty set of scopes supplies no evidence of business execution. The coordinator reads only the `chain_scope` keys of `chain_heads` and dispatches one verification execution per scope under DOM-OPS-001 INV-OPS-005A. Each execution reduces its result to state, failure type, events walked and duration before it returns; no scope or class identifier leaves it. The coordinator appends one aggregate run record (counts per state and dispatch failures, never identifiers) to append-only evidence. The derived `invariant_verification` outcome is read from the newest record by `/health/status`, which never runs a check.
 
@@ -482,7 +544,7 @@ This taxonomy is defined as canonical in `INV-ARC-016`. The operational semantic
 
 10. **No HMAC reuse across scopes.** The chain scope is a field in the HMAC message, ensuring that an event from one class chain cannot be replayed into another.
 
-11. **One emit per row creation.** `audit_protected()` shall be called exactly once per protected row creation, immediately after `flush()` and before the owning transaction commits. Re-invocations for the same row without a state change are prohibited.
+11. **One emit per row creation.** (A §2.6 destruction event is not a creation event and does not count.) `audit_protected()` shall be called exactly once per protected row creation, immediately after `flush()` and before the owning transaction commits. Re-invocations for the same row without a state change are prohibited.
 
 12. **`lineage_version` tracks schema evolution.** When the HMAC schema or canonical payload format changes, `signature_version` and `signer_key_id` enable the verifier to apply the correct recomputation logic per event.
 
@@ -491,6 +553,8 @@ This taxonomy is defined as canonical in `INV-ARC-016`. The operational semantic
 ---
 
 ## 9. Amendment
+
+Version 1.18 (2026-12-23; owner rulings on Jobs) registers four Jobs tables in §5.4, adds signed destruction evidence (§2.6) and the completeness query (§6.2D), and applies it nightly (§6.3). The canonical payload, HMAC message, signature versions and emit path are unchanged, and no existing event is reinterpreted. Records the limits of detection. Contract only; no runtime registry change is included.
 
 
 **2026-12-22 amendment (owner-approved local WebAuthn cutover):** Keep the current outcome envelope and retire external provider dispatch audit requirements.

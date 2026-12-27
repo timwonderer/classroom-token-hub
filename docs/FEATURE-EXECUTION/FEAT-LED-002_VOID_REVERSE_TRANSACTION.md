@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-LED-002 | 2.5 | 2026-12-24 | 2.4 | Normative |
+| FEAT-LED-002 | 2.6 | 2026-12-26 | 2.5 | Normative |
 
 ---
 
@@ -62,6 +62,7 @@ Normative; subordinate to `INV-CORE-000` §III.1,3–6, `INV-CORE-001` §III, VI
     * Has no prior attributable compensation of any kind, as queried by Ledger under `DOM-LED-001` §VII.1A; accepted pending compensation counts. Exact reversal cannot coexist with prior partial/residual recovery.
     * Is not itself a terminal compensating transaction.
     * Is not an effect of a checking/savings transfer (`DOM-LED-001` INV-LED-014), in any spelling INV-LED-017 lists. Neither leg can be reversed, alone or together. The Ledger command refuses it for every caller, and no teacher surface offers it.
+    * Is not of type `job_deposit`, `job_payout` or `job_deposit_return`. Those rows are refused here; only `FEAT-JOB-001` may return a job deposit (`DOM-LED-001` INV-LED-017). Teacher surfaces do not offer to reverse them.
 2. **Positive Authorization**: An original is reversible only when its immutable, signed provenance (`feat_code` with the principal effect's `type`) matches a row below **and** its owning domain's current conditions hold. The transaction type alone proves nothing, and neither does the FEAT alone when it writes more than one kind of effect. Missing, ambiguous or unlisted provenance denies; a future FEAT or type is denied until this table is amended.
 
     | Operation | Provenance | Current conditions | Reversed by |
@@ -122,6 +123,8 @@ The `DOM-OPS` audit log MUST contain:
 **2.1 (2026-10-03)** supersedes 2.0's reversal-only prior-compensation check and nested FEAT call. Exact reversal is available only for uncompensated originals. Separately authorized partial/residual payroll correction belongs to `FEAT-PROD-003`/`FEAT-PROD-005`, uses proposed `payroll_correction` and is never REVERSAL or VOID. This document does not authorize partial Store refunds or change Store entitlement eligibility. Incorporates `SPEC-OPS-001` §III.3.8 and `SPEC-LED-002` §§III–VIII through `DOM-LED-001` §VII.1–1A.
 
 ## X. Amendment
+
+**2.6 (2026-12-26)** refuses the three Jobs Ledger types (owner rulings 2026-12-23). No other eligibility rule changes.
 
 **2.5 (2026-12-24)** An unclaimed contributor no longer blocks a class-wide goal reversal; that contribution is reversed after the seat is claimed again (owner ruling 2026-12-24).
 

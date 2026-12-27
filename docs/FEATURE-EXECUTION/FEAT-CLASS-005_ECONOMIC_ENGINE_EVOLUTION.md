@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| FEAT-CLASS-005 | 1.5 | 2026-11-25 | 1.4 | Normative |
+| FEAT-CLASS-005 | 1.6 | 2026-12-23 | 1.5 | Normative |
 
 ---
 
@@ -212,6 +212,9 @@ range. The mutation is then delegated to the owning command:
 - Insurance is advisory-only: it is never selectable or mutated here because
   premium changes can alter payout and coverage terms. The row links to
   Insurance Management for the complete policy edit flow.
+- Job postings are review-only: a finding links to the posting's own page and is
+  never selectable or mutated here, because a posting's payout is part of the
+  terms students accept.
 
 Each selected mutation remains class-scoped, append-only, idempotent, and
 atomic within the rebalance command boundary. Historical assessments,
@@ -250,6 +253,8 @@ prices. It cannot modify class identity, labels, timezone, membership or past ac
 ### Revision History
 
 > [!IMPORTANT]
+> **v1.6 (2026-12-23), owner rulings 2026-12-23.** §XI adds job postings to the rebalance review as review-only rows. The Jobs allowance and contract limit are ordinary `economic_engine` fields: evolution writes them with immediate effect and carries them forward on unrelated changes (`DOM-CLASS-002` §V, `DOM-CLASS-003` §VII).
+>
 > **v1.5 (2026-11-25), documentation modernization.** Added this Amendment section (`SOP-DOC-000`
 > §VIII required one; none existed) and moved the notes below from the top of the document into it,
 > per `SOP-DOC-000` §VIII's rule that a revision note belongs under Amendment, not between the header

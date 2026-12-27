@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| DOM-CLASS-003 | 2.7 | 2026-10-25 | 2.6 | Constitutional |
+| DOM-CLASS-003 | 2.8 | 2026-12-23 | 2.7 | Constitutional |
 
 ## I. Purpose
 
@@ -177,7 +177,8 @@ Economic policy lineage is held in the owning domain's own table. Each row is im
 | Rent | `rent_settings` | `policy_uuid`; binds when a period is issued (`DOM-OBL-001` §V.7) |
 | Insurance | `insurance_policies` | `policy_uuid`; frozen per bill cycle and entitlement (`DOM-STORE-001`) |
 | Store prices | `store_products` | `policy_uuid` within a product lineage |
-| Banking (protection, overdraft fee fields), economy mode, CWI inputs | `economic_engine` | `economic_version_id`, with `effective_at` (§VII) |
+| Job postings | `job_postings` | `policy_uuid` within a posting family (`DOM-POL-001A` §V.G) |
+| Banking (protection, overdraft fee fields), economy mode, CWI inputs, Jobs allowance and contract limit | `economic_engine` | `economic_version_id`, with `effective_at` (§VII) |
 
 Downstream facts freeze the owning row's identity (bill cycles and assessments freeze `policy_uuid`, `DOM-OBL-001`; payroll events freeze `payroll_settings.policy_uuid`, `DOM-PROD-001` §XI.3).
 
@@ -220,6 +221,8 @@ Each owning domain states its boundary:
 - **Payroll** — the class's next payroll date (below).
 - **Rent** — the first rent period not yet issued. A rent policy binds when a period is issued (`DOM-OBL-001` §V.7), so every period already issued keeps the `policy_uuid` it froze and a change saved mid-period governs the next period. `rent_settings.rent_effective_at` records the start of that period.
 - **Economic Engine** — no operational boundary is defined; a change governs from the `effective_at` it is saved with, immediate unless a later instant is given. Which version is in force is answered by one resolver only, the version with the greatest `effective_at` at or before the instant (owner ruling 2026-09-30). A `class_features` row records whether a feature is on; it is not a second answer to which engine version governs.
+- **Jobs allowance** — the start of the next allowance period (`DOM-JOB-001` §VII.2). Recording and applying are separate. The setting is recorded as an Economic Engine version, which is in force for the class from its `effective_at` like any other. Jobs applies the allowance and the CWI that were in force at the later of the period's start and the instant the class first chose an allowance. A later save, and any CWI change, therefore reaches students at the next period and is shown with that date (§X). The first choice applies at once. The maximum contracts held gates only new acceptances and applies to the next attempt.
+- **Job postings** — a repeating posting's next cycle; a one-time posting has no later boundary (`DOM-JOB-001` §VII.1). A contract already accepted keeps the `policy_uuid` it froze.
 - **Store prices** and **insurance definitions** — no later boundary; a new row governs new purchases at once, and every bill cycle or entitlement already created keeps the `policy_uuid` it froze.
 
 ### Pending Next-Cycle Payroll-Governing Changes
@@ -395,6 +398,8 @@ claims, entitlements and historical prices are unaffected.
 ### Revision History
 
 > [!IMPORTANT]
+> **v2.8 (2026-12-23), owner rulings 2026-12-23.** §V and §VII name job postings and the Jobs allowance and state the boundary from which each applies, distinguishing the instant a setting is recorded from the instant it applies. No existing family's boundary changes.
+>
 > **v2.6 (2026-10-14), review correction.** v2.5's §IX example named the wrong field (`protection_enabled`, which exists only on the derived `BankingDirective` read projection) and overstated the rebalance's reach: only the flat `economic_engine.flat_overdraft_fee` is rebalance-selectable. `economic_engine.overdraft_protection_enabled` and `progressive_overdraft_fee` are changed only through the Economic Engine evolution command directly, not through the rebalance. §IX corrected accordingly.
 >
 > **v2.5 (2026-10-14), documentation modernization.** §V's table and §IX's rebalance example referred to "overdraft fee" as if it were an active charge. It is not: CTH charges no NSF/overdraft fee (owner ruling 2026-10-07, `DOM-OBL-001` §II.C). The flat overdraft fee field on `economic_engine` remains real, rebalance-able configuration — no live FEAT currently applies it to a charge. Overdraft *protection* (the savings-covers-shortfall transfer) is unaffected by the 2026-10-07 ruling and remains fully live for every payment type.

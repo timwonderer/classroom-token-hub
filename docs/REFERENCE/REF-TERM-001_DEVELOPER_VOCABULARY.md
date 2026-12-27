@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| REF-TERM-001     | 1.3     | 2026-10-24     | 1.2        | Normative       |
+| REF-TERM-001     | 1.4 | 2026-12-23 | 1.3 | Normative       |
 
 > [!IMPORTANT]
 > **v1.3 (2026-10-24).** *Canonical Class Time* names the resolver that produces it rather than a "planned" temporal context; adds *Canonical Temporal Resolver*; *Class Day* states that N class days are never N × 24 hours (`SPEC-TIME-001` 1.3).
@@ -49,6 +49,9 @@ Canonical v2 table for tap-in/tap-out attendance facts. It is the authoritative 
 
 **Audit Event**
 High-integrity append-only record for security-sensitive, identity-sensitive, and money-moving side effects. Stored in `audit_log`. Distinguished from general `operational_events` by its compliance and traceability guarantees.
+
+**Allowance Period**
+The stretch of class time over which the Jobs allowance and related limits are counted. Follows the payroll schedule, including before the first payday (`DOM-JOB-001` §VII.2). Not a payroll run.
 
 ### B
 
@@ -168,8 +171,20 @@ Append-only audit trail of every support issue status transition. Owned by the S
 
 ### J
 
+**Job**
+Say *job contract* or *job posting* for classroom jobs (`DOM-JOB-001`) and *scheduled job* for background work run by the scheduler. Unqualified "job" is ambiguous in specifications and review.
+
+**Job Contract** (`job_contracts`)
+One student Seat's acceptance of one posting version for one cycle. Its state is derived, never stored.
+
+**Job Deposit** (`job_deposit`)
+A Ledger debit a student pays when accepting a job contract, returned through `job_deposit_return`. Unrelated to the Ledger type `deposit`, which is the credit leg of an internal account transfer.
+
+**Job Posting** (`job_postings`)
+A teacher's offer of classroom work, stored in Policies as immutable versions of one posting family.
+
 **Job Events** (`job_events`)
-Operations-domain event log for scheduled and background work such as invariant runs, activation jobs, retries, and failures.
+Operations-domain event log for scheduled and background work, not for job contracts (see `job_contract_events` in `DOM-JOB-001`), such as invariant runs, activation jobs, retries, and failures.
 
 **Join Code** (`join_code`)
 Human-facing class entry alias that resolves to `class_id` before any authority-sensitive action. In v2 it should be treated as an ingress-only alias, while `class_id` remains the sole internal scoping key.
@@ -325,4 +340,5 @@ Legacy terms being replaced by canonical vocabulary: `block` (→ section), `Stu
 
 | Version | Date | Author | Changes |
 |---------|------|--------|---------|
+| 1.4 | 2026-12-23 | Owner rulings | Defines the Jobs terms and separates a job contract from a scheduled job. |
 | 1.0 | 2026-06-15 | Terminology Audit | Initial creation from TERMINOLOGY_AUDIT_V1.md governance classification. 82 terms retained, 18 merged, 22 moved to schema docs, 10 moved to feature specs, 7 removed. |
