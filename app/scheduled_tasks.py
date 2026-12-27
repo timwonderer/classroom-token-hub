@@ -420,8 +420,9 @@ def run_audit_invariant_check_job():
     logger = logging.getLogger(__name__)
     logger.info("Starting nightly audit invariant check")
     try:
+        from app.feats.job_evidence import verify_scope_records
         from app.utils.audit_verifier import record_verification_run, run_verification_dispatch
-        run = run_verification_dispatch()
+        run = run_verification_dispatch(execute=verify_scope_records)
         recorded = record_verification_run(run)
         summary = (
             "Audit invariant check: %d chain(s); verified %d, invalid %d, degraded %d, "

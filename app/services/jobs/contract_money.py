@@ -1,10 +1,11 @@
 """What a contract may cost and what each outcome owes, in integer cents.
 
-DOM-JOB-001 §VI.4, §VI.6, §X.3; FEAT-JOB-001 §VIII.
+DOM-JOB-001 §VI.4, §VI.6, §X.3, §XII.4; FEAT-JOB-001 §VIII.
 """
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 
 from app.services.jobs.contract_state import TERMINAL_EVENT_STATES, ContractState, JobEvent, contract_state
@@ -82,3 +83,36 @@ def settlement_return_cents(context, contract, posting, events, release, at) -> 
     ):
         return 0
     return posting.deposit_cents
+
+
+def deposit_key(contract) -> str:
+    return f"job-deposit:{contract.id}"
+
+
+def provenance_failure(contract, events, posting, effects) -> str | None:
+    """Why the contract's Ledger rows break §XII.4, or ``None``. Their own signatures must already verify."""
+    by_type = defaultdict(list)
+    for effect in effects:
+        by_type[effect.type].append(effect)
+    deposits, payouts, returns = (by_type[name] for name in ("job_deposit", "job_payout", "job_deposit_return"))
+
+    # Balances are read by seat_id, which the Ledger signature does not cover.
+    if any((row.class_id, row.seat_id, row.target_seat_id) != (contract.class_id, contract.seat_id, contract.seat_id)
+           for row in (*deposits, *payouts, *returns)):
+        return "LEDGER_SCOPE_MISMATCH"
+    if ([(row.idempotency_key, row.amount_cents) for row in deposits]
+            != ([(deposit_key(contract), -posting.deposit_cents)] if posting.deposit_cents else [])):
+        return "DEPOSIT_MISMATCH"
+    if ([(row.idempotency_key, row.amount_cents) for row in payouts]
+            != [(f"job-payout:{contract.id}", e.amount_cents) for e in events if e.event_type == "ACCEPTED"]):
+        return "PAYOUT_MISMATCH"
+    if returns:
+        if len(returns) != 1 or not deposits:
+            return "RETURN_MISMATCH"
+        deposit, returned = deposits[0], returns[0]
+        if (returned.idempotency_key != f"job-return:{contract.id}:{deposit.id}"
+                or returned.original_transaction_id != deposit.id
+                or returned.account_type != deposit.account_type
+                or not 0 < returned.amount_cents <= -deposit.amount_cents):
+            return "RETURN_MISMATCH"
+    return None

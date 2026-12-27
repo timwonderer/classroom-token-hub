@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import ast
 import logging
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
 import sqlalchemy as sa
 
 from app.extensions import db
+from app.feats import job_evidence as job_evidence_feat
 from app.feats.base import FEATContext
 from app.models import AuditEvent, ClassEconomy, JobContract, JobPosting, Seat
 from app.services import job_evidence, teacher_destruction
@@ -223,17 +226,18 @@ def _signed_total():
 
 
 @pytest.mark.parametrize("module,name", [
-    (job_evidence, "emit_audit_event"),              # the evidence cannot be written
+    (job_evidence_feat, "emit_audit_event"),         # the evidence cannot be written
     (student_deletion, "delete_user_if_orphaned"),   # the deletion fails after it
-    (job_evidence, "confirm_seat_destruction"),
-], ids=["evidence", "deletion", "confirmation"])
+], ids=["evidence", "deletion"])
 def test_a_failed_seat_destruction_changes_nothing(jobs_room, monkeypatch, module, name):
     room, jobs = jobs_room
     before = _signed_total()
     monkeypatch.setattr(module, name, _fail)
     with pytest.raises(RuntimeError, match="injected"):
         with FEATContext("FEAT-IDEN-006", idempotency_key=f"jobs:{uuid4()}"):
-            student_deletion.remove_student_from_teacher_scope(jobs.student, room.teacher_user_id, room.class_id)
+            with job_evidence_feat.signed_seat_destruction(room.class_id, jobs.student):
+                student_deletion.remove_student_from_teacher_scope(
+                    jobs.student, room.teacher_user_id, room.class_id)
     monkeypatch.undo()
     db.session.rollback()
     assert _signed_total() == before
@@ -241,7 +245,7 @@ def test_a_failed_seat_destruction_changes_nothing(jobs_room, monkeypatch, modul
     assert nightly(room.class_id) == ("VERIFIED", None)
 
 
-@pytest.mark.parametrize("name", ["record_class_destruction", "_delete_orphan_students", "confirm_class_destruction"])
+@pytest.mark.parametrize("name", ["emit_audit_event", "_delete_orphan_students", "_confirm_class_destroyed"])
 def test_a_failed_class_destruction_changes_nothing(jobs_room, monkeypatch, name):
     room, jobs = jobs_room
     before = _signed_total()
@@ -254,3 +258,43 @@ def test_a_failed_class_destruction_changes_nothing(jobs_room, monkeypatch, name
     assert _signed_total() == before
     assert before_command(room.class_id, jobs.done) == ("COMPLETE", None)
     assert nightly(room.class_id) == ("VERIFIED", None)
+
+
+# --- every deletion path, and the layering ----------------------------------------------------
+
+SEAT_DELETIONS = {"delete_seat_with_profile", "remove_student_from_teacher_scope"}
+
+
+def _name(call):
+    return getattr(call.func, "id", getattr(call.func, "attr", None)) if isinstance(call, ast.Call) else None
+
+
+def unsigned_seat_deletions(source):
+    """Lines that delete a Seat outside ``with signed_seat_destruction(...)``."""
+    tree = ast.parse(source)
+    signed = {id(node) for block in ast.walk(tree) if isinstance(block, ast.With)
+              and any(_name(item.context_expr) == "signed_seat_destruction" for item in block.items)
+              for node in ast.walk(block)}
+    return [node.lineno for node in ast.walk(tree) if _name(node) in SEAT_DELETIONS and id(node) not in signed]
+
+
+def test_every_seat_deletion_is_signed():
+    sources = {path: path.read_text() for path in (Path(__file__).parents[3] / "app").rglob("*.py")}
+    assert not {str(path): lines for path, text in sources.items() if (lines := unsigned_seat_deletions(text))}
+    assert sum(text.count("with signed_seat_destruction(") for text in sources.values()) == 3
+
+
+def test_the_guard_sees_an_unsigned_seat_deletion():
+    assert unsigned_seat_deletions("with other(a):\n    setup.delete_seat_with_profile(seat)") == [2]
+    assert unsigned_seat_deletions("with signed_seat_destruction(c, s):\n    delete_seat_with_profile(seat)") == []
+
+
+def foreign_models(source):
+    """Models other than Operations' own that a module imports."""
+    return {alias.name for node in ast.walk(ast.parse(source)) if isinstance(node, ast.ImportFrom)
+            and node.module == "app.models" for alias in node.names} - {"AuditEvent", "ChainHead"}
+
+
+def test_INV_ARC_021__operations_reads_no_other_domains_rows():
+    assert foreign_models(Path(job_evidence.__file__).read_text()) == set()
+    assert foreign_models("def f():\n    from app.models import AuditEvent, JobContract") == {"JobContract"}

@@ -16,10 +16,13 @@ from cryptography.fernet import InvalidToken
 
 from app.extensions import db
 from app.feats.base import FEATContext, InvariantViolation
+from app.feats.job_evidence import (
+    check_contract_evidence, get_contract_effects, signed_seat_destruction, verify_scope_records,
+)
 from app.models import AuditEvent, JobContract, JobContractEvent, JobPosting, JobPostingRelease
-from app.services import job_evidence
+from app.services import job_evidence, teacher_destruction
 from app.services.audit_service import emit_audit_event
-from app.services.job_evidence import get_contract_effects, verify_contract_evidence
+from app.services.job_evidence import ContractRecords
 from app.services.ledger_command_service import create_reserved_effects
 from app.utils import audit_verifier as verifier
 from tests.helpers.classroom_initializer import initialize
@@ -105,7 +108,7 @@ def jobs(app):
 # --- the two checks -----------------------------------------------------------------
 
 def nightly(class_id):
-    outcome = verifier.verify_scope_execution(f"class:{class_id}")
+    outcome = verify_scope_records(f"class:{class_id}")
     return outcome.state, outcome.failure_type
 
 
@@ -113,13 +116,13 @@ def before_command(class_id, contract_id, **budget):
     """What a command asks after its locks, from current rows."""
     db.session.expire_all()
     contract = db.session.get(JobContract, contract_id)
-    evidence = verify_contract_evidence(
-        class_id, contract=contract,
+    evidence = check_contract_evidence(class_id, ContractRecords(
+        contract=contract,
         events=JobContractEvent.query.filter_by(class_id=class_id, contract_id=contract_id).all(),
         posting=JobPosting.query.filter_by(class_id=class_id, policy_uuid=contract.policy_uuid).one_or_none(),
         release=JobPostingRelease.query.filter_by(
             class_id=class_id, posting_family_id=contract.posting_family_id).one_or_none(),
-        effects=get_contract_effects(class_id, [contract]), **budget)
+        effects=get_contract_effects(class_id, [contract])), **budget)
     return evidence.status, evidence.reason
 
 
@@ -243,11 +246,22 @@ def test_records_of_another_contract_are_not_evidence(jobs):
     release = JobPostingRelease.query.filter_by(class_id=jobs.class_id).one()
     effects = get_contract_effects(jobs.class_id, [still_open])
     given = dict(contract=still_open, events=[], posting=spare, release=release, effects=effects)
-    assert verify_contract_evidence(jobs.class_id, **given).reason == "RECORD_BINDING_MISMATCH"
+    assert check_contract_evidence(jobs.class_id, ContractRecords(**given)).reason == "RECORD_BINDING_MISMATCH"
     given["posting"] = db.session.get(JobPosting, jobs.posting)
-    assert verify_contract_evidence(jobs.class_id, **given).status == "COMPLETE"
+    assert check_contract_evidence(jobs.class_id, ContractRecords(**given)).status == "COMPLETE"
     given["events"] = JobContractEvent.query.filter_by(contract_id=done.id, class_id=jobs.class_id).all()
-    assert verify_contract_evidence(jobs.class_id, **given).status == "INVALID"
+    assert check_contract_evidence(jobs.class_id, ContractRecords(**given)).status == "INVALID"
+
+
+def test_the_scheduled_job_checks_jobs_records(app, jobs, monkeypatch):
+    """The chain alone still verifies, so only the composed check can report this deletion."""
+    from app import scheduled_tasks
+    tamper("DELETE FROM job_postings WHERE policy_uuid = :p", p=jobs.spare)
+    assert verifier.verify_scope_execution(f"class:{jobs.class_id}").state == "VERIFIED"
+    runs = []
+    monkeypatch.setattr(verifier, "record_verification_run", lambda run: runs.append(run) or True)
+    scheduled_tasks.run_audit_invariant_check_job()
+    assert [run.invalid for run in runs] == [1]
 
 
 # --- the chain -------------------------------------------------------------------------
@@ -337,9 +351,11 @@ def test_evidence_for_a_surviving_row_is_reported(jobs, table):
 
 def test_a_command_cannot_commit_evidence_for_a_row_it_kept(jobs):
     with pytest.raises(InvariantViolation):
-        job_evidence.confirm_seat_destruction(jobs.class_id, [jobs.done])
+        with command(), signed_seat_destruction(jobs.class_id, jobs.student):
+            pass  # the Seat is not deleted
+    db.session.rollback()
     with pytest.raises(InvariantViolation):
-        job_evidence.confirm_class_destruction(jobs.class_id)
+        teacher_destruction._confirm_class_destroyed(jobs.class_id)
 
 
 # --- what is signed --------------------------------------------------------------------------------

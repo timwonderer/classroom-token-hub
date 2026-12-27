@@ -493,14 +493,13 @@ def _begin_read_only_execution() -> None:
         db.session.connection(execution_options={"postgresql_readonly": True})
 
 
-def _verify_scope(work_item: str) -> VerificationResult:
-    """The complete chain walk, then for a class the Jobs completeness check (§6.2D)."""
+def _verify_scope(work_item: str, class_evidence=None) -> VerificationResult:
+    """The complete chain walk, then for a class the FEAT's completeness check (§6.2D)."""
     _begin_read_only_execution()
     result = verify_chain(work_item)
-    if result.state != LineageState.VERIFIED or not work_item.startswith("class:"):
+    if result.state != LineageState.VERIFIED or class_evidence is None or not work_item.startswith("class:"):
         return result
-    from app.services.job_evidence import verify_class_job_evidence
-    evidence = verify_class_job_evidence(work_item[len("class:"):], result)
+    evidence = class_evidence(work_item[len("class:"):], result)
     if evidence.status == "COMPLETE":
         return result
     return replace(
@@ -509,19 +508,20 @@ def _verify_scope(work_item: str) -> VerificationResult:
     )
 
 
-def verify_scope_execution(work_item: str) -> ScopeOutcome:
+def verify_scope_execution(work_item: str, *, class_evidence=None) -> ScopeOutcome:
     """One independent, read-only verification execution bound to one scope.
 
     Walks the complete chain to its head (DOM-OPS-002 §6.3). A head that moves
     during the check is ordinary traffic, so the scope is checked once more before
-    it is reported. Failures are logged here by public reference; only the
-    reduced outcome leaves.
+    it is reported. ``class_evidence(class_id, chain)`` is the completeness check a
+    FEAT composes; without it only the chain is checked. Failures are logged here
+    by public reference; only the reduced outcome leaves.
     """
     started = time.perf_counter()
     try:
-        result = _verify_scope(work_item)
+        result = _verify_scope(work_item, class_evidence)
         if result.failure_type in ("CHAIN_CHANGED_DURING_READ", "EVIDENCE_CHANGED_DURING_READ"):
-            result = _verify_scope(work_item)
+            result = _verify_scope(work_item, class_evidence)
         if result.state != LineageState.VERIFIED:
             logger.error(
                 "Audit chain %s for class %s: type=%s seq=%s",

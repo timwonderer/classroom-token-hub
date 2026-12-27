@@ -4137,9 +4137,11 @@ def _execute_seat_deletion(*, context, seat_ids, data, require_gate,
         error = _validate_destruction_gate(data, expected_phrase=plan['expected_phrase'])
         if error:
             return error
+    from app.feats.job_evidence import signed_seat_destruction
     from app.utils.student_deletion import remove_student_from_teacher_scope
     for seat_id in plan['student_ids']:
-        remove_student_from_teacher_scope(seat_id, context.user_id, context.class_id)
+        with signed_seat_destruction(context.class_id, seat_id):
+            remove_student_from_teacher_scope(seat_id, context.user_id, context.class_id)
     # The students who remain may complete a whole-class goal.
     collective_goals.record_goals_met(context.class_id)
     return _deletion_result(plan)

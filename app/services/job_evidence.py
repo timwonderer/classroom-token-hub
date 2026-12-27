@@ -1,8 +1,9 @@
-"""Jobs completeness evidence and lawful destruction evidence (DOM-OPS-002 §2.6, §6.2D).
+"""Jobs completeness evidence (DOM-OPS-002 §6.2D).
 
 §6.2 proves a row it is given, so it cannot see a row that was deleted. These
-queries compare signed events with rows in both directions. They read only, and
-their reasons never carry an identifier or text.
+queries compare signed events with rows in both directions. Operations reads only
+its own events: the FEAT supplies the rows and composes the money rule Jobs owns
+(INV-ARC-021 §V.2). Nothing is written, and a reason never carries an identifier or text.
 """
 from __future__ import annotations
 
@@ -15,11 +16,8 @@ from cryptography.fernet import InvalidToken
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.extensions import db
-from app.feats.base import InvariantViolation
-from app.models import (
-    AuditEvent, ClassEconomy, JobContract, JobContractEvent, JobPosting, JobPostingRelease, Transaction,
-)
-from app.services.audit_service import audited_row_key, emit_audit_event
+from app.models import AuditEvent
+from app.services.audit_service import audited_row_key
 from app.utils import audit_verifier as verifier
 
 logger = logging.getLogger(__name__)
@@ -34,6 +32,28 @@ class JobEvidence:
     """``COMPLETE``, ``INVALID`` or ``UNAVAILABLE``. Only ``COMPLETE`` grants authority."""
     status: str
     reason: str | None = None
+
+
+@dataclass(frozen=True)
+class ContractRecords:
+    """One contract's current rows, read by the FEAT: every event, the exact posting
+    version (``None`` if it is missing), the family's release decision or ``None``,
+    and every Ledger row its commands recorded."""
+    contract: object
+    events: list
+    posting: object | None
+    release: object | None
+    effects: list
+
+
+@dataclass(frozen=True)
+class ClassRecords:
+    """Every current Jobs row of one class, read by the FEAT."""
+    class_exists: bool
+    contracts: list[ContractRecords]
+    postings: list
+    events: list
+    releases: list
 
 
 class _SignedEvents:
@@ -52,22 +72,6 @@ class _SignedEvents:
                 self.destroyed.add(key)
 
 
-def _deposit_key(contract):
-    return f"job-deposit:{contract.id}"
-
-
-def get_contract_effects(class_id, contracts) -> list[Transaction]:
-    """Every Ledger row the commands of these contracts recorded.
-
-    A deposit's savings-to-checking legs carry their own correlation and share its
-    command key, so the contract's correlation alone would miss them.
-    """
-    return db.session.query(Transaction).filter(Transaction.class_id == class_id, sa.or_(
-        Transaction.correlation_id.in_([contract.correlation_id for contract in contracts]),
-        Transaction.idempotency_key.in_([_deposit_key(contract) for contract in contracts]),
-    )).populate_existing().all()
-
-
 def _key(row):
     return row.__tablename__, audited_row_key(row)
 
@@ -81,37 +85,10 @@ def _row_failure(class_id, signed, row):
     return None
 
 
-def _money_failure(contract, events, posting, effects):
-    """DOM-JOB-001 §XII.4, on Ledger rows whose own signatures already verified."""
-    by_type = defaultdict(list)
-    for effect in effects:
-        by_type[effect.type].append(effect)
-    deposits, payouts, returns = (by_type[name] for name in ("job_deposit", "job_payout", "job_deposit_return"))
-
-    # Balances are read by seat_id, which the Ledger signature does not cover.
-    if any((row.class_id, row.seat_id, row.target_seat_id) != (contract.class_id, contract.seat_id, contract.seat_id)
-           for row in (*deposits, *payouts, *returns)):
-        return "LEDGER_SCOPE_MISMATCH"
-    if ([(row.idempotency_key, row.amount_cents) for row in deposits]
-            != ([(_deposit_key(contract), -posting.deposit_cents)] if posting.deposit_cents else [])):
-        return "DEPOSIT_MISMATCH"
-    if ([(row.idempotency_key, row.amount_cents) for row in payouts]
-            != [(f"job-payout:{contract.id}", e.amount_cents) for e in events if e.event_type == "ACCEPTED"]):
-        return "PAYOUT_MISMATCH"
-    if returns:
-        if len(returns) != 1 or not deposits:
-            return "RETURN_MISMATCH"
-        deposit, returned = deposits[0], returns[0]
-        if (returned.idempotency_key != f"job-return:{contract.id}:{deposit.id}"
-                or returned.original_transaction_id != deposit.id
-                or returned.account_type != deposit.account_type
-                or not 0 < returned.amount_cents <= -deposit.amount_cents):
-            return "RETURN_MISMATCH"
-    return None
-
-
-def _contract_failure(class_id, signed, contract, events, posting, release, effects):
+def _contract_failure(class_id, signed, records):
     """The one-contract conditions of §6.2D, given authenticated events."""
+    contract, events, posting, release, effects = (
+        records.contract, records.events, records.posting, records.release, records.effects)
     if (CONTRACTS, str(contract.id)) in signed.destroyed or (CLASSES, class_id) in signed.destroyed:
         return "DESTROYED_ROW_EXISTS"
     family = contract.posting_family_id
@@ -133,22 +110,17 @@ def _contract_failure(class_id, signed, contract, events, posting, release, effe
     positions = [signed.created[_key(event)][0].sequence_number for event in ordered]
     if [event.event_number for event in ordered] != list(range(1, len(ordered) + 1)) or positions != sorted(positions):
         return "EVENT_ORDER_MISMATCH"
-    return _money_failure(contract, events, posting, effects)
+    return None
 
 
 def verify_contract_evidence(
-    class_id, *, contract, events, posting, release, effects,
-    max_chain_events=verifier.CREATION_PROOF_MAX_CHAIN_EVENTS,
+    class_id, records, *, max_chain_events=verifier.CREATION_PROOF_MAX_CHAIN_EVENTS,
 ) -> JobEvidence:
-    """Check one contract before a command changes or settles it (DOM-JOB-001 §XII.2).
-
-    The FEAT supplies current rows, read after its locks: every event of the
-    contract, the exact posting version (``None`` if it is missing), the family's
-    release decision or ``None``, and the rows of ``get_contract_effects``. The whole
-    class chain is walked in this call.
-    """
+    """Compare one contract's rows, read after the FEAT's locks, with the class chain walked in this call."""
+    contract = records.contract
     with db.session.no_autoflush:
-        named = {_key(row) for row in (contract, *events, *effects, *(r for r in (posting, release) if r is not None))}
+        named = {_key(row) for row in (contract, *records.events, *records.effects,
+                                       *(r for r in (records.posting, records.release) if r is not None))}
         named |= {(RELEASES, contract.posting_family_id), (CLASSES, class_id)}
         try:
             signed, denied = verifier.authenticate_class_chain(
@@ -160,11 +132,13 @@ def verify_contract_evidence(
             return JobEvidence("UNAVAILABLE", "AUDIT_INFRASTRUCTURE_UNAVAILABLE")
         if denied:
             return JobEvidence(*denied)
-        failure = _contract_failure(class_id, _SignedEvents(signed), contract, events, posting, release, effects)
+        failure = _contract_failure(class_id, _SignedEvents(signed), records)
     return JobEvidence("INVALID", failure) if failure else JobEvidence("COMPLETE")
 
 
-def _class_failure(class_id, scope):
+def class_records_failure(class_id, records) -> str | None:
+    """The one-class conditions of §6.2D that Operations decides. Call inside ``verify_against_chain``."""
+    scope = f"class:{class_id}"
     contract_correlations = verifier.scope_events(
         scope, AuditEvent.table_name == CONTRACTS, columns=("correlation_id",))
     signed = _SignedEvents(db.session.execute(verifier.scope_events(scope, sa.or_(
@@ -172,13 +146,10 @@ def _class_failure(class_id, scope):
         sa.and_(AuditEvent.table_name == LEDGER, AuditEvent.correlation_id.in_(contract_correlations)),
     ))))
 
-    postings, contracts, events, releases = (
-        db.session.query(model).filter_by(class_id=class_id).all()
-        for model in (JobPosting, JobContract, JobContractEvent, JobPostingRelease))
-    live = {_key(row) for row in (*postings, *contracts, *events, *releases)}
-    class_exists = db.session.query(ClassEconomy.class_id).filter_by(class_id=class_id).scalar() is not None
+    alone = (*records.postings, *records.releases, *records.events)
+    live = {_key(row) for row in (*alone, *(item.contract for item in records.contracts))}
     if (CLASSES, class_id) in signed.destroyed:
-        return "DESTROYED_ROW_EXISTS" if class_exists or live else None
+        return "DESTROYED_ROW_EXISTS" if records.class_exists or live else None
 
     # A destroyed contract also explains its events, found by their shared correlation.
     explained = {key for owner in signed.destroyed if owner[0] == CONTRACTS
@@ -189,76 +160,28 @@ def _class_failure(class_id, scope):
     if live & (signed.destroyed | explained):
         return "DESTROYED_ROW_EXISTS"
 
-    for row in (*postings, *releases, *events):
-        failure = _row_failure(class_id, signed, row)
-        if failure:
-            return failure
-    events_of, effects_of = defaultdict(list), defaultdict(list)
-    for event in events:
-        events_of[event.contract_id].append(event)
-    contract_by = {key: contract.id for contract in contracts
-                   for key in (contract.correlation_id, _deposit_key(contract))}
-    for effect in get_contract_effects(class_id, contracts):
-        effects_of[contract_by.get(effect.correlation_id) or contract_by[effect.idempotency_key]].append(effect)
-    posting_of = {posting.policy_uuid: posting for posting in postings}
-    release_of = {release.posting_family_id: release for release in releases}
-    for contract in contracts:
-        failure = _contract_failure(
-            class_id, signed, contract, events_of[contract.id], posting_of.get(contract.policy_uuid),
-            release_of.get(contract.posting_family_id), effects_of[contract.id])
-        if failure:
-            return failure
-    return None
+    return next(filter(None, (
+        *(_row_failure(class_id, signed, row) for row in alone),
+        *(_contract_failure(class_id, signed, item) for item in records.contracts),
+    )), None)
 
 
-def verify_class_job_evidence(class_id, chain) -> JobEvidence:
-    """Check every Jobs record of one class, after ``chain`` verified completely (§6.3).
+def verify_against_chain(class_id, chain, find_failure) -> JobEvidence:
+    """Run one class's completeness check, after ``chain`` verified completely (§6.3).
 
-    ``chain`` is the ``VERIFIED`` result of ``verify_chain`` in the same execution.
+    ``chain`` is the ``VERIFIED`` result of ``verify_chain`` in the same execution. ``find_failure``
+    is the FEAT's composed check: it reads the rows and returns a reason or ``None``.
     """
-    scope = f"class:{class_id}"
     try:
         try:
-            failure = _class_failure(class_id, scope)
+            failure = find_failure()
         except InvalidToken:
             # Fernet authenticates: stored text that will not decrypt is not the text that was signed.
             failure = "TEXT_UNREADABLE"
-        head = verifier._historical_head_snapshot(scope)
+        head = verifier._historical_head_snapshot(f"class:{class_id}")
     except SQLAlchemyError:
         logger.exception("Class Jobs evidence read failed")
         return JobEvidence("UNAVAILABLE", "AUDIT_INFRASTRUCTURE_UNAVAILABLE")
     if head != (chain.event_count, chain.event_count, chain.last_good_hash):
         return JobEvidence("UNAVAILABLE", "EVIDENCE_CHANGED_DURING_READ")
     return JobEvidence("INVALID", failure) if failure else JobEvidence("COMPLETE")
-
-
-# --- Lawful destruction (§2.6). The caller holds the Seat or class lock and owns the FEAT. ---
-
-def record_seat_destruction(seat) -> list[int]:
-    """Sign the destruction of each contract the Seat holds. Call before deleting anything."""
-    contract_ids = list(db.session.scalars(
-        sa.select(JobContract.id).filter_by(seat_id=seat.id, class_id=seat.class_id).order_by(JobContract.id)))
-    for contract_id in contract_ids:
-        emit_audit_event(CONTRACTS, contract_id, "DELETE", {}, class_id=seat.class_id)
-    return contract_ids
-
-
-def confirm_seat_destruction(class_id, contract_ids) -> None:
-    """Refuse to commit evidence for a contract that still exists. Call after deleting the Seat."""
-    if not contract_ids:
-        return
-    db.session.flush()
-    if db.session.query(JobContract.id).filter(
-            JobContract.class_id == class_id, JobContract.id.in_(contract_ids)).first():
-        raise InvariantViolation("Destroyed job contracts still exist")
-
-
-def record_class_destruction(class_id) -> None:
-    """Sign the destruction of a class and all its Jobs records. Call before deleting anything."""
-    emit_audit_event(CLASSES, class_id, "DELETE", {}, class_id=class_id)
-
-
-def confirm_class_destruction(class_id) -> None:
-    """Refuse to commit evidence for a class that still exists. Call after deleting it."""
-    if db.session.query(ClassEconomy.class_id).filter_by(class_id=class_id).first():
-        raise InvariantViolation("Destroyed class still exists")

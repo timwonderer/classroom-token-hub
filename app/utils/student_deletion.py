@@ -289,12 +289,12 @@ def remove_student_from_teacher_scope(seat_id, user_id, class_id):
     Remove a student's seat from the teacher's active class and hard-delete the principal if orphaned.
 
     Ownership is not class scope (INV-ARC-004 §V.1): the seat must belong to ``class_id``, the class
-    being acted in, not merely to some class the teacher owns. The caller runs
+    being acted in, not merely to some class the teacher owns. The FEAT
+    wraps this call in ``signed_seat_destruction`` (DOM-OPS-002 §2.6) and runs
     ``record_goals_met`` once its last removal is done: MET is final, so it must
     not be decided from a roster that is still changing.
     """
     from app.services.identity_service import lock_principal
-    from app.services.job_evidence import confirm_seat_destruction, record_seat_destruction
     if lock_principal(user_id, "teacher") is None:
         raise ValueError("Student seat is outside teacher ownership")
     seat = Seat.query.filter_by(id=seat_id, class_id=class_id).populate_existing().with_for_update().one_or_none()
@@ -316,7 +316,6 @@ def remove_student_from_teacher_scope(seat_id, user_id, class_id):
         if student.last_active_seat_id == seat.id or student.last_active_class_id == class_id:
             student.last_active_class_id = student.last_active_seat_id = None
             db.session.flush()
-    destroyed_contracts = record_seat_destruction(seat)
     entitlement_ids, issue_ids, tx_ids, seat_ids = _collect_related_ids_for_seats([seat_id])
     _clear_support_transaction_refs(tx_ids)
     _delete_student_scoped_rows(entitlement_ids, issue_ids, tx_ids, seat_ids,
@@ -324,5 +323,4 @@ def remove_student_from_teacher_scope(seat_id, user_id, class_id):
     from app.services.student_setup import forget_owner
     forget_owner(f'seat:{seat.id}')
     db.session.delete(seat)
-    confirm_seat_destruction(class_id, destroyed_contracts)
     return delete_user_if_orphaned(student_user_id) if student_user_id else False
