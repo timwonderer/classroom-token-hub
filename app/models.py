@@ -481,7 +481,7 @@ class EconomicEngine(db.Model):
         db.CheckConstraint("jobs_allowance_mode IS NULL OR jobs_allowance_mode IN ('PERCENT', 'NO_LIMIT')", name='ck_economic_engine_jobs_allowance_mode'),
         db.CheckConstraint(
             "(jobs_allowance_mode IS NOT DISTINCT FROM 'PERCENT') = (jobs_allowance_rate IS NOT NULL)"
-            " AND (jobs_allowance_rate IS NULL OR jobs_allowance_rate > 0)",
+            " AND (jobs_allowance_rate IS NULL OR (jobs_allowance_rate > 0 AND jobs_allowance_rate < 'NaN'))",
             name='ck_economic_engine_jobs_allowance_rate',
         ),
         db.CheckConstraint('jobs_contract_limit IS NULL OR jobs_contract_limit >= 1', name='ck_economic_engine_jobs_contract_limit'),

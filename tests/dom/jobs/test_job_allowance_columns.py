@@ -43,6 +43,7 @@ def test_lawful_settings_are_stored(app, values):
     {"jobs_allowance_rate": Decimal("0.5")},
     {"jobs_allowance_mode": "NO_LIMIT", "jobs_allowance_rate": Decimal("0.5")},
     {"jobs_allowance_mode": "PERCENT", "jobs_allowance_rate": Decimal("0")},
+    {"jobs_allowance_mode": "PERCENT", "jobs_allowance_rate": Decimal("NaN")},
     {"jobs_allowance_mode": "UNLIMITED"},
     {"jobs_contract_limit": 0},
 ])

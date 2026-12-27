@@ -54,7 +54,7 @@ ENGINE_CHECKS = {
         "jobs_allowance_mode IS NULL OR jobs_allowance_mode IN ('PERCENT', 'NO_LIMIT')",
     'ck_economic_engine_jobs_allowance_rate':
         "(jobs_allowance_mode IS NOT DISTINCT FROM 'PERCENT') = (jobs_allowance_rate IS NOT NULL)"
-        " AND (jobs_allowance_rate IS NULL OR jobs_allowance_rate > 0)",
+        " AND (jobs_allowance_rate IS NULL OR (jobs_allowance_rate > 0 AND jobs_allowance_rate < 'NaN'))",
     'ck_economic_engine_jobs_contract_limit':
         'jobs_contract_limit IS NULL OR jobs_contract_limit >= 1',
 }
