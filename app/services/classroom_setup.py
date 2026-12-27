@@ -389,7 +389,10 @@ def create_roster_student_seat(
 
 
 def delete_seat_with_profile(seat: Seat) -> None:
-    """Delete a seat and its identity profile in canonical order."""
+    """Delete a seat and its identity profile in canonical order.
+
+    The FEAT wraps this call in ``signed_seat_destruction`` (DOM-OPS-002 §2.6).
+    """
     from app.models import ActorRequestTrace, Issue
     from app.utils.student_deletion import lock_seats_for_deletion
 

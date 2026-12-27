@@ -437,6 +437,12 @@ class EconomicEngine(db.Model):
         server_default='default',
     )
 
+    # Jobs (DOM-CLASS-002 §V). NULL mode: the class has not chosen an allowance yet.
+    # The rate is a fraction of CWI, so 1.5 is 150%. NULL limit: no maximum.
+    jobs_allowance_mode = db.Column(db.String(20), nullable=True)
+    jobs_allowance_rate = db.Column(db.Numeric(precision=8, scale=4), nullable=True)
+    jobs_contract_limit = db.Column(db.Integer, nullable=True)
+
     # Audit
     created_at = db.Column(db.DateTime(timezone=True), default=_resolver_now, nullable=False)
     # When this version governs from. Never earlier than ``created_at``; an
@@ -472,6 +478,13 @@ class EconomicEngine(db.Model):
         db.CheckConstraint("compound_frequency IS NULL OR compound_frequency IN ('never', 'daily', 'weekly', 'monthly')", name='ck_economic_engine_compound_freq'),
         db.CheckConstraint("interest_accrual_frequency IS NULL OR interest_accrual_frequency IN ('daily', 'weekly', 'monthly')", name='ck_economic_engine_accrual_freq'),
         db.CheckConstraint("interest_payout_frequency IS NULL OR interest_payout_frequency IN ('weekly', 'monthly')", name='ck_economic_engine_payout_freq'),
+        db.CheckConstraint("jobs_allowance_mode IS NULL OR jobs_allowance_mode IN ('PERCENT', 'NO_LIMIT')", name='ck_economic_engine_jobs_allowance_mode'),
+        db.CheckConstraint(
+            "(jobs_allowance_mode IS NOT DISTINCT FROM 'PERCENT') = (jobs_allowance_rate IS NOT NULL)"
+            " AND (jobs_allowance_rate IS NULL OR (jobs_allowance_rate > 0 AND jobs_allowance_rate < 'NaN'))",
+            name='ck_economic_engine_jobs_allowance_rate',
+        ),
+        db.CheckConstraint('jobs_contract_limit IS NULL OR jobs_contract_limit >= 1', name='ck_economic_engine_jobs_contract_limit'),
     )
 
 
@@ -642,8 +655,8 @@ class Transaction(db.Model):
         # the separate write-time casing validator (FEAT-LED-005 §IX) retires
         # them; this constraint only closes the vocabulary, it does not enforce
         # canonical spelling on new rows. Migration a4d7e9c2f1b6 adds this NOT
-        # VALID, e3b7c1d9a2f4 re-creates it without bug_reward and a0faf8b2a35d
-        # adds penalty, so it is documentation here, not itself re-applied by
+        # VALID, e3b7c1d9a2f4 re-creates it without bug_reward, a0faf8b2a35d
+        # adds penalty and c3f8a1d6b920 adds the Jobs types, so it is documentation here, not itself re-applied by
         # Alembic.
         db.CheckConstraint(
             "type IS NULL OR type IN ("
@@ -664,11 +677,16 @@ class Transaction(db.Model):
             "'issue_reversal', "
             "'issue_compensation', "
             "'rent_payment', "
-            "'void_item_removed'"
+            "'void_item_removed', "
+            "'job_deposit', "
+            "'job_payout', "
+            "'job_deposit_return'"
             ")",
             name='ck_ledger_transaction_type_closed_vocabulary',
         ),
         db.Index('uq_ledger_exact_reversal_origin', 'original_transaction_id', unique=True, postgresql_where=sa.text("type = 'REVERSAL'")),
+        # A job deposit is returned at most once (DOM-LED-001 INV-LED-017).
+        db.Index('uq_ledger_job_deposit_return_origin', 'original_transaction_id', unique=True, postgresql_where=sa.text("type = 'job_deposit_return'")),
         db.Index('uq_ledger_recovery_intent', 'class_id', 'target_seat_id', 'compensation_origin_locator', 'correction_intent_locator', unique=True, postgresql_where=sa.text('compensation_amount_cents > 0')),
     )
 
@@ -2132,6 +2150,154 @@ class CollectiveGoalEvent(db.Model):
         db.Index('uq_collective_goal_events_resolution', 'class_id', 'product_lineage_uuid', unique=True,
                  postgresql_where=db.text("event_type IN ('REDEEMED', 'REVERSED')")),
     )
+
+
+class JobPosting(db.Model):
+    """Immutable job posting version — DOM-POL-001A §V.G, consumed by DOM-JOB-001.
+
+    Only ``availability_state`` changes after the row is recorded; a trigger
+    refuses any other update.
+    """
+    __tablename__ = 'job_postings'
+
+    policy_uuid = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    class_id = db.Column(db.String(36), db.ForeignKey('classes.class_id', ondelete='CASCADE'), nullable=False, index=True)
+    posting_family_id = db.Column(db.String(36), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    expectation = db.Column(db.Text, nullable=False)
+    job_type = db.Column(db.String(20), nullable=False)
+    is_repeating = db.Column(db.Boolean, nullable=False)
+    deadline_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    spots = db.Column(db.Integer, nullable=False)
+    payout_cents = db.Column(db.Integer, nullable=False)
+    deposit_cents = db.Column(db.Integer, nullable=False)
+    release_cutoff_days = db.Column(db.Integer, nullable=True)
+    acceptance_quota = db.Column(db.Integer, nullable=True)
+    cooldown_cycles = db.Column(db.Integer, nullable=False)
+    rejection_limit = db.Column(db.Integer, nullable=True)
+    release_limit = db.Column(db.Integer, nullable=True)
+    bypass_cwi_warnings = db.Column(db.Boolean, nullable=False)
+    availability_state = db.Column(db.String(10), nullable=False)
+    # DOM-JOB-001 §XII.3: signed with the text, and never shown, logged or copied.
+    text_nonce = db.Column(db.LargeBinary, nullable=False, default=lambda: secrets.token_bytes(32))
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    lineage_event_id = db.Column(db.Integer, nullable=True)
+    lineage_token = db.Column(db.String(64), nullable=True)
+    lineage_version = db.Column(db.Integer, nullable=True)
+
+    __table_args__ = (
+        db.Index('ix_job_postings_family', 'class_id', 'posting_family_id', 'created_at'),
+        db.CheckConstraint("job_type IN ('SIDE_GIG','PART_TIME','SPECIAL_PROJECT')", name='ck_job_postings_type'),
+        db.CheckConstraint("availability_state IN ('IN_USE','HIDDEN','RETIRED')", name='ck_job_postings_availability'),
+        db.CheckConstraint('is_repeating = (deadline_at IS NULL)', name='ck_job_postings_deadline'),
+        db.CheckConstraint('payout_cents >= 100', name='ck_job_postings_payout'),
+        db.CheckConstraint(
+            'deposit_cents = 0 OR deposit_cents BETWEEN 100 AND payout_cents', name='ck_job_postings_deposit'),
+        db.CheckConstraint(
+            "(job_type = 'SIDE_GIG') = (release_cutoff_days IS NULL) AND (release_cutoff_days IS NULL OR release_cutoff_days >= 0)",
+            name='ck_job_postings_release_cutoff'),
+        db.CheckConstraint(
+            'cooldown_cycles >= 0 AND (is_repeating OR cooldown_cycles = 0)', name='ck_job_postings_cooldown'),
+        db.CheckConstraint(
+            'spots >= 1 AND (acceptance_quota IS NULL OR acceptance_quota >= 1)'
+            ' AND (rejection_limit IS NULL OR rejection_limit >= 1)'
+            ' AND (release_limit IS NULL OR release_limit >= 1)',
+            name='ck_job_postings_limits'),
+        db.CheckConstraint('octet_length(text_nonce) = 32', name='ck_job_postings_nonce'),
+    )
+
+
+class JobContract(db.Model):
+    """One accepted job — DOM-JOB-001 §V.1. State is derived; there is no status."""
+    __tablename__ = 'job_contracts'
+
+    id = db.Column(db.Integer, primary_key=True)
+    public_id = db.Column(db.String(36), nullable=False, unique=True, default=lambda: str(uuid.uuid4()))
+    class_id = db.Column(db.String(36), db.ForeignKey('classes.class_id', ondelete='CASCADE'), nullable=False, index=True)
+    seat_id = db.Column(db.Integer, db.ForeignKey('seats.id', ondelete='CASCADE'), nullable=False)
+    posting_family_id = db.Column(db.String(36), nullable=False)
+    # Policies owns the version: a plain locator, not a foreign key (INV-ARC-021 §V.7).
+    policy_uuid = db.Column(db.String(36), nullable=False)
+    cycle_start = db.Column(db.Date, nullable=False)
+    deadline_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    accepted_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    no_release_acknowledged = db.Column(db.Boolean, nullable=False)
+    # 64: audit_events.correlation_id holds the same value.
+    correlation_id = db.Column(db.String(64), nullable=False, unique=True)
+    idempotency_key = db.Column(db.String(128), nullable=False)
+    lineage_event_id = db.Column(db.Integer, nullable=True)
+    lineage_token = db.Column(db.String(64), nullable=True)
+    lineage_version = db.Column(db.Integer, nullable=True)
+
+    __table_args__ = (
+        db.UniqueConstraint('seat_id', 'posting_family_id', 'cycle_start', name='uq_job_contracts_seat_family_cycle'),
+        db.UniqueConstraint('class_id', 'idempotency_key', name='uq_job_contracts_command'),
+        db.Index('ix_job_contracts_family_cycle', 'class_id', 'posting_family_id', 'cycle_start'),
+        db.CheckConstraint('accepted_at < deadline_at', name='ck_job_contracts_deadline'),
+    )
+
+
+class JobContractEvent(db.Model):
+    """One recorded action on a job contract — DOM-JOB-001 §V.2, §VI.2."""
+    __tablename__ = 'job_contract_events'
+
+    id = db.Column(db.Integer, primary_key=True)
+    class_id = db.Column(db.String(36), db.ForeignKey('classes.class_id', ondelete='CASCADE'), nullable=False, index=True)
+    contract_id = db.Column(db.Integer, db.ForeignKey('job_contracts.id', ondelete='CASCADE'), nullable=False)
+    event_number = db.Column(db.Integer, nullable=False)
+    event_type = db.Column(db.String(24), nullable=False)
+    # A locator, so removing one seat never rewrites or cascades another seat's history.
+    actor_seat_id = db.Column(db.Integer, nullable=False)
+    amount_cents = db.Column(db.Integer, nullable=True)
+    # Encrypted because authors write freely; not thereby PII (DOM-JOB-001 §XI.1).
+    body = db.Column(PIIEncryptedType(key_env_var='ENCRYPTION_KEY'), nullable=True)
+    text_nonce = db.Column(db.LargeBinary, nullable=True)
+    occurred_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    correlation_id = db.Column(db.String(64), nullable=False)
+    idempotency_key = db.Column(db.String(128), nullable=False)
+    lineage_event_id = db.Column(db.Integer, nullable=True)
+    lineage_token = db.Column(db.String(64), nullable=True)
+    lineage_version = db.Column(db.Integer, nullable=True)
+
+    __table_args__ = (
+        db.UniqueConstraint('contract_id', 'event_number', name='uq_job_contract_events_number'),
+        db.UniqueConstraint('contract_id', 'idempotency_key', name='uq_job_contract_events_command'),
+        db.Index('uq_job_contract_events_terminal', 'contract_id', unique=True, postgresql_where=db.text(
+            "event_type IN ('ACCEPTED','REJECTED','RELEASE_ADJUDICATED','TEACHER_RELEASED')")),
+        db.Index('uq_job_contract_events_refund', 'contract_id', unique=True,
+                 postgresql_where=db.text("event_type = 'DEPOSIT_REFUNDED'")),
+        db.CheckConstraint(
+            "event_type IN ('SUBMITTED','RETURNED','ACCEPTED','REJECTED','RELEASE_REQUESTED','RELEASE_WITHDRAWN',"
+            "'RELEASE_ADJUDICATED','TEACHER_RELEASED','DEPOSIT_REFUNDED')", name='ck_job_contract_events_type'),
+        db.CheckConstraint('event_number >= 1', name='ck_job_contract_events_number'),
+        db.CheckConstraint(
+            "CASE WHEN event_type = 'ACCEPTED' THEN amount_cents IS NOT NULL AND amount_cents >= 100"
+            " WHEN event_type IN ('RELEASE_ADJUDICATED','TEACHER_RELEASED','DEPOSIT_REFUNDED')"
+            " THEN amount_cents IS NULL OR amount_cents >= 0"
+            " ELSE amount_cents IS NULL END", name='ck_job_contract_events_amount'),
+        db.CheckConstraint(
+            "CASE WHEN event_type IN ('SUBMITTED','RETURNED','REJECTED') THEN body IS NOT NULL"
+            " WHEN event_type IN ('RELEASE_REQUESTED','RELEASE_WITHDRAWN') THEN body IS NULL"
+            " ELSE true END", name='ck_job_contract_events_body'),
+        db.CheckConstraint(
+            '(body IS NULL) = (text_nonce IS NULL) AND (text_nonce IS NULL OR octet_length(text_nonce) = 32)',
+            name='ck_job_contract_events_nonce'),
+    )
+
+
+class JobPostingRelease(db.Model):
+    """The decision to release a retired posting's contracts — DOM-JOB-001 §V.3, §IX."""
+    __tablename__ = 'job_posting_releases'
+
+    posting_family_id = db.Column(db.String(36), primary_key=True)
+    class_id = db.Column(db.String(36), db.ForeignKey('classes.class_id', ondelete='CASCADE'), nullable=False, index=True)
+    released_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    actor_seat_id = db.Column(db.Integer, nullable=False)
+    correlation_id = db.Column(db.String(64), nullable=False)
+    idempotency_key = db.Column(db.String(128), nullable=False)
+    lineage_event_id = db.Column(db.Integer, nullable=True)
+    lineage_token = db.Column(db.String(64), nullable=True)
+    lineage_version = db.Column(db.Integer, nullable=True)
 
 
 class PendingAction(db.Model):

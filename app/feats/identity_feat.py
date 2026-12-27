@@ -24,6 +24,7 @@ from typing import Optional
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
+from app.feats.job_evidence import signed_seat_destruction
 from app.hash_utils import hash_claim_name, hash_roster_fingerprint, normalize_lookup_text
 from app.models import Seat, User, ClassEconomy, IdentityProfile
 from app.services.class_configuration_query_service import get_class_economy
@@ -86,7 +87,8 @@ def remove_pending_student_seat(
         return "CLAIMED"
     from app.services.student_setup import forget_owner
     forget_owner(f"seat:{seat.id}")
-    delete_seat_with_profile(seat)
+    with signed_seat_destruction(seat.class_id, seat.id):
+        delete_seat_with_profile(seat)
     db.session.flush()
     return "REMOVED"
 

@@ -80,6 +80,7 @@ _VALID_PRIMITIVES = frozenset({
     "minimum_period_duration",
     "shift_calendar_days",
     "localize_timestamp",
+    "calendar_days_between",
 })
 
 
@@ -175,6 +176,10 @@ class CanonicalTemporalEvaluation:
     @property
     def local_timestamp(self) -> datetime:
         return self.result.get("local_timestamp")
+
+    @property
+    def calendar_days(self) -> int:
+        return self.result.get("calendar_days")
 
 
 # ---------------------------------------------------------------------------
@@ -551,7 +556,15 @@ def _localize_timestamp(reference_utc, tz, **kw):
     }
 
 
+def _calendar_days_between(reference_utc, tz, **kw):
+    """SPEC-TIME-001 §IX.17: class-local dates apart, never elapsed time divided into days."""
+    start = _to_authority(_ensure_aware_utc(kw.get("start"), "start"), tz)
+    end = _to_authority(_ensure_aware_utc(kw.get("end"), "end"), tz)
+    return {"calendar_days": (end.date() - start.date()).days}
+
+
 _PRIMITIVE_DISPATCH = {
+    "calendar_days_between": _calendar_days_between,
     "shift_calendar_days": _shift_calendar_days,
     "localize_timestamp": _localize_timestamp,
     "same_instant": _same_instant,
@@ -594,6 +607,8 @@ def canonical_temporal_resolver(
         )
     if primitive not in _VALID_PRIMITIVES:
         raise TemporalResolutionError(f"Unknown primitive: {primitive}")
+    if primitive == "calendar_days_between" and evaluation_type != CLASS_LEVEL_EVALUATION:
+        raise TemporalResolutionError("calendar_days_between counts class-local dates and requires CLE")
 
     temporal_authority, class_id = _resolve_authority(
         evaluation_type, canonical_execution_context

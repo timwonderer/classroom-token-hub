@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import sqlalchemy as sa
 
@@ -45,6 +45,22 @@ PROTECTED_FIELDS_BY_TABLE: dict[str, list[str]] = {
         "timestamp", "account_type", "description", "correlation_id", "feat_code",
         "idempotency_key", "policy_id", "type", "posting_sequence", "command_reservation_id",
         "compensation_origin_locator", "compensation_amount_cents", "correction_intent_locator"],
+    "job_postings": [
+        "policy_uuid", "class_id", "posting_family_id", "title", "expectation", "job_type", "is_repeating",
+        "deadline_at", "spots", "payout_cents", "deposit_cents", "release_cutoff_days", "acceptance_quota",
+        "cooldown_cycles", "rejection_limit", "release_limit", "bypass_cwi_warnings", "text_nonce", "created_at",
+    ],
+    "job_contracts": [
+        "id", "public_id", "class_id", "seat_id", "posting_family_id", "policy_uuid", "cycle_start", "deadline_at",
+        "accepted_at", "no_release_acknowledged", "correlation_id", "idempotency_key",
+    ],
+    "job_contract_events": [
+        "id", "class_id", "contract_id", "event_number", "event_type", "actor_seat_id", "amount_cents", "body",
+        "text_nonce", "occurred_at", "correlation_id", "idempotency_key",
+    ],
+    "job_posting_releases": [
+        "posting_family_id", "class_id", "released_at", "actor_seat_id", "correlation_id", "idempotency_key",
+    ],
 }
 
 
@@ -75,6 +91,7 @@ from app.services.audit_service import (
     _compute_event_hash,
     _compute_payload_digest,
     _SIGNING_KEY,
+    audited_row_key,
 )
 
 
@@ -476,21 +493,35 @@ def _begin_read_only_execution() -> None:
         db.session.connection(execution_options={"postgresql_readonly": True})
 
 
-def verify_scope_execution(work_item: str) -> ScopeOutcome:
+def _verify_scope(work_item: str, class_evidence=None) -> VerificationResult:
+    """The complete chain walk, then for a class the FEAT's completeness check (§6.2D)."""
+    _begin_read_only_execution()
+    result = verify_chain(work_item)
+    if result.state != LineageState.VERIFIED or class_evidence is None or not work_item.startswith("class:"):
+        return result
+    evidence = class_evidence(work_item[len("class:"):], result)
+    if evidence.status == "COMPLETE":
+        return result
+    return replace(
+        result, failure_type=evidence.reason,
+        state=LineageState.INVALID if evidence.status == "INVALID" else LineageState.DEGRADED,
+    )
+
+
+def verify_scope_execution(work_item: str, *, class_evidence=None) -> ScopeOutcome:
     """One independent, read-only verification execution bound to one scope.
 
     Walks the complete chain to its head (DOM-OPS-002 §6.3). A head that moves
-    during the walk is ordinary traffic, so the scope is walked once more before
-    it is reported. Failures are logged here by public reference; only the
-    reduced outcome leaves.
+    during the check is ordinary traffic, so the scope is checked once more before
+    it is reported. ``class_evidence(class_id, chain)`` is the completeness check a
+    FEAT composes; without it only the chain is checked. Failures are logged here
+    by public reference; only the reduced outcome leaves.
     """
     started = time.perf_counter()
     try:
-        _begin_read_only_execution()
-        result = verify_chain(work_item)
-        if result.failure_type == "CHAIN_CHANGED_DURING_READ":
-            _begin_read_only_execution()
-            result = verify_chain(work_item)
+        result = _verify_scope(work_item, class_evidence)
+        if result.failure_type in ("CHAIN_CHANGED_DURING_READ", "EVIDENCE_CHANGED_DURING_READ"):
+            result = _verify_scope(work_item, class_evidence)
         if result.state != LineageState.VERIFIED:
             logger.error(
                 "Audit chain %s for class %s: type=%s seq=%s",
@@ -577,7 +608,7 @@ def verify_record_creation_lineage(table, row, class_id, *, required_fields=()):
     if pointer is None:
         return False
     event = db.session.get(AuditEvent, pointer)
-    if event is None or event.table_name != table or event.row_pk != str(row.id) or event.class_id != class_id:
+    if event is None or event.table_name != table or event.row_pk != audited_row_key(row) or event.class_id != class_id:
         return False
     fields=PROTECTED_FIELDS_BY_TABLE.get(table, ())
     if table == "ledger_transaction":
@@ -595,7 +626,7 @@ def verify_record_creation_lineage(table, row, class_id, *, required_fields=()):
     if (verification.state != LineageState.VERIFIED or verification.event_count != head.latest_sequence
             or verification.last_good_hash != head.latest_hash or head.event_count != verification.event_count):
         return False
-    return verify_row_lineage(table, row.id, row).state == LineageState.VERIFIED
+    return verify_row_lineage(table, audited_row_key(row), row).state == LineageState.VERIFIED
 
 
 @dataclass(frozen=True)
@@ -635,7 +666,7 @@ def verified_creation_evidence(table, row, class_id, *, required_fields=()):
     event = db.session.get(AuditEvent, row.lineage_event_id)
     fields = (LEDGER_FIELDS_BY_VERSION.get(event.signature_version, ())
         if table == 'ledger_transaction' else tuple(PROTECTED_FIELDS_BY_TABLE.get(table, ())))
-    return VerifiedCreationEvidence(table, str(row.id), class_id, row.lineage_event_id,
+    return VerifiedCreationEvidence(table, audited_row_key(row), class_id, row.lineage_event_id,
         row.lineage_token, event.signature_version, tuple(fields),
         tuple((field, _freeze_evidence_value(getattr(row, field))) for field in fields))
 
@@ -676,7 +707,7 @@ def _creation_proof_fields(table, signature_version):
     return tuple(PROTECTED_FIELDS_BY_TABLE.get(table, ()))
 
 
-def _row_creation_evidence(table, row, class_id, event, latest_sequence, required_fields):
+def _row_creation_evidence(table, row, class_id, event, required_fields=()):
     """Every row-specific check of §6.2, against an event from a verified walk.
 
     Mirrors ``verify_record_creation_lineage`` followed by ``verify_row_lineage``:
@@ -687,14 +718,12 @@ def _row_creation_evidence(table, row, class_id, event, latest_sequence, require
     pointer = getattr(row, "lineage_event_id", None)
     if pointer is None or event is None or event.id != pointer:
         return None
-    if (event.table_name != table or event.row_pk != str(getattr(row, "id", None))
+    if (event.table_name != table or event.row_pk != audited_row_key(row)
             or event.class_id != class_id or event.chain_scope != f"class:{class_id}"
             or event.operation != "INSERT"):
         return None
     if (getattr(row, "lineage_token", None) != event.hmac_signature
             or getattr(row, "lineage_version", None) != event.signature_version):
-        return None
-    if event.sequence_number > latest_sequence:
         return None
     if table == "ledger_transaction" and event.signature_version not in {2, 3}:
         return None
@@ -708,21 +737,32 @@ def _row_creation_evidence(table, row, class_id, event, latest_sequence, require
     if digest != event.payload_digest:
         return None
     return VerifiedCreationEvidence(
-        table, str(row.id), class_id, pointer, row.lineage_token, event.signature_version,
+        table, event.row_pk, class_id, pointer, row.lineage_token, event.signature_version,
         fields, tuple((field, _freeze_evidence_value(values[field])) for field in fields),
     )
 
 
-def _creation_evidence_batch(items, class_id, required_fields, max_chain_events):
+def scope_events(scope, condition, columns=_CHAIN_WALK_COLUMNS):
+    """Select one scope's events by ``chain_scope``, which each event's HMAC covers.
+
+    Never by ``AuditEvent.class_id``: it is unsigned, so altering it could hide an event (§2.6).
+    """
+    from app.models import AuditEvent
+    return sa.select(*(getattr(AuditEvent, name) for name in columns)).where(
+        AuditEvent.chain_scope == scope, condition)
+
+
+def authenticate_class_chain(class_id, max_chain_events, keep):
+    """Walk and authenticate one class chain to its head, under the §6.2C rules.
+
+    Returns the events ``keep`` selects, in order, and ``None``; or ``None`` and
+    the ``(status, reason)`` that denies evidence.
+    """
     from app.models import AuditEvent
 
     def unavailable(status, reason):
-        return CreationEvidenceBatch(tuple(None for _ in items), status, reason)
+        return None, (status, reason)
 
-    pointers = {getattr(row, "lineage_event_id", None) for _table, row in items} - {None}
-    if not pointers:
-        # Nothing links to the chain, so nothing can be proven; no walk is needed.
-        return CreationEvidenceBatch(tuple(None for _ in items), "COMPLETE", None)
     if not _SIGNING_KEY:
         return unavailable("UNAVAILABLE", "AUDIT_KEY_UNAVAILABLE")
     scope = f"class:{class_id}"
@@ -742,7 +782,7 @@ def _creation_evidence_batch(items, class_id, required_fields, max_chain_events)
                  .order_by(AuditEvent.sequence_number.asc())
                  .limit(max_chain_events + 1)
                  .execution_options(yield_per=_CREATION_PROOF_STREAM_CHUNK))
-    linked = {}
+    kept = []
     previous = "genesis"
     walked = 0
     failure = None
@@ -764,8 +804,8 @@ def _creation_evidence_batch(items, class_id, required_fields, max_chain_events)
             if expected != item.event_hash:
                 failure = ("INVALID", "ENVELOPE_HMAC_MISMATCH")
                 break
-            if item.id in pointers:
-                linked[item.id] = item
+            if keep(item):
+                kept.append(item)
             previous = item.event_hash
     finally:
         result.close()
@@ -778,9 +818,21 @@ def _creation_evidence_batch(items, class_id, required_fields, max_chain_events)
         return unavailable(*failure)
     if walked != head.latest_sequence or walked != head.event_count or previous != head.latest_hash:
         return unavailable("INVALID", "CHAIN_HEAD_MISMATCH")
+    return kept, None
+
+
+def _creation_evidence_batch(items, class_id, required_fields, max_chain_events):
+    pointers = {getattr(row, "lineage_event_id", None) for _table, row in items} - {None}
+    if not pointers:
+        # Nothing links to the chain, so nothing can be proven; no walk is needed.
+        return CreationEvidenceBatch(tuple(None for _ in items), "COMPLETE", None)
+    kept, failure = authenticate_class_chain(class_id, max_chain_events, lambda item: item.id in pointers)
+    if failure is not None:
+        return CreationEvidenceBatch(tuple(None for _ in items), *failure)
+    linked = {item.id: item for item in kept}
     return CreationEvidenceBatch(tuple(
         _row_creation_evidence(table, row, class_id, linked.get(getattr(row, "lineage_event_id", None)),
-                               head.latest_sequence, required_fields)
+                               required_fields)
         for table, row in items
     ), "COMPLETE", None)
 
