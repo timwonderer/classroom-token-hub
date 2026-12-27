@@ -2,7 +2,8 @@
 
 SOP-DB-005: the operator's computer (macOS or Linux) runs the runner nightly (`backup`) and hourly
 (`check`). It must do nothing while the backup drive is absent or the application is stopped for a release,
-and, owner ruling 2026-11-25, exactly one copy of the newest verified point may exist, whatever took it.
+and, owner ruling 2026-12-26, no point may be written to this computer: the scheduled point is the backup, and a
+pre-release point sits beside it on the drive only until the next scheduled one.
 
 The runner is loaded in-process with production, docker and the backup tool replaced, in a throwaway HOME.
 Nothing reaches a network or a database.
@@ -13,6 +14,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -58,14 +60,16 @@ def env(tmp_path, monkeypatch):
         calls.append(("container", "removed"))
 
     def run_tool(args, env):
-        calls.append(("tool", args, env["CTH_BACKUP_REMOTE"], env["CTH_BACKUP_KEEP_REMOTE"], env["CTH_BACKUP_KEEP_LOCAL"]))
+        calls.append(("tool", args, env["CTH_BACKUP_REMOTE"], env["CTH_BACKUP_KEEP_REMOTE"], env["CTH_BACKUP_KEEP_LOCAL"],
+                      env["CTH_BACKUP_POINTS_DIR"]))
         return state["tool_rc"]
 
     monkeypatch.setattr(mod, "tunnel", tunnel)
     monkeypatch.setattr(mod, "verify_container", container)
     monkeypatch.setattr(mod, "run_tool", run_tool)
     remote = drive / "cth-db-backups" / "production"
-    return {"mod": mod, "calls": calls, "state": state, "root": root, "drive": drive, "remote": remote}
+    return {"mod": mod, "calls": calls, "state": state, "root": root, "drive": drive, "remote": remote,
+            "points": drive / "cth-db-backups"}
 
 
 def kinds(env):
@@ -86,7 +90,7 @@ def point(folder, stamp, *, verified_prerelease=False):
 def test_backup_runs_the_tool_against_the_drive_keeping_one_point(env):
     assert env["mod"].main(["backup"]) == 0
     tool = [c for c in env["calls"] if c[0] == "tool"][0]
-    assert tool[1:] == (["backup"], str(env["remote"]), "1", "1")
+    assert tool[1:] == (["backup"], str(env["remote"]), "1", "1", str(env["drive"] / "cth-db-backups" / "incoming"))
     assert env["calls"][-2:] == [("container", "removed"), ("tunnel", "closed")]
     assert "notify" not in kinds(env)
 
@@ -156,7 +160,7 @@ def test_tool_failure_fails_the_run_notifies_and_cleans_up(env):
 
 def test_a_failed_run_deletes_nothing(env):
     point(env["remote"], "20261126T031500Z")
-    older = env["root"] / "prerelease-2026-11-25"
+    older = env["points"] / "prerelease-2026-11-25"
     point(older, "20261125T200141Z", verified_prerelease=True)
     env["state"]["tool_rc"] = 1
     env["mod"].main(["backup"])
@@ -190,7 +194,7 @@ def test_another_run_holding_the_lock_means_this_check_exits(env):
 
 def test_a_verified_point_on_the_drive_deletes_older_prerelease_points(env):
     point(env["remote"], "20261126T031500Z")
-    older, newer, abandoned = (env["root"] / f"prerelease-{n}" for n in ("2026-11-25", "2026-11-27", "x"))
+    older, newer, abandoned = (env["points"] / f"prerelease-{n}" for n in ("2026-11-25", "2026-11-27", "x"))
     point(older, "20261125T200141Z", verified_prerelease=True)
     point(newer, "20261127T200000Z")
     abandoned.mkdir()
@@ -199,35 +203,65 @@ def test_a_verified_point_on_the_drive_deletes_older_prerelease_points(env):
     assert newer.exists()
 
 
-def test_a_newer_verified_prerelease_point_deletes_the_drive_point(env):
+def test_a_release_never_deletes_the_scheduled_point(env):
+    """Owner ruling 2026-12-26: the nightly is the main backup; a pre-release point only covers its release."""
     point(env["remote"], "20261125T031500Z")
-    release = env["root"] / "prerelease-2026-11-25"
+    release = env["points"] / "prerelease-2026-11-25"
     point(release, "20261125T200141Z", verified_prerelease=True)
     assert env["mod"].main(["check"]) == 0
-    assert list(env["remote"].iterdir()) == []
+    assert len(list(env["remote"].iterdir())) == 2
     assert release.exists()
+    point(env["remote"], "20261126T031500Z")  # the next nightly
+    assert env["mod"].main(["backup"]) == 0
+    assert not release.exists()
 
 
-def test_the_destruction_check_then_compares_against_the_prerelease_point(env):
+def test_the_destruction_check_also_watches_the_prerelease_points_identities(env):
     """Review on #1873: an identity created after the scheduled point and destroyed after the pre-release point
-    went unnoticed while the check still compared against the deleted scheduled point."""
+    must still be noticed. Those only in the scheduled point stay watched too."""
     state = env["root"] / "scheduled" / "state"
     state.mkdir()
-    (state / "state.json").write_text(json.dumps({"newest_point": {"stem": "old", "identities": {"seats": []}},
-                                                  "points": ["old"]}))
+    (state / "state.json").write_text(json.dumps({"newest_point": {"stem": "old", "off_host": True,
+                                                                   "identities": {"seats": [3]}}, "points": ["old"]}))
     point(env["remote"], "20261125T031500Z")
-    point(env["root"] / "prerelease-2026-11-25", "20261125T200141Z", verified_prerelease=True)
+    point(env["points"] / "prerelease-2026-11-25", "20261125T200141Z", verified_prerelease=True)
     assert env["mod"].main(["check"]) == 0
     saved = json.loads((state / "state.json").read_text())
-    assert saved["newest_point"]["identities"] == {"seats": [7]}
-    assert saved["newest_point"]["off_host"] is False
-    assert saved["points"] == ["old"]
+    assert saved["newest_point"] == {"stem": "old", "off_host": True, "identities": {"seats": [3, 7]}}
+
+
+@pytest.mark.parametrize("cmd", ["check", "status", "backup"])
+def test_prerelease_identities_are_watched_by_the_same_run(env, monkeypatch, cmd):
+    """Review on #2040: merged after the tool ran, a destruction was missed for a run and status said CURRENT."""
+    state = env["root"] / "scheduled" / "state"
+    state.mkdir()
+    (state / "state.json").write_text(json.dumps({"newest_point": {"identities": {"seats": [3]}}}))
+    point(env["remote"], "20261125T031500Z")
+    point(env["points"] / "prerelease-2026-11-25", "20261125T200141Z", verified_prerelease=True)
+    seen = []
+    monkeypatch.setattr(env["mod"], "run_tool", lambda args, _env: seen.append(
+        json.loads((state / "state.json").read_text())["newest_point"]["identities"]) or 0)
+    assert env["mod"].main([cmd]) == 0
+    assert seen == [{"seats": [3, 7]}]
+
+
+@pytest.mark.parametrize("name", [".", "production", "incoming"])
+def test_a_link_off_the_drive_is_refused(env, tmp_path, name):
+    """Review on #2040: a mounted drive does not prove that its folders are on it."""
+    computer = tmp_path / "computer"
+    computer.mkdir()
+    link = env["points"] / name
+    link.parent.mkdir(exist_ok=True)
+    link.symlink_to(computer)
+    assert env["mod"].main(["backup"]) == 1
+    assert "tool" not in kinds(env)
+    assert list(computer.iterdir()) == []
 
 
 def test_older_points_go_even_from_a_folder_with_a_newer_one(env):
     """Review on #1873: a folder holding a newer point kept its older ones."""
     point(env["remote"], "20261126T031500Z")
-    folder = env["root"] / "prerelease-2026-11-27"
+    folder = env["points"] / "prerelease-2026-11-27"
     point(folder, "20261125T200000Z")
     point(folder, "20261127T200000Z")
     assert env["mod"].main(["check"]) == 0
@@ -238,8 +272,8 @@ def test_older_points_go_even_from_a_folder_with_a_newer_one(env):
 def test_a_prerelease_run_in_progress_is_never_deleted(env):
     """Review on #1873: a scheduled run could delete the folder a pre-release dump was writing into."""
     point(env["remote"], "20261126T031500Z")
-    running = env["root"] / "prerelease-2026-11-27"
-    running.mkdir()
+    running = env["points"] / "prerelease-2026-11-27"
+    running.mkdir(parents=True)
     import fcntl
     with open(running / "run.lock", "w") as fh:
         fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -249,17 +283,57 @@ def test_a_prerelease_run_in_progress_is_never_deleted(env):
 
 def test_an_unverified_prerelease_point_deletes_nothing_on_the_drive(env):
     point(env["remote"], "20261125T031500Z")
-    point(env["root"] / "prerelease-2026-11-25", "20261125T200141Z")  # no restore.ok
+    point(env["points"] / "prerelease-2026-11-25", "20261125T200141Z")  # no restore.ok
     assert env["mod"].main(["check"]) == 0
     assert list(env["remote"].iterdir()) != []
 
 
-def test_this_computer_keeps_no_second_copy_of_the_drive_point(env):
-    point(env["remote"], "20261126T031500Z")
-    local = env["root"] / "scheduled" / "state" / "points"
-    point(local, "20261126T031500Z")
+def test_the_working_copy_is_on_the_drive_and_does_not_outlive_the_run(env, monkeypatch):
+    def run_tool(args, tool_env):
+        point(Path(tool_env["CTH_BACKUP_POINTS_DIR"]), "20261126T031500Z")
+        point(env["remote"], "20261126T031500Z")
+        return 0
+
+    monkeypatch.setattr(env["mod"], "run_tool", run_tool)
     assert env["mod"].main(["backup"]) == 0
-    assert list(local.iterdir()) == []
+    assert list((env["points"] / "incoming").iterdir()) == []
+    assert len(list(env["remote"].iterdir())) == 2
+    assert not [f for f in env["root"].rglob("*") if f.name.startswith("cth-db-")]
+
+
+def test_points_an_earlier_version_left_on_this_computer_are_deleted(env):
+    """Review on #2040: after the move to the drive nothing cleaned up the old folders on the computer."""
+    old, newer = env["root"] / "prerelease-2026-11-25", env["root"] / "prerelease-2026-11-27"
+    point(old, "20261125T200141Z", verified_prerelease=True)
+    point(newer, "20261127T200000Z", verified_prerelease=True)
+    leftover = env["root"] / "scheduled" / "state" / "points"
+    point(leftover, "20261125T031500Z")
+    point(env["remote"], "20261126T031500Z")
+    assert env["mod"].main(["check"]) == 0
+    assert not old.exists() and newer.exists()
+    assert list(leftover.iterdir()) == []
+
+
+def test_the_audit_copies_manifests_only_where_points_may_be_written(tmp_path, monkeypatch):
+    """Review on #2040: the audit copied each manifest into the state directory on the computer."""
+    spec = importlib.util.spec_from_file_location("cth_db_backup_audit", RUNNER.with_name("cth_db_backup.py"))
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    points = tmp_path / "drive"
+    points.mkdir()
+    cfg = tool.Config({"CTH_BACKUP_STATE_DIR": str(tmp_path / "computer"), "CTH_BACKUP_POINTS_DIR": str(points),
+                       "CTH_BACKUP_REMOTE": "remote"})
+    stem, copied = "cth-db-20261126T031500Z-scheduled", []
+
+    def rclone(cfg, verb, src, dst):
+        copied.append(Path(dst))
+        Path(dst).write_text(json.dumps({"artifact_sha256": "abc"}))
+
+    monkeypatch.setattr(tool, "remote_names", lambda cfg: [f"{stem}.dump.age", f"{stem}.manifest.json"])
+    monkeypatch.setattr(tool, "remote_sha256", lambda cfg, name: "abc")
+    monkeypatch.setattr(tool, "rclone", rclone)
+    tool.audit_remote(cfg)
+    assert copied and all(points in p.parents for p in copied)
 
 
 def test_usage():
@@ -306,3 +380,89 @@ def test_a_port_already_in_use_is_never_taken_for_production(tmp_path, monkeypat
         with pytest.raises(RuntimeError, match="already in use"):
             with mod.tunnel({"tunnel_port": other.getsockname()[1], "ssh_host": "nowhere"}):
                 pass
+
+
+@pytest.fixture
+def colima(tmp_path, monkeypatch):
+    """Colima running, with this computer's connection to it lost until it is restarted."""
+    mod = _load()
+    real_run = subprocess.run
+    for name, body in {"sudo": 'exec "$@"', "docker": '[ "$1" = ps ] && exit "$PS_RC"; exit 0'}.items():
+        (tmp_path / name).write_text(f"#!/bin/sh\n{body}\n")
+        (tmp_path / name).chmod(0o755)
+    vm = {"connected": False, "ports": True, "run_rc": 0, "listing": (0, "LISTED\n"), "commands": []}
+
+    def run(args, **kwargs):
+        vm["commands"].append(args[:2])
+        rc, stdout = 0, ""
+        if args[:2] == ["colima", "ssh"]:
+            if vm["listing"] == "timeout":
+                raise subprocess.TimeoutExpired(args, 60)
+            if isinstance(vm["listing"], int):  # run the real command; `docker ps` prints nothing and exits with this
+                done = real_run(args[3:], capture_output=True, text=True,
+                                env={"PATH": f"{tmp_path}:/usr/bin:/bin", "PS_RC": str(vm["listing"])})
+                rc, stdout = done.returncode, done.stdout
+            else:
+                rc, stdout = vm["listing"]
+        elif args[:2] == ["colima", "restart"]:
+            vm["connected"] = vm["ports"] = True
+        elif args[0] == "docker":
+            rc = 0 if vm["connected"] else 1
+            if args[1] == "run" and vm["connected"]:
+                rc = vm["run_rc"]
+        elif args[0] == "pg_isready":
+            rc = 0 if vm["ports"] else 2
+        if rc and kwargs.get("check"):
+            raise subprocess.CalledProcessError(rc, args)
+        return subprocess.CompletedProcess(args, rc, stdout, "")
+
+    monkeypatch.setattr(mod.subprocess, "run", run)
+    monkeypatch.setattr(mod.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(mod.time, "sleep", lambda seconds: None)
+    vm["start"] = lambda: mod.verify_container({"verify_port": 1}, ["db"]).__enter__()
+    vm["restarts"] = lambda: vm["commands"].count(["colima", "restart"])
+    return vm
+
+
+@pytest.mark.parametrize("lost", ["docker", "port"])
+def test_a_lost_connection_restarts_an_idle_colima_once(colima, lost):
+    if lost == "port":  # Docker answers but the container's port is not forwarded (2026-12-26)
+        colima.update(connected=True, ports=False)
+    assert colima["start"]().startswith("postgresql://")
+    assert colima["restarts"]() == 1
+
+
+@pytest.mark.parametrize("listing", [
+    (1, ""), (255, ""), (0, ""), (0, "\n"), (1, "LISTED\n"), (0, "LISTED\ntruncated"), (0, "abc123\n"), "timeout",
+], ids=repr)
+def test_containers_that_could_not_be_listed_are_not_zero_containers(colima, listing):
+    """Owner ruling 2026-12-27: failing to list the running containers never permits a restart."""
+    colima["listing"] = listing
+    with pytest.raises(RuntimeError, match="could not be listed"):
+        colima["start"]()
+    assert colima["restarts"]() == 0
+
+
+def test_the_listing_command_itself_tells_a_failure_from_none(colima):
+    """Review on #2040: `;` in place of `&&` would print the marker after a failed `docker ps`."""
+    colima["listing"] = 1
+    with pytest.raises(RuntimeError, match="could not be listed"):
+        colima["start"]()
+    assert colima["restarts"]() == 0
+    colima["listing"] = 0
+    colima["start"]()
+    assert colima["restarts"]() == 1
+
+
+def test_a_running_container_stops_the_restart(colima):
+    colima["listing"] = (0, "abc123\ndef456\nLISTED\n")
+    with pytest.raises(RuntimeError, match="2 container"):
+        colima["start"]()
+    assert colima["restarts"]() == 0
+
+
+def test_a_container_docker_refuses_is_not_a_lost_connection(colima):
+    colima.update(connected=True, run_rc=125)
+    with pytest.raises(subprocess.CalledProcessError):
+        colima["start"]()
+    assert colima["restarts"]() == 0

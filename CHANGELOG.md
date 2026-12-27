@@ -70,6 +70,15 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **Database backups are written to the encrypted drive only** (SOP-DB-005 1.3, SOP-DEP-002 1.33). Scheduled and
+  pre-release backups no longer touch the operator's computer, and `prerelease.sh` refuses before stopping production
+  when the drive is absent. A release no longer deletes the nightly backup: its own backup sits beside the nightly
+  and is removed by the next verified scheduled one.
+  A scheduled job that has lost its connection to Colima restarts it once, only after a completed listing shows no
+  container running; a listing that fails is never read as none.
+
+- <!-- notes: internal -->
+
   **The domain workflow now governs new domains as well as rebuilt ones.** `SOP-DEV-002`
   v1.1 is renamed *Canonical Domain Construction and Reconstruction Workflow*. It adds the
   `IMPLEMENT` disposition for new pages, inventories proposed surfaces alongside existing
