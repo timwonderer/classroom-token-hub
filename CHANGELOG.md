@@ -36,6 +36,12 @@ and this project follows semantic versioning principles.
   ones, and lets legacy deletion be marked not applicable only on recorded evidence. Its
   phases, gates and independent certification are unchanged. Documentation only.
 
+- <!-- notes: internal -->
+
+  **Shared groundwork for v2 Jobs.** The Ledger plan path accepts credits as well as
+  debits, and the class weekly income can be read as of any instant. Existing debits,
+  retries and stored fingerprints are unchanged, and nothing uses the new paths yet.
+
 ### Fixed
 - <!-- notes: fixed -->
 
@@ -43,8 +49,11 @@ and this project follows semantic versioning principles.
   and store item forms ignored the checkbox. The pricing rebalance also offered to change
   prices you had opted out. Those prices now show their recommended range as **Review only**
   (`SPEC-ECON-003` §4.8). The accessibility checks found no issues.
-
-- <!-- notes: fixed -->
+  
+  **The current pay period is right before the first payday and around a payroll change.**
+  Before the first payday, the pay period shown with the class weekly income started in the
+  future. It now contains today and never runs past the date a new payroll setting takes
+  effect (`DOM-JOB-001` §VII.2). Paydays and pay amounts do not change.
 
   Enforce the Store-only reversal rule at the Ledger boundary for Support
   tickets and remove the obsolete student bug-reward promise.
