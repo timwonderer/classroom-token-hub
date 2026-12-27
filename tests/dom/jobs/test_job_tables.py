@@ -156,8 +156,17 @@ def test_an_event_and_a_release_need_actors_of_their_class(app, jobs):
     with _feat():
         unreleased = record_job_row(job_posting(room.class_id))
     db.session.commit()
-    _refused(job_release(unreleased, other.teacher_seat.id), "a teacher and a posting of the same class")
-    _refused(job_release(unreleased, room.students[0].seat.id), "a teacher and a posting of the same class")
+    _refused(job_release(unreleased, other.teacher_seat.id), "a teacher of the same class")
+    _refused(job_release(unreleased, room.students[0].seat.id), "a teacher of the same class")
+
+
+def test_INV_ARC_021__the_database_leaves_the_posting_family_to_the_feat(jobs):
+    room, _, _ = jobs
+    with _feat():
+        # A family no job_postings row has: resolving it is Policies' answer, asked for by the FEAT.
+        record_job_row(job_release(job_posting(room.class_id), room.teacher_seat.id))
+    db.session.commit()
+    assert JobPostingRelease.query.filter_by(class_id=room.class_id).count() == 2
 
 
 def test_an_event_carries_its_contracts_correlation(jobs):
