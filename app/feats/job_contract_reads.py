@@ -39,6 +39,7 @@ from app.services.jobs.acceptance import (
     sum_allowance_used_cents,
 )
 from app.services.jobs.contract_actions import STUDENT_ACTIONS, TEACHER_ACTIONS, open_transitions
+from app.services.jobs.contract_history import TeacherHistoryEvent, full_contract_history
 from app.services.jobs.contract_money import settlement_return_cents
 from app.services.jobs.contract_state import JobEvent
 from app.services.jobs.cycles import PostingCycle, posting_cycle
@@ -69,6 +70,11 @@ def _claimed_seat_ids(class_id, seat_ids, *, by=None) -> set[int]:
     )}
 
 
+def _require_class_teacher(context) -> None:
+    if context.actor_role != "teacher" or not verify_teacher_owns_class(context.class_id, context.user_id):
+        raise ContextForbidden("Only the teacher of this class may do this.")
+
+
 def governing_cycles(context, posting_family_ids, at) -> dict[str, PostingCycle]:
     """Each family's cycle at ``at``: its governing version, start and deadline (DOM-JOB-001 §VII.1).
 
@@ -87,7 +93,7 @@ def allowed_actions(context, contract_ids, at) -> dict[int, frozenset[JobEvent]]
     """What the context's actor may do on each contract (DOM-JOB-001 §VI.4, §X.4).
 
     A student sees only contracts their own Seat holds, a teacher those of a class
-    they own; any other contract is absent. Nobody acts while the Seat is unclaimed.
+    they own. Any other contract is absent, and so is one whose Seat is unclaimed.
     """
     class_id = context.class_id
     contracts = contracts_by_ids(class_id, contract_ids, at)
@@ -95,20 +101,29 @@ def allowed_actions(context, contract_ids, at) -> dict[int, frozenset[JobEvent]]
     if context.actor_role == "student":
         mine, holder = STUDENT_ACTIONS, context.user_id
         contracts = [c for c in contracts if c.seat_id == context.seat_id]
-    elif context.actor_role == "teacher" and verify_teacher_owns_class(class_id, context.user_id):
-        mine = TEACHER_ACTIONS
     else:
-        raise ContextForbidden("Only a student or the teacher of this class acts on its job contracts.")
+        _require_class_teacher(context)
+        mine = TEACHER_ACTIONS
+    claimed = _claimed_seat_ids(class_id, {c.seat_id for c in contracts}, by=holder)
+    contracts = [c for c in contracts if c.seat_id in claimed]
     postings = _accepted_postings(class_id, contracts)
     events = events_by_contract(class_id, contracts)
     releases = releases_by_family(class_id, contracts)
-    claimed = _claimed_seat_ids(class_id, {c.seat_id for c in contracts}, by=holder)
     return {
         c.id: mine & open_transitions(
             context, c, postings[c.policy_uuid], events[c.id], releases.get(c.posting_family_id), at,
-        ) if c.seat_id in claimed else frozenset()
+        )
         for c in contracts
     }
+
+
+def teacher_contract_history(context, contract_id, at) -> tuple[TeacherHistoryEvent, ...] | None:
+    """One contract's events with all their text, for the teacher who owns its class (§XI.6).
+
+    None unless a claimed Seat of the class holds the contract (§X.4).
+    """
+    _require_class_teacher(context)
+    return full_contract_history(context, contract_id, at)
 
 
 def contracts_due_return(context, at) -> list[int]:

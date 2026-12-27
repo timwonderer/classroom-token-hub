@@ -1,7 +1,9 @@
 """The only reads of the text recorded on a contract (DOM-JOB-001 §X.4, §XI).
 
-The student read and the teacher read are separate on purpose: no argument turns
-one into the other, and only the teacher's returns text from before the claim.
+The student read and the full read are separate on purpose: no argument turns one
+into the other. The full read returns text from before the claim and checks no
+authority, so only ``app/feats/job_contract_reads.py``, which proves the teacher
+owns the class, may call it.
 """
 
 from __future__ import annotations
@@ -49,11 +51,8 @@ def student_contract_history(context, at) -> dict[int, tuple[StudentHistoryEvent
     return dict(history)
 
 
-def teacher_contract_history(context, contract_id, at) -> tuple[TeacherHistoryEvent, ...] | None:
-    """Events by ``at`` of one contract, or None unless a claimed Seat of this class holds it.
-
-    The caller proves the teacher owns the context's class.
-    """
+def full_contract_history(context, contract_id, at) -> tuple[TeacherHistoryEvent, ...] | None:
+    """Events by ``at`` of one contract, or None unless a claimed Seat of this class holds it."""
     rows = _rows(context.class_id, at, JobContract.id == contract_id)
     if not rows:
         return None

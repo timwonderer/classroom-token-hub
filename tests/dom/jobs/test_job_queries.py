@@ -23,11 +23,12 @@ from app.feats.job_contract_reads import (
     allowed_actions,
     contracts_due_return,
     governing_cycles,
+    teacher_contract_history,
 )
 from app.models import Seat
 from app.services.class_configuration_query_service import get_class_feature
 from app.services.context_resolver import ContextForbidden
-from app.services.jobs.contract_history import student_contract_history, teacher_contract_history
+from app.services.jobs.contract_history import student_contract_history
 from app.services.jobs.contract_state import ContractState, JobEvent
 from app.services.jobs.queries import contract_states, contracts_by_ids, events_by_contract, spots_used
 from tests.dom.jobs.conftest import OPENED
@@ -176,7 +177,8 @@ def test_actions_follow_state_role_and_claim_and_stay_in_their_class(open_room, 
     assert allowed_actions(room.context(room.seats[1]), ids, room.at(8)) == {}
     assert allowed_actions(other.context(), ids, room.at(8)) == {}
     room.unclaim(room.seats[0])
-    assert set(teacher(room.at(8)).values()) == {frozenset()}
+    # DOM-JOB-001 §X.4: absent, so not even their number shows. Their spots stay used (§VIII.2).
+    assert teacher(room.at(8)) == {}
 
 
 @pytest.mark.parametrize("changed", [{"actor_role": "sysadmin"}, {"user_id": None}], ids=["role", "not the owner"])
@@ -506,7 +508,7 @@ def test_a_context_from_before_a_new_claim_reads_nothing_of_the_seat(ready):
     contract = ready.contract(posting, ready.seats[0], ready.at(5))
     stale = replace(ready.context(ready.seats[0]), user_id=ready.context(ready.seats[1]).user_id)
     assert student_contract_history(stale, ready.at(6)) == {}
-    assert allowed_actions(stale, [contract.id], ready.at(6)) == {contract.id: frozenset()}
+    assert allowed_actions(stale, [contract.id], ready.at(6)) == {}
     check = acceptance_checks(
         stale, [posting.posting_family_id], ready.at(12), no_release_acknowledged=False)[posting.posting_family_id]
     assert not check.gates[Gate.SEAT_CLAIMED]

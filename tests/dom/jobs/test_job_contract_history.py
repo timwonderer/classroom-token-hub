@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from flask import session
@@ -14,8 +16,10 @@ from app.feats.identity_feat import (
     bind_authenticated_student_to_class,
     resolve_seat_claim,
 )
+from app.feats.job_contract_reads import teacher_contract_history
 from app.models import Seat
-from app.services.jobs.contract_history import student_contract_history, teacher_contract_history
+from app.services.context_resolver import ContextForbidden
+from app.services.jobs.contract_history import student_contract_history
 from tests.dom.identity.helpers import prepared_credential_attempt
 from tests.dom.jobs.conftest import OPENED
 from tests.helpers import temporal
@@ -142,3 +146,41 @@ def test_printing_an_event_does_not_print_its_text(open_room):
     room.event(contract, 1, "SUBMITTED", room.at(5), text="Private words")
     assert "Private words" not in repr(student_contract_history(room.context(room.seats[0]), room.at(6)))
     assert "Private words" not in repr(teacher_contract_history(room.context(), contract.id, room.at(6)))
+
+
+@pytest.mark.parametrize("who", ["the student who holds it", "another student", "another teacher", "a relabelled student"])
+def test_INV_CORE_001__only_the_teacher_who_owns_the_class_reads_the_full_history(open_room, who):
+    room, other = open_room(), open_room("biology_block_a")
+    contract = room.contract(room.posting(), room.seats[0], OPENED)
+    room.event(contract, 1, "SUBMITTED", room.at(5), text="Someone's words")
+    teacher = room.context()
+    assert other.context().user_id != teacher.user_id
+    reader = {
+        "the student who holds it": room.context(room.seats[0]),
+        "another student": room.context(room.seats[1]),
+        "another teacher": replace(teacher, user_id=other.context().user_id),
+        "a relabelled student": replace(room.context(room.seats[1]), actor_role="teacher"),
+    }[who]
+    with pytest.raises(ContextForbidden):
+        teacher_contract_history(reader, contract.id, room.at(6))
+
+
+def _reaches_the_unchecked_read(source: str) -> bool:
+    return re.search(r"\bfull_contract_history\b", source) is not None
+
+
+def test_only_the_ownership_checked_read_reaches_the_full_history():
+    app = Path(__file__).parents[3] / "app"
+    sources = list(app.rglob("*.py"))
+    assert len(sources) > 100
+    assert {str(p.relative_to(app)) for p in sources if _reaches_the_unchecked_read(p.read_text())} == {
+        "services/jobs/contract_history.py", "feats/job_contract_reads.py"}
+
+
+@pytest.mark.parametrize("source", [
+    "from app.services.jobs.contract_history import student_contract_history, full_contract_history as history",
+    "contract_history.full_contract_history(ctx, 1, at)",
+])
+def test_mutation_proof_the_guard_reports_another_caller(source):
+    assert _reaches_the_unchecked_read(source)
+    assert not _reaches_the_unchecked_read(source.replace("full_", "teacher_"))
