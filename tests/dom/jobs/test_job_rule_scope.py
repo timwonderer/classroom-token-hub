@@ -103,7 +103,7 @@ OTHERS = {"events": {"contract_id": 2}, "release": {"posting_family_id": "other"
 @pytest.mark.parametrize("rule, row", [
     *[(rule, row) for rule in ("transitions", "settlement") for row in OTHERS],
     ("allowance", "posting"), ("eligibility", "events")])
-def test_a_contract_is_judged_by_its_own_rows_only(rows, rule, row):
+def test_INV_JOB_006__a_contract_is_judged_by_its_own_rows_only(rows, rule, row):
     RULES[rule][0](rows)  # lawful until the row is swapped
     with pytest.raises(ContextMismatch):
         RULES[rule][0](_changed(rows, row, **OTHERS[row]))
