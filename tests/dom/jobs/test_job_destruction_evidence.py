@@ -111,7 +111,10 @@ def test_destroying_a_seat_is_lawful_and_later_deletion_is_not(client, app, dest
 def test_a_seat_without_contracts_needs_no_evidence(client, app):
     room = initialize("chemistry_p1", app)
     login_teacher(client, room)
-    _bulk(client, [room.students[2].seat.id], "DELETE STUDENTS")
+    seat_id = room.students[2].seat.id
+    _bulk(client, [seat_id], "DELETE STUDENTS")
+    db.session.expire_all()
+    assert db.session.get(Seat, seat_id) is None
     assert _deletions(room.class_id) == []
 
 
@@ -205,6 +208,8 @@ def test_destroying_a_teacher_leaves_evidence_and_nothing_else(client, app, capl
     assert db.session.get(ClassEconomy, room.class_id) is None
     assert _deletions(room.class_id) == [("classes", room.class_id)]
     assert nightly(room.class_id) == nightly(bystander.class_id) == ("VERIFIED", None)
+    assert db.session.get(ClassEconomy, bystander.class_id) and db.session.get(JobContract, bystander.done)
+    assert _deletions(bystander.class_id) == []
 
     # Neither the text, its digest secret nor a principal survives in any table or log.
     traces = [secret, nonce, *principals]

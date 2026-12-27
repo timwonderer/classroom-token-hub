@@ -98,7 +98,7 @@ def provenance_failure(contract, events, posting, effects) -> str | None:
 
     # Balances are read by seat_id, which the Ledger signature does not cover.
     if any((row.class_id, row.seat_id, row.target_seat_id) != (contract.class_id, contract.seat_id, contract.seat_id)
-           for row in (*deposits, *payouts, *returns)):
+           for row in effects):
         return "LEDGER_SCOPE_MISMATCH"
     if ([(row.idempotency_key, row.amount_cents) for row in deposits]
             != ([(deposit_key(contract), -posting.deposit_cents)] if posting.deposit_cents else [])):

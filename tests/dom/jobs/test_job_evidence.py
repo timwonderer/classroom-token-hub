@@ -183,12 +183,17 @@ def test_lawful_history_is_complete(app, jobs):
      "RETURN_MISMATCH"),
     (["UPDATE ledger_transaction SET seat_id = :other WHERE class_id = :c AND type = 'job_payout'"],
      "LEDGER_SCOPE_MISMATCH"),
+    (["UPDATE ledger_transaction SET seat_id = :other WHERE class_id = :c AND type = 'Withdrawal'"],
+     "LEDGER_SCOPE_MISMATCH"),
+    (["UPDATE ledger_transaction SET seat_id = :other WHERE class_id = :c AND type = 'Deposit'"],
+     "LEDGER_SCOPE_MISMATCH"),
     (["UPDATE ledger_transaction SET amount_cents = 5000 WHERE class_id = :c AND type = 'job_payout'"], "ROW_MISMATCH"),
     (["DELETE FROM ledger_transaction WHERE class_id = :c AND type = 'job_deposit_return'"], "RECORD_SET_MISMATCH"),
     (["DELETE FROM ledger_transaction WHERE class_id = :c AND type = 'Withdrawal'"], "RECORD_SET_MISMATCH"),
 ], ids=["text", "nonce", "amount", "time", "policy", "seat", "posting-terms", "posting-text", "release-time",
         "inserted-event", "deleted-middle-event", "deleted-final-event", "reordered-events", "deleted-release",
-        "deleted-posting", "return-link", "ledger-seat", "ledger-amount", "deleted-return", "deleted-funding"])
+        "deleted-posting", "return-link", "ledger-seat", "savings-leg-seat", "checking-leg-seat",
+        "ledger-amount", "deleted-return", "deleted-funding"])
 def test_tampering_is_seen_by_the_command_and_the_nightly_check(app, jobs, statements, reason):
     other = history(initialize("ap_csp_p3", app))
     tamper(*statements, c=jobs.class_id, **{n: getattr(jobs, n) for n in ("done", "spare", "posting", "other")})
