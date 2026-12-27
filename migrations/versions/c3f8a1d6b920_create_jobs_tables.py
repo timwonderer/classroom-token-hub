@@ -1,7 +1,8 @@
 """Create the Jobs tables, allowance settings and Ledger types.
 
 DOM-JOB-001 §V and §XII.1, DOM-POL-001A §V.G, DOM-CLASS-002 §V, DOM-LED-001
-INV-LED-017. Additive: no existing row is read for meaning or changed.
+INV-LED-017. No existing row is read for meaning or changed. Forward-only, so
+M4 CONTRACT-DATABASE (SOP-DB-004 §VI.1).
 
 The database refuses to commit a Jobs row without its creation audit event,
 refuses every update except a posting's ``availability_state``, and refuses a
@@ -76,9 +77,9 @@ BEGIN
       RAISE EXCEPTION 'job_contract_events requires a contract, its correlation and an actor of the same class';
     END IF;
   ELSIF TG_TABLE_NAME = 'job_posting_releases' THEN
-    IF NOT EXISTS (SELECT 1 FROM seats s WHERE s.id = NEW.actor_seat_id AND s.class_id = NEW.class_id AND s.role = 'teacher')
-      OR NOT EXISTS (SELECT 1 FROM job_postings p WHERE p.posting_family_id = NEW.posting_family_id AND p.class_id = NEW.class_id) THEN
-      RAISE EXCEPTION 'job_posting_releases requires a teacher and a posting of the same class';
+    -- The posting family belongs to Policies; the retiring FEAT resolves it (INV-ARC-021 V.2, V.7).
+    IF NOT EXISTS (SELECT 1 FROM seats s WHERE s.id = NEW.actor_seat_id AND s.class_id = NEW.class_id AND s.role = 'teacher') THEN
+      RAISE EXCEPTION 'job_posting_releases requires a teacher of the same class';
     END IF;
   END IF;
   RETURN NEW;
