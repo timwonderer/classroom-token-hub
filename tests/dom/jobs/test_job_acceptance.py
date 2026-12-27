@@ -81,6 +81,25 @@ def test_cooldown_runs_from_the_latest_acceptance_of_this_posting_only(jobs):
     assert cooldown_end(jobs.context, contracts, jobs.posting(cooldown_cycles=0), at) is None
 
 
+def test_no_limit_counts_an_acceptance_after_the_instant(jobs):
+    accepted = jobs.at(date(2026, 9, 18), 9)
+    contract = jobs.contract(id=1, cycle_start=WEEK, accepted_at=accepted)
+    posting = jobs.posting(cooldown_cycles=1)
+    period = jobs.at(WEEK), jobs.at(date(2026, 9, 28))
+    events = {1: jobs.events(("SUBMITTED", accepted), ("REJECTED", accepted))}
+
+    def counted(at):
+        return (
+            sum_allowance_used_cents(jobs.context, [contract], {"v1": posting}, period, at),
+            count_quota_used(jobs.context, [contract], "family", period, at),
+            eligibility_counts(jobs.context, [contract], events, period, at).rejected,
+            cooldown_end(jobs.context, [contract], posting, at),
+        )
+
+    assert counted(temporal.shifted(accepted, seconds=-1)) == (0, 0, 0, None)
+    assert counted(accepted) == (1000, 1, 1, jobs.at(date(2026, 9, 28)))
+
+
 def _decided(jobs, contract_id, accepted_on, *types, family="family"):
     contract = jobs.contract(id=contract_id, accepted_at=jobs.at(accepted_on, 9), posting_family_id=family,
                              deadline_at=jobs.at(date(2026, 9, 21)))

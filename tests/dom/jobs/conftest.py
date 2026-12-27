@@ -33,9 +33,11 @@ class JobRows:
         })
 
     def contract(self, **columns):
+        cycle_start = columns.get("cycle_start")
         return SimpleNamespace(**{
             "id": 1, "class_id": self.class_id, "seat_id": self.seat_id, "posting_family_id": "family",
-            "policy_uuid": "v1", "cycle_start": None, "deadline_at": None, "accepted_at": None, **columns,
+            "policy_uuid": "v1", "cycle_start": None, "deadline_at": None,
+            "accepted_at": cycle_start and self.at(cycle_start), **columns,
         })
 
     def events(self, *recorded, contract_id=1):
