@@ -115,7 +115,6 @@ def provenance_failure(contract, events, posting, effects) -> str | None:
         deposit, returned = deposits[0], returns[0]
         if (returned.idempotency_key != f"job-return:{contract.id}:{deposit.id}"
                 or returned.original_transaction_id != deposit.id
-                or returned.account_type != deposit.account_type
                 or not 0 < returned.amount_cents <= -deposit.amount_cents):
             return "RETURN_MISMATCH"
     return None

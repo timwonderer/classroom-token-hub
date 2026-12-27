@@ -1,7 +1,7 @@
 """Jobs evidence, composed across domains (DOM-JOB-001 §XII; DOM-OPS-002 §2.6, §6.2D, §6.3).
 
 The FEAT layer reads each domain's rows, Operations compares them with the signed
-chain and Jobs judges the money (INV-ARC-021 §V.2, §V.6). Services never call this module.
+chain, Ledger judges the accounts and Jobs the money (INV-ARC-021 §V.2, §V.6). Services never call this module.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from app.services.job_evidence import (
     ClassRecords, ContractRecords, JobEvidence, class_records_failure, verify_against_chain, verify_contract_evidence,
 )
 from app.services.jobs.contract_money import deposit_key, provenance_failure
+from app.services.ledger_provenance_query_service import job_account_failure
 from app.utils import audit_verifier
 
 
@@ -34,6 +35,11 @@ def get_contract_effects(class_id, contracts) -> list[Transaction]:
     )).populate_existing().all()
 
 
+def _money_failure(records: ContractRecords) -> str | None:
+    return job_account_failure(records.effects) or provenance_failure(
+        records.contract, records.events, records.posting, records.effects)
+
+
 def check_contract_evidence(class_id, records: ContractRecords, **budget) -> JobEvidence:
     """Check one contract before a command changes or settles it (DOM-JOB-001 §XII.2).
 
@@ -42,7 +48,7 @@ def check_contract_evidence(class_id, records: ContractRecords, **budget) -> Job
     evidence = verify_contract_evidence(class_id, records, **budget)
     if evidence.status != "COMPLETE":
         return evidence
-    failure = provenance_failure(records.contract, records.events, records.posting, records.effects)
+    failure = _money_failure(records)
     return JobEvidence("INVALID", failure) if failure else evidence
 
 
@@ -72,9 +78,8 @@ def check_class_evidence(class_id, chain) -> JobEvidence:
     """Check every Jobs record of one class, after its complete chain walk (§6.3)."""
     def find_failure():
         records = _class_records(class_id)
-        return class_records_failure(class_id, records) or next(filter(None, (
-            provenance_failure(item.contract, item.events, item.posting, item.effects)
-            for item in records.contracts)), None)
+        return class_records_failure(class_id, records) or next(
+            filter(None, map(_money_failure, records.contracts)), None)
 
     return verify_against_chain(class_id, chain, find_failure)
 

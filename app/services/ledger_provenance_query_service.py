@@ -341,3 +341,16 @@ def get_student_savings_contribution_rows(
 
 
 __all__ = ["exact_reversal_query", "get_exact_reversal", "has_exact_reversal", "SYSTEM_ORIGINATED_TYPE_VALUES", "get_seat_ids_with_student_originated_activity", "get_student_originated_rows", "get_inbound_ledger_rows", "get_student_originated_transaction_ids", "get_posted_balances_as_of", "get_student_savings_contribution_rows"]
+
+
+JOB_TRANSACTION_TYPES = frozenset({"job_deposit", "job_payout", "job_deposit_return"})
+
+
+def job_account_failure(rows) -> str | None:
+    """Why rows break INV-LED-017, which posts each Jobs type to checking, or ``None``.
+
+    The savings-to-checking legs that fund a deposit are transfer rows and are not judged here.
+    """
+    if any(row.type in JOB_TRANSACTION_TYPES and row.account_type != "checking" for row in rows):
+        return "LEDGER_ACCOUNT_MISMATCH"
+    return None

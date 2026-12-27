@@ -223,7 +223,7 @@ def test_unreadable_text_is_invalid_not_a_failed_check(jobs):
 @pytest.mark.parametrize("kind,key,cents,extra,reason", [
     ("job_deposit_return", "job-return:{c}:{d}", 201, {}, "RETURN_MISMATCH"),
     ("job_deposit_return", "job-return:{c}:0", 200, {}, "RETURN_MISMATCH"),
-    ("job_deposit_return", "job-return:{c}:{d}", 200, {"account_type": "savings"}, "RETURN_MISMATCH"),
+    ("job_deposit_return", "job-return:{c}:{d}", 200, {"account_type": "savings"}, "LEDGER_ACCOUNT_MISMATCH"),
     ("job_payout", "job-payout:{c}", 1000, {}, "PAYOUT_MISMATCH"),
     ("job_deposit", "job-deposit:{c}:again", -200, {}, "DEPOSIT_MISMATCH"),
 ], ids=["over-amount", "wrong-key", "wrong-account", "payout-without-acceptance", "second-deposit"])
@@ -250,6 +250,32 @@ def test_a_deposit_must_carry_the_contract_correlation(app):
              ("job_deposit", -posting.deposit_cents, _funding(contract)))
     assert before_command(room.class_id, contract.id) == ("INVALID", "CORRELATION_MISMATCH")
     assert nightly(room.class_id) == ("INVALID", "CORRELATION_MISMATCH")
+
+
+@pytest.mark.parametrize("savings", ["job_deposit", "job_payout", "job_deposit_return", "all three"])
+def test_INV_LED_017__every_jobs_effect_is_against_checking(app, savings):
+    """Lawful but for the account. A savings deposit and a savings return agree, and are still refused."""
+    room = initialize("chemistry_p1", app)
+    student, teacher = room.students[0].seat.id, room.teacher_seat.id
+
+    def effect(kind, cents, **extra):
+        account = "savings" if savings in (kind, "all three") else "checking"
+        return kind, cents, {**extra, "account_type": account}
+
+    with command():
+        posting = record_job_row(job_posting(room.class_id))
+    contract = job_contract(posting, student)
+    with command(contract.correlation_id):
+        record_job_row(contract)
+        deposit, = post(contract, f"job-deposit:{contract.id}", effect("job_deposit", -posting.deposit_cents))
+    act(contract, 1, "SUBMITTED", student, body="Done")
+    with command(contract.correlation_id):
+        record_job_row(job_event(contract, 2, "ACCEPTED", teacher, amount_cents=posting.payout_cents))
+        post(contract, f"job-payout:{contract.id}", effect("job_payout", posting.payout_cents))
+        post(contract, f"job-return:{contract.id}:{deposit.id}", effect(
+            "job_deposit_return", posting.deposit_cents, original_transaction_id=deposit.id))
+    assert before_command(room.class_id, contract.id) == ("INVALID", "LEDGER_ACCOUNT_MISMATCH")
+    assert nightly(room.class_id) == ("INVALID", "LEDGER_ACCOUNT_MISMATCH")
 
 
 def test_a_free_posting_has_no_deposit(app):
