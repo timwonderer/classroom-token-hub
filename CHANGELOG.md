@@ -47,6 +47,16 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
+  **Tables for v2 Jobs.** Adds `job_postings`, `job_contracts`, `job_contract_events` and
+  `job_posting_releases`, three Jobs settings on `economic_engine`, and the `job_deposit`,
+  `job_payout` and `job_deposit_return` Ledger types. The database refuses to rewrite a Jobs
+  row, to delete one outside Seat or class destruction, or to save one without its audit
+  event. Insurance does not pay on these types and a teacher cannot reverse them. Nothing
+  writes these tables yet. **Migration required:** `flask db upgrade`; it cannot be
+  downgraded once a Jobs record exists.
+
+- <!-- notes: internal -->
+
   **Shared groundwork for v2 Jobs.** The Ledger plan path accepts credits as well as
   debits, and the class weekly income can be read as of any instant. Existing debits,
   retries and stored fingerprints are unchanged, and nothing uses the new paths yet.
