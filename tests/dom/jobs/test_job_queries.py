@@ -316,7 +316,8 @@ def test_only_this_seats_acceptances_in_this_period_use_its_allowance(open_room,
     assert used(room.context(room.seats[0]), room.at(10)) == 1700  # a rejection gives nothing back
     assert used(room.context(room.seats[0]), room.at(11)) == 1000
     assert used(room.context(room.seats[1]), room.at(5)) == 1000
-    assert used(replace(room.context(room.seats[0]), class_id=other.class_id), room.at(5)) == 0
+    with pytest.raises(ContextForbidden):
+        used(replace(room.context(room.seats[0]), class_id=other.class_id), room.at(5))
 
 
 # --- acceptance ----------------------------------------------------------------
@@ -347,10 +348,9 @@ def test_every_gate_is_answered_in_order_and_passes(ready):
 
 def test_the_first_failing_gate_blocks(ready):
     ready.engine(OPENED)  # no allowance chosen
-    ready.unclaim(ready.seats[0])
     check = _check(ready, ready.posting(availability_state="HIDDEN"))
     failing = [gate for gate, passes in check.gates.items() if not passes]
-    assert failing == [Gate.JOBS_READY, Gate.SEAT_CLAIMED, Gate.POSTING_OPEN, Gate.WITHIN_ALLOWANCE]
+    assert failing == [Gate.JOBS_READY, Gate.POSTING_OPEN, Gate.WITHIN_ALLOWANCE]
     assert check.blocked_by == Gate.JOBS_READY
 
 
@@ -377,9 +377,8 @@ def test_a_seat_or_posting_of_another_class_cannot_accept(ready, open_room, othe
     assert acceptance_checks(
         ready.context(ready.seats[0]), [other.posting().posting_family_id], ready.at(12),
         no_release_acknowledged=False) == {}
-    assert _check(ready, posting, context=replace(
-        other.context(other.seats[0]), class_id=ready.class_id)).blocked_by == Gate.SEAT_CLAIMED
-    assert _check(ready, posting, context=ready.context()).blocked_by == Gate.SEAT_CLAIMED
+    with pytest.raises(ContextForbidden):
+        _check(ready, posting, context=replace(other.context(other.seats[0]), class_id=ready.class_id))
 
 
 def test_a_one_time_posting_closes_at_its_deadline(ready):
@@ -502,16 +501,32 @@ def test_an_acceptance_counts_from_its_own_instant(ready):
     assert allowed_actions(student, [contract.id], ready.at(13))[contract.id]
 
 
-def test_a_context_from_before_a_new_claim_reads_nothing_of_the_seat(ready):
-    """The Seat is claimed, but no longer by the person this context names."""
+@pytest.mark.parametrize("who", ["a past claimant", "the unclaimed Seat's", "nobody", "the teacher"])
+def test_DOM_JOB_001_XI4__only_the_current_claimant_reads_anything_of_the_seat(ready, who):
     posting = ready.posting()
     contract = ready.contract(posting, ready.seats[0], ready.at(5))
-    stale = replace(ready.context(ready.seats[0]), user_id=ready.context(ready.seats[1]).user_id)
-    assert student_contract_history(stale, ready.at(6)) == {}
-    assert allowed_actions(stale, [contract.id], ready.at(6)) == {}
-    check = acceptance_checks(
-        stale, [posting.posting_family_id], ready.at(12), no_release_acknowledged=False)[posting.posting_family_id]
-    assert not check.gates[Gate.SEAT_CLAIMED]
+    family, holder = posting.posting_family_id, ready.context(ready.seats[0])
+    context = {
+        "a past claimant": replace(holder, user_id=ready.context(ready.seats[1]).user_id),
+        "the unclaimed Seat's": holder,
+        "nobody": replace(holder, user_id=None),
+        "the teacher": replace(ready.context(), seat_id=holder.seat_id),
+    }[who]
+    if who == "the unclaimed Seat's":
+        ready.unclaim(ready.seats[0])
+    if who != "the teacher":  # the teacher's own answers are tested apart
+        assert student_contract_history(context, ready.at(6)) == {}
+        assert allowed_actions(context, [contract.id], ready.at(6)) == {}
+
+    for read in (
+        lambda: allowance_position(context, ready.at(12)),
+        lambda: acceptance_checks(
+            context, [family], ready.at(12), no_release_acknowledged=False),
+    ):
+        with _statements() as seen, pytest.raises(ContextForbidden):
+            read()
+        # Refused before anything of the Seat, its contracts or its money is read.
+        assert not [s for s in seen if "job_" in s or "ledger_" in s]
 
 
 # --- purity and cost -----------------------------------------------------------

@@ -62,12 +62,27 @@ def _accepted_postings(class_id, contracts):
     return postings_by_uuid(class_id, {c.policy_uuid for c in contracts})
 
 
-def _claimed_seat_ids(class_id, seat_ids, *, by=None) -> set[int]:
-    """``user_id`` is the test of a claim (DOM-IDEN-002 §VIII); ``by`` asks for one person's."""
-    held = Seat.user_id.isnot(None) if by is None else Seat.user_id == by
+def _claimed_seat_ids(class_id, seat_ids) -> set[int]:
+    """``user_id`` is the test of a claim (DOM-IDEN-002 §VIII)."""
     return {seat_id for (seat_id,) in db.session.query(Seat.id).filter(
-        Seat.class_id == class_id, Seat.id.in_(seat_ids), Seat.role == "student", held,
+        Seat.class_id == class_id, Seat.id.in_(seat_ids), Seat.role == "student", Seat.user_id.isnot(None),
     )}
+
+
+def _holds_seat(context) -> bool:
+    """Whether the context's student is the Seat's current claimant, not only a past one."""
+    return context.actor_role == "student" and context.user_id is not None and db.session.query(
+        db.session.query(Seat.id).filter(
+            Seat.class_id == context.class_id, Seat.id == context.seat_id,
+            Seat.role == "student", Seat.user_id == context.user_id,
+        ).exists()
+    ).scalar()
+
+
+def _require_seat_holder(context) -> None:
+    """§XI.4: a Seat's money and state are for whoever holds it now. Call before reading either."""
+    if not _holds_seat(context):
+        raise ContextForbidden("Only the student who holds this Seat may do this.")
 
 
 def _require_class_teacher(context) -> None:
@@ -97,14 +112,11 @@ def allowed_actions(context, contract_ids, at) -> dict[int, frozenset[JobEvent]]
     """
     class_id = context.class_id
     contracts = contracts_by_ids(class_id, contract_ids, at)
-    holder = None
     if context.actor_role == "student":
-        mine, holder = STUDENT_ACTIONS, context.user_id
-        contracts = [c for c in contracts if c.seat_id == context.seat_id]
+        mine, claimed = STUDENT_ACTIONS, {context.seat_id} if _holds_seat(context) else set()
     else:
         _require_class_teacher(context)
-        mine = TEACHER_ACTIONS
-    claimed = _claimed_seat_ids(class_id, {c.seat_id for c in contracts}, by=holder)
+        mine, claimed = TEACHER_ACTIONS, _claimed_seat_ids(class_id, {c.seat_id for c in contracts})
     contracts = [c for c in contracts if c.seat_id in claimed]
     postings = _accepted_postings(class_id, contracts)
     events = events_by_contract(class_id, contracts)
@@ -175,6 +187,7 @@ class AllowancePosition:
 
 def allowance_position(context, at) -> AllowancePosition:
     """The context Seat's allowance in the period containing ``at`` (§VII.2–§VII.3; SPEC-ECON-003 §4.10.4)."""
+    _require_seat_holder(context)
     class_id = context.class_id
     period = pay_period_containing(class_id, at)
     used = 0
@@ -221,9 +234,8 @@ def allowance_position(context, at) -> AllowancePosition:
 # --- acceptance ----------------------------------------------------------------
 
 class Gate(str, Enum):
-    """In the order of DOM-JOB-001 §VIII.1."""
+    """In the order of DOM-JOB-001 §VIII.1, whose second gate, a claimed Seat, is needed to ask at all."""
     JOBS_READY = "JOBS_READY"
-    SEAT_CLAIMED = "SEAT_CLAIMED"
     POSTING_OPEN = "POSTING_OPEN"
     SPOT_LEFT = "SPOT_LEFT"
     NOT_ACCEPTED_THIS_CYCLE = "NOT_ACCEPTED_THIS_CYCLE"
@@ -249,8 +261,10 @@ class AcceptanceCheck:
 def acceptance_checks(context, posting_family_ids, at, *, no_release_acknowledged) -> dict[str, AcceptanceCheck]:
     """Every gate of DOM-JOB-001 §VIII.1 for the context's Seat on each posting family.
 
-    A family with no version recorded by ``at`` is absent.
+    A family with no version recorded by ``at`` is absent. Refused unless the
+    context's student holds the Seat (§VIII.1 gate 2, §XI.4).
     """
+    _require_seat_holder(context)
     class_id, seat_id = context.class_id, context.seat_id
     cycles = governing_cycles(context, posting_family_ids, at)
     spots = spots_used(context, cycles, at)
@@ -267,7 +281,6 @@ def acceptance_checks(context, posting_family_ids, at, *, no_release_acknowledge
     jobs_ready = (
         get_class_feature(class_id, "jobs", at) is not None and allowance.status != AllowanceStatus.NOT_CHOSEN
     )
-    seat_claimed = bool(_claimed_seat_ids(class_id, [seat_id], by=context.user_id))
     affordable = _affordable_deposits(
         class_id, seat_id, {cycle.posting.deposit_cents for cycle in cycles.values()}, at)
     checks = {}
@@ -292,7 +305,6 @@ def acceptance_checks(context, posting_family_ids, at, *, no_release_acknowledge
         deadline_open = rules.pop(AcceptanceRule.DEADLINE_OPEN)
         checks[family_id] = AcceptanceCheck(cycle, {
             Gate.JOBS_READY: jobs_ready,
-            Gate.SEAT_CLAIMED: seat_claimed,
             Gate.POSTING_OPEN: posting.availability_state == "IN_USE" and deadline_open,
             **{Gate(rule.value): holds for rule, holds in rules.items()},
             Gate.DEPOSIT_AFFORDABLE: affordable[posting.deposit_cents],
