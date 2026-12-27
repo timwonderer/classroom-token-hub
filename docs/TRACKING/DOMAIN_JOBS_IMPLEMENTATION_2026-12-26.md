@@ -3,7 +3,7 @@
 **Domain:** [DOM-JOB-001](../DOMAIN/DOM-JOB-001_JOBS_DOMAIN.md), executed by [FEAT-JOB-001](../FEATURE-EXECUTION/FEAT-JOB-001_JOB_CONTRACT_LIFECYCLE.md)
 **Workflow:** [SOP-DEV-002](../STANDARD_OPERATING_PROCEDURES/DEVOPS/SOP-DEV-002_CANONICAL_DOMAIN_CONSTRUCTION_AND_RECONSTRUCTION_WORKFLOW.md) v1.1, Phases 0–10
 **Created:** 2026-12-26, against `main` at `89eb45023`
-**Status:** The owner approved the Phase 0–6 documents and this plan on 2026-12-26. **No implementation is authorized.**
+**Status:** The owner approved the Phase 0–6 documents and this plan on 2026-12-26, authorized S1, and authorized the remaining steps once S1 is merged.
 
 This is the only build sequence for Jobs. Rulings and test requirements stay in the
 [decision package](JOBS_V2_DECISION_PACKAGE_20261026.md) (§2 and §7). Where this plan and a governing
@@ -39,7 +39,7 @@ Each step starts after the one before it is merged. S1 and S2 change shared code
 | Step | Phase | Contents | Done when |
 |---|---|---|---|
 | **0** | 0–6 | Documents ([#2014](https://github.com/timwonderer/classroom-token-hub/pull/2014)) | The owner merges it |
-| **S1** | Shared | One "Ignore CWI warning" rule for the health summary and pricing review, with its SPEC-ECON-003 §4.8 sentence | Opted-out rent, Store and insurance rows raise no warning; their calculation still shows. Independent of Jobs |
+| **S1** | Shared | One "Ignore CWI warning" rule for the health summary and pricing review, with its SPEC-ECON-003 §4.8 sentence | Opted-out rent and Store prices raise no warning; their calculation still shows. Insurance has no opt-out, raises no health warning and is already review-only. Independent of Jobs |
 | **S2** | Shared | Credit plans through the FEAT-LED-000 path; `resolve_base(as_of=)`; allowance periods, with the `pay_period_containing` fix | Existing debit tests and fingerprints unchanged; the period cases pass |
 | **1** | 2 | Four tables, `economic_engine` fields, CHECK values, one-return index, append-only and lineage triggers | Upgrade and downgrade rehearsed on PostgreSQL 14; the three types are refused for reversal and insurance |
 | **2** | 2 | Audit registrations, completeness query, nightly extension, destruction evidence in every deletion path (§7.3) | Every audit case passes on the real tables, before any contract can exist |
@@ -182,6 +182,5 @@ When a surface is finished, its row moves to `MAP-UI-001`, which describes what 
 
 | Point | Needed by |
 |---|---|
-| Owner authorization to build | S1 |
 | Time the evidence check on a long class chain while its locks are held. It walks the whole chain, and a chain over 100,000 events refuses every Jobs command. Also measure how often another change in the class during the walk refuses a command | Step 2 |
 | Who performs the independent audit | Step 10 |
