@@ -14,7 +14,7 @@ from app.extensions import db
 from app.feats import job_evidence as job_evidence_feat
 from app.feats.base import FEATContext
 from app.models import AuditEvent, ClassEconomy, JobContract, JobPosting, Seat
-from app.services import job_evidence, teacher_destruction
+from app.services import audit_service, job_evidence, teacher_destruction
 from app.services.context_resolver import CanonicalContext
 from app.utils import student_deletion
 from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
@@ -245,11 +245,15 @@ def test_a_failed_seat_destruction_changes_nothing(jobs_room, monkeypatch, modul
     assert nightly(room.class_id) == ("VERIFIED", None)
 
 
-@pytest.mark.parametrize("name", ["emit_audit_event", "_delete_orphan_students", "_confirm_class_destroyed"])
-def test_a_failed_class_destruction_changes_nothing(jobs_room, monkeypatch, name):
+@pytest.mark.parametrize("module,name", [
+    (audit_service, "emit_audit_event"),
+    (teacher_destruction, "_delete_orphan_students"),
+    (teacher_destruction, "_confirm_class_destroyed"),
+])
+def test_a_failed_class_destruction_changes_nothing(jobs_room, monkeypatch, module, name):
     room, jobs = jobs_room
     before = _signed_total()
-    monkeypatch.setattr(teacher_destruction, name, _fail)
+    monkeypatch.setattr(module, name, _fail)
     with pytest.raises(RuntimeError, match="injected"):
         with FEATContext("FEAT-CLASS-006", idempotency_key=f"jobs:{uuid4()}"):
             teacher_destruction._destroy_class_scope_rows(class_id=room.class_id, canonical_context=_context(room))

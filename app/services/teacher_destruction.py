@@ -21,7 +21,6 @@ from app.models import (
     StoreProduct, Transaction, User, CredentialOperation, PasskeyCredential,
 )
 from app.services.admin_identity_service import delete_admin_account_rows, delete_admin_credentials_for_user
-from app.services.audit_service import emit_audit_event
 from app.services.class_configuration_query_service import get_class_economy, get_all_classes_by_teacher
 from app.services.payroll.settings import destroy_payroll_settings_for_classes
 from app.services.recovery_service import delete_recovery_rows_for_user
@@ -106,6 +105,7 @@ def _destroy_class_scope_rows(*, class_id, canonical_context, orphan_candidates=
         current_app.logger.critical("P0 INVARIANT VIOLATION: %s", message)
         raise InvariantViolation(message)
 
+    from app.services.audit_service import emit_audit_event
     # Signed before anything is deleted, in the same transaction (DOM-OPS-002 §2.6).
     emit_audit_event("classes", class_id, "DELETE", {}, class_id=class_id)
 
@@ -312,6 +312,8 @@ def lock_teacher_scope(user_id, *, class_id=None):
 
 def _destroy_teacher_account_rows(*, canonical_context, authorize_locked, scheduled=False):
     """FEAT-IDEN-007. No provider I/O, intermediate commits or cleanup targets."""
+    from app.services.audit_service import emit_audit_event
+
     if get_active_feat_name() != "FEAT-IDEN-007":
         raise PermissionError("Teacher destruction requires FEAT-IDEN-007")
     user_id = canonical_context.user_id
