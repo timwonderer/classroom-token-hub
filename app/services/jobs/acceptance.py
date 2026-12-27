@@ -32,7 +32,15 @@ def count_contracts_held(context, contracts, state_by_contract_id) -> int:
     )
 
 
+def _accepted_by(context, contract, at) -> bool:
+    return not canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=context, reference_time_utc=at,
+        primitive="later_than", candidate=contract.accepted_at, reference=at,
+    ).is_later
+
+
 def accepted_in_period(context, contracts, period, at) -> list:
+    """Contracts accepted in ``period``, as recorded by ``at``."""
     require_own_contracts(context, contracts)
     start, end = period
     return [
@@ -41,7 +49,7 @@ def accepted_in_period(context, contracts, period, at) -> list:
             CLASS_LEVEL_EVALUATION, canonical_execution_context=context, reference_time_utc=at,
             primitive="between_boundaries", candidate=contract.accepted_at,
             start_boundary=start, end_boundary=end,
-        ).is_between
+        ).is_between and _accepted_by(context, contract, at)
     ]
 
 
@@ -61,12 +69,17 @@ def cooldown_end(context, contracts, posting, at) -> datetime | None:
     """When the Seat's cooldown on this posting ends, or None if it has none.
 
     ``posting`` is the governing version. Its full cooldown cycles follow the
-    cycle of the Seat's latest acceptance.
+    cycle of the Seat's latest acceptance by ``at``.
     """
     require_own_contracts(context, contracts)
     require_class(context, posting)
-    starts = [c.cycle_start for c in contracts if c.posting_family_id == posting.posting_family_id]
-    if not posting.cooldown_cycles or not starts:
+    if not posting.cooldown_cycles:
+        return None
+    starts = [
+        c.cycle_start for c in contracts
+        if c.posting_family_id == posting.posting_family_id and _accepted_by(context, c, at)
+    ]
+    if not starts:
         return None
     cycles = posting.cooldown_cycles + 1
     period = CYCLE_PERIODS[posting.job_type]
