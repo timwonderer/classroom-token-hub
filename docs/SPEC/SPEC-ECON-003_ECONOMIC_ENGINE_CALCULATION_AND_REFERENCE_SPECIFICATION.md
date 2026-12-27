@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-ECON-003    | 2.6 | 2026-12-23 | 2.5 |       Normative |
+| SPEC-ECON-003    | 2.7 | 2026-12-26 | 2.6 |       Normative |
 
 ---
 
@@ -777,6 +777,13 @@ The review MUST be idempotent, class-scoped, append-only, and atomic per
 selected feature. A failure in one selected feature MUST NOT partially rewrite
 another feature's history.
 
+"Ignore CWI warning" (`bypass_cwi_warnings`) suppresses the warning, never the
+calculation. When a teacher sets it on a policy, that policy's prices raise no
+out-of-range warning in the economy health summary or while being edited. In this
+review their rows keep the calculated range but are review-only. A rent policy's
+option covers its late penalty. Insurance has no such option; its rows are always
+review-only.
+
 Job postings appear in the review as review-only rows. A payout above its
 reference (§4.10.1) is reported with a link to the posting; it is never
 selectable, and the review never changes a posting.
@@ -1129,6 +1136,7 @@ Revisions to this document must:
 
 ### Revision history
 
+- **2.7 (2026-12-26)**, owner approval 2026-12-26 — §4.8 states one "Ignore CWI warning" rule for the health summary, the live warning and the pricing review. No formula or reference changes.
 - **2.6 (2026-12-23)**, owner rulings 2026-12-23 — Adds §4.10 (Jobs payout reference, cooldown, deposit warning and allowance), its rows in §4.9 and §8, and review-only job postings in §4.8. No existing formula or reference changes.
 
 - **2.5 (2026-11-10)** — Completes the §4.5.1.1 revision that **2.3** flagged as pending: removes the retired fee's scope/amount/recording text and the teacher-facing fee settings and warning it described, and marks §4.5.1's persistence/schedule description, §4.5.1.1A's fee-applicability sentence, and §8's overdraft-fee and progressive-fee-schedule references as historical (issue #1647). No calculation or formula changes. `flat_overdraft_fee` / `progressive_overdraft_fee` remain persisted engine columns and continue to carry forward unchanged on every engine evolution (the carry-forward is not a write of a new value); no caller — including configuration transfer's explicit-update path, which is closed too — can set either field to a new value going forward.
