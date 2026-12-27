@@ -15,7 +15,8 @@ import pytest
 
 from app.extensions import db
 from app.feats.base import FEATContext
-from app.models import EconomicEngine
+from app.models import EconomicEngine, Seat
+from app.services.context_resolver import CanonicalContext
 from app.services.ledger_posting_service import create_pending_transaction
 from app.services.payroll.settings import append_payroll_setting
 from tests.helpers import temporal
@@ -24,8 +25,11 @@ from tests.helpers.jobs_domain import job_contract, job_event, job_posting, job_
 
 
 class JobRows:
-    def __init__(self, class_id):
-        self.class_id = class_id
+    def __init__(self, classroom):
+        self.class_id = classroom.class_id
+        seat = classroom.students[0].seat
+        self.seat_id = seat.id
+        self.context = CanonicalContext(seat.user_id, self.class_id, seat.id, "student")
 
     def at(self, on, hour=0, minute=0, second=0):
         return temporal.class_wall_time(self.class_id, on, hour, minute, second)
@@ -41,14 +45,15 @@ class JobRows:
 
     def contract(self, **columns):
         return SimpleNamespace(**{
-            "id": 1, "class_id": self.class_id, "seat_id": 7, "posting_family_id": "family",
+            "id": 1, "class_id": self.class_id, "seat_id": self.seat_id, "posting_family_id": "family",
             "policy_uuid": "v1", "cycle_start": None, "deadline_at": None, "accepted_at": None, **columns,
         })
 
-    def events(self, *recorded):
+    def events(self, *recorded, contract_id=1):
         """``(event type, occurred_at)`` pairs, numbered in order."""
         return [
-            SimpleNamespace(event_number=n, event_type=event_type, occurred_at=occurred_at)
+            SimpleNamespace(class_id=self.class_id, contract_id=contract_id, event_number=n,
+                            event_type=event_type, occurred_at=occurred_at)
             for n, (event_type, occurred_at) in enumerate(recorded, start=1)
         ]
 
@@ -58,7 +63,7 @@ class JobRows:
 
 @pytest.fixture
 def jobs(app):
-    return JobRows(initialize("chemistry_p1", app).class_id)
+    return JobRows(initialize("chemistry_p1", app))
 
 
 OPENED = datetime(2027, 1, 4, 17, tzinfo=timezone.utc)  # Monday 09:00 in Los Angeles
@@ -80,6 +85,11 @@ class JobRoom:
         if payroll:
             self.payroll(OPENED)
         self.engine(OPENED)
+
+    def context(self, seat=None):
+        """The context of whoever sits in ``seat``; the class's teacher when none is named."""
+        row = db.session.get(Seat, seat or self.teacher)
+        return CanonicalContext(row.user_id, self.class_id, row.id, row.role)
 
     def at(self, day, hour=0, minute=0, month=1):
         return temporal.class_wall_time(self.class_id, date(2027, month, day), hour, minute)

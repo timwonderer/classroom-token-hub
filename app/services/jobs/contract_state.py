@@ -1,6 +1,6 @@
 """Contract state at an instant (DOM-JOB-001 §VI.2–§VI.3).
 
-Pure: rows come in as arguments and nothing is stored. ``events`` are the
+Pure: rows come in as arguments, nothing is stored and the clock is not read. ``events`` are the
 contract's ``job_contract_events``, in any order; ``release`` is its posting
 family's ``job_posting_releases`` row, or None.
 """
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from enum import Enum
 
+from app.services.jobs.scope import require_contract_rows
 from app.utils.canonical_temporal_resolver import CLASS_LEVEL_EVALUATION, canonical_temporal_resolver
 
 
@@ -44,30 +45,31 @@ TERMINAL_EVENT_STATES = {
 }
 
 
-def event_types_recorded_by(contract, events, at) -> list:
+def event_types_recorded_by(context, events, at) -> list:
     """The types of the events recorded at or before ``at``, in order."""
     return [
         event.event_type
         for event in sorted(events, key=lambda event: event.event_number)
         if not canonical_temporal_resolver(
-            CLASS_LEVEL_EVALUATION, canonical_execution_context=contract,
+            CLASS_LEVEL_EVALUATION, canonical_execution_context=context, reference_time_utc=at,
             primitive="later_than", candidate=event.occurred_at, reference=at,
         ).is_later
     ]
 
 
-def contract_state(contract, events, release, at) -> ContractState:
+def contract_state(context, contract, events, release, at) -> ContractState:
     """The first rule of DOM-JOB-001 §VI.3 that matches at instant ``at``."""
-    recorded = event_types_recorded_by(contract, events, at)
+    require_contract_rows(context, contract, events, release)
+    recorded = event_types_recorded_by(context, events, at)
     for event_type in recorded:
         if event_type in TERMINAL_EVENT_STATES:
             return TERMINAL_EVENT_STATES[event_type]
 
-    if release is not None and _family_release_applies(contract, events, release, at):
+    if release is not None and _family_release_applies(context, contract, events, release, at):
         return ContractState.RELEASED
 
     before_deadline = canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION, canonical_execution_context=contract,
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=context, reference_time_utc=at,
         primitive="earlier_than", candidate=at, reference=contract.deadline_at,
     ).is_earlier
 
@@ -84,14 +86,14 @@ def contract_state(contract, events, release, at) -> ContractState:
     return ContractState.ACTIVE if before_deadline else ContractState.DEFAULTED
 
 
-def _family_release_applies(contract, events, release, at) -> bool:
+def _family_release_applies(context, contract, events, release, at) -> bool:
     if canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION, canonical_execution_context=contract,
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=context, reference_time_utc=at,
         primitive="later_than", candidate=release.released_at, reference=at,
     ).is_later:
         return False
     # At or past its deadline the contract is no longer ACTIVE or RELEASE_REQUESTED,
     # so this also holds "released_at is before the deadline".
-    return contract_state(contract, events, None, release.released_at) in (
+    return contract_state(context, contract, events, None, release.released_at) in (
         ContractState.ACTIVE, ContractState.RELEASE_REQUESTED,
     )

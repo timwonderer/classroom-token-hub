@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
-from types import SimpleNamespace
 
 from app.extensions import db
 from app.models import JobContract, JobContractEvent, Seat
@@ -37,27 +36,30 @@ class TeacherHistoryEvent:
     text_before_claim: bool
 
 
-def student_contract_history(class_id, seat_id, at) -> dict[int, tuple[StudentHistoryEvent, ...]]:
-    """Events by ``at`` of every contract the claimed Seat holds, by contract id.
+def student_contract_history(context, at) -> dict[int, tuple[StudentHistoryEvent, ...]]:
+    """Events by ``at`` of every contract the context's own claimed Seat holds, by contract id.
 
     A contract that is not the Seat's is absent. Text from before the current
     claim is withheld, whoever held the Seat then.
     """
     history = defaultdict(tuple)
-    for contract_id, claimed_at, event in _rows(class_id, at, JobContract.seat_id == seat_id):
-        history[contract_id] += () if event is None else (_student_event(event, claimed_at),)
+    for contract_id, claimed_at, event in _rows(context.class_id, at, JobContract.seat_id == context.seat_id):
+        history[contract_id] += () if event is None else (_student_event(context, event, claimed_at, at),)
     return dict(history)
 
 
-def teacher_contract_history(class_id, contract_id, at) -> tuple[TeacherHistoryEvent, ...] | None:
-    """Events by ``at`` of one contract, or None unless a claimed Seat of this class holds it."""
-    rows = _rows(class_id, at, JobContract.id == contract_id)
+def teacher_contract_history(context, contract_id, at) -> tuple[TeacherHistoryEvent, ...] | None:
+    """Events by ``at`` of one contract, or None unless a claimed Seat of this class holds it.
+
+    The caller proves the teacher owns the context's class.
+    """
+    rows = _rows(context.class_id, at, JobContract.id == contract_id)
     if not rows:
         return None
     return tuple(
         TeacherHistoryEvent(
             event.event_number, JobEvent(event.event_type), event.occurred_at, event.amount_cents, event.body,
-            text_before_claim=event.body is not None and _before_claim(event, claimed_at),
+            text_before_claim=event.body is not None and _before_claim(context, event, claimed_at, at),
         )
         for _, claimed_at, event in rows if event is not None
     )
@@ -80,17 +82,17 @@ def _rows(class_id, at, which_contracts) -> list:
     ).order_by(JobContract.id, JobContractEvent.event_number).all()
 
 
-def _student_event(event, claimed_at) -> StudentHistoryEvent:
-    withheld = event.body is not None and _before_claim(event, claimed_at)
+def _student_event(context, event, claimed_at, at) -> StudentHistoryEvent:
+    withheld = event.body is not None and _before_claim(context, event, claimed_at, at)
     return StudentHistoryEvent(
         event.event_number, JobEvent(event.event_type), event.occurred_at, event.amount_cents,
         text=None if withheld else event.body, text_withheld=withheld,
     )
 
 
-def _before_claim(event, claimed_at) -> bool:
+def _before_claim(context, event, claimed_at, at) -> bool:
     # A claim without a recorded instant proves nothing, so it counts as later than the text.
     return claimed_at is None or canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION, canonical_execution_context=SimpleNamespace(class_id=event.class_id),
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=context, reference_time_utc=at,
         primitive="earlier_than", candidate=event.occurred_at, reference=claimed_at,
     ).is_earlier

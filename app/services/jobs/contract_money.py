@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.services.jobs.contract_state import TERMINAL_EVENT_STATES, ContractState, JobEvent, contract_state
+from app.services.jobs.scope import require_contract_rows
 
 MINIMUM_CENTS = 100
 
@@ -67,14 +68,17 @@ def money_owed(action, posting, amount_cents=None) -> MoneyOwed:
     return MoneyOwed()
 
 
-def settlement_return_cents(contract, posting, events, release, at, *, seat_claimed, return_posted) -> int:
-    """The deposit return settlement owes at ``at``, or 0 (FEAT-JOB-001 §VIII)."""
+def settlement_return_cents(context, contract, posting, events, release, at) -> int:
+    """The deposit return the contract's own records make due by ``at``, or 0 (FEAT-JOB-001 §VIII).
+
+    The FEAT also asks whether the Seat is claimed and whether the Ledger already holds the return.
+    """
+    require_contract_rows(context, contract, events, release, posting)
     if (
-        not seat_claimed
-        or return_posted
         # A teacher's command already decided the deposit, even when it returned nothing.
-        or any(event.event_type in TERMINAL_EVENT_STATES for event in events)
-        or contract_state(contract, events, release, at) not in (ContractState.RELEASED, ContractState.LAPSED)
+        any(event.event_type in TERMINAL_EVENT_STATES for event in events)
+        or contract_state(context, contract, events, release, at)
+        not in (ContractState.RELEASED, ContractState.LAPSED)
     ):
         return 0
     return posting.deposit_cents

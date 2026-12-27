@@ -34,15 +34,17 @@ and this project follows semantic versioning principles.
   deposit warning and the per-period allowance. No page uses them yet.
 
   **Contract rules for v2 Jobs.** `app/services/jobs/` derives a contract's state, the actions
-  each person may take, the money each outcome owes, posting cycles and the acceptance gates
-  (`DOM-JOB-001` §VI–§VIII). The rules read no Jobs rows and nothing calls them yet.
+  that state admits, the money each outcome owes, posting cycles and the acceptance rules Jobs
+  answers (`DOM-JOB-001` §VI–§VIII). The rules refuse rows from outside the established context,
+  read neither the database nor the clock, and grant no permission. Nothing calls them yet.
 
 - <!-- notes: internal -->
 
   **Queries for v2 Jobs.** Class-scoped reads of posting cycles, spots, allowance, acceptance
   gates, allowed actions and contracts due a deposit return. Students and teachers have separate
-  history reads, and the student one withholds text from before the Seat's current claim. No page
-  uses them yet.
+  history reads, and the student one withholds text from before the Seat's current claim. Reads
+  that need several domains are composed in `app/feats/job_contract_reads.py`. No page uses them
+  yet.
 
 ### Changed
 - <!-- notes: internal -->

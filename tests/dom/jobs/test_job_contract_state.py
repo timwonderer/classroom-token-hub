@@ -49,27 +49,27 @@ def test_state_on_each_side_of_the_deadline(jobs, contract, name):
     types, before, from_deadline = HISTORIES[name]
     events = _events(jobs, *types)[::-1]  # callers need not order the rows
     last_moment = temporal.shifted(contract.deadline_at, seconds=-1)
-    assert contract_state(contract, events, None, last_moment) == before
-    assert contract_state(contract, events, None, contract.deadline_at) == from_deadline
+    assert contract_state(jobs.context, contract, events, None, last_moment) == before
+    assert contract_state(jobs.context, contract, events, None, contract.deadline_at) == from_deadline
 
 
 def test_a_default_stays_a_default_after_its_refund(jobs, contract):
     events = jobs.events(("DEPOSIT_REFUNDED", jobs.at(date(2026, 9, 25), 9)))
-    assert contract_state(contract, events, None, jobs.at(date(2026, 9, 30))) == "DEFAULTED"
+    assert contract_state(jobs.context, contract, events, None, jobs.at(date(2026, 9, 30))) == "DEFAULTED"
 
 
 def test_an_event_counts_from_its_own_instant(jobs, contract):
     submitted_at = jobs.at(date(2026, 9, 16), 10)
     events = jobs.events(("SUBMITTED", submitted_at), ("ACCEPTED", jobs.at(date(2026, 9, 23), 10)))
-    assert contract_state(contract, events, None, temporal.shifted(submitted_at, seconds=-1)) == "ACTIVE"
-    assert contract_state(contract, events, None, submitted_at) == "SUBMITTED"
-    assert contract_state(contract, events, None, contract.deadline_at) == "SUBMITTED"
+    assert contract_state(jobs.context, contract, events, None, temporal.shifted(submitted_at, seconds=-1)) == "ACTIVE"
+    assert contract_state(jobs.context, contract, events, None, submitted_at) == "SUBMITTED"
+    assert contract_state(jobs.context, contract, events, None, contract.deadline_at) == "SUBMITTED"
 
 
 def test_the_deadline_is_a_class_local_instant_across_daylight_saving(jobs):
     contract = jobs.contract(deadline_at=jobs.at(date(2026, 11, 2)))  # clocks go back on November 1
-    assert contract_state(contract, [], None, jobs.at(date(2026, 11, 1), 23, 59, 59)) == "ACTIVE"
-    assert contract_state(contract, [], None, jobs.at(date(2026, 11, 2))) == "DEFAULTED"
+    assert contract_state(jobs.context, contract, [], None, jobs.at(date(2026, 11, 1), 23, 59, 59)) == "ACTIVE"
+    assert contract_state(jobs.context, contract, [], None, jobs.at(date(2026, 11, 2))) == "DEFAULTED"
 
 
 # --- The posting family's release decision (§VI.3 rule 2, §IX) ---------------
@@ -87,26 +87,26 @@ RELEASE_ON = date(2026, 9, 18)
 ])
 def test_a_family_release_closes_only_unsubmitted_work(jobs, contract, types, during, after_deadline):
     events, release = _events(jobs, *types), jobs.release(jobs.at(RELEASE_ON))
-    assert contract_state(contract, events, release, jobs.at(date(2026, 9, 19))) == during
-    assert contract_state(contract, events, release, contract.deadline_at) == after_deadline
+    assert contract_state(jobs.context, contract, events, release, jobs.at(date(2026, 9, 19))) == during
+    assert contract_state(jobs.context, contract, events, release, contract.deadline_at) == after_deadline
 
 
 def test_a_family_release_takes_effect_at_its_instant(jobs, contract):
     release = jobs.release(jobs.at(RELEASE_ON))
-    assert contract_state(contract, [], release, temporal.shifted(release.released_at, seconds=-1)) == "ACTIVE"
-    assert contract_state(contract, [], release, release.released_at) == "RELEASED"
+    assert contract_state(jobs.context, contract, [], release, temporal.shifted(release.released_at, seconds=-1)) == "ACTIVE"
+    assert contract_state(jobs.context, contract, [], release, release.released_at) == "RELEASED"
 
 
 def test_a_family_release_at_the_deadline_is_too_late(jobs, contract):
     at = jobs.at(date(2026, 9, 30))
     just_before = jobs.release(temporal.shifted(contract.deadline_at, seconds=-1))
-    assert contract_state(contract, [], just_before, at) == "RELEASED"
-    assert contract_state(contract, [], jobs.release(contract.deadline_at), at) == "DEFAULTED"
+    assert contract_state(jobs.context, contract, [], just_before, at) == "RELEASED"
+    assert contract_state(jobs.context, contract, [], jobs.release(contract.deadline_at), at) == "DEFAULTED"
 
 
 def test_work_returned_before_a_family_release_can_be_resubmitted_and_accepted(jobs, contract):
     events, release = _events(jobs, "SUBMITTED", "RETURNED"), jobs.release(jobs.at(RELEASE_ON))
     events += jobs.events(("", None), ("", None), ("SUBMITTED", jobs.at(date(2026, 9, 19))),
                           ("ACCEPTED", jobs.at(date(2026, 9, 22))))[2:]
-    assert contract_state(contract, events, release, jobs.at(date(2026, 9, 20))) == "SUBMITTED"
-    assert contract_state(contract, events, release, jobs.at(date(2026, 9, 23))) == "COMPLETED"
+    assert contract_state(jobs.context, contract, events, release, jobs.at(date(2026, 9, 20))) == "SUBMITTED"
+    assert contract_state(jobs.context, contract, events, release, jobs.at(date(2026, 9, 23))) == "COMPLETED"

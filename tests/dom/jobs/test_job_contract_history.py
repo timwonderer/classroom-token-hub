@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 
 import pytest
 from flask import session
@@ -64,11 +65,11 @@ def test_INV_JOB_008__a_new_claim_hides_earlier_text_from_the_student_only(clien
     room.event(contract, 2, "RETURNED", room.at(4, 9, 6), text="Earlier explanation")
 
     with temporal.pinned_clock(room.at(4, 9, 10)):
-        assert [e.text for e in student_contract_history(room.class_id, seat, room.at(4, 9, 10))[contract.id]] == [
+        assert [e.text for e in student_contract_history(room.context(seat), room.at(4, 9, 10))[contract.id]] == [
             "Earlier work", "Earlier explanation"]
         _unclaim(client, room, seat)
-        assert student_contract_history(room.class_id, seat, room.at(4, 9, 10)) == {}
-        assert teacher_contract_history(room.class_id, contract.id, room.at(4, 9, 10)) is None
+        assert student_contract_history(room.context(seat), room.at(4, 9, 10)) == {}
+        assert teacher_contract_history(room.context(), contract.id, room.at(4, 9, 10)) is None
     with temporal.pinned_clock(room.at(4, 9, 20)):
         result = claim(room, user_id)
         assert result.success, result.error_message
@@ -76,13 +77,13 @@ def test_INV_JOB_008__a_new_claim_hides_earlier_text_from_the_student_only(clien
     room.event(contract, 3, "SUBMITTED", room.at(4, 9, 30), text="Later work")
     room.event(contract, 4, "ACCEPTED", room.at(4, 9, 31), amount_cents=1000)
 
-    student = student_contract_history(room.class_id, seat, room.at(5))[contract.id]
+    student = student_contract_history(room.context(seat), room.at(5))[contract.id]
     # The outcome and its amount stay visible; the notice is the same whoever claimed.
     assert [(e.event_type, e.text, e.text_withheld, e.amount_cents) for e in student] == [
         ("SUBMITTED", None, True, None), ("RETURNED", None, True, None),
         ("SUBMITTED", "Later work", False, None), ("ACCEPTED", None, False, 1000),
     ]
-    teacher = teacher_contract_history(room.class_id, contract.id, room.at(5))
+    teacher = teacher_contract_history(room.context(), contract.id, room.at(5))
     assert [(e.event_type, e.text, e.text_before_claim, e.amount_cents) for e in teacher] == [
         ("SUBMITTED", "Earlier work", True, None), ("RETURNED", "Earlier explanation", True, None),
         ("SUBMITTED", "Later work", False, None), ("ACCEPTED", None, False, 1000),
@@ -95,9 +96,9 @@ def test_text_from_the_instant_of_the_claim_belongs_to_the_claimant(open_room):
     claimed_at = db.session.get(Seat, room.seats[0]).claimed_at
     room.event(contract, 1, "SUBMITTED", temporal.shifted(claimed_at, seconds=-1), text="Before")
     room.event(contract, 2, "RETURNED", claimed_at, text="At the claim")
-    history = student_contract_history(room.class_id, room.seats[0], room.at(5))[contract.id]
+    history = student_contract_history(room.context(room.seats[0]), room.at(5))[contract.id]
     assert [e.text for e in history] == [None, "At the claim"]
-    labels = [e.text_before_claim for e in teacher_contract_history(room.class_id, contract.id, room.at(5))]
+    labels = [e.text_before_claim for e in teacher_contract_history(room.context(), contract.id, room.at(5))]
     assert labels == [True, False]
 
 
@@ -107,7 +108,7 @@ def test_a_claim_without_an_instant_shows_no_text(open_room):
     room.event(contract, 1, "SUBMITTED", room.at(5), text="Whose?")
     room._save(lambda: db.session.execute(db.text(
         "UPDATE seats SET claimed_at = NULL WHERE id = :seat"), {"seat": room.seats[0]}))
-    (event,) = student_contract_history(room.class_id, room.seats[0], room.at(6))[contract.id]
+    (event,) = student_contract_history(room.context(room.seats[0]), room.at(6))[contract.id]
     assert (event.text, event.text_withheld) == (None, True)
 
 
@@ -117,10 +118,10 @@ def test_history_holds_what_was_recorded_by_the_instant(open_room):
     room.event(contract, 1, "SUBMITTED", room.at(5), text="Done.")
     earlier = temporal.shifted(room.at(5), seconds=-1)
     # A contract nothing has happened to is held, with an empty history.
-    assert student_contract_history(room.class_id, room.seats[0], earlier) == {contract.id: ()}
-    assert teacher_contract_history(room.class_id, contract.id, earlier) == ()
-    assert len(student_contract_history(room.class_id, room.seats[0], room.at(5))[contract.id]) == 1
-    assert len(teacher_contract_history(room.class_id, contract.id, room.at(5))) == 1
+    assert student_contract_history(room.context(room.seats[0]), earlier) == {contract.id: ()}
+    assert teacher_contract_history(room.context(), contract.id, earlier) == ()
+    assert len(student_contract_history(room.context(room.seats[0]), room.at(5))[contract.id]) == 1
+    assert len(teacher_contract_history(room.context(), contract.id, room.at(5))) == 1
 
 
 @pytest.mark.parametrize("other_key", ["ap_csp_p3", "biology_block_a"])
@@ -129,14 +130,15 @@ def test_a_student_reads_only_their_own_contracts_and_a_teacher_only_this_class(
     posting = room.posting()
     mine, theirs = (room.contract(posting, seat, OPENED) for seat in room.seats[:2])
     room.event(theirs, 1, "SUBMITTED", room.at(5), text="Not yours")
-    assert student_contract_history(room.class_id, room.seats[0], room.at(6)) == {mine.id: ()}
-    assert student_contract_history(other.class_id, room.seats[1], room.at(6)) == {}
-    assert teacher_contract_history(other.class_id, theirs.id, room.at(6)) is None
+    assert student_contract_history(room.context(room.seats[0]), room.at(6)) == {mine.id: ()}
+    assert student_contract_history(
+        replace(room.context(room.seats[1]), class_id=other.class_id), room.at(6)) == {}
+    assert teacher_contract_history(other.context(), theirs.id, room.at(6)) is None
 
 
 def test_printing_an_event_does_not_print_its_text(open_room):
     room = open_room()
     contract = room.contract(room.posting(), room.seats[0], OPENED)
     room.event(contract, 1, "SUBMITTED", room.at(5), text="Private words")
-    assert "Private words" not in repr(student_contract_history(room.class_id, room.seats[0], room.at(6)))
-    assert "Private words" not in repr(teacher_contract_history(room.class_id, contract.id, room.at(6)))
+    assert "Private words" not in repr(student_contract_history(room.context(room.seats[0]), room.at(6)))
+    assert "Private words" not in repr(teacher_contract_history(room.context(), contract.id, room.at(6)))

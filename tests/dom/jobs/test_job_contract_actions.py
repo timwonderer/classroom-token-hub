@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.jobs.contract_actions import lawful_actions, text_required
+from app.services.jobs.contract_actions import STUDENT_ACTIONS, TEACHER_ACTIONS, open_transitions, text_required
 from tests.helpers import temporal
 
 DEADLINE_ON = date(2026, 9, 21)
@@ -17,16 +17,19 @@ def contract(jobs):
     return jobs.contract(deadline_at=jobs.at(DEADLINE_ON))
 
 
-def _allowed(jobs, contract, types, on, role, *, posting=None, claimed=True, release=None):
+ACTIONS_OF = {"student": STUDENT_ACTIONS, "teacher": TEACHER_ACTIONS}
+
+
+def _allowed(jobs, contract, types, on, party, *, posting=None, release=None):
     events = jobs.events(*[(t, jobs.at(date(2026, 9, 14), 10 + n)) for n, t in enumerate(types)])
-    return lawful_actions(contract, posting or jobs.posting(), events, release,
-                          jobs.at(on), actor_role=role, seat_claimed=claimed)
+    return ACTIONS_OF[party] & open_transitions(
+        jobs.context, contract, posting or jobs.posting(), events, release, jobs.at(on))
 
 
 RETURNED = ("SUBMITTED", "RETURNED")
 REJECTED = ("SUBMITTED", "REJECTED")
 
-# events, day, the student's actions, the teacher's actions: whatever is absent is refused
+# events, day, the student's actions, the teacher's actions: whatever is absent is not open
 ACTIONS = {
     "ACTIVE": ((), MIDWEEK, {"SUBMITTED", "RELEASE_REQUESTED"}, {"TEACHER_RELEASED"}),
     "SUBMITTED": (("SUBMITTED",), MIDWEEK, set(), {"ACCEPTED", "REJECTED", "RETURNED", "TEACHER_RELEASED"}),
@@ -49,17 +52,20 @@ def test_each_state_allows_exactly_its_transitions(jobs, contract, name):
     types, on, student, teacher = ACTIONS[name]
     assert _allowed(jobs, contract, types, on, "student") == student
     assert _allowed(jobs, contract, types, on, "teacher") == teacher
-    assert _allowed(jobs, contract, types, on, "sysadmin") == set()
-    # §X.4: nobody acts on a contract while its Seat is unclaimed.
-    assert _allowed(jobs, contract, types, on, "student", claimed=False) == set()
-    assert _allowed(jobs, contract, types, on, "teacher", claimed=False) == set()
+
+
+def test_each_event_has_one_actor():
+    """The Actor column of DOM-JOB-001 §VI.2."""
+    assert STUDENT_ACTIONS == {"SUBMITTED", "RELEASE_REQUESTED", "RELEASE_WITHDRAWN"}
+    assert TEACHER_ACTIONS == {
+        "RETURNED", "ACCEPTED", "REJECTED", "RELEASE_ADJUDICATED", "TEACHER_RELEASED", "DEPOSIT_REFUNDED"}
 
 
 def test_a_default_is_refunded_once(jobs, contract):
     events = jobs.events(("DEPOSIT_REFUNDED", jobs.at(LATE, 9)))
 
     def allowed(at):
-        return lawful_actions(contract, jobs.posting(), events, None, at, actor_role="teacher", seat_claimed=True)
+        return open_transitions(jobs.context, contract, jobs.posting(), events, None, at)
 
     assert allowed(temporal.shifted(jobs.at(LATE, 9), seconds=-1)) == {"DEPOSIT_REFUNDED"}
     assert allowed(jobs.at(LATE, 9)) == set()
@@ -81,8 +87,7 @@ def test_returning_work_closes_at_the_deadline(jobs, contract):
     events = jobs.events(("SUBMITTED", jobs.at(MIDWEEK)))
 
     def allowed(at):
-        return lawful_actions(contract, jobs.posting(), events, None, at,
-                              actor_role="teacher", seat_claimed=True)
+        return open_transitions(jobs.context, contract, jobs.posting(), events, None, at)
 
     assert "RETURNED" in allowed(temporal.shifted(contract.deadline_at, seconds=-1))
     assert "RETURNED" not in allowed(contract.deadline_at)
@@ -105,7 +110,7 @@ def test_a_release_request_closes_at_the_cutoff(jobs, deadline_on, hour, cutoff_
     posting, cutoff = jobs.posting(release_cutoff_days=cutoff_days), jobs.at(cutoff_on, hour)
 
     def allowed(at):
-        return lawful_actions(contract, posting, (), None, at, actor_role="student", seat_claimed=True)
+        return open_transitions(jobs.context, contract, posting, (), None, at)
 
     assert "RELEASE_REQUESTED" in allowed(temporal.shifted(cutoff, seconds=-1))
     assert "RELEASE_REQUESTED" not in allowed(cutoff)

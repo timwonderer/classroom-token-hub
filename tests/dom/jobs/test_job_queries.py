@@ -3,29 +3,32 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import date
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import event as sa_event
 
 from app.extensions import db
-from app.models import Seat
-from app.services.class_configuration_query_service import get_class_feature
-from app.services.jobs import queries
-from app.services.jobs.acceptance import Gate
-from app.services.jobs.contract_history import student_contract_history, teacher_contract_history
-from app.services.jobs.contract_state import ContractState, JobEvent
-from app.services.jobs.queries import (
+from app.feats import job_contract_reads
+from app.feats.job_contract_reads import (
     AllowancePosition,
     AllowanceStatus,
+    Gate,
     acceptance_checks,
     allowance_position,
     allowed_actions,
-    contract_states,
     contracts_due_return,
     governing_cycles,
-    spots_used,
 )
+from app.models import Seat
+from app.services.class_configuration_query_service import get_class_feature
+from app.services.context_resolver import ContextForbidden
+from app.services.jobs.contract_history import student_contract_history, teacher_contract_history
+from app.services.jobs.contract_state import ContractState, JobEvent
+from app.services.jobs.queries import contract_states, contracts_by_ids, events_by_contract, spots_used
 from tests.dom.jobs.conftest import OPENED
 from tests.helpers import temporal
 
@@ -41,9 +44,19 @@ def jobs_on(monkeypatch):
     feature read answers for it here; every other feature is still read.
     """
     enabled = set()
-    monkeypatch.setattr(queries, "get_class_feature", lambda class_id, feature, at: (
+    monkeypatch.setattr(job_contract_reads, "get_class_feature", lambda class_id, feature, at: (
         class_id in enabled or None if feature == "jobs" else get_class_feature(class_id, feature, at)))
     return enabled.add
+
+
+def _states(context, contract_ids, at):
+    contracts = contracts_by_ids(context.class_id, contract_ids)
+    return contract_states(context, contracts, events_by_contract(context.class_id, contracts), at)
+
+
+def _scheduled(room):
+    """A scheduled run has a class and no actor."""
+    return SimpleNamespace(class_id=room.class_id)
 
 
 # --- cycles and spots ----------------------------------------------------------
@@ -55,7 +68,7 @@ def test_an_edit_governs_from_the_start_of_the_next_cycle(open_room):
     edit = room.posting(room.at(6, 12), posting_family_id=family, payout_cents=5000)
 
     def cycle(at):
-        return governing_cycles(room.class_id, [family], at).get(family)
+        return governing_cycles(room.context(), [family], at).get(family)
 
     assert cycle(temporal.shifted(OPENED, seconds=-1)) is None
     before, after = cycle(temporal.shifted(room.at(11), seconds=-1)), cycle(room.at(11))
@@ -68,10 +81,10 @@ def test_cycles_and_spots_belong_to_one_class(open_room, other_key):
     room, other = open_room(), open_room(other_key)
     posting = room.posting()
     room.contract(posting, room.seats[0], room.at(5))
-    cycles = governing_cycles(room.class_id, [posting.posting_family_id], room.at(5))
-    assert governing_cycles(other.class_id, [posting.posting_family_id], room.at(5)) == {}
-    assert spots_used(room.class_id, cycles) == {posting.posting_family_id: 1}
-    assert spots_used(other.class_id, cycles) == {posting.posting_family_id: 0}
+    cycles = governing_cycles(room.context(), [posting.posting_family_id], room.at(5))
+    assert governing_cycles(other.context(), [posting.posting_family_id], room.at(5)) == {}
+    assert spots_used(room.context(), cycles) == {posting.posting_family_id: 1}
+    assert spots_used(other.context(), cycles) == {posting.posting_family_id: 0}
 
 
 def test_a_posting_hidden_since_it_was_loaded_reads_as_hidden(open_room):
@@ -79,7 +92,7 @@ def test_a_posting_hidden_since_it_was_loaded_reads_as_hidden(open_room):
     posting = room.posting()
     assert posting.availability_state == "IN_USE"  # now loaded in this session
     db.session.execute(db.text("UPDATE job_postings SET availability_state = 'HIDDEN'"))
-    cycle = governing_cycles(room.class_id, [posting.posting_family_id], OPENED)[posting.posting_family_id]
+    cycle = governing_cycles(room.context(), [posting.posting_family_id], OPENED)[posting.posting_family_id]
     assert cycle.posting.availability_state == "HIDDEN"
 
 
@@ -92,8 +105,8 @@ def test_spots_count_unclaimed_seats_and_only_the_current_cycle(open_room):
     room.unclaim(room.seats[1])
     families = [posting.posting_family_id, unused.posting_family_id]
 
-    assert spots_used(room.class_id, governing_cycles(room.class_id, families, room.at(5))) == dict(zip(families, [1, 0]))
-    assert spots_used(room.class_id, governing_cycles(room.class_id, families, room.at(12))) == dict(zip(families, [2, 0]))
+    assert spots_used(room.context(), governing_cycles(room.context(), families, room.at(5))) == dict(zip(families, [1, 0]))
+    assert spots_used(room.context(), governing_cycles(room.context(), families, room.at(12))) == dict(zip(families, [2, 0]))
 
 
 # --- states and actions --------------------------------------------------------
@@ -118,19 +131,19 @@ def test_states_change_at_the_deadline_and_stay_in_their_class(open_room, other_
     contracts = _five_contracts(room)
     ids = [c.id for c in contracts.values()]
 
-    def states(class_id, at):
-        found = contract_states(class_id, ids, at)
+    def states(of, at):
+        found = _states(of.context(), ids, at)
         return {name: found[c.id].value for name, c in contracts.items() if c.id in found}
 
-    assert states(room.class_id, temporal.shifted(room.at(11), seconds=-1)) == {
+    assert states(room, temporal.shifted(room.at(11), seconds=-1)) == {
         "untouched": "ACTIVE", "submitted": "SUBMITTED", "returned": "REVISION_REQUIRED",
         "asked": "RELEASE_REQUESTED", "released": "RELEASED",
     }
-    assert states(room.class_id, room.at(11)) == {
+    assert states(room, room.at(11)) == {
         "untouched": "DEFAULTED", "submitted": "SUBMITTED", "returned": "LAPSED",
         "asked": "RELEASED", "released": "RELEASED",
     }
-    assert states(other.class_id, room.at(11)) == {}
+    assert states(other, room.at(11)) == {}
 
 
 @OTHER_CLASSES
@@ -140,24 +153,34 @@ def test_actions_follow_state_role_and_claim_and_stay_in_their_class(open_room, 
     ids = [c.id for c in contracts.values()]
     untouched, submitted, released = (contracts[n].id for n in ("untouched", "submitted", "released"))
 
-    student = allowed_actions(room.class_id, ids, room.at(8), actor_role="student")
+    student = allowed_actions(room.context(room.seats[0]), ids, room.at(8))
     # The default cutoff is two days: January 9 at 00:00.
     assert student[untouched] == {JobEvent.SUBMITTED, JobEvent.RELEASE_REQUESTED}
     assert student[submitted] == student[released] == frozenset()
-    assert allowed_actions(room.class_id, [untouched], room.at(9), actor_role="student") == {
+    assert allowed_actions(room.context(room.seats[0]), [untouched], room.at(9)) == {
         untouched: {JobEvent.SUBMITTED}}
 
     def teacher(at):
-        return allowed_actions(room.class_id, ids, at, actor_role="teacher")
+        return allowed_actions(room.context(), ids, at)
     assert teacher(room.at(8))[submitted] == {
         JobEvent.ACCEPTED, JobEvent.REJECTED, JobEvent.RETURNED, JobEvent.TEACHER_RELEASED}
     assert teacher(room.at(11))[submitted] == {
         JobEvent.ACCEPTED, JobEvent.REJECTED, JobEvent.TEACHER_RELEASED}
     assert teacher(room.at(11))[untouched] == {JobEvent.DEPOSIT_REFUNDED}
 
-    assert allowed_actions(other.class_id, ids, room.at(8), actor_role="teacher") == {}
+    # Another student holds none of these; another class, the same teacher's included, has none.
+    assert allowed_actions(room.context(room.seats[1]), ids, room.at(8)) == {}
+    assert allowed_actions(other.context(), ids, room.at(8)) == {}
     room.unclaim(room.seats[0])
     assert set(teacher(room.at(8)).values()) == {frozenset()}
+
+
+@pytest.mark.parametrize("changed", [{"actor_role": "sysadmin"}, {"user_id": None}], ids=["role", "not the owner"])
+def test_only_a_student_or_the_owning_teacher_acts(open_room, changed):
+    room = open_room()
+    contract = room.contract(room.posting(), room.seats[0], room.at(5))
+    with pytest.raises(ContextForbidden):
+        allowed_actions(replace(room.context(), **changed), [contract.id], room.at(6))
 
 
 # --- settlement ----------------------------------------------------------------
@@ -167,7 +190,7 @@ def test_a_return_falls_due_at_the_deadline_or_the_release_decision(open_room):
     contracts = _five_contracts(room)
 
     def due(at):
-        ids = contracts_due_return(room.class_id, at)
+        ids = contracts_due_return(_scheduled(room), at)
         return [name for name, c in contracts.items() if c.id in ids]
 
     assert due(temporal.shifted(room.at(6), seconds=-1)) == []
@@ -185,12 +208,12 @@ def test_a_return_is_not_due_twice_nor_after_a_teacher_decided_nor_without_a_dep
     for contract in (returned, kept, nothing, owed):
         room.event(contract, 1, "RELEASE_REQUESTED", room.at(6))
     room.event(kept, 2, "RELEASE_ADJUDICATED", room.at(7), amount_cents=0)
-    assert contracts_due_return(room.class_id, room.at(11)) == [returned.id, owed.id]
+    assert contracts_due_return(_scheduled(room), room.at(11)) == [returned.id, owed.id]
 
     # Another contract's return, and this contract's payout, are not this contract's return.
     room.money(room.seats[0], "2.00", type="job_deposit_return", correlation_id=returned.correlation_id)
     room.money(room.seats[1], "10.00", type="job_payout", correlation_id=owed.correlation_id)
-    assert contracts_due_return(room.class_id, room.at(11)) == [owed.id]
+    assert contracts_due_return(_scheduled(room), room.at(11)) == [owed.id]
 
 
 @OTHER_CLASSES
@@ -198,26 +221,26 @@ def test_an_unclaimed_seats_return_waits_and_no_class_sees_anothers(open_room, o
     room, other = open_room(), open_room(other_key)
     contract = room.contract(room.posting(), room.seats[0], room.at(5))
     room.event(contract, 1, "RELEASE_REQUESTED", room.at(6))
-    assert contracts_due_return(other.class_id, room.at(11)) == []
+    assert contracts_due_return(_scheduled(other), room.at(11)) == []
     user_id = db.session.get(Seat, room.seats[0]).user_id
     room.unclaim(room.seats[0])
-    assert contracts_due_return(room.class_id, room.at(11)) == []
+    assert contracts_due_return(_scheduled(room), room.at(11)) == []
     room._save(lambda: db.session.execute(db.text(
         "UPDATE seats SET user_id = :user, claimed_at = :at WHERE id = :seat"),
         {"user": user_id, "at": room.at(12), "seat": room.seats[0]}))
-    assert contracts_due_return(room.class_id, room.at(12)) == [contract.id]
+    assert contracts_due_return(_scheduled(room), room.at(12)) == [contract.id]
 
 
 # --- allowance -----------------------------------------------------------------
 
 def _limits(room, *instants):
-    return [allowance_position(room.class_id, room.seats[0], at).limit_cents for at in instants]
+    return [allowance_position(room.context(room.seats[0]), at).limit_cents for at in instants]
 
 
 def test_the_allowance_is_cwi_times_percent_times_calendar_weeks(open_room):
     room = open_room()
     room.engine(OPENED, jobs_allowance_rate=1)
-    position = allowance_position(room.class_id, room.seats[0], room.at(5))
+    position = allowance_position(room.context(room.seats[0]), room.at(5))
     assert position == AllowancePosition(AllowanceStatus.LIMITED, (OPENED, room.at(11)), 0, 30000)
     # Four days to the first payday, then whole weeks, one of them with a clock change.
     assert _limits(room, room.at(11), room.at(15), room.at(14, month=3)) == [17143, 30000, 30000]
@@ -229,7 +252,7 @@ def test_the_first_choice_applies_at_once_and_later_changes_wait_for_the_next_pe
     room.engine(room.at(7), jobs_allowance_rate=2)                                       # another allowance
     room.engine(room.at(8), jobs_allowance_rate=2, expected_weekly_hours=20)             # another CWI
 
-    just_before = allowance_position(room.class_id, room.seats[0], temporal.shifted(room.at(6, 10), seconds=-1))
+    just_before = allowance_position(room.context(room.seats[0]), temporal.shifted(room.at(6, 10), seconds=-1))
     assert (just_before.status, just_before.limit_cents) == (AllowanceStatus.NOT_CHOSEN, None)
     # $300 over seven days, then $600 at 200% over the four days to the first payday.
     assert _limits(room, room.at(6, 10), room.at(8), temporal.shifted(room.at(11), seconds=-1)) == [30000] * 3
@@ -239,7 +262,7 @@ def test_the_first_choice_applies_at_once_and_later_changes_wait_for_the_next_pe
 def test_a_choice_recorded_for_later_is_not_a_choice_yet(open_room):
     room = open_room()
     room.engine(room.at(20), jobs_allowance_mode="NO_LIMIT")
-    status = [allowance_position(room.class_id, room.seats[0], at).status for at in (room.at(19), room.at(20))]
+    status = [allowance_position(room.context(room.seats[0]), at).status for at in (room.at(19), room.at(20))]
     assert status == [AllowanceStatus.NOT_CHOSEN, AllowanceStatus.NO_LIMIT]
 
 
@@ -247,24 +270,24 @@ def test_the_answers_without_a_limit_stay_apart(open_room):
     room = open_room()
     room.contract(room.posting(), room.seats[0], room.at(5))
     period = (OPENED, room.at(11))
-    not_chosen = allowance_position(room.class_id, room.seats[0], room.at(5))
+    not_chosen = allowance_position(room.context(room.seats[0]), room.at(5))
     assert (not_chosen, not_chosen.left_cents) == (AllowancePosition(AllowanceStatus.NOT_CHOSEN, period, 1000), 0)
 
     room.engine(OPENED, jobs_allowance_mode="NO_LIMIT", expected_weekly_hours=None)  # needs no CWI
-    no_limit = allowance_position(room.class_id, room.seats[0], room.at(5))
+    no_limit = allowance_position(room.context(room.seats[0]), room.at(5))
     assert (no_limit, no_limit.left_cents) == (AllowancePosition(AllowanceStatus.NO_LIMIT, period, 1000), None)
 
     room.engine(OPENED, jobs_allowance_rate=1, expected_weekly_hours=None)
-    no_cwi = allowance_position(room.class_id, room.seats[0], room.at(5))
+    no_cwi = allowance_position(room.context(room.seats[0]), room.at(5))
     assert (no_cwi, no_cwi.left_cents) == (AllowancePosition(AllowanceStatus.NO_CWI, period, 1000), 0)
 
 
 @pytest.mark.parametrize("choice", [{"jobs_allowance_rate": 1}, {"jobs_allowance_mode": "NO_LIMIT"}])
 def test_without_a_payroll_setting_there_is_no_period(open_room, choice):
     room = open_room(payroll=False)
-    assert allowance_position(room.class_id, room.seats[0], room.at(5)).status == AllowanceStatus.NOT_CHOSEN
+    assert allowance_position(room.context(room.seats[0]), room.at(5)).status == AllowanceStatus.NOT_CHOSEN
     room.engine(OPENED, **choice)
-    position = allowance_position(room.class_id, room.seats[0], room.at(5))
+    position = allowance_position(room.context(room.seats[0]), room.at(5))
     assert (position, position.left_cents) == (AllowancePosition(AllowanceStatus.NO_PERIOD, None, 0), 0)
 
 
@@ -281,13 +304,13 @@ def test_only_this_seats_acceptances_in_this_period_use_its_allowance(open_room,
     room.contract(posting, room.seats[0], room.at(11))
     room.contract(posting, room.seats[1], room.at(5))
 
-    def used(class_id, seat, at):
-        return allowance_position(class_id, seat, at).used_cents
+    def used(context, at):
+        return allowance_position(context, at).used_cents
 
-    assert used(room.class_id, room.seats[0], room.at(5)) == 1700  # a rejection gives nothing back
-    assert used(room.class_id, room.seats[0], room.at(11)) == 1000
-    assert used(room.class_id, room.seats[1], room.at(5)) == 1000
-    assert used(other.class_id, room.seats[0], room.at(5)) == 0
+    assert used(room.context(room.seats[0]), room.at(5)) == 1700  # a rejection gives nothing back
+    assert used(room.context(room.seats[0]), room.at(11)) == 1000
+    assert used(room.context(room.seats[1]), room.at(5)) == 1000
+    assert used(replace(room.context(room.seats[0]), class_id=other.class_id), room.at(5)) == 0
 
 
 # --- acceptance ----------------------------------------------------------------
@@ -302,16 +325,16 @@ def ready(open_room, jobs_on):
     return room
 
 
-def _check(room, posting, at=None, *, seat=None, acknowledged=False):
+def _check(room, posting, at=None, *, context=None, acknowledged=False):
     family = posting.posting_family_id
     return acceptance_checks(
-        room.class_id, seat or room.seats[0], [family], at or room.at(12), no_release_acknowledged=acknowledged,
+        context or room.context(room.seats[0]), [family], at or room.at(12), no_release_acknowledged=acknowledged,
     )[family]
 
 
 def test_every_gate_is_answered_in_order_and_passes(ready):
     check = _check(ready, ready.posting())
-    assert [(result.gate, result.passes) for result in check.gates] == [(gate, True) for gate in Gate]
+    assert list(check.gates.items()) == [(gate, True) for gate in Gate]
     assert check.blocked_by is None
     assert (check.cycle.cycle_start, check.cycle.deadline_at) == (date(2027, 1, 11), ready.at(18))
 
@@ -320,7 +343,7 @@ def test_the_first_failing_gate_blocks(ready):
     ready.engine(OPENED)  # no allowance chosen
     ready.unclaim(ready.seats[0])
     check = _check(ready, ready.posting(availability_state="HIDDEN"))
-    failing = [result.gate for result in check.gates if not result.passes]
+    failing = [gate for gate, passes in check.gates.items() if not passes]
     assert failing == [Gate.JOBS_READY, Gate.SEAT_CLAIMED, Gate.POSTING_OPEN, Gate.WITHIN_ALLOWANCE]
     assert check.blocked_by == Gate.JOBS_READY
 
@@ -331,7 +354,7 @@ def test_no_class_passes_the_first_gate_until_jobs_can_be_enabled(open_room):
     room.engine(OPENED, jobs_allowance_mode="NO_LIMIT")
     room.money(room.seats[0], "20.00")
     check = _check(room, room.posting())
-    assert [result.gate for result in check.gates if not result.passes] == [Gate.JOBS_READY]
+    assert [gate for gate, passes in check.gates.items() if not passes] == [Gate.JOBS_READY]
 
 
 def test_jobs_on_in_one_class_does_not_open_another(ready, open_room):
@@ -346,10 +369,11 @@ def test_a_seat_or_posting_of_another_class_cannot_accept(ready, open_room, othe
     other = open_room(other_key)
     posting = ready.posting()
     assert acceptance_checks(
-        ready.class_id, ready.seats[0], [other.posting().posting_family_id], ready.at(12),
+        ready.context(ready.seats[0]), [other.posting().posting_family_id], ready.at(12),
         no_release_acknowledged=False) == {}
-    assert _check(ready, posting, seat=other.seats[0]).blocked_by == Gate.SEAT_CLAIMED
-    assert _check(ready, posting, seat=ready.teacher).blocked_by == Gate.SEAT_CLAIMED
+    assert _check(ready, posting, context=replace(
+        other.context(other.seats[0]), class_id=ready.class_id)).blocked_by == Gate.SEAT_CLAIMED
+    assert _check(ready, posting, context=ready.context()).blocked_by == Gate.SEAT_CLAIMED
 
 
 def test_a_one_time_posting_closes_at_its_deadline(ready):
@@ -364,7 +388,7 @@ def test_the_last_spot_and_a_second_acceptance_are_refused(ready):
     assert _check(ready, posting).blocked_by is None
     ready.contract(posting, ready.seats[0], ready.at(12))
     check = _check(ready, posting)
-    assert [r.gate for r in check.gates if not r.passes] == [Gate.SPOT_LEFT, Gate.NOT_ACCEPTED_THIS_CYCLE]
+    assert [gate for gate, passes in check.gates.items() if not passes] == [Gate.SPOT_LEFT, Gate.NOT_ACCEPTED_THIS_CYCLE]
     assert _check(ready, posting, ready.at(18)).blocked_by is None
 
 
@@ -452,16 +476,16 @@ def _statements():
 
 
 READS = {
-    "cycles": lambda r, families, ids: governing_cycles(r.class_id, families, r.at(12)),
-    "spots": lambda r, families, ids: spots_used(r.class_id, governing_cycles(r.class_id, families, r.at(12))),
-    "states": lambda r, families, ids: contract_states(r.class_id, ids, r.at(12)),
-    "actions": lambda r, families, ids: allowed_actions(r.class_id, ids, r.at(12), actor_role="teacher"),
-    "due": lambda r, families, ids: contracts_due_return(r.class_id, r.at(12)),
-    "allowance": lambda r, families, ids: allowance_position(r.class_id, r.seats[0], r.at(12)),
+    "cycles": lambda r, families, ids: governing_cycles(r.context(), families, r.at(12)),
+    "spots": lambda r, families, ids: spots_used(r.context(), governing_cycles(r.context(), families, r.at(12))),
+    "states": lambda r, families, ids: _states(r.context(), ids, r.at(12)),
+    "actions": lambda r, families, ids: allowed_actions(r.context(), ids, r.at(12)),
+    "due": lambda r, families, ids: contracts_due_return(_scheduled(r), r.at(12)),
+    "allowance": lambda r, families, ids: allowance_position(r.context(r.seats[0]), r.at(12)),
     "acceptance": lambda r, families, ids: acceptance_checks(
-        r.class_id, r.seats[0], families, r.at(12), no_release_acknowledged=False),
-    "student history": lambda r, families, ids: student_contract_history(r.class_id, r.seats[0], r.at(12)),
-    "teacher history": lambda r, families, ids: teacher_contract_history(r.class_id, ids[0], r.at(12)),
+        r.context(r.seats[0]), families, r.at(12), no_release_acknowledged=False),
+    "student history": lambda r, families, ids: student_contract_history(r.context(r.seats[0]), r.at(12)),
+    "teacher history": lambda r, families, ids: teacher_contract_history(r.context(), ids[0], r.at(12)),
 }
 
 
@@ -491,3 +515,16 @@ def test_INV_ARC_007__a_read_only_selects_and_costs_the_same_for_a_longer_list(r
     add()
     add()
     assert run() == alone
+
+
+@pytest.mark.parametrize("read", READS)
+def test_FEAT_JOB_001__no_read_consults_the_clock(ready, read):
+    """The caller's instant decides everything, down to what other domains are asked."""
+    ready.engine(OPENED, jobs_allowance_rate=1)
+    posting = ready.posting(deposit_cents=500)
+    contract = ready.contract(posting, ready.seats[0], ready.at(5))
+    ready.event(contract, 1, "SUBMITTED", ready.at(6), text="Done.")
+    room = SimpleNamespace(
+        class_id=ready.class_id, seats=ready.seats, at=lambda day, _at=ready.at(12): _at, context=ready.context)
+    with patch("app.utils.canonical_temporal_resolver.utc_now", side_effect=AssertionError("read the clock")):
+        READS[read](room, [posting.posting_family_id], [contract.id])
