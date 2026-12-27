@@ -122,24 +122,31 @@ def schedule_boundary(class_id: str, anchor: date, cadence: PayCadence, n: int, 
     ).boundary_start_utc
 
 
-def _index_estimate(anchor: date, cadence: PayCadence, local_day: date) -> int:
-    """A payday index at or before the first boundary after ``local_day``."""
+def _index_estimate(class_id: str, anchor: date, cadence: PayCadence, instant) -> int:
+    """A payday index at or before the first boundary after ``instant``."""
     if cadence.unit == "month":
+        local_day = canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION,
+            canonical_execution_context=_class_ctx(class_id),
+            primitive="current_evaluation_day",
+            reference_time_utc=instant,
+        ).evaluation_date
         months = (local_day.year - anchor.year) * 12 + (local_day.month - anchor.month)
         return max(0, months // cadence.step - 1)
-    weeks = (local_day - anchor).days // 7
+    weeks = canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION,
+        canonical_execution_context=_class_ctx(class_id),
+        primitive="calendar_days_between",
+        start=schedule_boundary(class_id, anchor, cadence, 0, at=instant),
+        end=instant,
+        reference_time_utc=instant,
+    ).calendar_days // 7
     return max(0, weeks // cadence.step - 1)
 
 
 def _first_index_after(class_id: str, anchor: date, cadence: PayCadence, instant) -> int:
     """The index of the first payday strictly after ``instant``."""
-    local_day = canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION,
-        canonical_execution_context=_class_ctx(class_id),
-        primitive="current_evaluation_day",
-        reference_time_utc=instant,
-    ).evaluation_date
-    n = _index_estimate(anchor, cadence, local_day)
+    n = _index_estimate(class_id, anchor, cadence, instant)
     for _ in range(_MAX_BOUNDARY_STEPS):
         if canonical_temporal_resolver(
             CLASS_LEVEL_EVALUATION,

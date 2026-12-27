@@ -55,7 +55,9 @@ and this project follows semantic versioning principles.
 
   **The temporal resolver counts calendar days.** `calendar_days_between` returns the number of
   class-local dates between two timestamps, whatever the clock changes in between
-  (`INV-ARC-015` v2.4, `SPEC-TIME-001` v1.4). The Jobs allowance uses it.
+  (`INV-ARC-015` v2.4, `SPEC-TIME-001` v1.4). The Jobs allowance, the pricing
+  review's pay-period length and the payroll schedule's payday search use it, with the same
+  results. The time guard now reports a day count made by subtracting dates.
 
 ### Changed
 - <!-- notes: internal -->

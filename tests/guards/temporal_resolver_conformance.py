@@ -103,6 +103,10 @@ def find_violations(source: str, path: str = "<source>") -> list[Hit]:
             and not _is_sql_expression(node, parents)
         ):
             hits.append(Hit(path, node.lineno, "compares instants directly; use earlier_than/later_than/same_instant"))
+        if isinstance(node, ast.Attribute) and node.attr == "days" and (
+            isinstance(node.value, ast.BinOp) and isinstance(node.value.op, ast.Sub)
+        ):
+            hits.append(Hit(path, node.lineno, "counts days by subtracting dates; use calendar_days_between"))
         if isinstance(node, ast.ImportFrom) and node.module and node.module.endswith("canonical_temporal_resolver"):
             for alias in node.names:
                 if alias.name in _RESOLVER_INTERNALS:

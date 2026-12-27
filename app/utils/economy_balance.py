@@ -351,7 +351,13 @@ class EconomyBalanceChecker:
                 primitive="current_evaluation_day",
                 reference_time_utc=start,
             ).evaluation_date
-            pay_period_days = (local - first).days
+            pay_period_days = canonical_temporal_resolver(
+                CLASS_LEVEL_EVALUATION,
+                canonical_execution_context=SimpleNamespace(class_id=class_id),
+                primitive="calendar_days_between",
+                start=start,
+                end=end,
+            ).calendar_days
             notes.append(
                 f"Payroll schedule: {payroll_settings.pay_schedule_type}; the current pay period is "
                 f"{pay_period_days} days ({first:%b %d} to {local:%b %d})"
