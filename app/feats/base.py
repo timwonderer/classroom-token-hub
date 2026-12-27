@@ -610,7 +610,7 @@ def audit_protected(
     always did.
     """
     try:
-        from app.services.audit_service import emit_audit_event, AuditContextError
+        from app.services.audit_service import audited_row_key, emit_audit_event, AuditContextError
     except ImportError:
         logger.warning("audit_service not available — audit lineage skipped")
         return
@@ -618,7 +618,7 @@ def audit_protected(
     try:
         event = emit_audit_event(
             table_name=table_name,
-            row_pk=str(row.id),
+            row_pk=audited_row_key(row),
             operation=operation,
             protected_fields={f: getattr(row, f, None) for f in fields},
             class_id=getattr(row, "class_id", None),

@@ -29,6 +29,14 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
+  **Audit evidence for v2 Jobs.** The four Jobs tables are registered with the audit chain. A
+  contract can be checked against its signed records before a command acts on it, the nightly
+  audit checks every class's Jobs records, and deleting a student or class records signed
+  evidence of the destruction. The FEAT layer reads each domain's rows and combines the
+  answers; Operations reads only its own audit events (`INV-ARC-021` §V.2).
+
+- <!-- notes: internal -->
+
   **Contract rules for v2 Jobs.** `app/services/jobs/` derives a contract's state, the actions
   that state admits, the money each outcome owes, posting cycles and the acceptance rules Jobs
   answers (`DOM-JOB-001` §VI–§VIII). The rules refuse rows from outside the established context,

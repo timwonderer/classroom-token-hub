@@ -289,7 +289,8 @@ def remove_student_from_teacher_scope(seat_id, user_id, class_id):
     Remove a student's seat from the teacher's active class and hard-delete the principal if orphaned.
 
     Ownership is not class scope (INV-ARC-004 §V.1): the seat must belong to ``class_id``, the class
-    being acted in, not merely to some class the teacher owns. The caller runs
+    being acted in, not merely to some class the teacher owns. The FEAT
+    wraps this call in ``signed_seat_destruction`` (DOM-OPS-002 §2.6) and runs
     ``record_goals_met`` once its last removal is done: MET is final, so it must
     not be decided from a roster that is still changing.
     """

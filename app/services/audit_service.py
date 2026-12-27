@@ -154,6 +154,11 @@ def _canonical_payload(
     return json.dumps(canonical, sort_keys=True, separators=(",", ":"), default=str)
 
 
+def audited_row_key(row) -> str:
+    """``row_pk`` of a protected row: its ``id``, or its primary key where the table has no ``id``."""
+    return str(row.id if hasattr(row, "id") else sa.inspect(row).identity[0])
+
+
 def _sha256_hex(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 

@@ -12,6 +12,7 @@ from app.services.jobs.contract_money import (
     is_lawful_payout,
     is_lawful_reduced_payout,
     money_owed,
+    provenance_failure,
     settlement_return_cents,
 )
 
@@ -103,3 +104,31 @@ def test_settlement_owes_only_what_time_or_a_family_release_decided(jobs, types,
 
 def test_settlement_owes_nothing_without_a_deposit(jobs):
     assert _settles(jobs, RETURNED, deposit=0) == 0
+
+
+# --- provenance ----------------------------------------------------------------
+
+@pytest.mark.parametrize("changed", [None, "job_deposit", "job_payout", "job_deposit_return"])
+def test_DOM_JOB_001_XII4__deposit_payout_and_return_carry_the_contract_correlation(changed):
+    """The write guard refuses such a row, so the rule is proven on rows rather than through the Ledger.
+
+    The savings-to-checking legs keep their own correlation in every case.
+    """
+    contract = SimpleNamespace(id=7, class_id="class", seat_id=3, correlation_id="corr_contract")
+    posting = SimpleNamespace(deposit_cents=500)
+
+    def row(kind, key, cents, correlation="corr_contract", **columns):
+        return SimpleNamespace(**{
+            "id": 1, "class_id": "class", "seat_id": 3, "target_seat_id": 3, "type": kind, "idempotency_key": key,
+            "amount_cents": cents, "account_type": "checking", "original_transaction_id": None,
+            "correlation_id": "corr_other" if kind == changed else correlation, **columns})
+
+    effects = [
+        row("Withdrawal", "job-deposit:7", -200, "corr_funding", account_type="savings"),
+        row("Deposit", "job-deposit:7", 200, "corr_funding"),
+        row("job_deposit", "job-deposit:7", -500, id=9),
+        row("job_payout", "job-payout:7", 1000),
+        row("job_deposit_return", "job-return:7:9", 500, original_transaction_id=9),
+    ]
+    accepted = SimpleNamespace(event_type="ACCEPTED", amount_cents=1000)
+    assert provenance_failure(contract, [accepted], posting, effects) == (changed and "CORRELATION_MISMATCH")
