@@ -389,6 +389,47 @@ def test_a_command_cannot_commit_evidence_for_a_row_it_kept(jobs):
         teacher_destruction._confirm_class_destroyed(jobs.class_id)
 
 
+def test_seat_helper_cascades_owned_ledger_without_rewriting_it(jobs):
+    from app.models import Seat, Transaction
+    from app.services.classroom_setup import delete_seat_with_profile
+
+    seat = db.session.get(Seat, jobs.student)
+    owned = Transaction.query.filter_by(class_id=jobs.class_id, seat_id=seat.id).all()
+    assert owned
+    owned_ids = [row.id for row in owned]
+    other_ids = [row.id for row in Transaction.query.filter_by(
+        class_id=jobs.class_id, seat_id=jobs.other).all()]
+    assert other_ids
+    with command(), signed_seat_destruction(jobs.class_id, seat.id):
+        delete_seat_with_profile(seat)
+    db.session.expire_all()
+    assert db.session.get(Seat, jobs.student) is None
+    assert not Transaction.query.filter(Transaction.id.in_(owned_ids)).count()
+    assert Transaction.query.filter(Transaction.id.in_(other_ids)).count() == len(other_ids)
+    assert nightly(jobs.class_id) == ("VERIFIED", None)
+
+
+def test_seat_deletion_refuses_to_cascade_another_seats_ledger(jobs):
+    from app.models import Seat, Transaction
+    from app.services.classroom_setup import delete_seat_with_profile
+
+    other = Transaction.query.filter_by(class_id=jobs.class_id, seat_id=jobs.other).first()
+    assert other is not None
+    other_id = other.id
+    # Simulate a corrupted participation reference without changing ownership.
+    tamper("UPDATE ledger_transaction SET actor_seat_id = :seat WHERE id = :id",
+           seat=jobs.student, id=other_id)
+    with pytest.raises(ValueError, match="another Seat's Ledger history"):
+        with command(), signed_seat_destruction(jobs.class_id, jobs.student):
+            delete_seat_with_profile(db.session.get(Seat, jobs.student))
+    db.session.rollback()
+    assert db.session.get(Seat, jobs.student) is not None
+    assert db.session.get(Transaction, other_id) is not None
+    assert not AuditEvent.query.filter_by(
+        chain_scope=f"class:{jobs.class_id}", operation="DELETE", table_name="job_contracts",
+        row_pk=str(jobs.done)).count()
+
+
 # --- what is signed --------------------------------------------------------------------------------
 
 def unsigned_columns(table, registry):

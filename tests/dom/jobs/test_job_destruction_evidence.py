@@ -84,17 +84,29 @@ def _seat_by_pending_removal(client, room, seat_id):
 
 @pytest.mark.parametrize("destroy", [_seat_by_roster, _seat_by_class_configuration, _seat_by_pending_removal],
                          ids=["roster", "class-configuration", "pending"])
-def test_destroying_a_seat_is_lawful_and_later_deletion_is_not(client, app, destroy):
+@pytest.mark.parametrize("deposit_cents", [0, 200])
+def test_destroying_a_seat_is_lawful_and_later_deletion_is_not(client, app, destroy, deposit_cents):
     room = initialize("chemistry_p1", app)
     login_teacher(client, room)
     student, other = (s.seat.id for s in room.students[:2])
-    # Without a deposit: two of these commands cannot yet delete a Seat that has Ledger rows.
     with command():
-        posting = record_job_row(job_posting(room.class_id, deposit_cents=0))
+        posting = record_job_row(job_posting(room.class_id, deposit_cents=deposit_cents))
     doomed, kept = accept(posting, student).id, accept(posting, other).id
     act(db.session.get(JobContract, doomed), 1, "SUBMITTED", student, body="Mine")
 
-    destroy(client, room, student)
+    ledger_writes = []
+
+    def observe_ledger_writes(_conn, _cursor, statement, _parameters, _context, _many):
+        sql = statement.lstrip().lower()
+        if sql.startswith(("delete from ledger_transaction", "update ledger_transaction")):
+            ledger_writes.append(sql)
+
+    sa.event.listen(db.engine, "before_cursor_execute", observe_ledger_writes)
+    try:
+        destroy(client, room, student)
+    finally:
+        sa.event.remove(db.engine, "before_cursor_execute", observe_ledger_writes)
+    assert ledger_writes == []  # the database cascade owns Ledger destruction
 
     db.session.expire_all()
     assert db.session.get(Seat, student) is None and db.session.get(JobContract, doomed) is None
