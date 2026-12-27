@@ -105,6 +105,9 @@ def _assert_refused_everywhere(client, tx):
     ("FEAT-LED-001", "Interest", "1.00"),
     ("FEAT-LED-001", "overdraft_fee", "-5.00"),
     ("FEAT-LED-001", "rent_payment", "-5.00"),
+    ("FEAT-JOB-001", "job_deposit", "-5.00"),
+    ("FEAT-JOB-001", "job_payout", "5.00"),
+    ("FEAT-JOB-001", "job_deposit_return", "5.00"),
     ("FEAT-LED-001", "insurance_premium", "-5.00"),
     ("FEAT-STOR-003", "insurance_reimbursement", "5.00"),
     ("FEAT-STOR-003", "manual_payment", "5.00"),      # insurance payout: shares the type

@@ -214,6 +214,7 @@ FEAT_REGISTRY = {
     "FEAT-LED-004": {"domain": "Ledger", "blast_radius": "HIGH", "desc": "Payroll Execution"},
     "FEAT-LED-005": {"domain": "Ledger", "blast_radius": "HIGH", "desc": "Internal Account Transfer"},
     "FEAT-LED-006": {"domain": "Ledger", "blast_radius": "HIGH", "desc": "Apply Teacher Penalty"},
+    "FEAT-JOB-001": {"domain": "Jobs", "blast_radius": "HIGH", "desc": "Job Contract Lifecycle"},
     "FEAT-IDEN-001": {"domain": "Identity", "blast_radius": "LOW", "desc": "Unauthenticated Student Seat Claim"},
     "FEAT-IDEN-002": {"domain": "Identity", "blast_radius": "HIGH", "desc": "Student Credential Setup"},
     "FEAT-IDEN-003": {"domain": "Identity", "blast_radius": "MED", "desc": "Teacher Reset Code Generation"},

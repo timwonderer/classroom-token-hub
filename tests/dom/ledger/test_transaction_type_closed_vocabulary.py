@@ -31,7 +31,7 @@ from tests.helpers.ledger import (
     record_ledger_fixture,
 )
 
-# Mirrors models.py Transaction.__table_args__ / migration a0faf8b2a35d exactly.
+# Mirrors models.py Transaction.__table_args__ / migration c3f8a1d6b920 exactly.
 _ALLOWED_TYPES = (
     "interest", "Interest",
     "reversal", "REVERSAL",
@@ -51,6 +51,9 @@ _ALLOWED_TYPES = (
     "issue_compensation",
     "rent_payment",
     "void_item_removed",
+    "job_deposit",
+    "job_payout",
+    "job_deposit_return",
 )
 
 
