@@ -423,6 +423,17 @@ def test_quota_and_cooldown_hold_across_an_edit(ready):
     assert _check(ready, rested, ready.at(25)).blocked_by is None
 
 
+def test_SPEC_ECON_003__the_recorded_cooldown_governs_not_the_recommended_one(ready):
+    ready.engine(OPENED, jobs_allowance_rate=5)
+    # At CWI $300 the recommended payout is $150: guidance would give $290 a cooldown and $1 none.
+    generous = ready.posting(payout_cents=29000, cooldown_cycles=0, spots=5)
+    modest = ready.posting(payout_cents=100, cooldown_cycles=1, spots=5)
+    for posting in (generous, modest):
+        ready.contract(posting, ready.seats[0], ready.at(17))
+    assert _check(ready, generous, ready.at(18)).blocked_by is None
+    assert _check(ready, modest, ready.at(18)).blocked_by == Gate.COOLDOWN_PASSED
+
+
 def test_rejections_in_this_period_end_eligibility_until_the_next(ready):
     rejected = ready.contract(ready.posting(), ready.seats[0], ready.at(15))
     ready.event(rejected, 1, "SUBMITTED", ready.at(16), text="Done.")
