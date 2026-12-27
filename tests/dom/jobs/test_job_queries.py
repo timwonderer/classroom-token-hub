@@ -425,9 +425,9 @@ def test_quota_and_cooldown_hold_across_an_edit(ready):
 
 def test_SPEC_ECON_003__the_recorded_cooldown_governs_not_the_recommended_one(ready):
     ready.engine(OPENED, jobs_allowance_rate=5)
-    # At CWI $300 the recommended payout is $150: guidance would give $290 a cooldown and $1 none.
+    # At CWI $300 the recommended payout is $150: guidance would give $290 a cooldown and $10 none.
     generous = ready.posting(payout_cents=29000, cooldown_cycles=0, spots=5)
-    modest = ready.posting(payout_cents=100, cooldown_cycles=1, spots=5)
+    modest = ready.posting(payout_cents=1000, cooldown_cycles=1, spots=5)
     for posting in (generous, modest):
         ready.contract(posting, ready.seats[0], ready.at(17))
     assert _check(ready, generous, ready.at(18)).blocked_by is None
