@@ -35,6 +35,7 @@ class IntendedLedgerPlan:
     correlation_id: str | None = None
     canonical_intent: tuple | None = None
     compensation_subtype: str | None = None
+    credit_amount: Decimal = Decimal("0.00")
 
 
 @dataclass(frozen=True)
@@ -92,14 +93,77 @@ def build_intended_ledger_plan(
     )
 
 
+def build_intended_credit_plan(
+    *,
+    seat_id,
+    class_id,
+    credit_amount,
+    description,
+    transaction_type,
+    actor_seat_id,
+    target_seat_id,
+    mechanism,
+    original_transaction_id=None,
+    correlation_id=None,
+    canonical_intent=None,
+    compensation_subtype=None,
+):
+    """A credit to checking. It has no shortfall, so it never moves savings.
+
+    Recovery locators are not accepted: they belong to debits that recover an
+    earlier credit (DOM-LED-001 §VII.1A).
+    """
+    amount = _quantize_currency(credit_amount)
+    if amount <= 0:
+        raise ValueError("Credit plans require a positive amount.")
+    return IntendedLedgerPlan(
+        seat_id=seat_id,
+        class_id=class_id,
+        debit_amount=Decimal("0.00"),
+        description=description,
+        transaction_type=transaction_type,
+        actor_seat_id=actor_seat_id,
+        target_seat_id=target_seat_id,
+        mechanism=mechanism,
+        original_transaction_id=original_transaction_id,
+        correlation_id=correlation_id,
+        canonical_intent=canonical_intent,
+        compensation_subtype=compensation_subtype,
+        credit_amount=amount,
+    )
+
+
 def directive_identity(directive):
     return (directive.class_id, directive.version_locator, directive.protection_enabled)
 
 
 def resolve_intended_ledger_plan(*, plan, banking_directive):
-    if banking_directive.class_id != plan.class_id:
+    return resolve_alternative_ledger_plans(plans=[plan], banking_directive=banking_directive)[0]
+
+
+def resolve_alternative_ledger_plans(*, plans, banking_directive):
+    """Resolve plans of one Seat, each as if it alone were applied, from one balance read."""
+    if any(plan.class_id != banking_directive.class_id for plan in plans):
         raise ValueError("Invalid funding directive scope.")
-    checking, savings = get_available_balances(plan.seat_id, plan.class_id)
+    if len({plan.seat_id for plan in plans}) != 1:
+        raise ValueError("Alternative plans must belong to one Seat.")
+    checking, savings = get_available_balances(plans[0].seat_id, plans[0].class_id)
+    return [_resolve_plan(plan, banking_directive, checking, savings) for plan in plans]
+
+
+def _resolve_plan(plan, banking_directive, checking, savings):
+    if plan.credit_amount:
+        return ResolvedLedgerPlan(
+            "ACCEPT",
+            plan,
+            Decimal("0.00"),
+            Decimal("0.00"),
+            checking,
+            savings,
+            checking + plan.credit_amount,
+            savings,
+            (),
+        )
     principal = plan.debit_amount
     if plan.source_account == "savings":
         return ResolvedLedgerPlan(
@@ -135,7 +199,7 @@ def resolve_intended_ledger_plan(*, plan, banking_directive):
 
 
 def apply_resolved_ledger_plan(*, resolved_plan, idempotency_key):
-    """One reservation owns the principal debit and its overdraft-protection funding leg."""
+    """One reservation owns the principal effect and any overdraft-protection funding leg."""
     from app.feats.base import get_active_feat_name
 
     p = resolved_plan.intended_plan
@@ -174,13 +238,14 @@ def apply_resolved_ledger_plan(*, resolved_plan, idempotency_key):
             )
         )
     principal_index = None
-    if p.debit_amount:
+    principal_amount = p.credit_amount or -p.debit_amount
+    if principal_amount:
         principal_index = len(effects)
         effects.append(
             dict(
                 common,
                 account_type=p.source_account,
-                amount=-p.debit_amount,
+                amount=principal_amount,
                 type=p.transaction_type,
                 description=p.description,
                 original_transaction_id=p.original_transaction_id,

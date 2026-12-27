@@ -27,6 +27,46 @@ and this project follows semantic versioning principles.
   contracts. Documentation only: Jobs is not implemented and nothing changes for
   teachers or students.
 
+- <!-- notes: internal -->
+
+  **Audit evidence for v2 Jobs.** The four Jobs tables are registered with the audit chain. A
+  contract can be checked against its signed records before a command acts on it, the nightly
+  audit checks every class's Jobs records, and deleting a student or class records signed
+  evidence of the destruction. The FEAT layer reads each domain's rows and combines the
+  answers; Operations reads only its own audit events (`INV-ARC-021` §V.2).
+
+- <!-- notes: internal -->
+
+  **Contract rules for v2 Jobs.** `app/services/jobs/` derives a contract's state, the actions
+  that state admits, the money each outcome owes, posting cycles and the acceptance rules Jobs
+  answers (`DOM-JOB-001` §VI–§VIII). The rules refuse rows from outside the established context,
+  read neither the database nor the clock, and grant no permission. Nothing calls them yet.
+
+- <!-- notes: internal -->
+
+  **Pricing calculations for v2 Jobs.** The Economic Engine gains the `SPEC-ECON-003` §4.10
+  formulas: recommended payout by economic mode and job type, recommended cooldown, the
+  deposit warning and the per-period allowance. No page uses them yet. `SPEC-ECON-003` v2.8
+  makes the payout reference rounded to cents the only one, so paying exactly the recommended
+  amount is recommended no cooldown. It also states that the guidance is advisory and that a
+  percentage allowance needs an established CWI.
+
+- <!-- notes: internal -->
+
+  **Queries for v2 Jobs.** Class-scoped reads of posting cycles, spots, allowance, acceptance
+  gates, allowed actions and contracts due a deposit return. Students and teachers have separate
+  history reads, and the student one withholds text from before the Seat's current claim. Reads
+  that need several domains are composed in `app/feats/job_contract_reads.py`. No page uses them
+  yet.
+
+- <!-- notes: internal -->
+
+  **The temporal resolver counts calendar days.** `calendar_days_between` returns the number of
+  class-local dates between two timestamps, whatever the clock changes in between
+  (`INV-ARC-015` v2.4, `SPEC-TIME-001` v1.4). The Jobs allowance, the pricing
+  review's pay-period length and the payroll schedule's payday search use it, with the same
+  results. The time guard now reports a day count made by subtracting dates.
+
 ### Changed
 - <!-- notes: internal -->
 
@@ -36,14 +76,49 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
+  **Database backups are written to the encrypted drive only** (SOP-DB-005 1.3, SOP-DEP-002 1.33). Scheduled and
+  pre-release backups no longer touch the operator's computer, and `prerelease.sh` refuses before stopping production
+  when the drive is absent. A release no longer deletes the nightly backup: its own backup sits beside the nightly
+  and is removed by the next verified scheduled one.
+  A scheduled job that has lost its connection to Colima restarts it once, only after a completed listing shows no
+  container running; a listing that fails is never read as none.
+
+- <!-- notes: internal -->
+
   **The domain workflow now governs new domains as well as rebuilt ones.** `SOP-DEV-002`
   v1.1 is renamed *Canonical Domain Construction and Reconstruction Workflow*. It adds the
   `IMPLEMENT` disposition for new pages, inventories proposed surfaces alongside existing
   ones, and lets legacy deletion be marked not applicable only on recorded evidence. Its
   phases, gates and independent certification are unchanged. Documentation only.
 
+- <!-- notes: internal -->
+
+  **Tables for v2 Jobs.** Adds `job_postings`, `job_contracts`, `job_contract_events` and
+  `job_posting_releases`, three Jobs settings on `economic_engine`, and the `job_deposit`,
+  `job_payout` and `job_deposit_return` Ledger types. The database refuses to rewrite a Jobs
+  row, to delete one outside Seat or class destruction, or to save one without its audit
+  event. Insurance does not pay on these types and a teacher cannot reverse them. Nothing
+  writes these tables yet. **Migration required:** `flask db upgrade`; it cannot be
+  downgraded once a Jobs record exists.
+
+- <!-- notes: internal -->
+
+  **Shared groundwork for v2 Jobs.** The Ledger plan path accepts credits as well as
+  debits, and the class weekly income can be read as of any instant. Existing debits,
+  retries and stored fingerprints are unchanged, and nothing uses the new paths yet.
+
 ### Fixed
 - <!-- notes: fixed -->
+
+  **"Bypass CWI Warnings" now works everywhere it applies.** The live warning on the rent
+  and store item forms ignored the checkbox. The pricing rebalance also offered to change
+  prices you had opted out. Those prices now show their recommended range as **Review only**
+  (`SPEC-ECON-003` §4.8). The accessibility checks found no issues.
+  
+  **The current pay period is right before the first payday and around a payroll change.**
+  Before the first payday, the pay period shown with the class weekly income started in the
+  future. It now contains today and never runs past the date a new payroll setting takes
+  effect (`DOM-JOB-001` §VII.2). Paydays and pay amounts do not change.
 
   Enforce the Store-only reversal rule at the Ledger boundary for Support
   tickets and remove the obsolete student bug-reward promise.

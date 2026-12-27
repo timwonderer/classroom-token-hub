@@ -20,7 +20,7 @@ Design (per architectural direction, 2026-08-25):
 
 - **INV-ARC-009 (Domain Authority for State).** CWI, economic mode, and the effective
   engine version are *domain-owned inputs* the engine READS via canonical domain
-  queries (``get_current_economic_engine``, ``get_payroll_settings``). This module
+  queries (``economic_engine_effective_at``, ``current_payroll_setting``). This module
   computes *derived economic reference values* (insurance presets/selection) from those
   authoritative inputs. It does not recompute or persist domain state, and it never
   persists derived recommendations — the same authoritative inputs deterministically
@@ -33,14 +33,14 @@ be invented or overridden here; any change is a normative amendment to the spec.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
+from math import ceil
 from typing import Optional
 
-from app.services.class_configuration_query_service import (
-    get_current_economic_engine,
-    get_payroll_settings,
-)
+from app.services.class_configuration_query_service import economic_engine_effective_at
+from app.services.payroll.settings import current_payroll_setting
 from app.utils.economy_policy import POLICY_MODES
 
 # --------------------------------------------------------------------------- #
@@ -282,7 +282,7 @@ def require_ready_base(class_id: str) -> EconomicBase:
     return base
 
 
-def resolve_base(class_id: str) -> EconomicBase:
+def resolve_base(class_id: str, *, as_of: Optional[datetime] = None) -> EconomicBase:
     """Read the canonical economic base (CWI, mode, engine version) for a class.
 
     Consumes domain authority (INV-ARC-009): the effective ``EconomicEngine``
@@ -291,9 +291,12 @@ def resolve_base(class_id: str) -> EconomicBase:
     trivial arithmetic composition of those two authoritative inputs:
 
         CWI = pay_rate_per_minute × 60 × expected_weekly_hours
+
+    ``as_of`` answers for the versions in force at that instant (default now),
+    including ones since superseded or still pending.
     """
-    engine = get_current_economic_engine(class_id) if class_id else None
-    payroll = get_payroll_settings(class_id) if class_id else None
+    engine = economic_engine_effective_at(class_id, as_of) if class_id else None
+    payroll = current_payroll_setting(class_id, as_of=as_of) if class_id else None
 
     economic_version_id = getattr(engine, "economic_version_id", None) if engine else None
     mode = _normalize_mode(getattr(engine, "economy_policy_mode", None) if engine else None)
@@ -959,3 +962,76 @@ def resolve_overdraft_fine(
             "an overdraft fee is only active when its persisted value is not NULL",
         ),
     )
+
+
+# --------------------------------------------------------------------------- #
+# Jobs guidance and allowance (SPEC-ECON-003 §4.10)
+#
+# Pure functions of explicit inputs. ``cwi`` must be an established CWI
+# (``require_ready_base``). Each posting is evaluated alone; §4.10.1 forbids
+# computing anything across postings.
+# --------------------------------------------------------------------------- #
+
+# Upper payout reference as a fraction of CWI per week, by economic mode.
+_JOB_PAYOUT_RATES: dict[str, Decimal] = {
+    "tight": Decimal("0.70"),
+    "default": Decimal("0.50"),
+    "comfortable": Decimal("0.30"),
+}
+
+# Authoring normalization in days, by job type (DOM-POL-001A §V.G).
+_JOB_REFERENCE_DAYS: dict[str, int] = {
+    "SIDE_GIG": 1,
+    "PART_TIME": 7,
+    "SPECIAL_PROJECT": 30,
+}
+
+_JOB_MAX_COOLDOWN_CYCLES = 4
+
+
+def recommended_job_payout(*, cwi: Decimal, mode: Optional[str], job_type: str) -> Decimal:
+    """The one payout reference, in cents (§4.10.1). Advisory: neither a minimum nor a cap."""
+    rate = _JOB_PAYOUT_RATES[_normalize_mode(mode)]
+    return _money(cwi * rate * _JOB_REFERENCE_DAYS[job_type] / 7)
+
+
+def recommended_job_cooldown_cycles(
+    *,
+    payout: Decimal,
+    cwi: Decimal,
+    mode: Optional[str],
+    job_type: str,
+    is_repeating: bool,
+) -> int:
+    """Advisory cooldown in whole cycles, 0 to 4 (§4.10.2).
+
+    Measured from the rounded payout reference, so paying exactly the recommended
+    amount is recommended none. A one-time posting has none, stored as zero (DOM-POL-001A §V.G).
+    """
+    if not is_repeating:
+        return 0
+    recommended = recommended_job_payout(cwi=cwi, mode=mode, job_type=job_type)
+    full_reference = cwi * _JOB_REFERENCE_DAYS[job_type] / 7
+    if payout <= recommended:
+        return 0
+    # Also keeps the division below off zero: rounding can lift a tiny reference to the full one.
+    if payout >= full_reference:
+        return _JOB_MAX_COOLDOWN_CYCLES
+    return ceil(_JOB_MAX_COOLDOWN_CYCLES * (payout - recommended) / (full_reference - recommended))
+
+
+def job_deposit_warns(*, payout: Decimal, deposit: Decimal) -> bool:
+    """Whether a deposit is at least 50% of the payout (§4.10.3). Advisory."""
+    return deposit * 2 >= payout
+
+
+def jobs_allowance(*, cwi: Decimal, allowance_percent: Decimal, period_days: int) -> Decimal:
+    """Total advertised payout a student may accept in one period (§4.10.4). Enforced.
+
+    ``allowance_percent`` is a plain fraction: ``Decimal("1.5")`` is 150% of CWI.
+    ``period_days`` is the period's class-local calendar days, counted by the
+    temporal resolver. Call this only when the class has set a percentage: "no
+    limit" performs no calculation, and "not yet chosen" is not "no limit", so a
+    missing percentage raises instead of answering for either.
+    """
+    return _money(cwi * allowance_percent * period_days / 7)

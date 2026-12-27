@@ -7,7 +7,7 @@
     cth_backup_scheduled.py drill    # restore drill: newest point on the drive, decrypted with the identity in
                                      # ~/cth-backup/identity.txt (deleted on exit), restored and checked
 
-Runs ``cth_db_backup.py`` (same directory) with the drive as its off-host copy, on macOS or Linux. The scheduler
+Runs ``cth_db_backup.py`` (same directory), writing only to the drive, on macOS or Linux. The scheduler
 is the platform's own: launchd (``macos/``) or systemd user units (``linux/``). Governed by SOP-DB-005;
 install steps in ``README.md``. Uses its own tunnel port, verify container and state directory, so it never
 touches what ``prerelease.sh`` owns.
@@ -120,7 +120,32 @@ def drive_mounted(path):
     return os.path.ismount(path)
 
 
-# --------------------------------------------------------------------------- one copy (SOP-DB-005 §VIII)
+# --------------------------------------------------------------------------- points on the drive (SOP-DB-005 §VIII)
+
+
+def off_drive(cfg, *paths):
+    """The first path that a symlink takes off the drive, or None."""
+    drive = Path(os.path.realpath(cfg["drive"]))
+    return next((p for p in paths if drive not in Path(os.path.realpath(p)).parents), None)
+
+
+def points_root(cfg):
+    """The drive's backup folder. No point is ever written to this computer, so an absent drive refuses."""
+    if not drive_mounted(cfg["drive"]):
+        raise SystemExit(f"the backup drive {cfg['drive']} is not attached and unlocked; no backup is kept on this computer")
+    return cfg["drive"] / "cth-db-backups"
+
+
+def prerelease_dir(cfg, chosen):
+    """prerelease.sh's state directory, refused unless its points land on the drive where the cleanup looks for them."""
+    root = points_root(cfg)
+    folder = Path(chosen) if chosen else root / f"prerelease-{dt.datetime.now(dt.timezone.utc):%Y-%m-%d}"
+    # Directly in root: the cleanup reads a deeper one's parent as an abandoned run and deletes it.
+    if folder.parent != root or not folder.name.startswith("prerelease-"):
+        raise SystemExit(f"CTH_BACKUP_STATE_DIR must be a prerelease-* folder in {root}")
+    if bad := off_drive(cfg, folder, folder / "points"):
+        raise SystemExit(f"{bad} leads off the backup drive; no backup is kept on this computer")
+    return folder
 
 
 def newest_stamp(folder):
@@ -130,13 +155,13 @@ def newest_stamp(folder):
     return ""
 
 
-def prerelease_folders():
-    return sorted(p for p in ROOT.glob("prerelease-*") if p.is_dir())
+def prerelease_folders(root):
+    return sorted(p for p in root.glob("prerelease-*") if p.is_dir())
 
 
-def drop_older_prerelease(stamp, out):
+def drop_older_prerelease(root, stamp, out):
     """Delete every pre-release point older than stamp; a folder left with no point goes too."""
-    for folder in prerelease_folders():
+    for folder in prerelease_folders(root):
         # A pre-release run in progress holds its folder's run.lock (cth_db_backup.py) and may have no point yet.
         with open(folder / "run.lock", "a") as fh:
             try:
@@ -165,36 +190,44 @@ def save_state(state_dir, change):
     os.replace(tmp, path)
 
 
-def adopt_identities(folder, state_dir):
-    """The destruction check compares production with the newest point's identities; make that the pre-release one.
+def watch_identities(folder, state_dir):
+    """Add a pre-release point's identities to those the destruction check compares with production.
 
-    Off the drive, so status reports DEGRADED until the next nightly point replaces it (SOP-DB-005 §IX).
+    One created after the scheduled point and destroyed after the release is then still noticed, and the
+    baseline that follows deletes both points.
     """
-    newest = json.loads((folder / "state.json").read_text())["newest_point"]
-    save_state(state_dir, lambda state: state.update(newest_point={**newest, "off_host": False}))
+    extra = json.loads((folder / "state.json").read_text())["newest_point"]["identities"]
+
+    def change(state):
+        if state.get("newest_point"):
+            ids = state["newest_point"]["identities"]
+            state["newest_point"]["identities"] = {
+                k: sorted({*ids.get(k, []), *extra.get(k, [])}) for k in {*ids, *extra}}
+
+    save_state(state_dir, change)
 
 
-def one_copy(remote, state_dir, out):
-    """Owner ruling 2026-11-25: one copy of one point exists, the newest verified one, whatever took it.
+def watch_prerelease_points(root, state_dir):
+    """Before the tool runs, so that this run's destruction check or status already covers them."""
+    drive = newest_stamp(root / "production")
+    for folder in prerelease_folders(root) + prerelease_folders(ROOT):
+        if (folder / "restore.ok").exists() and newest_stamp(folder / "points") > drive:
+            watch_identities(folder, state_dir)
 
-    A point on the drive is verified once its manifest is there. A pre-release point is verified once its restore
-    passed (restore.ok). The newest of them stays; everything else goes, including the tool's copy on this computer.
+
+def tidy_points(root, state_dir, out):
+    """Owner ruling 2026-12-26: the scheduled point is the backup; a pre-release point only covers its release.
+
+    The newest scheduled point deletes every older pre-release point. A newer pre-release point stays beside it
+    until the next scheduled one, and never deletes it.
     """
-    drive = newest_stamp(remote)
-    pre, pre_folder = max(((newest_stamp(f / "points"), f) for f in prerelease_folders()
-                           if (f / "restore.ok").exists()), default=("", None))
-    if pre and pre > drive:
-        for name in os.listdir(remote):
-            if name.startswith("cth-db-"):
-                (remote / name).unlink()
-                out(f"deleted the drive's point {name}: pre-release point {pre} is newer")
-        adopt_identities(pre_folder, state_dir)
-    elif drive:
-        drop_older_prerelease(drive, out)
-    with contextlib.suppress(FileNotFoundError):
-        for name in os.listdir(state_dir / "points"):
-            if name.startswith("cth-db-"):
-                (state_dir / "points" / name).unlink()
+    drive = newest_stamp(root / "production")
+    if drive:
+        drop_older_prerelease(root, drive, out)
+        drop_older_prerelease(ROOT, drive, out)  # left on this computer by versions before 2026-12-26
+    for working in (root / "incoming", state_dir / "points"):  # the second: this computer, before 2026-12-26
+        for leftover in working.glob("cth-db-*"):
+            leftover.unlink()
 
 
 # --------------------------------------------------------------------------- production and the verify database
@@ -234,23 +267,61 @@ def app_active(cfg):
                            f"systemctl is-active --quiet {cfg['service']}"]).returncode == 0
 
 
+def docker_answers():
+    return subprocess.run(["docker", "info"], capture_output=True).returncode == 0
+
+
+def restart_idle_colima():
+    """Restart Colima, only once a completed listing proves that nothing else is running in it.
+
+    Colima can keep running after this computer's connection to it is lost, and only a restart brings that back.
+    The listing is made inside the virtual machine because Docker cannot be reached from here. A listing that fails
+    or is cut short is not an empty one, so it must exit 0 and end with the marker (owner ruling 2026-12-27).
+    """
+    listing = (f"sudo docker rm -f {CONTAINER} >/dev/null 2>&1; "  # this job's own container, thrown away anyway
+               "sudo docker ps --quiet && echo LISTED")
+    try:
+        done = subprocess.run(["colima", "ssh", "--", "sh", "-c", listing], capture_output=True, text=True, timeout=60)
+        lines = done.stdout.split()
+        listed = done.returncode == 0 and lines[-1:] == ["LISTED"]
+    except subprocess.TimeoutExpired:
+        listed = False
+    if not listed:
+        raise RuntimeError("lost the connection to Colima; not restarted: its running containers could not be listed")
+    if len(lines) > 1:
+        raise RuntimeError(f"lost the connection to Colima; not restarted: {len(lines) - 1} container(s) running in it")
+    log("colima", "connection lost and no container running; restarting")
+    subprocess.run(["colima", "restart"], check=True, capture_output=True, timeout=300)
+
+
+def start_container(cfg):
+    subprocess.run(["docker", "rm", "-f", CONTAINER], capture_output=True)
+    subprocess.run(["docker", "run", "--rm", "-d", "--name", CONTAINER, "-e", "POSTGRES_PASSWORD=verify",
+                    "-p", f"127.0.0.1:{cfg['verify_port']}:5432", "--tmpfs", "/var/lib/postgresql/data",
+                    "postgres:14"], check=True, capture_output=True)
+    ready = ["pg_isready", "-h", "127.0.0.1", "-p", str(cfg["verify_port"]), "-U", "postgres"]
+    for _ in range(30):
+        if subprocess.run(ready, capture_output=True).returncode == 0:
+            return
+        time.sleep(1)
+    raise RuntimeError("verify container did not become ready")
+
+
 @contextlib.contextmanager
 def verify_container(cfg, databases):
     """A throwaway PostgreSQL 14 with its data on tmpfs: removing it erases the plaintext it held."""
-    if subprocess.run(["docker", "info"], capture_output=True).returncode != 0 and shutil.which("colima"):
+    colima = shutil.which("colima")
+    if colima and not docker_answers():
         subprocess.run(["colima", "start"], capture_output=True)  # shortcut: leaves colima running afterwards
-    subprocess.run(["docker", "rm", "-f", CONTAINER], capture_output=True)
     try:
-        subprocess.run(["docker", "run", "--rm", "-d", "--name", CONTAINER, "-e", "POSTGRES_PASSWORD=verify",
-                        "-p", f"127.0.0.1:{cfg['verify_port']}:5432", "--tmpfs", "/var/lib/postgresql/data",
-                        "postgres:14"], check=True, capture_output=True)
-        ready = ["pg_isready", "-h", "127.0.0.1", "-p", str(cfg["verify_port"]), "-U", "postgres"]
-        for _ in range(30):
-            if subprocess.run(ready, capture_output=True).returncode == 0:
-                break
-            time.sleep(1)
-        else:
-            raise RuntimeError("verify container did not become ready")
+        try:
+            start_container(cfg)
+        except (subprocess.CalledProcessError, RuntimeError) as exc:
+            # Docker refusing the container while it answers is not a lost connection; a restart would not help.
+            if not colima or (isinstance(exc, subprocess.CalledProcessError) and docker_answers()):
+                raise
+            restart_idle_colima()
+            start_container(cfg)
         for name in databases:
             subprocess.run(["docker", "exec", CONTAINER, "createdb", "-U", "postgres", name], check=True)
         yield f"postgresql://postgres:verify@127.0.0.1:{cfg['verify_port']}"
@@ -276,14 +347,18 @@ def run(cmd, cfg):
     if cmd == "check" and time.localtime().tm_hour == NIGHTLY_HOUR:
         out("the nightly backup runs this hour; nothing done")
         return 0
-    remote = cfg["drive"] / "cth-db-backups" / "production"
+    root = cfg["drive"] / "cth-db-backups"
+    remote = root / "production"
     state_dir = BASE / "state"
     if not drive_mounted(cfg["drive"]):
         out(f"{cfg['drive']} is not mounted; nothing done")
         if cmd == "backup":  # a check every hour saying so would be noise
             notify("Nightly backup skipped: the backup drive is not attached and unlocked.")
         return 0 if cmd in ("backup", "check") else 1
+    if bad := off_drive(cfg, remote, root / "incoming"):
+        raise RuntimeError(f"{bad} leads off the backup drive; no backup is kept on this computer")
     remote.mkdir(parents=True, exist_ok=True)
+    (root / "incoming").mkdir(exist_ok=True)  # a check that finishes an earlier run lists it
 
     env = dict(os.environ)
     path = [cfg["pg_bin"]] if cfg["pg_bin"] else []
@@ -294,8 +369,9 @@ def run(cmd, cfg):
     os.environ.update(PATH=env["PATH"], **({"DOCKER_HOST": env["DOCKER_HOST"]} if "DOCKER_HOST" in env else {}))
     env.update(
         CTH_BACKUP_STATE_DIR=str(state_dir),
+        CTH_BACKUP_POINTS_DIR=str(root / "incoming"),  # the working copy is on the drive too, never on this computer
         CTH_BACKUP_REMOTE=str(remote),
-        # Owner ruling 2026-11-25 (SOP-DB-005 §VIII): one point; one_copy() removes the local copy after.
+        # Owner ruling 2026-11-25 (SOP-DB-005 §VIII): one scheduled point; tidy_points() removes the working copy after.
         CTH_BACKUP_KEEP_REMOTE="1",
         CTH_BACKUP_KEEP_LOCAL="1",
         CTH_BACKUP_AGE_RECIPIENTS_FILE=str(ROOT / "recipients.txt"),
@@ -312,6 +388,7 @@ def run(cmd, cfg):
             return 0 if cmd in ("backup", "check") else 1
         env["CTH_BACKUP_SOURCE_URL"] = (BASE / "source_url").read_text().strip()
 
+        watch_prerelease_points(root, state_dir)
         if cmd == "status":
             return run_tool(["status"], env)
 
@@ -336,7 +413,7 @@ def run(cmd, cfg):
             out("start")
             rc = run_tool([cmd], env)
     if rc == 0:
-        one_copy(remote, state_dir, out)
+        tidy_points(root, state_dir, out)
         out("done")
     return rc
 

@@ -214,6 +214,7 @@ FEAT_REGISTRY = {
     "FEAT-LED-004": {"domain": "Ledger", "blast_radius": "HIGH", "desc": "Payroll Execution"},
     "FEAT-LED-005": {"domain": "Ledger", "blast_radius": "HIGH", "desc": "Internal Account Transfer"},
     "FEAT-LED-006": {"domain": "Ledger", "blast_radius": "HIGH", "desc": "Apply Teacher Penalty"},
+    "FEAT-JOB-001": {"domain": "Jobs", "blast_radius": "HIGH", "desc": "Job Contract Lifecycle"},
     "FEAT-IDEN-001": {"domain": "Identity", "blast_radius": "LOW", "desc": "Unauthenticated Student Seat Claim"},
     "FEAT-IDEN-002": {"domain": "Identity", "blast_radius": "HIGH", "desc": "Student Credential Setup"},
     "FEAT-IDEN-003": {"domain": "Identity", "blast_radius": "MED", "desc": "Teacher Reset Code Generation"},
@@ -609,7 +610,7 @@ def audit_protected(
     always did.
     """
     try:
-        from app.services.audit_service import emit_audit_event, AuditContextError
+        from app.services.audit_service import audited_row_key, emit_audit_event, AuditContextError
     except ImportError:
         logger.warning("audit_service not available — audit lineage skipped")
         return
@@ -617,7 +618,7 @@ def audit_protected(
     try:
         event = emit_audit_event(
             table_name=table_name,
-            row_pk=str(row.id),
+            row_pk=audited_row_key(row),
             operation=operation,
             protected_fields={f: getattr(row, f, None) for f in fields},
             class_id=getattr(row, "class_id", None),

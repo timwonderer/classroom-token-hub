@@ -44,6 +44,12 @@ def declare_attendance_teardown():
     db.session.execute(text("SET LOCAL app.attendance_teardown = 'on'"))
 
 
+def _confirm_class_destroyed(class_id):
+    """Refuse to commit evidence for a class that still exists."""
+    if db.session.query(ClassEconomy.class_id).filter_by(class_id=class_id).first():
+        raise InvariantViolation("Destroyed class still exists")
+
+
 def _destroy_class_scope_rows(*, class_id, canonical_context, orphan_candidates=None, **_ignored):
     """Domain command: permanently remove records scoped to a destroyed class.
 
@@ -98,6 +104,10 @@ def _destroy_class_scope_rows(*, class_id, canonical_context, orphan_candidates=
         )
         current_app.logger.critical("P0 INVARIANT VIOLATION: %s", message)
         raise InvariantViolation(message)
+
+    from app.services.audit_service import emit_audit_event
+    # Signed before anything is deleted, in the same transaction (DOM-OPS-002 §2.6).
+    emit_audit_event("classes", class_id, "DELETE", {}, class_id=class_id)
 
     from app.services.student_setup import forget_owner
     for (setup_seat_id,) in db.session.query(Seat.id).filter(Seat.class_id == class_id).all():
@@ -214,6 +224,7 @@ def _destroy_class_scope_rows(*, class_id, canonical_context, orphan_candidates=
     # One class cascade removes seats and mutually linked policy lineage together.
     # Deleting author seats first would strand policy-version references mid-command.
     ClassEconomy.query.filter_by(class_id=class_id).delete(synchronize_session=False)
+    _confirm_class_destroyed(class_id)
 
     candidates = set(scoped_student_ids) - {user_id}
     if orphan_candidates is None:

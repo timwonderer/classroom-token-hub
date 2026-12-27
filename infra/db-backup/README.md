@@ -1,6 +1,6 @@
 # Encrypted off-host database backups
 
-**Not installed yet.** The design, the rules it keeps, restore and the failure-mode questions are in
+**Installed on the operator's computer since 2026-12-01**; the droplet placement below is not used. The design, the rules it keeps, restore and the failure-mode questions are in
 [`docs/ops/DATABASE_BACKUP_PLAN.md`](../../docs/ops/DATABASE_BACKUP_PLAN.md). The procedure that governs it is
 `SOP-DB-005`. This page is the operator's install and run sheet. The same tool runs in one of two places:
 on the droplet with a B2 bucket as the off-host copy (below), or on the operator's computer (macOS or Linux) with an
@@ -129,8 +129,9 @@ The three steps share one SSH tunnel to production, owned through the control so
 One-time setup on the Mac: `brew install age postgresql@14 colima docker`;
 `python3 -m venv ~/cth-backup-venv && ~/cth-backup-venv/bin/pip install psycopg2-binary`; the owner's public key in
 `~/cth-backup/recipients.txt`; and the dump role's connection URL, through the tunnel at `127.0.0.1:55433`, in
-`~/cth-backup/source_url` (mode 600). The role is `cth_backup_reader` once step 3 above exists. Points land in
-`~/cth-backup/prerelease-<UTC date>/`. Record in the release record: the stem, `taken_at`, the revision and
+`~/cth-backup/source_url` (mode 600). The role is `cth_backup_reader` once step 3 above exists. Points land on the
+backup drive (attached, unlocked and set up as in step 3 [below](#install)), in `cth-db-backups/prerelease-<UTC date>/`; without the drive the
+script refuses before touching production. The next verified scheduled point deletes them. Record in the release record: the stem, `taken_at`, the revision and
 `artifact_sha256` from the manifest, and both results. Then dispatch the release.
 
 ## Scheduled backups from the operator's computer
@@ -139,8 +140,8 @@ The tool on a schedule on the operator's computer (macOS or Linux), writing to a
 a bucket. Every check of the droplet design still runs: snapshot-consistent dump, encryption to the owner's public
 keys, restore into a scratch database and a row count for every table, a re-hash of every point on the drive, and
 the replacement baseline that deletes every older point once a seat, class or user is destroyed. Retention is one
-copy of one point (`SOP-DB-005` §VIII): the newest verified point, scheduled (kept on the drive only) or pre-release
-(on the computer only). Each verified point deletes every older one, from either source. The droplet holds nothing.
+copy of the newest verified scheduled point (`SOP-DB-005` §VIII). A pre-release point sits beside it until the next
+scheduled one. Everything is written to the drive, working copies included; the computer keeps no point. The droplet holds nothing.
 
 [`cth_backup_scheduled.py`](cth_backup_scheduled.py) runs it and does nothing (and says so in the log) when:
 
@@ -153,6 +154,11 @@ It uses its own tunnel port (55435), verify container (`cth-sched-verify`, port 
 every run) and state directory, so it never touches what `prerelease.sh` owns. It holds off system sleep while it
 runs (`caffeinate` on macOS, `systemd-inhibit` on Linux), and posts a desktop notification on any failure where the
 platform has one (`osascript`, `notify-send`).
+
+Colima can keep running after the computer's connection to it is lost (the login session ended, or a firewall's network
+filter started). The job then restarts Colima once and tries again, but only after a completed listing, made inside
+Colima, shows no container running. If any container is running, or the listing fails, it restarts nothing and the run
+fails: run `colima restart` once nothing in it is needed.
 
 | Platform | Scheduler | Drive mounts at | Logs |
 |---|---|---|---|
@@ -286,9 +292,9 @@ To stop: `launchctl bootout gui/$(id -u)/com.classroomtokenhub.db-backup` (and `
 ### Running it
 
 - **Monthly drill:** step 7 again; record it in `docs/ops/audits/RESTORE_DRILL_<date>.md` (plan §5.3).
-- **Disaster recovery or rollback:** plan §5.2, taking the one point there is: on the drive's
-  `cth-db-backups/production/`, or, after a release until the next nightly point, in
-  `~/cth-backup/prerelease-<UTC date>/points/` (the newest folder with a `restore.ok`).
+- **Disaster recovery or rollback:** plan §5.2, taking the point in the drive's
+  `cth-db-backups/production/`, or, to roll back a release before the next nightly point, the one in
+  `cth-db-backups/prerelease-<UTC date>/points/` (the newest folder with a `restore.ok`).
 - **Moving to another computer:** steps 1, 3 (only the unlock), 4, 5, 6 and 8 there, with the same drive and keys.
   The state directory need not move: with none, the first run is a baseline and deletes the older point once its
   own is verified.

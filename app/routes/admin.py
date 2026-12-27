@@ -1993,6 +1993,18 @@ def _safe_rebalance_owner_url(endpoint):
         return None
 
 
+def _honor_cwi_opt_out(row, policy):
+    """Keep an opted-out price's calculated range, but offer no change (SPEC-ECON-003 §4.8)."""
+    if getattr(policy, 'bypass_cwi_warnings', False):
+        del row['change']
+        row.update(
+            selectable=False,
+            advisory_only=True,
+            message=f"CWI warnings are turned off for this price. Edit it in {row['owner_label']} to change it.",
+        )
+    return row
+
+
 def _build_rebalance_preview(canonical_context, class_id, checker, cwi, rent_settings, insurance_policies, store_items=None):
     preview_items = []
 
@@ -2063,7 +2075,7 @@ def _build_rebalance_preview(canonical_context, class_id, checker, cwi, rent_set
         # prompt. A value at either canonical boundary is already aligned and
         # must not produce a row merely because it differs from the midpoint.
         if current_amount < rent_band['min'] or current_amount > rent_band['max']:
-            preview_items.append({
+            preview_items.append(_honor_cwi_opt_out({
                 'key': 'rent',
                 'label': 'Rent',
                 'owner_label': 'Rent',
@@ -2082,13 +2094,13 @@ def _build_rebalance_preview(canonical_context, class_id, checker, cwi, rent_set
                 'recommended_value': str(recommended_amount),
                 'recommended_min': str(rent_band['min']),
                 'recommended_max': str(rent_band['max']),
-            })
+            }, rent_settings))
 
         late_penalty = Decimal(str(getattr(rent_settings, 'late_penalty_amount', 0) or 0))
         fine_band = checker.fine_band(cwi)
         if hasattr(rent_settings, 'late_penalty_amount') and (late_penalty < fine_band['min'] or late_penalty > fine_band['max']):
             midpoint = ((fine_band['min'] + fine_band['max']) / Decimal('2')).quantize(Decimal('0.01'))
-            preview_items.append({
+            preview_items.append(_honor_cwi_opt_out({
                 'key': 'rent-late-penalty', 'label': 'Rent: Late penalty',
                 'owner_label': 'Rent', 'owner_url': _safe_rebalance_owner_url('admin.rent_settings'),
                 'current': _format_money(late_penalty),
@@ -2097,7 +2109,7 @@ def _build_rebalance_preview(canonical_context, class_id, checker, cwi, rent_set
                 'recommended_min': str(fine_band['min']), 'recommended_max': str(fine_band['max']),
                 'change': {'type': 'rent_late_penalty', 'class_id': class_id,
                            'current_value': str(late_penalty), 'new_value': str(midpoint)},
-            })
+            }, rent_settings))
 
     role_bands = checker.store_role_bands(cwi)
     for product in store_items or []:
@@ -2111,7 +2123,7 @@ def _build_rebalance_preview(canonical_context, class_id, checker, cwi, rent_set
         if band['min'] <= current <= band['max']:
             continue
         midpoint = ((band['min'] + band['max']) / Decimal('2')).quantize(Decimal('0.01'))
-        preview_items.append({
+        preview_items.append(_honor_cwi_opt_out({
             'key': f"store:{product.product_lineage_uuid}",
             'label': f"Store: {product.name}",
             'owner_label': 'Store',
@@ -2127,7 +2139,7 @@ def _build_rebalance_preview(canonical_context, class_id, checker, cwi, rent_set
                 'product_lineage_uuid': product.product_lineage_uuid,
                 'current_value': str(current), 'new_value': str(midpoint),
             },
-        })
+        }, product))
 
     return preview_items
 
@@ -4125,9 +4137,11 @@ def _execute_seat_deletion(*, context, seat_ids, data, require_gate,
         error = _validate_destruction_gate(data, expected_phrase=plan['expected_phrase'])
         if error:
             return error
+    from app.feats.job_evidence import signed_seat_destruction
     from app.utils.student_deletion import remove_student_from_teacher_scope
     for seat_id in plan['student_ids']:
-        remove_student_from_teacher_scope(seat_id, context.user_id, context.class_id)
+        with signed_seat_destruction(context.class_id, seat_id):
+            remove_student_from_teacher_scope(seat_id, context.user_id, context.class_id)
     # The students who remain may complete a whole-class goal.
     collective_goals.record_goals_met(context.class_id)
     return _deletion_result(plan)

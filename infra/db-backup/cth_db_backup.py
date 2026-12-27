@@ -85,7 +85,7 @@ class Config:
         self._req = req
         self.env = env
         self.state_dir = Path(env.get("CTH_BACKUP_STATE_DIR", "/var/lib/cth-db-backup"))
-        self.points_dir = self.state_dir / "points"
+        self.points_dir = Path(env.get("CTH_BACKUP_POINTS_DIR") or self.state_dir / "points")
         self.keep_remote = int(env.get("CTH_BACKUP_KEEP_REMOTE", "14"))
         self.keep_local = int(env.get("CTH_BACKUP_KEEP_LOCAL", "2"))
         self.max_age_hours = float(env.get("CTH_BACKUP_MAX_AGE_HOURS", "26"))
@@ -575,7 +575,7 @@ def apply_retention(cfg, state):
 
 def audit_remote(cfg):
     """Re-hash every retained off-host point against its manifest."""
-    with tempfile.TemporaryDirectory(dir=cfg.state_dir) as tmp:
+    with tempfile.TemporaryDirectory(dir=cfg.points_dir) as tmp:  # manifests stay where points may be written
         for stem, p in sorted(points_from_names(remote_names(cfg)).items()):
             mname = f"{stem}.manifest.json"
             aname = f"{stem}.dump.age"
