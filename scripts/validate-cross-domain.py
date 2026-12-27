@@ -72,6 +72,10 @@ TABLE_DOMAIN = {
     "pending_actions": "DOM-STORE",
     "insurance_claims": "DOM-STORE",
     "insurance_claim_productivity_dates": "DOM-STORE",
+    # DOM-JOB-001 — job contracts, their events and release decisions
+    "job_contracts": "DOM-JOB",
+    "job_contract_events": "DOM-JOB",
+    "job_posting_releases": "DOM-JOB",
     # DOM-OPS-001 — operational truth and audit trace
     "operational_events": "DOM-OPS",
     "audit_events": "DOM-OPS",
@@ -102,6 +106,7 @@ TABLE_DOMAIN = {
     "store_products": "DOM-POL",
     "insurance_policies": "DOM-POL",
     "insurance_tier_groups": "DOM-POL",
+    "job_postings": "DOM-POL",
 }
 
 # INV-ARC-021 §V.7 enumerates these and only these as legal cross-domain

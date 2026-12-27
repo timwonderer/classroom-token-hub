@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.95 | 2026-12-26 | 3.94 | Normative |
+| SOP-DOC-001 | 3.96 | 2026-12-26 | 3.95 | Normative |
 
 ---
 
@@ -294,8 +294,11 @@ Their surviving content lives at:
 
 ## VIII. Change Notes
 
-**Version 3.95 (2026-12-26):**
+**Version 3.96 (2026-12-26):**
 - Register SOP-DB-005 v1.3 and SOP-DEP-002 v1.33: backups are written to the encrypted drive only; the scheduled point is the main backup and a pre-release point is kept only until the next one. Owner ruling 2026-12-26.
+
+**Version 3.95 (2026-12-26):**
+- Register SPEC-ECON-003 v2.8: one rounded Jobs payout reference, the authority of Jobs guidance, and no percentage allowance without a CWI.
 
 **Version 3.94 (2026-12-26):**
 - Register SPEC-ECON-003 v2.7: one "Ignore CWI warning" rule for the health summary, the live warning and the pricing review.
