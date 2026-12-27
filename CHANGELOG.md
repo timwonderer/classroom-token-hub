@@ -29,6 +29,13 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
+  **Contract rules for v2 Jobs.** `app/services/jobs/` derives a contract's state, the actions
+  that state admits, the money each outcome owes, posting cycles and the acceptance rules Jobs
+  answers (`DOM-JOB-001` §VI–§VIII). The rules refuse rows from outside the established context,
+  read neither the database nor the clock, and grant no permission. Nothing calls them yet.
+
+- <!-- notes: internal -->
+
   **Pricing calculations for v2 Jobs.** The Economic Engine gains the `SPEC-ECON-003` §4.10
   formulas: recommended payout by economic mode and job type, recommended cooldown, the
   deposit warning and the per-period allowance. No page uses them yet. `SPEC-ECON-003` v2.8
