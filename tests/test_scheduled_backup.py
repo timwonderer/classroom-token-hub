@@ -230,6 +230,34 @@ def test_the_destruction_check_also_watches_the_prerelease_points_identities(env
     assert saved["newest_point"] == {"stem": "old", "off_host": True, "identities": {"seats": [3, 7]}}
 
 
+@pytest.mark.parametrize("cmd", ["check", "status", "backup"])
+def test_prerelease_identities_are_watched_by_the_same_run(env, monkeypatch, cmd):
+    """Review on #2040: merged after the tool ran, a destruction was missed for a run and status said CURRENT."""
+    state = env["root"] / "scheduled" / "state"
+    state.mkdir()
+    (state / "state.json").write_text(json.dumps({"newest_point": {"identities": {"seats": [3]}}}))
+    point(env["remote"], "20261125T031500Z")
+    point(env["points"] / "prerelease-2026-11-25", "20261125T200141Z", verified_prerelease=True)
+    seen = []
+    monkeypatch.setattr(env["mod"], "run_tool", lambda args, _env: seen.append(
+        json.loads((state / "state.json").read_text())["newest_point"]["identities"]) or 0)
+    assert env["mod"].main([cmd]) == 0
+    assert seen == [{"seats": [3, 7]}]
+
+
+@pytest.mark.parametrize("name", [".", "production", "incoming"])
+def test_a_link_off_the_drive_is_refused(env, tmp_path, name):
+    """Review on #2040: a mounted drive does not prove that its folders are on it."""
+    computer = tmp_path / "computer"
+    computer.mkdir()
+    link = env["points"] / name
+    link.parent.mkdir(exist_ok=True)
+    link.symlink_to(computer)
+    assert env["mod"].main(["backup"]) == 1
+    assert "tool" not in kinds(env)
+    assert list(computer.iterdir()) == []
+
+
 def test_older_points_go_even_from_a_folder_with_a_newer_one(env):
     """Review on #1873: a folder holding a newer point kept its older ones."""
     point(env["remote"], "20261126T031500Z")
@@ -355,9 +383,13 @@ def test_a_port_already_in_use_is_never_taken_for_production(tmp_path, monkeypat
 
 
 @pytest.fixture
-def colima(monkeypatch):
+def colima(tmp_path, monkeypatch):
     """Colima running, with this computer's connection to it lost until it is restarted."""
     mod = _load()
+    real_run = subprocess.run
+    for name, body in {"sudo": 'exec "$@"', "docker": '[ "$1" = ps ] && exit "$PS_RC"; exit 0'}.items():
+        (tmp_path / name).write_text(f"#!/bin/sh\n{body}\n")
+        (tmp_path / name).chmod(0o755)
     vm = {"connected": False, "ports": True, "run_rc": 0, "listing": (0, "LISTED\n"), "commands": []}
 
     def run(args, **kwargs):
@@ -366,7 +398,12 @@ def colima(monkeypatch):
         if args[:2] == ["colima", "ssh"]:
             if vm["listing"] == "timeout":
                 raise subprocess.TimeoutExpired(args, 60)
-            rc, stdout = vm["listing"]
+            if isinstance(vm["listing"], int):  # run the real command; `docker ps` prints nothing and exits with this
+                done = real_run(args[3:], capture_output=True, text=True,
+                                env={"PATH": f"{tmp_path}:/usr/bin:/bin", "PS_RC": str(vm["listing"])})
+                rc, stdout = done.returncode, done.stdout
+            else:
+                rc, stdout = vm["listing"]
         elif args[:2] == ["colima", "restart"]:
             vm["connected"] = vm["ports"] = True
         elif args[0] == "docker":
@@ -404,6 +441,17 @@ def test_containers_that_could_not_be_listed_are_not_zero_containers(colima, lis
     with pytest.raises(RuntimeError, match="could not be listed"):
         colima["start"]()
     assert colima["restarts"]() == 0
+
+
+def test_the_listing_command_itself_tells_a_failure_from_none(colima):
+    """Review on #2040: `;` in place of `&&` would print the marker after a failed `docker ps`."""
+    colima["listing"] = 1
+    with pytest.raises(RuntimeError, match="could not be listed"):
+        colima["start"]()
+    assert colima["restarts"]() == 0
+    colima["listing"] = 0
+    colima["start"]()
+    assert colima["restarts"]() == 1
 
 
 def test_a_running_container_stops_the_restart(colima):

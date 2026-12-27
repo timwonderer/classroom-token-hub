@@ -123,11 +123,29 @@ def drive_mounted(path):
 # --------------------------------------------------------------------------- points on the drive (SOP-DB-005 §VIII)
 
 
+def off_drive(cfg, *paths):
+    """The first path that a symlink takes off the drive, or None."""
+    drive = Path(os.path.realpath(cfg["drive"]))
+    return next((p for p in paths if drive not in Path(os.path.realpath(p)).parents), None)
+
+
 def points_root(cfg):
     """The drive's backup folder. No point is ever written to this computer, so an absent drive refuses."""
     if not drive_mounted(cfg["drive"]):
         raise SystemExit(f"the backup drive {cfg['drive']} is not attached and unlocked; no backup is kept on this computer")
     return cfg["drive"] / "cth-db-backups"
+
+
+def prerelease_dir(cfg, chosen):
+    """prerelease.sh's state directory, refused unless its points land on the drive where the cleanup looks for them."""
+    root = points_root(cfg)
+    folder = Path(chosen) if chosen else root / f"prerelease-{dt.datetime.now(dt.timezone.utc):%Y-%m-%d}"
+    # Directly in root: the cleanup reads a deeper one's parent as an abandoned run and deletes it.
+    if folder.parent != root or not folder.name.startswith("prerelease-"):
+        raise SystemExit(f"CTH_BACKUP_STATE_DIR must be a prerelease-* folder in {root}")
+    if bad := off_drive(cfg, folder, folder / "points"):
+        raise SystemExit(f"{bad} leads off the backup drive; no backup is kept on this computer")
+    return folder
 
 
 def newest_stamp(folder):
@@ -189,6 +207,14 @@ def watch_identities(folder, state_dir):
     save_state(state_dir, change)
 
 
+def watch_prerelease_points(root, state_dir):
+    """Before the tool runs, so that this run's destruction check or status already covers them."""
+    drive = newest_stamp(root / "production")
+    for folder in prerelease_folders(root) + prerelease_folders(ROOT):
+        if (folder / "restore.ok").exists() and newest_stamp(folder / "points") > drive:
+            watch_identities(folder, state_dir)
+
+
 def tidy_points(root, state_dir, out):
     """Owner ruling 2026-12-26: the scheduled point is the backup; a pre-release point only covers its release.
 
@@ -199,9 +225,6 @@ def tidy_points(root, state_dir, out):
     if drive:
         drop_older_prerelease(root, drive, out)
         drop_older_prerelease(ROOT, drive, out)  # left on this computer by versions before 2026-12-26
-    for folder in prerelease_folders(root) + prerelease_folders(ROOT):
-        if (folder / "restore.ok").exists() and newest_stamp(folder / "points") > drive:
-            watch_identities(folder, state_dir)
     for working in (root / "incoming", state_dir / "points"):  # the second: this computer, before 2026-12-26
         for leftover in working.glob("cth-db-*"):
             leftover.unlink()
@@ -332,6 +355,8 @@ def run(cmd, cfg):
         if cmd == "backup":  # a check every hour saying so would be noise
             notify("Nightly backup skipped: the backup drive is not attached and unlocked.")
         return 0 if cmd in ("backup", "check") else 1
+    if bad := off_drive(cfg, remote, root / "incoming"):
+        raise RuntimeError(f"{bad} leads off the backup drive; no backup is kept on this computer")
     remote.mkdir(parents=True, exist_ok=True)
     (root / "incoming").mkdir(exist_ok=True)  # a check that finishes an earlier run lists it
 
@@ -363,6 +388,7 @@ def run(cmd, cfg):
             return 0 if cmd in ("backup", "check") else 1
         env["CTH_BACKUP_SOURCE_URL"] = (BASE / "source_url").read_text().strip()
 
+        watch_prerelease_points(root, state_dir)
         if cmd == "status":
             return run_tool(["status"], env)
 

@@ -387,7 +387,27 @@ def test_a_folder_on_this_computer_is_refused(env):
     for folder in (env["home"] / "cth-backup" / "prerelease-2026-12-26",
                    f"{env['points']}/prerelease-x/../../../h/cth-backup"):
         result = run(env, "backup", CTH_BACKUP_STATE_DIR=folder)
-        assert result.returncode != 0 and "CTH_BACKUP_STATE_DIR must" in result.stdout
+        assert result.returncode != 0 and "CTH_BACKUP_STATE_DIR must" in result.stderr
+    assert ssh_calls(env) == []
+
+
+def test_a_nested_state_directory_is_refused(env):
+    """Review on #2040: the cleanup would delete its parent, and with it the point just restored."""
+    result = run(env, "backup", CTH_BACKUP_STATE_DIR=env["points"] / "prerelease-x" / "run")
+    assert result.returncode == 1
+    assert "must be a prerelease-* folder in" in result.stdout + result.stderr
+    assert ssh_calls(env) == []
+
+
+@pytest.mark.parametrize("link", ["prerelease-x", "prerelease-x/points"])
+def test_a_link_off_the_drive_is_refused(env, link):
+    """Review on #2040: the folder's name was checked, not where it leads."""
+    path = env["points"] / link
+    path.parent.mkdir(parents=True)
+    path.symlink_to(env["home"])
+    result = run(env, "backup", CTH_BACKUP_STATE_DIR=env["points"] / "prerelease-x")
+    assert result.returncode == 1
+    assert "leads off the backup drive" in result.stdout + result.stderr
     assert ssh_calls(env) == []
 
 

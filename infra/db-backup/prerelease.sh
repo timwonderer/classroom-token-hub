@@ -46,15 +46,10 @@ close_tunnel() {
 
 # Owner ruling 2026-12-26 (SOP-DB-005 §VIII): points are written to the backup drive only, never to this computer.
 use_drive() {
-  local root
-  root="$("$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import cth_backup_scheduled as s; print(s.points_root(s.settings()))' \
-    "$(dirname "$TOOL")")" || exit 1
-  export CTH_BACKUP_STATE_DIR="${CTH_BACKUP_STATE_DIR:-$root/prerelease-$(date -u +%F)}"
-  case "$CTH_BACKUP_STATE_DIR" in
-    *..*) echo "CTH_BACKUP_STATE_DIR must not contain .."; exit 1 ;;
-    "$root"/prerelease-*) ;;
-    *) echo "CTH_BACKUP_STATE_DIR must be a prerelease-* folder in $root"; exit 1 ;;
-  esac
+  local dir
+  dir="$("$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import cth_backup_scheduled as s; print(s.prerelease_dir(s.settings(), sys.argv[2]))' \
+    "$(dirname "$TOOL")" "${CTH_BACKUP_STATE_DIR:-}")" || exit 1
+  export CTH_BACKUP_STATE_DIR="$dir"
 }
 
 latest() { ls -t "$CTH_BACKUP_STATE_DIR"/points/*."$1" 2>/dev/null | head -1 || true; }   # this run's state dir only
