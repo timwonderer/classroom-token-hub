@@ -91,12 +91,13 @@ def test_cycles_and_spots_belong_to_one_class(open_room, other_key):
 def test_a_posting_hidden_since_it_was_loaded_reads_as_hidden(open_room):
     room = open_room()
     posting = room.posting()
-    assert posting.availability_state == "IN_USE"  # now loaded in this session
+    # All in one context: leaving it commits, and a commit would reload the posting.
     with FEATContext("FEAT-TEST-SETUP", idempotency_key="jobs:hide"):
+        assert posting.availability_state == "IN_USE"  # now loaded in this session
         db.session.execute(db.text("UPDATE job_postings SET availability_state = 'HIDDEN'"))
-    assert posting.__dict__["availability_state"] == "IN_USE"  # and still loaded, now stale
-    cycle = governing_cycles(room.context(), [posting.posting_family_id], OPENED)[posting.posting_family_id]
-    assert cycle.posting.availability_state == "HIDDEN"
+        assert posting.__dict__["availability_state"] == "IN_USE"  # and stale
+        cycle = governing_cycles(room.context(), [posting.posting_family_id], OPENED)[posting.posting_family_id]
+        assert cycle.posting.availability_state == "HIDDEN"
 
 
 def test_spots_count_unclaimed_seats_and_only_the_current_cycle(open_room):
