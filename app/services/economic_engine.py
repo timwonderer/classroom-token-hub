@@ -990,7 +990,7 @@ _JOB_MAX_COOLDOWN_CYCLES = 4
 
 
 def recommended_job_payout(*, cwi: Decimal, mode: Optional[str], job_type: str) -> Decimal:
-    """Advisory upper payout reference (§4.10.1). Neither a minimum nor a cap."""
+    """The one payout reference, in cents (§4.10.1). Advisory: neither a minimum nor a cap."""
     rate = _JOB_PAYOUT_RATES[_normalize_mode(mode)]
     return _money(cwi * rate * _JOB_REFERENCE_DAYS[job_type] / 7)
 
@@ -1005,15 +1005,19 @@ def recommended_job_cooldown_cycles(
 ) -> int:
     """Advisory cooldown in whole cycles, 0 to 4 (§4.10.2).
 
-    A one-time posting has none, stored as zero (DOM-POL-001A §V.G).
+    Measured from the rounded payout reference, so paying exactly the recommended
+    amount is recommended none. A one-time posting has none, stored as zero (DOM-POL-001A §V.G).
     """
     if not is_repeating:
         return 0
-    p = payout * 7 / _JOB_REFERENCE_DAYS[job_type] / cwi
-    r = _JOB_PAYOUT_RATES[_normalize_mode(mode)]
-    if p <= r:
+    recommended = recommended_job_payout(cwi=cwi, mode=mode, job_type=job_type)
+    full_reference = cwi * _JOB_REFERENCE_DAYS[job_type] / 7
+    if payout <= recommended:
         return 0
-    return ceil(_JOB_MAX_COOLDOWN_CYCLES * (min(p, 1) - r) / (1 - r))
+    # Also keeps the division below off zero: rounding can lift a tiny reference to the full one.
+    if payout >= full_reference:
+        return _JOB_MAX_COOLDOWN_CYCLES
+    return ceil(_JOB_MAX_COOLDOWN_CYCLES * (payout - recommended) / (full_reference - recommended))
 
 
 def job_deposit_warns(*, payout: Decimal, deposit: Decimal) -> bool:
