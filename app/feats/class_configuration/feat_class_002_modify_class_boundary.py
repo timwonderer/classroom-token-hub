@@ -24,6 +24,7 @@ import uuid
 
 from app.extensions import db
 from app.feats.base import requires_feat_context
+from app.feats.job_evidence import signed_seat_destruction
 from app.models import Seat
 from app.services.class_configuration_query_service import get_class_economy
 from app.services.context_resolver import CanonicalContext
@@ -364,7 +365,8 @@ def _execute_remove_student_seat_impl(
     # =========================================================================
 
     lock_recovery_scope(class_id, seat_id)
-    delete_seat_with_profile(student_seat)
+    with signed_seat_destruction(class_id, seat_id):
+        delete_seat_with_profile(student_seat)
     record_goals_met(class_id)  # the students who remain may complete a whole-class goal
 
     return RemoveStudentSeatResult(

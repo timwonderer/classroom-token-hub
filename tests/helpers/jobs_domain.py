@@ -10,11 +10,10 @@ from __future__ import annotations
 from uuid import uuid4
 
 from app.extensions import db
+from app.feats.base import FEATContext, audit_protected
 from app.models import JobContract, JobContractEvent, JobPosting, JobPostingRelease
-from app.services.audit_service import emit_audit_event
+from app.utils.audit_verifier import PROTECTED_FIELDS_BY_TABLE
 from tests.helpers import temporal
-
-LINEAGE = {"lineage_event_id", "lineage_token", "lineage_version"}
 
 
 def record_job_row(row, *, lineage=True):
@@ -22,14 +21,12 @@ def record_job_row(row, *, lineage=True):
     db.session.add(row)
     db.session.flush()
     if lineage:
-        key = row.__mapper__.primary_key[0].name
-        fields = {c.name: getattr(row, c.name) for c in row.__table__.columns
-                  if c.name not in LINEAGE | {"availability_state"}}
-        event = emit_audit_event(row.__tablename__, getattr(row, key), "INSERT", fields, class_id=row.class_id)
-        row.lineage_event_id = event.id
-        row.lineage_token = event.hmac_signature
-        row.lineage_version = event.signature_version
-        db.session.flush()
+        table = row.__tablename__
+        # Every command on a contract runs under its correlation (FEAT-JOB-001 §VI.3).
+        with FEATContext("FEAT-TEST-SETUP", correlation_id=getattr(row, "correlation_id", None),
+                         idempotency_key=f"jobs-lineage:{uuid4()}"):
+            audit_protected(table, row, "INSERT", PROTECTED_FIELDS_BY_TABLE[table])
+            db.session.flush()
     return row
 
 
@@ -46,7 +43,7 @@ def job_posting(class_id, **overrides):
 
 def job_contract(posting, seat_id, **overrides):
     now = temporal.now()
-    correlation = f"job:{uuid4().hex}"
+    correlation = f"corr_{uuid4().hex}"
     values = dict(
         class_id=posting.class_id, seat_id=seat_id, posting_family_id=posting.posting_family_id,
         policy_uuid=posting.policy_uuid, cycle_start=temporal.class_date_of(now, posting.class_id),
@@ -68,7 +65,7 @@ def job_event(contract, number, event_type, actor_seat_id, **overrides):
 def job_release(posting, actor_seat_id, **overrides):
     values = dict(
         posting_family_id=posting.posting_family_id, class_id=posting.class_id, released_at=temporal.now(),
-        actor_seat_id=actor_seat_id, correlation_id=f"job-release:{uuid4().hex}",
+        actor_seat_id=actor_seat_id, correlation_id=f"corr_{uuid4().hex}",
         idempotency_key=f"job-release:{posting.posting_family_id}",
     )
     return JobPostingRelease(**values | overrides)
