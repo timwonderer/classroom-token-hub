@@ -76,12 +76,11 @@ DUE_ON, AFTER = date(2026, 9, 21), date(2026, 9, 22)
 RETURNED = ("SUBMITTED", "RETURNED")
 
 
-def _settles(jobs, types=(), *, on=AFTER, release_on=None, deposit=500, claimed=True, posted=False):
+def _settles(jobs, types=(), *, on=AFTER, release_on=None, deposit=500):
     events = jobs.events(*[(t, jobs.at(date(2026, 9, 15), 9 + n)) for n, t in enumerate(types)])
     return settlement_return_cents(
-        jobs.contract(deadline_at=jobs.at(DUE_ON)), jobs.posting(deposit_cents=deposit), events,
-        jobs.release(jobs.at(release_on)) if release_on else None, jobs.at(on),
-        seat_claimed=claimed, return_posted=posted)
+        jobs.context, jobs.contract(deadline_at=jobs.at(DUE_ON)), jobs.posting(deposit_cents=deposit), events,
+        jobs.release(jobs.at(release_on)) if release_on else None, jobs.at(on))
 
 
 @pytest.mark.parametrize("types, on, release_on, owed", [
@@ -102,8 +101,5 @@ def test_settlement_owes_only_what_time_or_a_family_release_decided(jobs, types,
     assert _settles(jobs, types, on=on, release_on=release_on) == owed
 
 
-def test_settlement_owes_nothing_twice_nor_to_an_unclaimed_seat(jobs):
-    assert _settles(jobs, RETURNED) == 500
-    assert _settles(jobs, RETURNED, posted=True) == 0
-    assert _settles(jobs, RETURNED, claimed=False) == 0
+def test_settlement_owes_nothing_without_a_deposit(jobs):
     assert _settles(jobs, RETURNED, deposit=0) == 0

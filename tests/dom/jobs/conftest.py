@@ -8,13 +8,17 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.services.context_resolver import CanonicalContext
 from tests.helpers import temporal
 from tests.helpers.classroom_initializer import initialize
 
 
 class JobRows:
-    def __init__(self, class_id):
-        self.class_id = class_id
+    def __init__(self, classroom):
+        self.class_id = classroom.class_id
+        seat = classroom.students[0].seat
+        self.seat_id = seat.id
+        self.context = CanonicalContext(seat.user_id, self.class_id, seat.id, "student")
 
     def at(self, on, hour=0, minute=0, second=0):
         return temporal.class_wall_time(self.class_id, on, hour, minute, second)
@@ -30,14 +34,15 @@ class JobRows:
 
     def contract(self, **columns):
         return SimpleNamespace(**{
-            "id": 1, "class_id": self.class_id, "seat_id": 7, "posting_family_id": "family",
+            "id": 1, "class_id": self.class_id, "seat_id": self.seat_id, "posting_family_id": "family",
             "policy_uuid": "v1", "cycle_start": None, "deadline_at": None, "accepted_at": None, **columns,
         })
 
-    def events(self, *recorded):
+    def events(self, *recorded, contract_id=1):
         """``(event type, occurred_at)`` pairs, numbered in order."""
         return [
-            SimpleNamespace(event_number=n, event_type=event_type, occurred_at=occurred_at)
+            SimpleNamespace(class_id=self.class_id, contract_id=contract_id, event_number=n,
+                            event_type=event_type, occurred_at=occurred_at)
             for n, (event_type, occurred_at) in enumerate(recorded, start=1)
         ]
 
@@ -47,4 +52,4 @@ class JobRows:
 
 @pytest.fixture
 def jobs(app):
-    return JobRows(initialize("chemistry_p1", app).class_id)
+    return JobRows(initialize("chemistry_p1", app))

@@ -1,9 +1,9 @@
-"""Acceptance limits and gates (DOM-JOB-001 §VIII.1–§VIII.2).
+"""Acceptance limits and the rules Jobs answers (DOM-JOB-001 §VIII.1–§VIII.2).
 
-Every ``contracts`` argument holds contracts of one class; except for spots,
-they are also one Seat's. A ``period`` is the ``(start, end)`` of an allowance
-period. No outcome gives back what an acceptance used, so only the rules that
-name an outcome read events.
+Except for spots, every ``contracts`` argument holds only contracts of the
+context's own Seat; a row of another Seat or class is refused. A ``period`` is
+the ``(start, end)`` of an allowance period. No outcome gives back what an
+acceptance used, so only the rules that name an outcome read events.
 """
 
 from __future__ import annotations
@@ -14,46 +14,57 @@ from enum import Enum
 
 from app.services.jobs.contract_state import ContractState, JobEvent, contract_state
 from app.services.jobs.cycles import CYCLE_PERIODS, release_cutoff_at
+from app.services.jobs.scope import require_class, require_own_contracts
 from app.utils.canonical_temporal_resolver import CLASS_LEVEL_EVALUATION, canonical_temporal_resolver
 
 
-def count_spots_used(contracts, posting_family_id, cycle_start) -> int:
+def count_spots_used(context, contracts, posting_family_id, cycle_start) -> int:
+    require_class(context, *contracts)
     return sum(
         c.posting_family_id == posting_family_id and c.cycle_start == cycle_start for c in contracts
     )
 
 
-def count_contracts_held(states) -> int:
-    return sum(state in (ContractState.ACTIVE, ContractState.REVISION_REQUIRED) for state in states)
+def count_contracts_held(context, contracts, state_by_contract_id) -> int:
+    require_own_contracts(context, contracts)
+    return sum(
+        state_by_contract_id[c.id] in (ContractState.ACTIVE, ContractState.REVISION_REQUIRED) for c in contracts
+    )
 
 
-def accepted_in_period(contracts, period) -> list:
+def accepted_in_period(context, contracts, period, at) -> list:
+    require_own_contracts(context, contracts)
     start, end = period
     return [
         contract for contract in contracts
         if canonical_temporal_resolver(
-            CLASS_LEVEL_EVALUATION, canonical_execution_context=contract,
+            CLASS_LEVEL_EVALUATION, canonical_execution_context=context, reference_time_utc=at,
             primitive="between_boundaries", candidate=contract.accepted_at,
             start_boundary=start, end_boundary=end,
         ).is_between
     ]
 
 
-def sum_allowance_used_cents(contracts, postings_by_uuid, period) -> int:
+def sum_allowance_used_cents(context, contracts, postings_by_uuid, period, at) -> int:
     """Advertised payouts, whatever each contract finally paid."""
-    return sum(postings_by_uuid[c.policy_uuid].payout_cents for c in accepted_in_period(contracts, period))
+    require_class(context, *postings_by_uuid.values())
+    return sum(
+        postings_by_uuid[c.policy_uuid].payout_cents for c in accepted_in_period(context, contracts, period, at)
+    )
 
 
-def count_quota_used(contracts, posting_family_id, period) -> int:
-    return sum(c.posting_family_id == posting_family_id for c in accepted_in_period(contracts, period))
+def count_quota_used(context, contracts, posting_family_id, period, at) -> int:
+    return sum(c.posting_family_id == posting_family_id for c in accepted_in_period(context, contracts, period, at))
 
 
-def cooldown_end(contracts, posting) -> datetime | None:
+def cooldown_end(context, contracts, posting, at) -> datetime | None:
     """When the Seat's cooldown on this posting ends, or None if it has none.
 
     ``posting`` is the governing version. Its full cooldown cycles follow the
     cycle of the Seat's latest acceptance.
     """
+    require_own_contracts(context, contracts)
+    require_class(context, posting)
     starts = [c.cycle_start for c in contracts if c.posting_family_id == posting.posting_family_id]
     if not posting.cooldown_cycles or not starts:
         return None
@@ -61,12 +72,12 @@ def cooldown_end(contracts, posting) -> datetime | None:
     period = CYCLE_PERIODS[posting.job_type]
     if period == "month":
         return canonical_temporal_resolver(
-            CLASS_LEVEL_EVALUATION, canonical_execution_context=posting,
+            CLASS_LEVEL_EVALUATION, canonical_execution_context=context, reference_time_utc=at,
             primitive="anchored_recurrence_boundary",
             anchor_date=max(starts), cadence="month", index=cycles, overflow="clamp",
         ).boundary_start_utc
     return canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION, canonical_execution_context=posting,
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=context, reference_time_utc=at,
         primitive="shift_calendar_days",
         date=max(starts), days=cycles * (7 if period == "week" else 1),
     ).boundary_start_utc
@@ -78,13 +89,13 @@ class EligibilityCounts:
     qualifying_releases: int
 
 
-def eligibility_counts(contracts, events_by_contract_id, period, at) -> EligibilityCounts:
+def eligibility_counts(context, contracts, events_by_contract_id, period, at) -> EligibilityCounts:
     """Over every posting the Seat accepted in ``period``, as decided by ``at``."""
     rejected = qualifying = 0
-    for contract in accepted_in_period(contracts, period):
+    for contract in accepted_in_period(context, contracts, period, at):
         events = events_by_contract_id.get(contract.id, ())
         # A family release changes neither count, so the release decision is not needed.
-        state = contract_state(contract, events, None, at)
+        state = contract_state(context, contract, events, None, at)
         rejected += state == ContractState.REJECTED
         qualifying += state == ContractState.RELEASED and any(
             event.event_type == JobEvent.RELEASE_ADJUDICATED for event in events
@@ -98,11 +109,9 @@ def is_eligible(posting, counts) -> bool:
     )
 
 
-class Gate(str, Enum):
-    """In the order of DOM-JOB-001 §VIII.1."""
-    JOBS_READY = "JOBS_READY"
-    SEAT_CLAIMED = "SEAT_CLAIMED"
-    POSTING_OPEN = "POSTING_OPEN"
+class AcceptanceRule(str, Enum):
+    """The gates of DOM-JOB-001 §VIII.1 that Jobs answers, in that order."""
+    DEADLINE_OPEN = "DEADLINE_OPEN"
     SPOT_LEFT = "SPOT_LEFT"
     NOT_ACCEPTED_THIS_CYCLE = "NOT_ACCEPTED_THIS_CYCLE"
     BELOW_CONTRACT_LIMIT = "BELOW_CONTRACT_LIMIT"
@@ -111,22 +120,13 @@ class Gate(str, Enum):
     COOLDOWN_PASSED = "COOLDOWN_PASSED"
     ELIGIBLE = "ELIGIBLE"
     CLOSED_RELEASE_ACKNOWLEDGED = "CLOSED_RELEASE_ACKNOWLEDGED"
-    DEPOSIT_AFFORDABLE = "DEPOSIT_AFFORDABLE"
 
 
-@dataclass(frozen=True)
-class GateResult:
-    gate: Gate
-    passes: bool
-
-
-def acceptance_gates(
+def acceptance_rules(
+    context,
     cycle,
     at,
     *,
-    jobs_enabled,
-    allowance_chosen,
-    seat_claimed,
     spots_used,
     accepted_this_cycle,
     contracts_held,
@@ -136,48 +136,36 @@ def acceptance_gates(
     cooldown_ends_at,
     eligible,
     no_release_acknowledged,
-    deposit_affordable,
-) -> tuple[GateResult, ...]:
-    """Every gate, in order, for the posting governing ``cycle``.
+) -> dict[AcceptanceRule, bool]:
+    """Whether each Jobs rule holds for the posting governing ``cycle``.
 
-    ``contract_limit`` None means no maximum. ``allowance_left_cents`` None means
-    "no limit"; an allowance not chosen yet is ``allowance_chosen`` False.
+    Not a decision to accept. The FEAT adds what other domains answer (Jobs enabled
+    and an allowance chosen, Seat claimed, posting available, deposit affordable)
+    and decides. ``contract_limit`` and ``allowance_left_cents`` None mean no limit.
     """
     posting = cycle.posting
     before_deadline = canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION, canonical_execution_context=posting,
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=context, reference_time_utc=at,
         primitive="earlier_than", candidate=at, reference=cycle.deadline_at,
     ).is_earlier
     cooling_down = cooldown_ends_at is not None and canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION, canonical_execution_context=posting,
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=context, reference_time_utc=at,
         primitive="earlier_than", candidate=at, reference=cooldown_ends_at,
     ).is_earlier
-    cutoff = release_cutoff_at(posting, cycle.deadline_at)
+    cutoff = release_cutoff_at(context, posting, cycle.deadline_at, at)
     release_closed = cutoff is not None and not canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION, canonical_execution_context=posting,
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=context, reference_time_utc=at,
         primitive="earlier_than", candidate=at, reference=cutoff,
     ).is_earlier
-    return (
-        GateResult(Gate.JOBS_READY, jobs_enabled and allowance_chosen),
-        GateResult(Gate.SEAT_CLAIMED, seat_claimed),
-        GateResult(Gate.POSTING_OPEN, posting.availability_state == "IN_USE" and before_deadline),
-        GateResult(Gate.SPOT_LEFT, spots_used < posting.spots),
-        GateResult(Gate.NOT_ACCEPTED_THIS_CYCLE, not accepted_this_cycle),
-        GateResult(Gate.BELOW_CONTRACT_LIMIT, contract_limit is None or contracts_held < contract_limit),
-        GateResult(
-            Gate.WITHIN_ALLOWANCE,
+    return {
+        AcceptanceRule.DEADLINE_OPEN: before_deadline,
+        AcceptanceRule.SPOT_LEFT: spots_used < posting.spots,
+        AcceptanceRule.NOT_ACCEPTED_THIS_CYCLE: not accepted_this_cycle,
+        AcceptanceRule.BELOW_CONTRACT_LIMIT: contract_limit is None or contracts_held < contract_limit,
+        AcceptanceRule.WITHIN_ALLOWANCE:
             allowance_left_cents is None or posting.payout_cents <= allowance_left_cents,
-        ),
-        GateResult(
-            Gate.WITHIN_QUOTA,
-            posting.acceptance_quota is None or quota_used < posting.acceptance_quota,
-        ),
-        GateResult(Gate.COOLDOWN_PASSED, not cooling_down),
-        GateResult(Gate.ELIGIBLE, eligible),
-        GateResult(Gate.CLOSED_RELEASE_ACKNOWLEDGED, no_release_acknowledged or not release_closed),
-        GateResult(Gate.DEPOSIT_AFFORDABLE, deposit_affordable),
-    )
-
-
-def first_blocking_gate(gates) -> Gate | None:
-    return next((result.gate for result in gates if not result.passes), None)
+        AcceptanceRule.WITHIN_QUOTA: posting.acceptance_quota is None or quota_used < posting.acceptance_quota,
+        AcceptanceRule.COOLDOWN_PASSED: not cooling_down,
+        AcceptanceRule.ELIGIBLE: eligible,
+        AcceptanceRule.CLOSED_RELEASE_ACKNOWLEDGED: no_release_acknowledged or not release_closed,
+    }
