@@ -34,6 +34,15 @@ and this project follows semantic versioning principles.
   answers (`DOM-JOB-001` §VI–§VIII). The rules refuse rows from outside the established context,
   read neither the database nor the clock, and grant no permission. Nothing calls them yet.
 
+- <!-- notes: internal -->
+
+  **Pricing calculations for v2 Jobs.** The Economic Engine gains the `SPEC-ECON-003` §4.10
+  formulas: recommended payout by economic mode and job type, recommended cooldown, the
+  deposit warning and the per-period allowance. No page uses them yet. `SPEC-ECON-003` v2.8
+  makes the payout reference rounded to cents the only one, so paying exactly the recommended
+  amount is recommended no cooldown. It also states that the guidance is advisory and that a
+  percentage allowance needs an established CWI.
+
 ### Changed
 - <!-- notes: internal -->
 
@@ -42,6 +51,16 @@ and this project follows semantic versioning principles.
   `IMPLEMENT` disposition for new pages, inventories proposed surfaces alongside existing
   ones, and lets legacy deletion be marked not applicable only on recorded evidence. Its
   phases, gates and independent certification are unchanged. Documentation only.
+
+- <!-- notes: internal -->
+
+  **Tables for v2 Jobs.** Adds `job_postings`, `job_contracts`, `job_contract_events` and
+  `job_posting_releases`, three Jobs settings on `economic_engine`, and the `job_deposit`,
+  `job_payout` and `job_deposit_return` Ledger types. The database refuses to rewrite a Jobs
+  row, to delete one outside Seat or class destruction, or to save one without its audit
+  event. Insurance does not pay on these types and a teacher cannot reverse them. Nothing
+  writes these tables yet. **Migration required:** `flask db upgrade`; it cannot be
+  downgraded once a Jobs record exists.
 
 - <!-- notes: internal -->
 

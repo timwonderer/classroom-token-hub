@@ -54,6 +54,9 @@ DISALLOWED_TRANSACTION_TYPES = frozenset({
     "issue_reversal",            # support-issue correction
     "issue_compensation",        # support-issue compensation
     "void_item_removed",         # bookkeeping reversal, not a loss
+    "job_deposit",               # returned or forfeited under the job contract
+    "job_payout",                # income, not a loss
+    "job_deposit_return",        # the student's own money coming back
 })
 
 # Peer-to-peer / self movement of funds — not an insurable loss of value.

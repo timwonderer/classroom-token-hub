@@ -111,6 +111,9 @@ _CARRY_FORWARD_FIELDS = (
     'flat_overdraft_fee',
     'progressive_overdraft_fee',
     'overdraft_protection_enabled',
+    'jobs_allowance_mode',
+    'jobs_allowance_rate',
+    'jobs_contract_limit',
 )
 
 
