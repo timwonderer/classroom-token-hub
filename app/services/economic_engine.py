@@ -20,7 +20,7 @@ Design (per architectural direction, 2026-08-25):
 
 - **INV-ARC-009 (Domain Authority for State).** CWI, economic mode, and the effective
   engine version are *domain-owned inputs* the engine READS via canonical domain
-  queries (``get_current_economic_engine``, ``get_payroll_settings``). This module
+  queries (``economic_engine_effective_at``, ``current_payroll_setting``). This module
   computes *derived economic reference values* (insurance presets/selection) from those
   authoritative inputs. It does not recompute or persist domain state, and it never
   persists derived recommendations — the same authoritative inputs deterministically
@@ -33,15 +33,14 @@ be invented or overridden here; any change is a normative amendment to the spec.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
 from math import ceil
 from typing import Optional
 
-from app.services.class_configuration_query_service import (
-    get_current_economic_engine,
-    get_payroll_settings,
-)
+from app.services.class_configuration_query_service import economic_engine_effective_at
+from app.services.payroll.settings import current_payroll_setting
 from app.utils.economy_policy import POLICY_MODES
 
 # --------------------------------------------------------------------------- #
@@ -283,7 +282,7 @@ def require_ready_base(class_id: str) -> EconomicBase:
     return base
 
 
-def resolve_base(class_id: str) -> EconomicBase:
+def resolve_base(class_id: str, *, as_of: Optional[datetime] = None) -> EconomicBase:
     """Read the canonical economic base (CWI, mode, engine version) for a class.
 
     Consumes domain authority (INV-ARC-009): the effective ``EconomicEngine``
@@ -292,9 +291,12 @@ def resolve_base(class_id: str) -> EconomicBase:
     trivial arithmetic composition of those two authoritative inputs:
 
         CWI = pay_rate_per_minute × 60 × expected_weekly_hours
+
+    ``as_of`` answers for the versions in force at that instant (default now),
+    including ones since superseded or still pending.
     """
-    engine = get_current_economic_engine(class_id) if class_id else None
-    payroll = get_payroll_settings(class_id) if class_id else None
+    engine = economic_engine_effective_at(class_id, as_of) if class_id else None
+    payroll = current_payroll_setting(class_id, as_of=as_of) if class_id else None
 
     economic_version_id = getattr(engine, "economic_version_id", None) if engine else None
     mode = _normalize_mode(getattr(engine, "economy_policy_mode", None) if engine else None)
