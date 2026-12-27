@@ -324,5 +324,5 @@ def remove_student_from_teacher_scope(seat_id, user_id, class_id):
     from app.services.student_setup import forget_owner
     forget_owner(f'seat:{seat.id}')
     db.session.delete(seat)
-    confirm_seat_destruction(destroyed_contracts)
+    confirm_seat_destruction(class_id, destroyed_contracts)
     return delete_user_if_orphaned(student_user_id) if student_user_id else False

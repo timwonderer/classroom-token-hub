@@ -742,6 +742,16 @@ def _row_creation_evidence(table, row, class_id, event, required_fields=()):
     )
 
 
+def scope_events(scope, condition, columns=_CHAIN_WALK_COLUMNS):
+    """Select one scope's events by ``chain_scope``, which each event's HMAC covers.
+
+    Never by ``AuditEvent.class_id``: it is unsigned, so altering it could hide an event (§2.6).
+    """
+    from app.models import AuditEvent
+    return sa.select(*(getattr(AuditEvent, name) for name in columns)).where(
+        AuditEvent.chain_scope == scope, condition)
+
+
 def authenticate_class_chain(class_id, max_chain_events, keep):
     """Walk and authenticate one class chain to its head, under the §6.2C rules.
 

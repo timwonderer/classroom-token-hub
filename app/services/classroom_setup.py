@@ -406,4 +406,4 @@ def delete_seat_with_profile(seat: Seat) -> None:
     if profile:
         db.session.delete(profile)
     db.session.delete(seat)
-    confirm_seat_destruction(destroyed_contracts)
+    confirm_seat_destruction(seat.class_id, destroyed_contracts)

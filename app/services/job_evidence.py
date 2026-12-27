@@ -165,10 +165,9 @@ def verify_contract_evidence(
 
 
 def _class_failure(class_id, scope):
-    columns = [getattr(AuditEvent, name) for name in verifier._CHAIN_WALK_COLUMNS]
-    in_scope = AuditEvent.chain_scope == scope
-    contract_correlations = sa.select(AuditEvent.correlation_id).where(in_scope, AuditEvent.table_name == CONTRACTS)
-    signed = _SignedEvents(db.session.execute(sa.select(*columns).where(in_scope, sa.or_(
+    contract_correlations = verifier.scope_events(
+        scope, AuditEvent.table_name == CONTRACTS, columns=("correlation_id",))
+    signed = _SignedEvents(db.session.execute(verifier.scope_events(scope, sa.or_(
         AuditEvent.table_name.in_((*JOB_TABLES, CLASSES)),
         sa.and_(AuditEvent.table_name == LEDGER, AuditEvent.correlation_id.in_(contract_correlations)),
     ))))
@@ -244,12 +243,13 @@ def record_seat_destruction(seat) -> list[int]:
     return contract_ids
 
 
-def confirm_seat_destruction(contract_ids) -> None:
+def confirm_seat_destruction(class_id, contract_ids) -> None:
     """Refuse to commit evidence for a contract that still exists. Call after deleting the Seat."""
     if not contract_ids:
         return
     db.session.flush()
-    if db.session.query(JobContract.id).filter(JobContract.id.in_(contract_ids)).first():
+    if db.session.query(JobContract.id).filter(
+            JobContract.class_id == class_id, JobContract.id.in_(contract_ids)).first():
         raise InvariantViolation("Destroyed job contracts still exist")
 
 
