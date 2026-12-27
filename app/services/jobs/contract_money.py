@@ -100,6 +100,9 @@ def provenance_failure(contract, events, posting, effects) -> str | None:
     if any((row.class_id, row.seat_id, row.target_seat_id) != (contract.class_id, contract.seat_id, contract.seat_id)
            for row in effects):
         return "LEDGER_SCOPE_MISMATCH"
+    # The savings-to-checking legs of a deposit lawfully carry their own.
+    if any(row.correlation_id != contract.correlation_id for row in (*deposits, *payouts, *returns)):
+        return "CORRELATION_MISMATCH"
     if ([(row.idempotency_key, row.amount_cents) for row in deposits]
             != ([(deposit_key(contract), -posting.deposit_cents)] if posting.deposit_cents else [])):
         return "DEPOSIT_MISMATCH"

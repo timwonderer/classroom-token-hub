@@ -52,14 +52,19 @@ def post(contract, key, *effects):
     return rows
 
 
+def _funding(contract):
+    """The only correlation besides its own that the write guard admits in the deposit's command."""
+    identity = f"{contract.class_id}:FEAT-JOB-001:job-deposit:{contract.id}:funding"
+    return {"correlation_id": "corr_funding_" + hashlib.sha256(identity.encode()).hexdigest()[:32]}
+
+
 def accept(posting, seat_id, *, from_savings=False):
     contract = job_contract(posting, seat_id)
     with command(contract.correlation_id):
         record_job_row(contract)
         key, legs = f"job-deposit:{contract.id}", ()
         if from_savings:
-            identity = f"{contract.class_id}:FEAT-JOB-001:{key}:funding"
-            funding = {"correlation_id": "corr_funding_" + hashlib.sha256(identity.encode()).hexdigest()[:32]}
+            funding = _funding(contract)
             legs = (("Withdrawal", -150, {**funding, "account_type": "savings"}), ("Deposit", 150, funding))
         if posting.deposit_cents:
             post(contract, key, *legs, ("job_deposit", -posting.deposit_cents, {}))
@@ -231,6 +236,20 @@ def test_unlawful_money_is_refused(jobs, kind, key, cents, extra, reason):
         post(contract, key.format(c=contract.id, d=deposit.id), (kind, cents, extra))
     assert before_command(jobs.class_id, jobs.open) == ("INVALID", reason)
     assert nightly(jobs.class_id) == ("INVALID", reason)
+
+
+def test_a_deposit_must_carry_the_contract_correlation(app):
+    """The deposit is found by its command key, so its correlation is checked and not assumed."""
+    room = initialize("chemistry_p1", app)
+    with command():
+        posting = record_job_row(job_posting(room.class_id))
+    contract = job_contract(posting, room.students[0].seat.id)
+    with command(contract.correlation_id):
+        record_job_row(contract)
+        post(contract, f"job-deposit:{contract.id}",
+             ("job_deposit", -posting.deposit_cents, _funding(contract)))
+    assert before_command(room.class_id, contract.id) == ("INVALID", "CORRELATION_MISMATCH")
+    assert nightly(room.class_id) == ("INVALID", "CORRELATION_MISMATCH")
 
 
 def test_a_free_posting_has_no_deposit(app):
