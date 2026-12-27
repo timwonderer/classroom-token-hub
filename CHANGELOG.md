@@ -27,6 +27,15 @@ and this project follows semantic versioning principles.
   contracts. Documentation only: Jobs is not implemented and nothing changes for
   teachers or students.
 
+- <!-- notes: internal -->
+
+  **Pricing calculations for v2 Jobs.** The Economic Engine gains the `SPEC-ECON-003` §4.10
+  formulas: recommended payout by economic mode and job type, recommended cooldown, the
+  deposit warning and the per-period allowance. No page uses them yet. `SPEC-ECON-003` v2.8
+  makes the payout reference rounded to cents the only one, so paying exactly the recommended
+  amount is recommended no cooldown. It also states that the guidance is advisory and that a
+  percentage allowance needs an established CWI.
+
 ### Changed
 - <!-- notes: internal -->
 
