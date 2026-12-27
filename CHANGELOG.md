@@ -29,6 +29,14 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
+  **Audit evidence for v2 Jobs.** The four Jobs tables are registered with the audit chain. A
+  contract can be checked against its signed records before a command acts on it, the nightly
+  audit checks every class's Jobs records, and deleting a student or class records signed
+  evidence of the destruction. The FEAT layer reads each domain's rows and combines the
+  answers; Operations reads only its own audit events (`INV-ARC-021` §V.2).
+
+- <!-- notes: internal -->
+
   **Contract rules for v2 Jobs.** `app/services/jobs/` derives a contract's state, the actions
   that state admits, the money each outcome owes, posting cycles and the acceptance rules Jobs
   answers (`DOM-JOB-001` §VI–§VIII). The rules refuse rows from outside the established context,
@@ -42,6 +50,22 @@ and this project follows semantic versioning principles.
   makes the payout reference rounded to cents the only one, so paying exactly the recommended
   amount is recommended no cooldown. It also states that the guidance is advisory and that a
   percentage allowance needs an established CWI.
+
+- <!-- notes: internal -->
+
+  **Queries for v2 Jobs.** Class-scoped reads of posting cycles, spots, allowance, acceptance
+  gates, allowed actions and contracts due a deposit return. Students and teachers have separate
+  history reads, and the student one withholds text from before the Seat's current claim. Reads
+  that need several domains are composed in `app/feats/job_contract_reads.py`. No page uses them
+  yet.
+
+- <!-- notes: internal -->
+
+  **The temporal resolver counts calendar days.** `calendar_days_between` returns the number of
+  class-local dates between two timestamps, whatever the clock changes in between
+  (`INV-ARC-015` v2.4, `SPEC-TIME-001` v1.4). The Jobs allowance, the pricing
+  review's pay-period length and the payroll schedule's payday search use it, with the same
+  results. The time guard now reports a day count made by subtracting dates.
 
 ### Changed
 - <!-- notes: internal -->

@@ -138,9 +138,20 @@ def directive_identity(directive):
 
 
 def resolve_intended_ledger_plan(*, plan, banking_directive):
-    if banking_directive.class_id != plan.class_id:
+    return resolve_alternative_ledger_plans(plans=[plan], banking_directive=banking_directive)[0]
+
+
+def resolve_alternative_ledger_plans(*, plans, banking_directive):
+    """Resolve plans of one Seat, each as if it alone were applied, from one balance read."""
+    if any(plan.class_id != banking_directive.class_id for plan in plans):
         raise ValueError("Invalid funding directive scope.")
-    checking, savings = get_available_balances(plan.seat_id, plan.class_id)
+    if len({plan.seat_id for plan in plans}) != 1:
+        raise ValueError("Alternative plans must belong to one Seat.")
+    checking, savings = get_available_balances(plans[0].seat_id, plans[0].class_id)
+    return [_resolve_plan(plan, banking_directive, checking, savings) for plan in plans]
+
+
+def _resolve_plan(plan, banking_directive, checking, savings):
     if plan.credit_amount:
         return ResolvedLedgerPlan(
             "ACCEPT",

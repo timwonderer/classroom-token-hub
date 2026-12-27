@@ -102,11 +102,12 @@ def _class_ctx(class_id: str):
     return SimpleNamespace(class_id=class_id)
 
 
-def schedule_boundary(class_id: str, anchor: date, cadence: PayCadence, n: int) -> datetime:
+def schedule_boundary(class_id: str, anchor: date, cadence: PayCadence, n: int, *, at=None) -> datetime:
     """Payday ``n`` (``n >= 0``) of the schedule: class-local midnight, in UTC.
 
     Computed from the anchor and ``n`` only (SPEC-TIME-001 §IX.12), never from
-    payday ``n - 1``.
+    payday ``n - 1``. The answer does not depend on ``at``, the instant of a
+    command that must not read the clock again.
     """
     extra = {"overflow": PAYROLL_MONTHLY_OVERFLOW} if cadence.unit == "month" else {}
     return canonical_temporal_resolver(
@@ -116,35 +117,44 @@ def schedule_boundary(class_id: str, anchor: date, cadence: PayCadence, n: int) 
         anchor_date=anchor,
         cadence=cadence.unit,
         index=cadence.step * n,
+        reference_time_utc=at,
         **extra,
     ).boundary_start_utc
 
 
-def _index_estimate(anchor: date, cadence: PayCadence, local_day: date) -> int:
-    """A payday index at or before the first boundary after ``local_day``."""
+def _index_estimate(class_id: str, anchor: date, cadence: PayCadence, instant) -> int:
+    """A payday index at or before the first boundary after ``instant``."""
     if cadence.unit == "month":
+        local_day = canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION,
+            canonical_execution_context=_class_ctx(class_id),
+            primitive="current_evaluation_day",
+            reference_time_utc=instant,
+        ).evaluation_date
         months = (local_day.year - anchor.year) * 12 + (local_day.month - anchor.month)
         return max(0, months // cadence.step - 1)
-    weeks = (local_day - anchor).days // 7
+    weeks = canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION,
+        canonical_execution_context=_class_ctx(class_id),
+        primitive="calendar_days_between",
+        start=schedule_boundary(class_id, anchor, cadence, 0, at=instant),
+        end=instant,
+        reference_time_utc=instant,
+    ).calendar_days // 7
     return max(0, weeks // cadence.step - 1)
 
 
 def _first_index_after(class_id: str, anchor: date, cadence: PayCadence, instant) -> int:
     """The index of the first payday strictly after ``instant``."""
-    local_day = canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION,
-        canonical_execution_context=_class_ctx(class_id),
-        primitive="current_evaluation_day",
-        reference_time_utc=instant,
-    ).evaluation_date
-    n = _index_estimate(anchor, cadence, local_day)
+    n = _index_estimate(class_id, anchor, cadence, instant)
     for _ in range(_MAX_BOUNDARY_STEPS):
         if canonical_temporal_resolver(
             CLASS_LEVEL_EVALUATION,
             canonical_execution_context=_class_ctx(class_id),
             primitive="later_than",
-            candidate=schedule_boundary(class_id, anchor, cadence, n),
+            candidate=schedule_boundary(class_id, anchor, cadence, n, at=instant),
             reference=instant,
+            reference_time_utc=instant,
         ).is_later:
             return n
         n += 1
@@ -210,6 +220,7 @@ def pay_period_containing(class_id: str, instant) -> tuple[datetime, datetime] |
             primitive="later_than",
             candidate=candidate,
             reference=reference,
+            reference_time_utc=instant,
         ).is_later
 
     # One read supplies both the setting and its successor: a change committed
@@ -226,15 +237,15 @@ def pay_period_containing(class_id: str, instant) -> tuple[datetime, datetime] |
     cadence = pay_cadence(setting.pay_schedule_type)
     anchor = local_date(setting.first_pay_date)
     limits = [successor_date]
-    first_payday = schedule_boundary(class_id, anchor, cadence, 0)
+    first_payday = schedule_boundary(class_id, anchor, cadence, 0, at=instant)
     if is_later(first_payday, instant):
         anchor = local_date(setting.effective_date)
         limits.append(first_payday)
 
     n = _first_index_after(class_id, anchor, cadence, instant)
     # The anchor is at or before ``instant``, so a boundary precedes it (n >= 1).
-    start = schedule_boundary(class_id, anchor, cadence, n - 1)
-    end = schedule_boundary(class_id, anchor, cadence, n)
+    start = schedule_boundary(class_id, anchor, cadence, n - 1, at=instant)
+    end = schedule_boundary(class_id, anchor, cadence, n, at=instant)
     if is_later(setting.effective_date, start):
         start = setting.effective_date
     for limit in limits:

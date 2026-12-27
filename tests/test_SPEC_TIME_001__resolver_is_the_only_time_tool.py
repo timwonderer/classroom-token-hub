@@ -56,6 +56,9 @@ def test_SPEC_TIME_001__no_time_logic_outside_the_resolver():
     "if row.created_at == reference:\n    accept()\n",
     "active = [p for p in passes if p.ends_at > now_utc]\n",
     "return start_at < candidate < end_at\n",
+    # The day counts the allowance and the payroll schedule once made.
+    "period_days = (last_day - first_day).days\n",
+    "weeks = (local_day - anchor).days // 7\n",
 ])
 def test_mutation_proof_reports_each_prohibited_pattern(source):
     assert find_violations(source), source
@@ -75,6 +78,7 @@ def test_mutation_proof_reports_each_prohibited_pattern(source):
     "rows = sorted(rows, key=lambda r: r.created_at)\nlatest = max(r.created_at for r in rows)\n",
     "q = Model.query.filter(Model.expires_at <= now, or_(Model.ends_at > now, Model.ends_at == None))\n",
     "if attempts >= limit:\n    deny()\n",
+    "days = settings.days\nleft = total - row.days\n",
     "if row.expires_at is None:\n    deny()\n",
 ])
 def test_resolver_calls_and_non_temporal_code_are_not_reported(source):
