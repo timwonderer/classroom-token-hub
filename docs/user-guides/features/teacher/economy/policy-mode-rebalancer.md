@@ -51,6 +51,8 @@ Only prices outside their recommended range appear. A row can be:
 - **Store:** one row for each store item whose price is out of range
 - **Insurance:** shown as **Review only**, with no checkbox. The rebalance never changes an insurance premium, because the premium is part of the coverage students bought. Change it on the **Insurance** page if you want to.
 
+If you turned on **Bypass CWI Warnings** for rent or a store item, its row still shows the recommended range but is marked **Review only**, so the rebalance can't change a price you set on purpose.
+
 For each row you check, choose **Set midpoint** to use the middle of the recommended range, or **Custom** to enter any amount inside it. Rows you leave unchecked stay as they are. If every price already matches the policy closely enough, no table appears — you get a green message saying no changes are recommended.
 
 ## When it takes effect

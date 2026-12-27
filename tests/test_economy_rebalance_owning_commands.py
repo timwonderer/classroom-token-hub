@@ -235,3 +235,70 @@ def test_insurance_advisory_row_is_judged_in_the_class_policy_mode(app, monkeypa
         )
 
     assert seen == ["tight"]
+
+
+def _review_rows(client):
+    body = client.get("/admin/economic-engine?review_rebalance=1").get_data(as_text=True)
+    return {
+        re.sub(r"<[^>]+>.*", "", cells[1], flags=re.DOTALL).strip(): " ".join(cells)
+        for cells in (re.findall(r"<td>(.*?)</td>", row, re.DOTALL) for row in re.findall(r"<tr>.*?</tr>", body, re.DOTALL))
+        if len(cells) == 4
+    }
+
+
+def test_an_opted_out_store_price_stays_in_the_review_but_cannot_be_applied(client, app):
+    """The opt-out suppresses the warning, not the calculation (SPEC-ECON-003 §4.8)."""
+    classroom = _teacher_class(client, app)
+    warned = _overpriced_store_item(classroom)
+    with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"opt-out:store:{classroom.class_id}"):
+        ignored = publish_store_product(
+            class_id=classroom.class_id, entitlement_type="DELAYED_USE", name="Deliberate Price",
+            price="8888.00", economic_role="necessity", bypass_cwi_warnings=True,
+        )
+    db.session.commit()
+    key = f"store:{ignored.product_lineage_uuid}"
+
+    offered = _offered(client)
+    assert key not in offered
+    assert f"store:{warned.product_lineage_uuid}" in offered
+    row = _review_rows(client)["Store: Deliberate Price"]
+    assert "Review only" in row and "$8888.00" in row and "–$" in row
+
+    # A form left open from before the opt-out still names the row.
+    client.post("/admin/economy-policy/rebalance", data={"selected_changes": [key]})
+    with app.app_context():
+        assert get_current_version(classroom.class_id, ignored.product_lineage_uuid).price == Decimal("8888.00")
+
+
+def test_opted_out_rent_covers_the_late_penalty_and_cannot_be_applied(client, app):
+    """Both amounts belong to the one rent policy that carries the opt-out."""
+    classroom = _teacher_class(client, app)
+    with app.app_context():
+        customize_rent_settings(
+            classroom.class_id, rent_amount=Decimal("1.00"),
+            late_penalty_amount=Decimal("0.01"), bypass_cwi_warnings=True,
+        )
+        db.session.commit()
+
+    assert not {key for key in _offered(client) if key.startswith("rent")}
+    rows = _review_rows(client)
+    assert "Review only" in rows["Rent"] and "Review only" in rows["Rent: Late penalty"]
+
+    client.post("/admin/economy-policy/rebalance", data={"selected_changes": ["rent", "rent-late-penalty"]})
+    with app.app_context():
+        assert get_rent_settings(classroom.class_id).rent_amount == Decimal("1.00")
+        assert get_rent_settings(classroom.class_id).late_penalty_amount == Decimal("0.01")
+
+
+def test_health_summary_counts_only_prices_the_teacher_has_not_opted_out(client, app):
+    classroom = _teacher_class(client, app)
+
+    def rent_warned(ignored):
+        with app.app_context():
+            customize_rent_settings(
+                classroom.class_id, rent_amount=Decimal("9999.00"), bypass_cwi_warnings=ignored)
+            db.session.commit()
+        return "Adjust rent" in client.get("/admin/economic-engine").get_data(as_text=True)
+
+    assert rent_warned(False)
+    assert not rent_warned(True)
