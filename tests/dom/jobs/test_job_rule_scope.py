@@ -96,12 +96,17 @@ def test_spots_count_every_seat(rows):
     assert RULES["spots"][0](_changed(rows, "contract", seat_id=rows.context.seat_id + 1)) == 1
 
 
-@pytest.mark.parametrize("row, columns", [
-    ("events", {"contract_id": 2}), ("release", {"posting_family_id": "other"}), ("posting", {"policy_uuid": "v2"})])
-@pytest.mark.parametrize("rule", ["transitions", "settlement"])
-def test_a_contract_is_judged_by_its_own_rows_only(rows, rule, row, columns):
+OTHERS = {"events": {"contract_id": 2}, "release": {"posting_family_id": "other"}, "posting": {"policy_uuid": "v2"}}
+
+
+# INV-JOB-006: the posting is the exact version accepted, not a later one of the same class and family.
+@pytest.mark.parametrize("rule, row", [
+    *[(rule, row) for rule in ("transitions", "settlement") for row in OTHERS],
+    ("allowance", "posting"), ("eligibility", "events")])
+def test_a_contract_is_judged_by_its_own_rows_only(rows, rule, row):
+    RULES[rule][0](rows)  # lawful until the row is swapped
     with pytest.raises(ContextMismatch):
-        RULES[rule][0](_changed(rows, row, **columns))
+        RULES[rule][0](_changed(rows, row, **OTHERS[row]))
 
 
 @pytest.mark.parametrize("rule", RULES)

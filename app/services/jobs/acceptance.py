@@ -14,7 +14,7 @@ from enum import Enum
 
 from app.services.jobs.contract_state import ContractState, JobEvent, contract_state
 from app.services.jobs.cycles import CYCLE_PERIODS, release_cutoff_at
-from app.services.jobs.scope import require_class, require_own_contracts
+from app.services.jobs.scope import require_class, require_contract_rows, require_own_contracts
 from app.utils.canonical_temporal_resolver import CLASS_LEVEL_EVALUATION, canonical_temporal_resolver
 
 
@@ -54,11 +54,13 @@ def accepted_in_period(context, contracts, period, at) -> list:
 
 
 def sum_allowance_used_cents(context, contracts, postings_by_uuid, period, at) -> int:
-    """Advertised payouts, whatever each contract finally paid."""
-    require_class(context, *postings_by_uuid.values())
-    return sum(
-        postings_by_uuid[c.policy_uuid].payout_cents for c in accepted_in_period(context, contracts, period, at)
-    )
+    """Advertised payouts of the versions accepted (INV-JOB-006), whatever each contract finally paid."""
+    used = 0
+    for contract in accepted_in_period(context, contracts, period, at):
+        posting = postings_by_uuid[contract.policy_uuid]
+        require_contract_rows(context, contract, posting=posting)
+        used += posting.payout_cents
+    return used
 
 
 def count_quota_used(context, contracts, posting_family_id, period, at) -> int:

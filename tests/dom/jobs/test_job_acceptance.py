@@ -45,8 +45,8 @@ def test_only_active_and_returned_contracts_are_held(jobs):
 
 def test_allowance_and_quota_count_acceptances_in_the_half_open_period(jobs):
     start, end = period = jobs.at(date(2026, 10, 26)), jobs.at(date(2026, 11, 9))  # over a clock change
-    postings = {"v1": jobs.posting(payout_cents=1000), "v2": jobs.posting(payout_cents=250),
-                "x1": jobs.posting(payout_cents=70)}
+    postings = {"v1": jobs.posting(payout_cents=1000), "v2": jobs.posting(policy_uuid="v2", payout_cents=250),
+                "x1": jobs.posting(policy_uuid="x1", posting_family_id="other", payout_cents=70)}
     contracts = [
         jobs.contract(accepted_at=temporal.shifted(start, seconds=-1)),
         jobs.contract(accepted_at=start),
