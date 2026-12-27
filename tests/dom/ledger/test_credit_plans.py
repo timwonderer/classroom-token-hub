@@ -13,6 +13,7 @@ from app.services.ledger_balance_query_service import get_available_balances
 from app.services.ledger_resolution_service import (
     apply_resolved_ledger_plan,
     build_intended_credit_plan,
+    resolve_alternative_ledger_plans,
     resolve_intended_ledger_plan,
 )
 from tests.helpers.ledger import provision_ledger_classroom, record_ledger_fixture
@@ -142,3 +143,12 @@ def test_a_credit_refuses_another_class_directive(app):
     foreign = replace(_directive(classroom), class_id="another-class")
     with pytest.raises(ValueError, match="scope"):
         resolve_intended_ledger_plan(plan=_plan(classroom, "4.00"), banking_directive=foreign)
+
+
+@pytest.mark.parametrize("other, message", [({"class_id": "another-class"}, "scope"), ({"seat_id": -1}, "one Seat")])
+def test_alternative_plans_share_one_class_and_seat(app, other, message):
+    """One balance read answers for every plan, so none may be another Seat's."""
+    classroom = provision_ledger_classroom("chemistry_p1", app)
+    plan = _plan(classroom, "4.00")
+    with pytest.raises(ValueError, match=message):
+        resolve_alternative_ledger_plans(plans=[plan, replace(plan, **other)], banking_directive=_directive(classroom))

@@ -51,6 +51,22 @@ and this project follows semantic versioning principles.
   amount is recommended no cooldown. It also states that the guidance is advisory and that a
   percentage allowance needs an established CWI.
 
+- <!-- notes: internal -->
+
+  **Queries for v2 Jobs.** Class-scoped reads of posting cycles, spots, allowance, acceptance
+  gates, allowed actions and contracts due a deposit return. Students and teachers have separate
+  history reads, and the student one withholds text from before the Seat's current claim. Reads
+  that need several domains are composed in `app/feats/job_contract_reads.py`. No page uses them
+  yet.
+
+- <!-- notes: internal -->
+
+  **The temporal resolver counts calendar days.** `calendar_days_between` returns the number of
+  class-local dates between two timestamps, whatever the clock changes in between
+  (`INV-ARC-015` v2.4, `SPEC-TIME-001` v1.4). The Jobs allowance, the pricing
+  review's pay-period length and the payroll schedule's payday search use it, with the same
+  results. The time guard now reports a day count made by subtracting dates.
+
 ### Changed
 - <!-- notes: internal -->
 

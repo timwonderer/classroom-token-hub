@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.95 | 2026-12-26 | 3.94 | Normative |
+| SOP-DOC-001 | 3.96 | 2026-12-27 | 3.95 | Normative |
 
 ---
 
@@ -293,6 +293,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.96 (2026-12-27):**
+- Register INV-ARC-015 v2.4 and SPEC-TIME-001 v1.4: calendar days are counted only by the resolver, through `calendar_days_between`.
 
 **Version 3.95 (2026-12-26):**
 - Register SPEC-ECON-003 v2.8: one rounded Jobs payout reference, the authority of Jobs guidance, and no percentage allowance without a CWI.
