@@ -108,6 +108,12 @@ and this project follows semantic versioning principles.
   one pass today, the page now shows the most recent one. If it cannot find a result for a
   name, it says no record was found and asks staff to contact the teacher.
 
+- <!-- notes: internal -->
+
+  **INV-ARC-019 v1.11 §X.** Several student profiles matching a hall pass verification name
+  never select a student, and the response is the same as not found. The clause previously
+  called this case ambiguous.
+
 - <!-- notes: fixed -->
 
   **"Bypass CWI Warnings" now works everywhere it applies.** The live warning on the rent
