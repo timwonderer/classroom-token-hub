@@ -92,3 +92,23 @@ def test_DOM_IDEN_006__student_cannot_open_the_teacher_selector(client, app):
 
     assert response.status_code == 302
     assert "/admin/login" in response.headers["Location"]
+
+
+def test_DOM_IDEN_006__selector_neither_lists_nor_accepts_another_teachers_class(client, app):
+    first, _ = _teacher_of_two_classes_with_none_selected(client, app)
+    foreign = provision_classroom("biology_block_a")  # another teacher's class; session untouched
+    db.session.commit()
+
+    assert foreign.class_id.encode() not in client.get("/admin/select-class-context").data
+    response = client.post("/admin/select-class-context", data={"class_id": foreign.class_id})
+
+    assert response.status_code == 400
+    db.session.expire_all()
+    user = db.session.get(User, first.teacher_user.id)
+    assert (user.last_active_class_id, user.last_active_seat_id) == (None, None)
+
+
+def test_DOM_IDEN_006__selector_links_to_the_create_class_form(client, app):
+    _teacher_of_two_classes_with_none_selected(client, app)
+
+    assert b'href="/admin/create-class"' in client.get("/admin/select-class-context").data
