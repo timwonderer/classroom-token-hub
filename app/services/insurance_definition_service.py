@@ -186,15 +186,12 @@ def get_latest_successor(
     latest = None
     current = policy_uuid
     while True:
-        links = [
-            InsurancePolicy.class_id == class_id,
-            InsurancePolicy.supersedes_policy_uuid == current,
-        ]
+        links = [InsurancePolicy.supersedes_policy_uuid == current]
         if as_of is not None:
             links.append(db.and_(InsurancePolicy.created_at <= as_of))
         successor = (
             db.session.query(InsurancePolicy)
-            .filter(*links)
+            .filter(InsurancePolicy.class_id == class_id, *links)
             .order_by(InsurancePolicy.created_at.desc())
             .first()
         )
@@ -230,7 +227,7 @@ def list_offering_versions(policy_uuid: str, *, class_id: str) -> list[Insurance
 
 
 def find_unresolved_versions(policy_uuid: str, *, class_id: str) -> list[InsurancePolicy]:
-    """Versions reachable from ``policy_uuid`` whose retirement cannot be placed in time.
+    """Versions linked to ``policy_uuid``, on any branch, whose retirement cannot be placed in time.
 
     Retired with no instant, not retired but carrying one, or retired before it
     existed. Empty means the history is resolved. Pure read; nothing is inferred.
@@ -244,8 +241,7 @@ def find_unresolved_versions(policy_uuid: str, *, class_id: str) -> list[Insuran
             candidate=row.created_at, reference=row.retired_at,
         ).is_later
 
-    rows = list_insurance_definitions(class_id=class_id)
-    return [row for row in _with_descendants(rows, policy_uuid) if unresolved(row)]
+    return [row for row in list_offering_versions(policy_uuid, class_id=class_id) if unresolved(row)]
 
 
 def list_insurance_definitions(

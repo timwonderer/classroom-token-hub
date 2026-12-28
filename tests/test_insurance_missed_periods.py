@@ -89,7 +89,8 @@ class Lineage:
         student = classroom.students[0]
         self.seat_id = student.seat_id
         enable_class_feature(class_id=self.class_id, feature="insurance")
-        self.policy_uuid = _policy(classroom)
+        with temporal.pinned_clock(self.at(9)):
+            self.policy_uuid = _policy(classroom)
         self.purchased = self.at(10, 15)
         with temporal.pinned_clock(self.purchased):
             with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"fund:{uuid4().hex}"):

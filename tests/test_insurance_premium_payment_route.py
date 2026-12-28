@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from tests.helpers import temporal
 from tests.helpers.canonical_classroom import login_student
 from tests.helpers.class_domain import disable_class_feature
 from tests.test_insurance_coverage_renewal_feat import PREVIEW_2, PURCHASE, local, world  # noqa: F401
@@ -71,26 +72,25 @@ def test_overdue_premium_stays_payable_after_insurance_is_disabled(client, world
 def test_insurance_page_flags_an_overdue_premium_until_it_is_paid(client, world):
     """The coverage card shows the overdue premium, not "Active", while coverage is paused.
 
-    Built in the past relative to the real clock, which the page reads: bought
-    10 days ago (weekly, 3-day preview), period 2 billed 5 days ago with
-    autopay failing, and period 2 began before today.
+    Bought Jan 10 (weekly, 3-day preview), period 2 billed Jan 15 with autopay
+    failing, read on Jan 20 after period 2 began.
     """
-    from app.utils.canonical_temporal_resolver import utc_now
-
-    now = utc_now()
     w = world()
-    w.fund(now - timedelta(days=10, hours=1))  # exactly the first premium
-    w.buy(at=now - timedelta(days=10))
-    w.renew(now - timedelta(days=5))
+    w.fund(PURCHASE - timedelta(hours=1))  # exactly the first premium
+    w.buy()
+    w.renew(PURCHASE + timedelta(days=5))
     assert w.premium_state(2).is_outstanding
-    login_student(client, w.student)
+    now = PURCHASE + timedelta(days=10)
 
-    overdue_page = client.get("/student/insurance").get_data(as_text=True)
+    with temporal.pinned_clock(now):
+        login_student(client, w.student)
+        overdue_page = client.get("/student/insurance").get_data(as_text=True)
     assert "Premium overdue" in overdue_page
 
     w.fund(now - timedelta(minutes=1))
-    _pay(client, w, w.student.passphrase)
-    paid_page = client.get("/student/insurance").get_data(as_text=True)
+    with temporal.pinned_clock(now):
+        _pay(client, w, w.student.passphrase)
+        paid_page = client.get("/student/insurance").get_data(as_text=True)
     assert "Premium overdue" not in paid_page
 
 

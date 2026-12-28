@@ -112,6 +112,15 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: fixed -->
 
+  **Insurance periods missed by billing are no longer charged automatically.** When a
+  premium period ends without having been billed, coverage continues and that period,
+  and any after it, is recorded without a charge until the teacher decides whether to
+  collect or waive it. Hiding a policy now only stops new purchases; students already
+  covered keep renewing. A late billing run uses the policy as it stood when each period
+  was due, and cancelling while billing is behind keeps the periods already started.
+
+- <!-- notes: fixed -->
+
   **A retired insurance policy stays retired.** It can no longer be edited, hidden or put
   back on sale, and retiring it again keeps the date it was first retired.
 

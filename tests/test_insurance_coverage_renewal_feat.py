@@ -126,14 +126,15 @@ class World:
             bill_preview_days=3, nonpayment_mode="ACCUMULATE", title="Cover",
         )
         submission.update(policy)
-        self.policy_uuid = configure_insurance_definition(
-            class_id=self.class_id,
-            submission=submission,
-            canonical_context=self.teacher_ctx,
-            correlation_id=f"corr_{uuid4().hex}",
-            idempotency_key=f"FEAT-CLASS-003:configure:{uuid4().hex}",
-        ).policy_uuid
-        db.session.commit()
+        with _clock(PURCHASE - timedelta(days=1)):  # the version predates its purchase
+            self.policy_uuid = configure_insurance_definition(
+                class_id=self.class_id,
+                submission=submission,
+                canonical_context=self.teacher_ctx,
+                correlation_id=f"corr_{uuid4().hex}",
+                idempotency_key=f"FEAT-CLASS-003:configure:{uuid4().hex}",
+            ).policy_uuid
+            db.session.commit()
         self.entitlement_id = None
 
     @property
@@ -719,8 +720,9 @@ def test_manual_funded_premium_replays_after_banking_change(world):
 # --------------------------------------------------------------------------- #
 
 # Weekly, cancel after 3 days: premium 2 lapses at B1, nominal deadline Jan 20.
-LATE_RUN = local(1, 25, 9)
-DELAYED_DEADLINE = local(1, 28, 9)  # three class-local days after LATE_RUN
+# Late, but period 2 [Jan 17, Jan 24) is still running: an ordinary late assessment.
+LATE_RUN = local(1, 19, 9)
+DELAYED_DEADLINE = local(1, 22, 9)  # three class-local days after LATE_RUN
 
 
 def _cancel_world(world, funds):
@@ -740,16 +742,16 @@ def test_FEAT_STOR_007__late_run_with_funds_collects_once_and_keeps_coverage(wor
 
     result = w.renew(LATE_RUN)
     assert not result.terminated_for_nonpayment
-    assert result.cycles_scheduled == [2, 3]
-    assert len(result.premiums_autopaid) == 2
+    assert result.cycles_scheduled == [2]
+    assert len(result.premiums_autopaid) == 1
     assert w.expired_events() == []
-    assert _payments(w) == 3  # purchase + periods 2 and 3
+    assert _payments(w) == 2  # purchase + period 2
     for t in (LATE_RUN, LATE_RUN + timedelta(days=3)):
         assert w.usable(t), t
 
     again = w.renew(LATE_RUN)
     assert not again.wrote_anything
-    assert _payments(w) == 3
+    assert _payments(w) == 2
 
 
 def test_FEAT_STOR_007__delayed_assessment_gets_the_full_cancellation_period(world):
@@ -771,13 +773,12 @@ def test_FEAT_STOR_007__delayed_assessment_gets_the_full_cancellation_period(wor
 def test_FEAT_STOR_007__delayed_assessment_paid_within_the_period_is_not_expired(world):
     w = _cancel_world(world, PREMIUM)
     w.renew(LATE_RUN)
-    w.fund(local(1, 26), PREMIUM * 2)
-    w.pay(local(1, 26, 9))
-    w.pay(local(1, 26, 10))
+    w.fund(local(1, 20), PREMIUM)
+    w.pay(local(1, 20, 9))
 
-    assert not w.renew(local(1, 30)).terminated_for_nonpayment
+    assert not w.renew(local(1, 23)).terminated_for_nonpayment
     assert w.expired_events() == []
-    assert w.usable(local(1, 26, 11))
+    assert w.usable(local(1, 20, 11))
 
 
 def test_FEAT_STOR_007__on_time_unpaid_premium_expires_at_the_nominal_deadline(world):
@@ -799,14 +800,12 @@ def test_FEAT_STOR_007__on_time_paid_premium_stays_covered(world):
     assert _payments(w) == 2
 
 
-def test_FEAT_STOR_007__three_missed_periods_are_each_collected_once(world):
+def test_FEAT_STOR_007__three_missed_periods_are_recorded_and_not_collected(world):
     w = _cancel_world(world, PREMIUM * 10)
 
     result = w.renew(local(2, 1))
     assert result.cycles_scheduled == [2, 3, 4]
-    assert len(result.premiums_autopaid) == 3
-    w.renew(local(2, 1))
-    assert _payments(w) == 4
+    assert result.premiums_assessed == [] and _payments(w) == 1
     assert w.expired_events() == []
     assert w.usable(local(2, 1))
 
@@ -828,7 +827,7 @@ def _evaluate(w, at, cycle_number=2):
     (local(1, 17), local(1, 20)),
     (local(1, 19), local(1, 22)),
     (local(1, 20), local(1, 23)),
-    (local(1, 25), local(1, 28)),
+    (local(1, 23), local(1, 26)),
 ])
 def test_FEAT_STOR_007__deadline_counts_from_the_later_of_due_and_assessment(world, billed, deadline):
     w = _cancel_world(world, PREMIUM)  # premium 2 is due Jan 17 00:00
@@ -853,7 +852,7 @@ def test_FEAT_STOR_007__due_but_not_yet_assessed_is_not_delinquent(world):
 
     w.renew(LATE_RUN)
     # As of an instant between the due date and the late assessment.
-    for at in (local(1, 18), local(1, 24)):
+    for at in (local(1, 18), local(1, 19, 8)):
         assert are_premiums_current(w.class_id, w.entitlement_id, reference_time_utc=at)
         assert evaluate_insurance_usability(
             w.class_id, w.entitlement_id, reference_time_utc=at).reason != "PREMIUM_UNPAID"
@@ -883,12 +882,12 @@ def test_FEAT_STOR_007__paid_premium_is_paid_only_from_the_payment_on(world):
 
 
 # --------------------------------------------------------------------------- #
-# Several missed runs: present behaviour, pinned (no ruling yet)               #
+# Missed periods are recorded, never billed by the job (FEAT-STOR-007 §V.B)    #
 # --------------------------------------------------------------------------- #
 
 
 @pytest.mark.parametrize("mode", ["ACCUMULATE", "CANCEL_AFTER_X_DAYS"])
-def test_FEAT_STOR_007__missed_periods_without_funds_are_all_assessed(world, mode):
+def test_FEAT_STOR_007__missed_periods_are_never_billed_by_the_job(world, mode):
     extra = {"cancel_after_days": 3} if mode == "CANCEL_AFTER_X_DAYS" else {}
     w = world(nonpayment_mode=mode, **extra)
     w.fund(PURCHASE - timedelta(hours=1))
@@ -899,9 +898,8 @@ def test_FEAT_STOR_007__missed_periods_without_funds_are_all_assessed(world, mod
 
     result = w.renew(local(2, 1))
     assert result.cycles_scheduled == [2, 3, 4]
-    assert len(result.premiums_left_outstanding) == 3
-    assert not result.terminated_for_nonpayment
+    assert result.premiums_assessed == []
 
     later = w.renew(local(2, 4))
-    assert later.terminated_for_nonpayment is (mode == "CANCEL_AFTER_X_DAYS")
-    assert all(w.premium_state(n).is_outstanding for n in (2, 3, 4))
+    assert not later.terminated_for_nonpayment  # never assessed, never delinquent
+    assert all(w.premium_state(n) is None for n in (2, 3, 4))

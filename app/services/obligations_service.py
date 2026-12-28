@@ -1035,6 +1035,41 @@ def list_missed_cycles(
     )
 
 
+def list_unassessed_cycles(class_id: str, internal_refs) -> list[BillCycle]:
+    """Recorded periods of the given lineages that carry no assessment at all.
+
+    Terminal cycles, and periods beginning at or after their lineage's
+    termination instant, are never effective and are left out. One query.
+    """
+    refs = list(internal_refs)
+    if not refs:
+        return []
+    assessed = db.session.query(ObligationAssessment.id).filter(
+        ObligationAssessment.class_id == BillCycle.class_id,
+        ObligationAssessment.bill_cycle_id == BillCycle.id,
+        ObligationAssessment.event_type == "ASSESSMENT",
+    ).exists()
+    terminal = db.aliased(BillCycle)
+    terminated = db.session.query(terminal.id).filter(
+        terminal.class_id == BillCycle.class_id,
+        terminal.internal_ref == BillCycle.internal_ref,
+        terminal.next_assessment_at.is_(None),
+        terminal.cycle_boundary_at <= BillCycle.cycle_boundary_at,
+    ).exists()
+    return (
+        db.session.query(BillCycle)
+        .filter(
+            BillCycle.class_id == class_id,
+            BillCycle.internal_ref.in_(refs),
+            BillCycle.next_assessment_at.isnot(None),
+            ~assessed,
+            ~terminated,
+        )
+        .order_by(BillCycle.cycle_boundary_at, BillCycle.internal_ref)
+        .all()
+    )
+
+
 def list_cycles_with_first_assessment(
     class_id: str,
     internal_refs,
@@ -1050,10 +1085,10 @@ def list_cycles_with_first_assessment(
     refs = list(internal_refs)
     if not refs:
         return []
-    in_scope = (BillCycle.class_id == class_id, BillCycle.internal_ref.in_(refs))
+    in_refs = BillCycle.internal_ref.in_(refs)
     previous_end = (
         db.session.query(db.func.max(BillCycle.next_assessment_at))
-        .filter(*in_scope, BillCycle.next_assessment_at <= window_start)
+        .filter(BillCycle.class_id == class_id, in_refs, BillCycle.next_assessment_at <= window_start)
         .scalar_subquery()
     )
     first = (
@@ -1073,7 +1108,8 @@ def list_cycles_with_first_assessment(
         db.session.query(BillCycle, first.c.assessed_at)
         .outerjoin(first, first.c.cycle_id == BillCycle.id)
         .filter(
-            *in_scope,
+            BillCycle.class_id == class_id,
+            in_refs,
             BillCycle.cycle_boundary_at < window_end,
             db.or_(
                 BillCycle.next_assessment_at > window_start,

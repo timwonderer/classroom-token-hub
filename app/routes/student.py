@@ -2131,7 +2131,7 @@ def _coverage_change(class_id, grant, definition, renews_on, last_covered_day):
     (SPEC-ECON-003 §4.4.2): ``moving`` (the teacher's edit takes over at the
     boundary), ``ending`` (the plan was withdrawn and will not renew),
     ``continued`` (already moved: a new entitlement starts at the boundary) or
-    ``withdrawn`` (renewal stopped while the plan is off sale).
+    ``withdrawn`` (renewal stopped for a retired plan).
     """
     from app.feats.insurance_coverage_renewal_feat import continuation_correlation_id
     from app.models import EntitlementEvent
@@ -2152,13 +2152,14 @@ def _coverage_change(class_id, grant, definition, renews_on, last_covered_day):
             on=insurance_coverage.class_local_date(class_id, follow_on.timestamp),
         )
     successor = insurance_defs.get_latest_successor(definition.policy_uuid, class_id=class_id)
-    successor_on_sale = successor is not None and successor.availability_state == insurance_defs.IN_USE
-    withdrawn = definition.availability_state != insurance_defs.IN_USE and not successor_on_sale
+    # Only retirement withdraws; a hidden version still renews and continues.
+    successor_available = successor is not None and successor.availability_state != insurance_defs.RETIRED
+    withdrawn = definition.availability_state == insurance_defs.RETIRED and not successor_available
     if last_covered_day:
         # Renewal stopped. The job stops it only for a withdrawn plan; with a
-        # version on sale to move to, the student cancelled (FEAT-OBL-005).
+        # version to move to, the student cancelled (FEAT-OBL-005).
         return SimpleNamespace(kind="withdrawn") if withdrawn else None
-    if successor_on_sale:
+    if successor_available:
         from app.services import obligations_service
 
         cycle = obligations_service.get_latest_bill_cycle(

@@ -25,8 +25,9 @@ from types import SimpleNamespace
 
 from app.extensions import db
 from app.models import BillCycle, EntitlementEvent
-from app.services import obligations_service
+from app.services import insurance_definition_service, obligations_service
 from app.services.policy_reference_service import (
+    CANCEL_AFTER_X_DAYS,
     INSURANCE_MONTHLY_OVERFLOW,
     insurance_cadence,
 )
@@ -185,6 +186,17 @@ def get_terminal_event(class_id: str, entitlement_id: str) -> EntitlementEvent |
     )
 
 
+def _missed_grace_days(class_id: str, grant: EntitlementEvent | None) -> int | None:
+    """Days a premium billed after its period ended does not gate (CANCEL versions only)."""
+    policy_uuid = (grant.payload or {}).get("policy_uuid") if grant is not None else None
+    version = policy_uuid and insurance_definition_service.get_insurance_definition(
+        policy_uuid, class_id=class_id
+    )
+    if not version or version.nonpayment_mode != CANCEL_AFTER_X_DAYS:
+        return None
+    return version.cancel_after_days
+
+
 @dataclass(frozen=True)
 class InsuranceUsability:
     """Why an insurance entitlement is or is not usable at a reference time."""
@@ -240,7 +252,8 @@ def evaluate_insurance_usability(
         return InsuranceUsability(usable=False, reason="NO_COVERAGE_PERIOD")
 
     if not obligations_service.are_required_obligations_satisfied(
-        class_id, premium_lineage_ref(entitlement_id), reference_time_utc=reference
+        class_id, premium_lineage_ref(entitlement_id), reference_time_utc=reference,
+        missed_grace_days=_missed_grace_days(class_id, grant),
     ):
         return InsuranceUsability(usable=False, reason="PREMIUM_UNPAID", period=period)
     return InsuranceUsability(usable=True, period=period)
@@ -273,4 +286,5 @@ def are_premiums_current(
         class_id,
         premium_lineage_ref(entitlement_id),
         reference_time_utc=reference_time_utc,
+        missed_grace_days=_missed_grace_days(class_id, get_insurance_grant(class_id, entitlement_id)),
     )
