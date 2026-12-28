@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-POL-001A | 2.7 | 2026-12-23 | 2.6 | Constitutional Appendix |
+| DOM-POL-001A | 2.8 | 2026-12-28 | 2.7 | Constitutional Appendix |
 
 ## I. Purpose
 
@@ -158,7 +158,7 @@ A recurring policy family carries the terms that schedule its obligations. Each 
 
 **Bill preview.** `bill_preview_days` is the interval before a period's coverage boundary at which the obligation for that period is assessed and becomes payable (`DOM-OBL-001` §V.7). It permits early satisfaction; it does not move the due boundary, grace, late-fee, or coverage semantics.
 
-- Rent: `bill_preview_days` MAY be `0` (the rent is assessed at its due boundary, as before). `bill_preview_enabled = false` is equivalent to `0`.
+- Rent: for a rent policy recorded from version 2.8 of this appendix on, `bill_preview_days` is required and MUST satisfy `0 < preview < minimum_period_duration(cadence)`, the same rule as insurance; its default is half of `minimum_period_duration(cadence)` in whole days, rounded down, at least 1. A one-day cadence admits no such value and records `0`. A rent policy recorded earlier with preview off is read as `0` until the class records a new one.
 - Insurance: `bill_preview_days` is required and MUST satisfy `0 < preview < minimum_period_duration(charge_frequency)` (`SPEC-TIME-001` §IX.12–13). A zero preview would recreate a coverage gap at every boundary.
 
 **Insurance cadence.** `charge_frequency` is the canonical cadence of an insurance definition: `WEEKLY` or `MONTHLY`, resolved as anchored recurrence from the class-local calendar date of purchase (`SPEC-TIME-001` §IX.12). Monthly recurrence rolls forward when the anchor day does not exist in a month; it never clamps backward.
@@ -282,6 +282,8 @@ and display `name`. Class deletion cascades groups. Policies reference it throug
 class-scoped composite foreign key. This is group identity, not policy versioning.
 
 ## VIII. Amendment
+
+**2.8 (2026-12-28)**, owner ruling 2026-12-28: rent bill preview is always on (§V.E).
 
 **2.7 (2026-12-23)** adds §V.G, the `job_postings` family (owner rulings 2026-12-23; `DOM-JOB-001`).
 

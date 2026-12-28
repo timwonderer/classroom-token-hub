@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| DOM-CLASS-003 | 2.8 | 2026-12-23 | 2.7 | Constitutional |
+| DOM-CLASS-003 | 2.9 | 2026-12-28 | 2.8 | Constitutional |
 
 ## I. Purpose
 
@@ -219,7 +219,7 @@ Economics governance MUST NOT encode:
 
 Each owning domain states its boundary:
 - **Payroll** — the class's next payroll date (below).
-- **Rent** — the first rent period not yet issued. A rent policy binds when a period is issued (`DOM-OBL-001` §V.7), so every period already issued keeps the `policy_uuid` it froze and a change saved mid-period governs the next period. `rent_settings.rent_effective_at` records the start of that period.
+- **Rent** — the due boundary of the rent period after the first one not yet issued. A rent policy binds when a period is issued (`DOM-OBL-001` §V.7), to the row in force at that period's due boundary, so every period already issued keeps the `policy_uuid` it froze. For a change to the terms of an active rent, the teacher chooses the intent: *immediate* governs from the first period not yet issued (the next charge date); *next boundary* governs from the period after it. `rent_settings.rent_effective_at` records the instant chosen. Before rent is active there is no charge to defer, and a change is effective when recorded.
 - **Economic Engine** — no operational boundary is defined; a change governs from the `effective_at` it is saved with, immediate unless a later instant is given. Which version is in force is answered by one resolver only, the version with the greatest `effective_at` at or before the instant (owner ruling 2026-09-30). A `class_features` row records whether a feature is on; it is not a second answer to which engine version governs.
 - **Jobs allowance** — the start of the next allowance period (`DOM-JOB-001` §VII.2). Recording and applying are separate. The setting is recorded as an Economic Engine version, which is in force for the class from its `effective_at` like any other. Jobs applies the allowance and the CWI that were in force at the later of the period's start and the instant the class first chose an allowance. A later save, and any CWI change, therefore reaches students at the next period and is shown with that date (§X). The first choice applies at once. The maximum contracts held gates only new acceptances and applies to the next attempt.
 - **Job postings** — a repeating posting's next cycle; a one-time posting has no later boundary (`DOM-JOB-001` §VII.1). A contract already accepted keeps the `policy_uuid` it froze.
@@ -267,7 +267,7 @@ Examples:
 
 Changing the class's economy mode MUST NOT cancel, supersede or otherwise revoke a scheduled rebalance, and nothing may revoke one implicitly: the scheduled change is already a row of its owning table, and it is changed, like any other row, by recording another. Owner ruling 2026-09-30: "Scheduling the rebalance was an explicit teacher action. Changing mode should not implicitly revoke a separately requested future action. If we want cancellation, that should itself be explicit."
 
-The teacher does not choose when a rebalanced change takes effect; its owning domain does (§VII). A rent change takes effect from the first rent period not yet billed, and there is no "apply immediately" for rent (owner ruling 2026-09-30: a billed period keeps its frozen terms either way, so offering both options was misleading).
+The teacher does not choose when a rebalanced change takes effect; its owning domain does (§VII). A *rebalanced* rent change takes effect from the first rent period not yet billed; the rebalance tool offers no choice (owner ruling 2026-09-30). The choice in §VII belongs to the rent settings form (owner ruling 2026-12-28).
 
 ---
 
@@ -398,6 +398,8 @@ claims, entitlements and historical prices are unaffected.
 ### Revision History
 
 > [!IMPORTANT]
+> **v2.9 (2026-12-28), owner ruling 2026-12-28.** §VII: a teacher changing the terms of an active rent chooses whether they start at the next charge date or the one after; a period binds the row in force at its due boundary. §IX: the 2026-09-30 ruling of no choice now applies to the rebalance tool only.
+>
 > **v2.8 (2026-12-23), owner rulings 2026-12-23.** §V and §VII name job postings and the Jobs allowance and state the boundary from which each applies, distinguishing the instant a setting is recorded from the instant it applies. No existing family's boundary changes.
 >
 > **v2.6 (2026-10-14), review correction.** v2.5's §IX example named the wrong field (`protection_enabled`, which exists only on the derived `BankingDirective` read projection) and overstated the rebalance's reach: only the flat `economic_engine.flat_overdraft_fee` is rebalance-selectable. `economic_engine.overdraft_protection_enabled` and `progressive_overdraft_fee` are changed only through the Economic Engine evolution command directly, not through the rebalance. §IX corrected accordingly.
