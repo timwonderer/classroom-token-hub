@@ -142,13 +142,13 @@ def classes_with_payroll_settings() -> list[str]:
 
 
 def pay_rate_per_minute(setting: PayrollSettings | None) -> Decimal:
-    if setting is not None and setting.pay_rate:
+    if setting is not None and setting.pay_rate is not None:
         return Decimal(str(setting.pay_rate))
     return DEFAULT_PAY_RATE_PER_MINUTE
 
 
 def pay_rate_per_second(setting: PayrollSettings | None) -> Decimal:
-    if setting is not None and setting.pay_rate:
+    if setting is not None and setting.pay_rate is not None:
         return Decimal(str(setting.pay_rate)) / Decimal('60')
     return DEFAULT_PAY_RATE_PER_SECOND
 

@@ -5333,6 +5333,11 @@ def rent_settings():
     settings = get_rent_settings(class_id)
 
     if request.method == 'POST':
+        rent_amount = _entered_amount(request.form.get('rent_amount'))
+        if rent_amount is None:
+            flash('Enter the rent amount as a number, 0 or more. Nothing was saved.', 'error')
+            return redirect(url_for('admin.rent_settings'))
+
         payload_hash = hashlib.sha256(
             json.dumps(
                 {
@@ -5362,7 +5367,7 @@ def rent_settings():
             first_due_date_str = request.form.get('first_rent_due_date')
 
             payload = {
-                'rent_amount': _quantize_currency(request.form.get('rent_amount', '50.0')),
+                'rent_amount': rent_amount,
                 'frequency_type': frequency_type,
                 'custom_frequency_value': (
                     int(request.form.get('custom_frequency_value', 1))
@@ -5492,7 +5497,7 @@ def rent_settings():
         pay_per_minute = Decimal(str(payroll_settings.pay_rate))
         estimated_monthly_payroll = pay_per_minute * 60 * 6 * 20  # 6 hours/day * 20 days
 
-        if rent_per_month > estimated_monthly_payroll * Decimal('0.8'):  # If rent is more than 80% of payroll
+        if estimated_monthly_payroll > 0 and rent_per_month > estimated_monthly_payroll * Decimal('0.8'):  # If rent is more than 80% of payroll
             payroll_warning = f"Rent (${rent_per_month:.2f}/month) exceeds recommended 80% of estimated monthly payroll (${estimated_monthly_payroll:.2f}). Students may struggle to afford rent."
 
     # The products this rent policy hands out when a student pays. Read from
@@ -6726,7 +6731,7 @@ def apply_economy_rebalance():
         expected_weekly_hours=_resolve_expected_weekly_hours(payroll_settings),
     )
     if analysis.cwi is None:
-        flash("Configure expected weekly hours on the Economic Engine page before running a rebalance.", "warning")
+        flash("Rebalancing needs a CWI above zero: set a pay rate and expected weekly hours first.", "warning")
         return redirect(url_for('admin.economic_engine'))
     preview_items = _build_rebalance_preview(
         g.canonical_context,
@@ -6988,6 +6993,7 @@ def economic_engine():
         fine_count=len(fines),
         banking_settings=economic_engine,
         banking_summary=summarize_banking(economic_engine),
+        cwi_is_zero=bool(payroll_settings) and payroll_settings.pay_rate == 0,
         analysis=analysis,
         warnings_by_level=warnings_by_level,
         warnings_by_feature=warnings_by_feature,
@@ -7735,6 +7741,7 @@ def payroll():
     # template-level "%.2f"|format() calls on raw pay_rate values)
     current_setting_display = build_payroll_settings_display(current_setting)
     payroll_form = build_payroll_settings_form(form_setting)
+    cwi_is_zero = any(s is not None and s.pay_rate == 0 for s in (current_setting, form_setting))
     pending_setting_views = [
         {
             'display_rate_with_unit': build_payroll_settings_display(pending)['display_rate_with_unit'],
@@ -7824,6 +7831,7 @@ def payroll():
         pending_settings=pending_setting_views,
         next_change_effective=next_change_effective_utc,  # Pass UTC timestamp
         payroll_form=payroll_form,
+        cwi_is_zero=cwi_is_zero,
         show_setup_banner=show_setup_banner,
         can_run_payroll=can_run_payroll,
         # DOM-PROD-001 §XV.6: composed by the view model from the owning domains.
@@ -7844,6 +7852,23 @@ def payroll():
         feature_options=feature_options,
         selected_feature_scope=selected_scope,
     )
+
+
+def _entered_amount(raw):
+    """A typed money amount in cents, or None when it is not one.
+
+    ``_quantize_currency`` reads anything unparseable as 0.00, which would turn a
+    blank field into an explicit zero; a save must tell the two apart.
+    """
+    try:
+        value = Decimal((raw or '').strip())
+        if not value.is_finite() or value < 0:
+            return None
+        cents = value.quantize(Decimal('0.01'))
+    except InvalidOperation:
+        return None
+    # An amount below half a cent is not a typed zero either.
+    return None if value and not cents else cents
 
 
 @admin_bp.route('/payroll/settings', methods=['POST'])
@@ -7869,7 +7894,10 @@ def payroll_settings():
         # Parse form data based on mode
         if settings_mode == 'simple':
             # Simple mode fields
-            pay_rate_per_hour = _quantize_currency(request.form.get('simple_pay_rate', '15.0'))
+            pay_rate_per_hour = _entered_amount(request.form.get('simple_pay_rate'))
+            if pay_rate_per_hour is None:
+                flash('Enter the pay rate as a number, 0 or more. Nothing was saved.', 'error')
+                return redirect(url_for('admin.payroll'))
             pay_rate_per_minute = pay_rate_per_hour / Decimal('60')  # Convert to per-minute for storage
 
             frequency = request.form.get('simple_frequency', 'biweekly')
@@ -7915,7 +7943,10 @@ def payroll_settings():
             }
 
         else:  # Advanced mode
-            pay_amount = _quantize_currency(request.form.get('adv_pay_amount', '0.25'))
+            pay_amount = _entered_amount(request.form.get('adv_pay_amount'))
+            if pay_amount is None:
+                flash('Enter the pay amount as a number, 0 or more. Nothing was saved.', 'error')
+                return redirect(url_for('admin.payroll'))
             time_unit = request.form.get('adv_time_unit', 'minutes')
 
             # Convert to per-minute for storage. Shares one table with the
@@ -10363,6 +10394,13 @@ def api_economy_validate(feature):
         checker = EconomyBalanceChecker(user_id, class_id=getattr(payroll_settings, "class_id", None))
         # Use expected_weekly_hours from payroll_settings, not from request
         cwi_calc = checker.calculate_cwi(payroll_settings)
+        if cwi_calc is None and payroll_settings.pay_rate == 0:
+            return jsonify({
+                'status': 'warning',
+                'message': 'Pricing guidance unavailable: your current payroll rate results in a CWI of zero.',
+                'is_valid': True,
+                'warnings': [],
+            })
         if cwi_calc is None:
             # `calculate_cwi` returns None when expected weekly hours are
             # configured on neither the parameter nor the EconomicEngine, and its

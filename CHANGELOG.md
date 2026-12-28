@@ -8,6 +8,15 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: fixed -->
+
+  **A pay rate of zero is shown as zero.** Teachers may set the pay rate to 0;
+  students then see $0.00 per minute, rent, store and insurance can still be
+  turned on, and the teacher is told that pricing guidance is unavailable
+  instead of being shown recommendations. Saving payroll or rent settings with
+  a blank, non-numeric or negative amount is now refused, and nothing is saved.
+
 ### Added
 - <!-- notes: new -->
 

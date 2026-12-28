@@ -274,17 +274,24 @@
             </ul>
           </div>
           {% elif payroll_settings %}
+          {% if cwi_is_zero %}
+          {% call cards.alert_card('warning', 'Pricing guidance unavailable', icon='info', heading_tag='h2', body_class='mb-3') %}
+          <p class="mb-2">Your current payroll rate results in a CWI of zero. CWI-based pricing guidance will be unavailable with this setting. You can still configure prices and issue manual payments.</p>
+          <p class="mb-0">Payroll settings can still be saved.</p>
+        {% endcall %}
+          {% else %}
           {% call cards.alert_card('warning', 'Expected weekly hours not set', icon='schedule', body_class='mb-3') %}
             <p class="mb-0">CWI is undefined until you set an expected weekly hours value below.
             Pricing recommendations are disabled until CWI is configured; features
             like rent, insurance, and store will still work.</p>
           {% endcall %}
+          {% endif %}
           <div class="p-3 bg-light rounded cwi-hours-panel">
             <div class="text-muted small">Expected Hours/Week</div>
             <form method="post" action="{{ url_for('admin.update_expected_weekly_hours') }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <div class="input-group">
-                <label class="visually-hidden" for="expected-weekly-hours-empty">Expected weekly hours</label><input id="expected-weekly-hours-empty" type="number" step="0.01" min="0.25" max="80" name="expected_weekly_hours" class="form-control" placeholder="e.g. 5.0">
+                <label class="visually-hidden" for="expected-weekly-hours-empty">Expected weekly hours</label><input id="expected-weekly-hours-empty" type="number" step="0.01" min="0.25" max="80" name="expected_weekly_hours" class="form-control" placeholder="e.g. 5.0" value="{{ expected_hours or '' }}">
                 <button class="btn btn-primary" type="submit">Save</button>
               </div>
             </form>
@@ -306,10 +313,10 @@
             </h2>
             {% if analysis and actionable_warning_count == 0 and banking_summary.level == 'success' %}
             <span class="badge bg-success">Balanced</span>
-            {% elif analysis %}
+            {% elif analysis and not cwi_is_zero %}
             <span class="badge bg-warning text-dark">Needs attention</span>
             {% else %}
-            <span class="badge bg-secondary">Awaiting payroll setup</span>
+            <span class="badge bg-secondary">{% if cwi_is_zero %}Guidance unavailable{% else %}Awaiting payroll setup{% endif %}</span>
             {% endif %}
           </div>
           <p class="text-muted mb-3">The Economic Balance feature identifies possible pricing issues in your class economy and categorizes them by severity. This feature uses your CWI and Economic Policy for its analysis.</p>
@@ -407,7 +414,7 @@
             <a class="btn btn-outline-primary btn-sm" href="{{ store_link }}">Update store</a>
           </div>
           {% else %}
-          <p class="mb-0">Configure payroll to unlock tailored recommendations.</p>
+          <p class="mb-0">{% if cwi_is_zero %}Recommendations are unavailable while the CWI is zero.{% else %}Configure payroll to unlock tailored recommendations.{% endif %}</p>
           {% endif %}
         </div>
       </div>

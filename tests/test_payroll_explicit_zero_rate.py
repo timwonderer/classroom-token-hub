@@ -1,0 +1,179 @@
+"""An explicit zero pay rate is lawful and shown as zero; a blank amount is not zero.
+
+DOM-PROD-001 §XVI (what is shown and what is paid cannot diverge) and the owner
+ruling of 2026-12-27: nothing substitutes a positive rate for a stored zero,
+CWI guidance is absent rather than invented, and nothing else is locked.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+
+from app.services.payroll.settings import current_payroll_setting, payroll_setting_history
+from tests.helpers import temporal
+from tests.helpers.canonical_classroom import login_student
+from tests.helpers.class_domain import (
+    enable_class_feature,
+    update_expected_weekly_hours,
+    update_payroll_settings,
+    update_rent_settings,
+)
+from tests.helpers.classroom_initializer import initialize_as_teacher
+
+WARNING = "Pricing guidance unavailable"
+
+
+def _flashes(client):
+    with client.session_transaction() as sess:
+        return sess.pop("_flashes", [])
+
+
+def _teacher(client, app, *, with_payroll_settings=False):
+    classroom = initialize_as_teacher(
+        "chemistry_p1", client, app, with_payroll_settings=with_payroll_settings
+    )
+    enable_class_feature(class_id=classroom.class_id, feature="payroll")
+    return classroom
+
+
+def _save_rate(client, classroom, amount, mode="simple"):
+    day = temporal.class_date_of(temporal.now(), classroom.class_id).isoformat()
+    if mode == "simple":
+        data = {"simple_pay_rate": amount, "simple_frequency": "weekly", "simple_first_pay_date": day}
+    else:
+        data = {"adv_pay_amount": amount, "adv_time_unit": "minutes",
+                "adv_pay_schedule": "weekly", "adv_first_pay_date": day}
+    return update_payroll_settings(client, settings_mode=mode, **data)
+
+
+@pytest.mark.parametrize("mode", ["simple", "advanced"])
+@pytest.mark.parametrize("amount", ["", "abc", "-5", "NaN", "1e40", "0.001"])
+def test_DOM_PROD_001__unreadable_pay_amount_is_refused(client, app, mode, amount):
+    classroom = _teacher(client, app)
+    _save_rate(client, classroom, amount, mode)
+    flashes = _flashes(client)
+    assert payroll_setting_history(classroom.class_id) == []
+    assert any(c == "error" and "pay" in m.lower() for c, m in flashes), flashes
+
+
+@pytest.mark.parametrize("amount", ["0", "0.00"])
+def test_DOM_PROD_001__typed_zero_is_saved_and_warned(client, app, amount):
+    classroom = _teacher(client, app)
+    _save_rate(client, classroom, amount)
+    assert any(c == "success" for c, _ in _flashes(client))
+    assert current_payroll_setting(classroom.class_id).pay_rate == Decimal("0")
+    page = client.get("/admin/payroll").get_data(as_text=True)
+    assert WARNING in page
+    assert "Payroll settings can still be saved." in page
+
+
+def test_control__positive_rate_has_no_warning(client, app):
+    classroom = _teacher(client, app)
+    _save_rate(client, classroom, "15.00")
+    assert current_payroll_setting(classroom.class_id).pay_rate == Decimal("0.25")
+    assert WARNING not in client.get("/admin/payroll").get_data(as_text=True)
+
+
+def test_DOM_PROD_001__student_sees_the_stored_zero(client, app):
+    classroom = _teacher(client, app)
+    _save_rate(client, classroom, "0")
+    student_client = app.test_client()
+    login_student(student_client, classroom.students[0])
+    page = student_client.get("/student/payroll").get_data(as_text=True)
+    assert "$0.00" in page
+    assert "$0.25" not in page
+    assert "$15.00" not in page
+
+
+def _validate_rent(client):
+    return client.post("/admin/api/economy/validate/rent", json={"value": "50", "frequency_type": "monthly"})
+
+
+@pytest.mark.parametrize("feature", ["rent", "store", "insurance"])
+def test_zero_rate_does_not_lock_cwi_features(client, app, feature):
+    classroom = _teacher(client, app)
+    _save_rate(client, classroom, "0")
+    update_expected_weekly_hours(client, expected_weekly_hours="10")
+    response = client.post("/admin/feature-settings/update", json={"feature": feature, "enabled": True})
+    assert response.status_code == 200, response.get_json()
+    assert response.get_json()["status"] == "success"
+
+
+def test_zero_rate_gives_no_recommendation_and_no_error(client, app):
+    classroom = _teacher(client, app)
+    _save_rate(client, classroom, "0")
+    update_expected_weekly_hours(client, expected_weekly_hours="10")
+    response = _validate_rent(client)
+    body = response.get_json()
+    assert response.status_code == 200
+    assert body["is_valid"] is True
+    assert body["warnings"] == []
+    assert not body.get("recommendations")
+    assert "expected weekly hours" not in body["message"].lower()
+    for url in ("/admin/economic-engine", "/admin/rent-settings", "/admin/store",
+                "/admin/banking", "/admin/payroll", "/admin/insurance", "/admin/feature-settings"):
+        assert client.get(url).status_code == 200, url
+    economy = client.get("/admin/economic-engine").get_data(as_text=True)
+    assert WARNING in economy
+    assert "Expected weekly hours not set" not in economy
+
+
+def test_zero_rate_resolvers_offer_no_amounts(client, app):
+    from app.services.economic_engine import resolve_insurance, resolve_overdraft_fine, resolve_savings, TRANSACTION
+
+    classroom = _teacher(client, app)
+    _save_rate(client, classroom, "0")
+    update_expected_weekly_hours(client, expected_weekly_hours="10")
+    cid = classroom.class_id
+    assert resolve_insurance(class_id=cid, product=TRANSACTION, coverage_period="weekly").period_premium is None
+    assert resolve_overdraft_fine(class_id=cid).flat_fee_lower is None
+    assert resolve_savings(class_id=cid, compound_frequency="never").weekly_savings_target is None
+
+
+def test_control__positive_rate_still_recommends(client, app):
+    classroom = _teacher(client, app)
+    _save_rate(client, classroom, "15.00")
+    update_expected_weekly_hours(client, expected_weekly_hours="10")
+    body = _validate_rent(client).get_json()
+    assert body["recommendations"]
+
+
+def test_control__no_payroll_setting_keeps_cwi_features_locked(client, app):
+    _teacher(client, app)
+    update_expected_weekly_hours(client, expected_weekly_hours="10")
+    response = client.post("/admin/feature-settings/update", json={"feature": "rent", "enabled": True})
+    assert response.status_code == 400
+
+
+def _save_rent(client, classroom, amount):
+    return update_rent_settings(
+        client, rent_amount=amount, frequency_type="monthly", due_day_of_month="1",
+        grace_period_days="0", late_penalty_amount="0", late_penalty_type="once",
+        first_rent_due_date=temporal.class_date_of(temporal.now(), classroom.class_id).isoformat(),
+    )
+
+
+def _rent_amount(class_id):
+    from app.services.class_configuration_query_service import get_rent_settings
+
+    return get_rent_settings(class_id).rent_amount
+
+
+@pytest.mark.parametrize("amount", ["", "abc", "-5"])
+def test_DOM_OBL_001__unreadable_rent_amount_is_refused(client, app, amount):
+    classroom = _teacher(client, app, with_payroll_settings=True)
+    enable_class_feature(class_id=classroom.class_id, feature="rent")
+    _save_rent(client, classroom, amount)
+    flashes = _flashes(client)
+    assert _rent_amount(classroom.class_id) == Decimal("50.00")
+    assert any(c == "error" and "rent amount" in m.lower() for c, m in flashes), flashes
+
+
+@pytest.mark.parametrize("amount", ["0", "42.50"])
+def test_control__readable_rent_amount_is_saved(client, app, amount):
+    classroom = _teacher(client, app, with_payroll_settings=True)
+    enable_class_feature(class_id=classroom.class_id, feature="rent")
+    _save_rent(client, classroom, amount)
+    assert _rent_amount(classroom.class_id) == Decimal(amount)
