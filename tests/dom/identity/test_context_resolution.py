@@ -125,18 +125,19 @@ def test_DOM_IDEN_006__resolve_canonical_context_seat_unclaimed(mock_get, mock_q
 
 @patch("app.services.context_resolver.db.session.query")
 @patch("app.services.context_resolver.db.session.get")
-def test_DOM_IDEN_006__resolve_canonical_context_class_mismatch(mock_get, mock_query, app):
+def test_DOM_IDEN_006__resolve_canonical_context_seat_in_another_class(mock_get, mock_query, app):
+    """The seat is read inside the active class, so one in another class is not found."""
     with app.test_request_context():
         _seed_request_session()
         def fake_get(model, ident):
             if model is User:
                 return User(id=USER_ID, last_active_class_id="some-uuid", last_active_seat_id=2)
-            if model is Seat:
-                return Seat(id=1, user_id=USER_ID, class_id="different-uuid", claimed_at="2023-01-01")
+            if model is Seat:  # an unscoped read would find it
+                return Seat(id=2, user_id=USER_ID, class_id="different-uuid", claimed_at="2023-01-01")
             return None
         mock_get.side_effect = fake_get
-        mock_query.return_value = _SeatQueryStub(Seat(id=1, user_id=USER_ID, class_id="different-uuid", claimed_at="2023-01-01"))
-        with pytest.raises(ContextMismatch, match="last_active_seat_id does not belong to last_active_class_id."):
+        mock_query.return_value = _SeatQueryStub(None)  # the class-scoped read finds nothing
+        with pytest.raises(ContextInvariantViolation, match="Missing or deleted last_active_seat_id"):
             establish_request_context()  # the test stands in for the request boundary
             resolve_canonical_context()
 

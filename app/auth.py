@@ -440,7 +440,10 @@ def get_current_seat(context):
     from app.models import Seat
 
     seat_id = getattr(context, "seat_id", None)  # a context without a class has none
-    return db.session.get(Seat, seat_id) if seat_id is not None else None
+    if seat_id is None:
+        return None
+    # INV-ARC-004 §V.1: class scope is part of the read.
+    return Seat.query.filter_by(id=seat_id, class_id=context.class_id).one_or_none()
 
 
 def get_current_class_id(context):

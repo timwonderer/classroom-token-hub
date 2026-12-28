@@ -281,3 +281,34 @@ def test_DOM_IDEN_006__each_request_resolves_exactly_once(client, app, monkeypat
     login_student(student_client, a.students[0])
     db.session.commit()
     assert resolutions(lambda: student_client.get("/student/dashboard")) == 1
+
+
+def test_INV_ARC_004__current_seat_is_read_inside_the_context_class(client, app):
+    from app.auth import get_current_seat
+    from app.services.context_resolver import CanonicalContext
+
+    a = initialize_as_teacher("chemistry_p1", client, app)
+    b = provision_classroom("ap_csp_p3")
+    db.session.commit()
+    own = CanonicalContext(user_id=a.teacher_user.id, class_id=a.class_id,
+                           seat_id=a.teacher_seat.id, actor_role="teacher")
+    crossed = CanonicalContext(user_id=a.teacher_user.id, class_id=a.class_id,
+                               seat_id=b.teacher_seat.id, actor_role="teacher")
+
+    assert get_current_seat(own).id == a.teacher_seat.id
+    assert get_current_seat(crossed) is None
+
+
+def test_DOM_IDEN_006__seat_pointer_into_another_class_is_refused(client, app):
+    a = initialize_as_teacher("chemistry_p1", client, app)
+    b = provision_classroom("ap_csp_p3")  # the same teacher's other class
+    login_teacher(client, a)  # provisioning made the new class active; return to the first
+    with FEATContext("FEAT-TEST-SETUP", idempotency_key="one-context:foreign-seat"):
+        db.session.get(User, a.teacher_user.id).last_active_seat_id = b.teacher_seat.id
+        db.session.flush()
+    db.session.commit()
+
+    response = client.get("/admin/students")
+
+    assert response.status_code in (302, 401)
+    assert "/admin/students" not in response.headers.get("Location", "")
