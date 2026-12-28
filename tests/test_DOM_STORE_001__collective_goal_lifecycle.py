@@ -31,7 +31,7 @@ from app.services.ledger_balance_query_service import get_available_balance
 from app.services.store import collective_goals
 from app.services.store.collective_goals import goal_reversal_state
 from tests.helpers import temporal
-from tests.helpers.canonical_session import set_canonical_context
+from tests.helpers.canonical_session import set_canonical_context, request_principal
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.dom.identity.helpers import prepared_credential_attempt
@@ -236,7 +236,7 @@ def test_DOM_STORE_001__a_returning_contributor_can_complete_the_goal(client, ap
                               seat_id=other.students[0].seat_id, role="student")
         result = bind_authenticated_student_to_class(
             user_id=elsewhere, join_code=join_code, first_name="Former", last_name="Holder",
-            correlation_id="goal-bind", idempotency_key="goal:bind")
+            correlation_id="goal-bind", idempotency_key="goal:bind", principal=request_principal())
         assert result.success, result.error_message
         db.session.commit()
 
