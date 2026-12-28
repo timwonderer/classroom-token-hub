@@ -104,10 +104,10 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: fixed -->
 
-  **A late insurance renewal no longer ends coverage for a premium that was just billed.**
-  For policies that cancel after unpaid days, a premium first billed after its cancellation
-  deadline had passed now gets the full number of days from when it was billed. If it can be
-  paid automatically, coverage continues. Premiums billed on time are unchanged.
+  **A late insurance bill now comes with the full time to pay it.**
+  For policies that cancel after unpaid days, the days are counted from the due date or from
+  when the premium was billed, whichever is later. A premium that has not been billed yet is
+  never counted as unpaid. Premiums billed by their due date are unchanged.
 
 - <!-- notes: fixed -->
 

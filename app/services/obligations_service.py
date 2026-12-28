@@ -1005,8 +1005,9 @@ def are_required_obligations_satisfied(
 
     Required = every assessment bound to one of the lineage's cycles whose due
     boundary has arrived at the reference time, evaluated against facts recorded
-    at or before that time. Not-yet-due (including advance-assessed) and
-    WITHDRAWN assessments are not required. Product-blind; consumers MUST NOT
+    at or before that time. Not-yet-due (including advance-assessed),
+    not-yet-assessed (recorded after the reference time) and WITHDRAWN
+    assessments are not required. Product-blind; consumers MUST NOT
     reconstruct this from obligation tables.
     """
     reference = canonical_temporal_resolver(
@@ -1033,6 +1034,14 @@ def are_required_obligations_satisfied(
         .all()
     )
     for assessment in assessments:
+        if canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION,
+            canonical_execution_context=_class_ctx(class_id),
+            primitive="later_than",
+            candidate=assessment.timestamp,
+            reference=reference,
+        ).is_later:
+            continue  # not yet assessed then: nothing was payable
         state = get_obligation_state(assessment.correlation_id, as_of=reference)
         if state is None or state.is_withdrawn or state.due_at is None:
             continue

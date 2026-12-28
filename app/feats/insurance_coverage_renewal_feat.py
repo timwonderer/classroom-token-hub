@@ -17,10 +17,10 @@ command, composed inside this one FEAT context:
 One run, per entitlement, as of the canonically resolved reference time:
 
 1. **Nonpayment first** (``CANCEL_AFTER_X_DAYS`` only). The deadline is the
-   coverage boundary at which the earliest outstanding required premium lapsed
-   plus ``cancel_after_days`` class-local calendar days (measured instead from
-   the assessment when a late run first assessed the premium at or after that
-   instant); later assessments do not reset it. Once the deadline is reached
+   coverage boundary at which the earliest outstanding required premium lapsed,
+   or the instant that premium was assessed if later, plus ``cancel_after_days``
+   class-local calendar days; later assessments do not reset it. A premium not
+   yet assessed is never delinquent. Once the deadline is reached
    with that premium still unsatisfied (as of the deadline), the entitlement
    records ``EXPIRED`` with a
    nonpayment cause effective at the deadline and the lineage is terminated
@@ -46,6 +46,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
+from enum import Enum
 from types import SimpleNamespace
 
 from app.extensions import db
@@ -140,13 +141,20 @@ def _lineage_premiums(class_id: str, internal_ref: str) -> list[ObligationAssess
     )
 
 
+class PremiumStatus(Enum):
+    """What one premium was at the evaluation's cutoff."""
+    NOT_ASSESSED = "NOT_ASSESSED"  # CTH had not made it payable yet, due or not
+    UNPAID = "UNPAID"  # assessed, not satisfied
+    PAID = "PAID"
+    WITHDRAWN = "WITHDRAWN"  # never became owed (DOM-OBL-001 §V.8)
+
+
 @dataclass(frozen=True)
 class PremiumEvaluation:
-    """One assessed premium judged against its cancellation deadline at one reference time."""
-    delayed: bool  # first assessed at or after its nominal deadline
-    deadline: datetime  # the deadline that governs: nominal, or measured from a delayed assessment
+    """One premium judged against its cancellation deadline at one reference time."""
+    status: PremiumStatus  # from facts recorded by the deadline or the reference, the earlier
     due: bool  # the coverage boundary it lapses at has arrived
-    unsatisfied: bool  # still owed by the facts recorded at or before ``deadline``
+    deadline: datetime | None  # None while not assessed
     deadline_reached: bool
 
 
@@ -157,54 +165,53 @@ def evaluate_premium(
     cancel_after_days: int,
     reference_time_utc: datetime,
 ) -> PremiumEvaluation | None:
-    """The one evaluation of a ``CANCEL_AFTER_X_DAYS`` premium; None if not assessed.
+    """The one evaluation of a ``CANCEL_AFTER_X_DAYS`` premium; None if no record exists.
 
-    The nominal deadline is the due boundary plus ``cancel_after_days``
-    class-local days, keeping its local time. A premium first assessed only at
-    or after that instant (a late run) could not have been paid by it, so it is
-    a delayed initial assessment and the same period runs from the instant it
-    was actually assessed. Payment is collected by ``_attempt_autopay`` at
-    assessment; this reads its recorded result and never retries it.
+    The deadline is the later of the due boundary and the assessment instant,
+    plus ``cancel_after_days`` class-local days keeping its local time: nothing
+    could be paid before CTH assessed it. An assessment recorded after the
+    reference time did not exist then, so that premium is ``NOT_ASSESSED``.
+    Payment is collected by ``_attempt_autopay`` at assessment; this reads its
+    recorded result and never retries it.
     """
     assessment = obligations_service.get_assessment_for_correlation(correlation_id)
     if assessment is None:
         return None
     due_at = obligations_service.resolve_assessment_due_at(assessment)
+    due = not canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+        candidate=due_at, reference=reference_time_utc,
+    ).is_later
+    if canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+        candidate=assessment.timestamp, reference=reference_time_utc,
+    ).is_later:
+        return PremiumEvaluation(PremiumStatus.NOT_ASSESSED, due, None, False)
 
-    # The due instant moved cancel_after_days class-local calendar days, keeping its local time.
+    assessed_late = canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+        candidate=assessment.timestamp, reference=due_at,
+    ).is_later
     deadline = canonical_temporal_resolver(
         CLASS_LEVEL_EVALUATION,
         canonical_execution_context=_ctx(class_id),
         primitive="shift_calendar_days",
-        timestamp=due_at,
+        timestamp=assessment.timestamp if assessed_late else due_at,
         days=cancel_after_days,
     ).shifted_timestamp_utc
-    delayed = not canonical_temporal_resolver(
+    deadline_reached = not canonical_temporal_resolver(
         SYSTEM_LEVEL_EVALUATION, primitive="later_than",
-        candidate=deadline, reference=assessment.timestamp,
+        candidate=deadline, reference=reference_time_utc,
     ).is_later
-    if delayed:
-        deadline = canonical_temporal_resolver(
-            CLASS_LEVEL_EVALUATION,
-            canonical_execution_context=_ctx(class_id),
-            primitive="shift_calendar_days",
-            timestamp=assessment.timestamp,
-            days=cancel_after_days,
-        ).shifted_timestamp_utc
-    state = obligations_service.get_obligation_state(correlation_id, as_of=deadline)
-    return PremiumEvaluation(
-        delayed=delayed,
-        deadline=deadline,
-        due=not canonical_temporal_resolver(
-            SYSTEM_LEVEL_EVALUATION, primitive="later_than",
-            candidate=due_at, reference=reference_time_utc,
-        ).is_later,
-        unsatisfied=state.is_outstanding,
-        deadline_reached=not canonical_temporal_resolver(
-            SYSTEM_LEVEL_EVALUATION, primitive="later_than",
-            candidate=deadline, reference=reference_time_utc,
-        ).is_later,
+    state = obligations_service.get_obligation_state(
+        correlation_id, as_of=deadline if deadline_reached else reference_time_utc
     )
+    status = (
+        PremiumStatus.WITHDRAWN if state.is_withdrawn
+        else PremiumStatus.PAID if state.is_satisfied
+        else PremiumStatus.UNPAID
+    )
+    return PremiumEvaluation(status, due, deadline, deadline_reached)
 
 
 def find_nonpayment_deadline(
@@ -231,7 +238,7 @@ def find_nonpayment_deadline(
         )
         if not premium.due:
             return None  # later periods are later still
-        if not premium.unsatisfied:
+        if premium.status is not PremiumStatus.UNPAID:
             continue
         return premium.deadline if premium.deadline_reached else None
     return None
