@@ -10308,7 +10308,13 @@ def api_economy_validate(feature):
         data = request.get_json()
 
         value = _quantize_currency(data.get('value', '0'))
-        explicit_class_id = (data.get('class_id') or '').strip() or None
+        # INV-ARC-004 §V.1: owning a class is not enough; only the active one answers.
+        # One refusal for every other value, so this is no class-existence oracle.
+        if _admin_write_has_join_code_conflict(g.canonical_context):
+            return jsonify({
+                'status': 'error',
+                'message': 'Class scope mismatch. Switch class from the navigation to continue.',
+            }), 403
         feature = feature.lower()
         # NOTE (SPEC-ECON-003 migration): insurance validation is retired from this
         # generic endpoint. Insurance recommendations/consequences are owned by the
@@ -10324,7 +10330,7 @@ def api_economy_validate(feature):
         try:
             payroll_settings = _resolve_admin_payroll_settings_for_class_id(
                 g.canonical_context,
-                explicit_class_id,
+                g.canonical_context.class_id,
             )
         except NotFound:
             from app.feats.base import get_correlation_id
