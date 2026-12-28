@@ -1,6 +1,6 @@
-"""Missed insurance billing periods: Obligations reads and waiver.
+"""Missed insurance billing periods: Obligations reads and waiver, permanent retirement.
 
-FEAT-STOR-007, DOM-OBL-001 §V.7/§VIII. chemistry_p1 is weekly
+FEAT-STOR-007, DOM-OBL-001 §V.7/§VIII, DOM-POL-001 §IX. chemistry_p1 is weekly
 insurance bought Sunday Jan 10 2027, 15:00 class time; a period ends at each
 following class-local Sunday midnight.
 """
@@ -13,7 +13,10 @@ import pytest
 from app.extensions import db
 from app.feats.assess_obligation_feat import AssessmentRequest, assess_obligation
 from app.feats.base import FEATContext
-from app.feats.class_configuration import configure_insurance_definition
+from app.feats.class_configuration import (
+    configure_insurance_definition,
+    set_insurance_definition_availability,
+)
 from app.feats.purchase_insurance_feat import execute_purchase_insurance
 from app.feats.satisfy_obligation_feat import (
     MISSED_PREMIUM_DECISION,
@@ -26,13 +29,15 @@ from app.feats.schedule_next_bill_cycle_feat import (
     schedule_next_bill_cycle,
 )
 from app.models import EntitlementEvent
+from app.services import insurance_definition_service as defs
 from app.services import obligations_service as obligations
 from app.services.context_resolver import CanonicalContext
+from app.services.insurance_configuration import InsuranceContractViolation
 from app.services.insurance_coverage_service import premium_lineage_ref
 from tests.helpers import temporal
 from tests.helpers.canonical_classroom import provision_classroom
 from tests.helpers.class_domain import enable_class_feature
-from tests.helpers.classroom_initializer import initialize
+from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 
 TERMS = dict(
@@ -61,6 +66,19 @@ def _policy(classroom, *, supersedes=None, **terms):
     policy_uuid = row.policy_uuid
     db.session.commit()
     return policy_uuid
+
+
+def _availability(classroom, policy_uuid, state):
+    set_insurance_definition_availability(
+        class_id=classroom.class_id, policy_uuid=policy_uuid, availability_state=state,
+        canonical_context=_teacher(classroom), **_ids(),
+    )
+    db.session.commit()
+
+
+def _row(classroom, policy_uuid):
+    db.session.expire_all()
+    return defs.get_insurance_definition(policy_uuid, class_id=classroom.class_id)
 
 
 class Lineage:
@@ -268,3 +286,141 @@ def test_recorded_at_earlier_than_the_command_is_refused(app):
                 correlation_id=w.corr(2), class_id=w.class_id, seat_id=w.seat_id,
                 method="PAYMENT", ledger_transaction_id=1, recorded_at=earlier,
             ), context=None)
+
+
+# --------------------------------------------------------------------------- #
+# Permanent retirement                                                         #
+# --------------------------------------------------------------------------- #
+
+
+def test_retiring_twice_keeps_the_first_instant(app):
+    c = initialize("chemistry_p1", app)
+    uuid_ = _policy(c)
+    first = temporal.class_wall_time(c.class_id, date(2027, 1, 10), 9)
+    for when in (first, temporal.calendar_days_later(first, 5, class_id=c.class_id)):
+        with temporal.pinned_clock(when):
+            _availability(c, uuid_, defs.RETIRED)
+    assert _row(c, uuid_).retired_at == first
+
+
+@pytest.mark.parametrize("state", [defs.HIDDEN, defs.IN_USE])
+def test_a_retired_policy_cannot_change_availability(app, state):
+    c = initialize("chemistry_p1", app)
+    uuid_ = _policy(c)
+    _availability(c, uuid_, defs.RETIRED)
+    with pytest.raises(InsuranceContractViolation, match="retired"):
+        _availability(c, uuid_, state)
+    db.session.rollback()
+    assert _row(c, uuid_).availability_state == defs.RETIRED
+
+
+def test_a_retired_policy_cannot_be_edited(app):
+    c = initialize("chemistry_p1", app)
+    uuid_ = _policy(c)
+    _availability(c, uuid_, defs.RETIRED)
+    with pytest.raises(InsuranceContractViolation, match="retired"):
+        _policy(c, supersedes=uuid_, premium="11.00")
+    db.session.rollback()
+    assert len(defs.list_insurance_definitions(class_id=c.class_id)) == 1
+
+
+@pytest.mark.parametrize("method, path", [
+    ("get", "edit"), ("post", "edit"), ("post", "deactivate"), ("post", "reactivate"),
+])
+def test_routes_refuse_a_retired_policy_with_a_message(client, app, method, path):
+    c = initialize_as_teacher("chemistry_p1", client, app)
+    uuid_ = _policy(c)
+    _availability(c, uuid_, defs.RETIRED)
+    retired_at = _row(c, uuid_).retired_at
+
+    data = {key: str(value) for key, value in TERMS.items()} if method == "post" else None
+    response = getattr(client, method)(f"/admin/insurance/{path}/{uuid_}", data=data)
+
+    assert response.status_code == 302
+    with client.session_transaction() as session:
+        flashed = [message for _, message in session["_flashes"]]
+    assert flashed == [defs.RETIRED_REFUSAL]
+    row = _row(c, uuid_)
+    assert (row.availability_state, row.retired_at) == (defs.RETIRED, retired_at)
+    assert len(defs.list_insurance_definitions(class_id=c.class_id)) == 1
+
+
+def test_an_edit_stamps_both_versions_with_one_instant(app):
+    c = initialize("chemistry_p1", app)
+    first = _policy(c)
+    second = _policy(c, supersedes=first, premium="11.00")
+    assert _row(c, first).retired_at == _row(c, second).created_at
+
+
+# --------------------------------------------------------------------------- #
+# As-of successors, offering and unresolved history                            #
+# --------------------------------------------------------------------------- #
+
+
+def test_successor_as_of_an_instant_ignores_later_edits(app):
+    c = initialize("chemistry_p1", app)
+    monday = temporal.class_wall_time(c.class_id, date(2027, 1, 11), 9)
+    later = [temporal.calendar_days_later(monday, n, class_id=c.class_id) for n in (1, 2)]
+    with temporal.pinned_clock(monday):
+        first = _policy(c)
+    with temporal.pinned_clock(later[1]):
+        second = _policy(c, supersedes=first, premium="11.00")
+
+    def successor(as_of):
+        row = defs.get_latest_successor(first, class_id=c.class_id, as_of=as_of)
+        return row and row.policy_uuid
+
+    assert successor(later[0]) is None
+    assert successor(later[1]) == second
+    assert successor(None) == second
+
+
+def _raw(classroom, *, supersedes=None, state=defs.IN_USE, **stamps):
+    """A row in a shape no command produces today, as older data may hold."""
+    with FEATContext("FEAT-CLASS-003", **_ids()):
+        row = defs.create_insurance_definition(
+            class_id=classroom.class_id, availability_state=state,
+            definition=dict(
+                insurance_type="NON_MONETARY", premium=Decimal("5"), charge_frequency="WEEKLY",
+                claims_per_week_equivalent=Decimal("1"), waiting_period_days=0,
+                bill_preview_days=3, nonpayment_mode="ACCUMULATE",
+                supersedes_policy_uuid=supersedes,
+            ),
+        )
+        for name, value in stamps.items():
+            setattr(row, name, value)
+        policy_uuid = row.policy_uuid
+    db.session.commit()
+    return policy_uuid
+
+
+@pytest.mark.parametrize("shape", ["R1", "R3", "R5"])
+def test_unresolved_history_is_found_from_an_earlier_version(app, shape):
+    c = initialize("chemistry_p1", app)
+    other = provision_classroom("ap_csp_p3")
+    now = temporal.now()
+    stamps = {
+        "R1": dict(state=defs.RETIRED),
+        "R3": dict(retired_at=now),
+        "R5": dict(state=defs.RETIRED, retired_at=temporal.calendar_days_later(now, -1)),
+    }[shape]
+    root = _raw(c)
+    bad = _raw(c, supersedes=root, **stamps)
+
+    assert [r.policy_uuid for r in defs.find_unresolved_versions(root, class_id=c.class_id)] == [bad]
+    assert defs.find_unresolved_versions(root, class_id=other.class_id) == []
+
+
+def test_a_clean_history_is_resolved_and_the_offering_holds_every_branch(app):
+    c = initialize("chemistry_p1", app)
+    other = provision_classroom("ap_csp_p3")
+    root = _policy(c)
+    second = _policy(c, supersedes=root, premium="11.00")
+    third = _raw(c, supersedes=root)  # a second branch from the root
+    unrelated = _policy(c)
+
+    assert defs.find_unresolved_versions(root, class_id=c.class_id) == []
+    offering = defs.list_offering_versions(second, class_id=c.class_id)
+    assert {r.policy_uuid for r in offering} == {root, second, third}
+    assert unrelated not in {r.policy_uuid for r in offering}
+    assert defs.list_offering_versions(second, class_id=other.class_id) == []

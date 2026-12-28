@@ -6088,6 +6088,9 @@ def edit_insurance_policy(policy_uuid):
     row = insurance_defs.get_insurance_definition(policy_uuid, class_id=class_id)
     if row is None:
         abort(404)
+    if row.availability_state == insurance_defs.RETIRED:
+        flash(insurance_defs.RETIRED_REFUSAL, "danger")
+        return redirect(url_for("admin.insurance_management"))
 
     if request.method == "POST":
         submission = _insurance_submission_from_form(request.form)
@@ -6169,6 +6172,9 @@ def reactivate_insurance_policy(policy_uuid):
     """
     class_id = g.canonical_context.class_id
     row = insurance_defs.get_insurance_definition(policy_uuid, class_id=class_id)
+    if row is not None and row.availability_state == insurance_defs.RETIRED:
+        flash(insurance_defs.RETIRED_REFUSAL, "danger")
+        return redirect(url_for('admin.insurance_management'))
     if row is None or row.availability_state != insurance_defs.HIDDEN:
         abort(404)
 

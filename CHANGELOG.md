@@ -104,6 +104,11 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: fixed -->
 
+  **A retired insurance policy stays retired.** It can no longer be edited, hidden or put
+  back on sale, and retiring it again keeps the date it was first retired.
+
+- <!-- notes: fixed -->
+
   **A late insurance bill now comes with the full time to pay it.**
   For policies that cancel after unpaid days, the days are counted from the due date or from
   when the premium was billed, whichever is later. A premium that has not been billed yet is

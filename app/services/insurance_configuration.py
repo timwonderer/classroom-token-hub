@@ -5,8 +5,10 @@ from uuid import uuid4
 from app.extensions import db
 from app.models import InsurancePolicy, InsuranceTierGroup
 from app.services import insurance_definition_service as defs
+from app.services.insurance_definition_service import InsuranceContractViolation
 from app.services.insurance_policy_service import MARKETING_BADGES
 from app.services.policy_reference_service import insurance_recurring_terms_violation
+from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
 
 # Canonical insurance taxonomy (SPEC-ECON-003 §4.5).
 TRANSACTION = "TRANSACTION"
@@ -85,15 +87,6 @@ _ECONOMIC_FIELDS = (
     "claimable_dates_per_week_equivalent",
     "waiting_period_days",
 )
-
-
-class InsuranceContractViolation(Exception):
-    """A submission is not a lawful insurance contract (hard/structural failure).
-
-    Raised BEFORE any delegation to FEAT-POL-001, so an unlawful submission never
-    reaches the definition store. Recommendation-range overrides are NOT
-    violations — only hard bounds and per-type structure are enforced here.
-    """
 
 
 def _coerce_decimal(field: str, value) -> Decimal:
@@ -320,6 +313,8 @@ def submit_insurance_definition(*, class_id, submission, actor_seat_id, availabi
         predecessor = defs.get_insurance_definition(supersedes_policy_uuid, class_id=class_id)
         if predecessor is None:
             raise defs.InsuranceDefinitionNotFound(supersedes_policy_uuid)
+        if predecessor.availability_state == defs.RETIRED:
+            raise InsuranceContractViolation(defs.RETIRED_REFUSAL)
         definition["supersedes_policy_uuid"] = predecessor.policy_uuid
         if predecessor.tier_group_id:
             if definition.get("tier_group_id") not in (None, predecessor.tier_group_id):
@@ -336,8 +331,15 @@ def submit_insurance_definition(*, class_id, submission, actor_seat_id, availabi
             raise InsuranceContractViolation("Grouped tier requires tier_level of 1, 2 or 3")
         group = create_tier_group(class_id, definition["tier_group"])
         definition["tier_group_id"] = group.group_id
+    replaced_at = None
     if predecessor:
-        defs.retire_insurance_definition(policy_uuid=predecessor.policy_uuid, class_id=class_id)
+        # One instant: the old version ends exactly where the new one begins.
+        replaced_at = canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="current_time"
+        ).canonical_now_utc
+        defs.retire_insurance_definition(
+            policy_uuid=predecessor.policy_uuid, class_id=class_id, retired_at=replaced_at)
     _enforce_tier_group_rules(class_id, definition)
     return defs.create_insurance_definition(class_id=class_id, definition=definition,
-        actor_seat_id=actor_seat_id, availability_state=availability_state)
+        actor_seat_id=actor_seat_id, availability_state=availability_state,
+        created_at=replaced_at)
