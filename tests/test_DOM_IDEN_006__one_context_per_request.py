@@ -189,42 +189,50 @@ def test_DOM_IDEN_006__control_run_payroll_on_active_class(client, app):
     assert _payroll_rows(b_id) == before_b
 
 
-def test_DOM_IDEN_006__control_classless_switch_and_sign_out(client, app):
+def test_DOM_IDEN_006__control_class_selection_succeeds(client, app):
     a = initialize_as_teacher("chemistry_p1", client, app)
-    teacher_id, class_id = a.teacher_user_id, a.class_id
 
-    switched = client.post("/admin/current-class", json={"class_id": class_id})
-    assert switched.status_code == 200
+    assert client.post("/admin/current-class", json={"class_id": a.class_id}).status_code == 200
 
+
+def test_DOM_IDEN_006__control_classless_teacher_is_sent_to_onboarding(client, app):
+    a = initialize_as_teacher("chemistry_p1", client, app)
     with FEATContext("FEAT-TEST-SETUP", idempotency_key="one-context:classless"):
-        user = db.session.get(User, teacher_id)
+        user = db.session.get(User, a.teacher_user_id)
         user.last_active_class_id = None
         user.last_active_seat_id = None
         db.session.flush()
     db.session.commit()
+
     assert client.get("/admin/onboarding/status").status_code == 200
     gated = client.get("/admin/payroll")
     assert gated.status_code == 302 and "/admin/onboarding" in gated.headers["Location"]
 
+
+def test_DOM_IDEN_006__control_sign_out_ends_the_session(client, app):
+    initialize_as_teacher("chemistry_p1", client, app)
+
     assert client.post("/admin/logout").status_code == 302
-    after = client.get("/admin/onboarding/status", headers=XHR)
-    assert after.status_code == 401
+    assert client.get("/admin/onboarding/status", headers=XHR).status_code == 401
     assert client.get("/admin/login").status_code == 200
 
 
-def test_DOM_IDEN_006__control_student_and_sysadmin_requests(client, app):
-    _, student = initialize_as_student("chemistry_p1", client, app)
+def test_DOM_IDEN_006__control_student_reaches_own_dashboard_only(client, app):
+    initialize_as_student("chemistry_p1", client, app)
     db.session.commit()
-    assert client.get("/student/dashboard").status_code == 200
 
+    assert client.get("/student/dashboard").status_code == 200
+    assert client.get("/sysadmin/dashboard").status_code == 302
+
+
+def test_DOM_IDEN_006__control_sysadmin_reaches_own_dashboard_only(client, app):
     sysadmin, _ = _create_sysadmin_via_cli("one_context")
     console = flask_app.test_client()
     seed_sysadmin_session(console, user_id=sysadmin.id, username="one_context")
     db.session.commit()
+
     assert console.get("/sysadmin/dashboard").status_code == 200
-    # Neither principal is admitted to the other's surface.
     assert console.get("/admin/payroll").status_code == 302
-    assert client.get("/sysadmin/dashboard").status_code == 302
 
 
 def test_DOM_IDEN_006__request_without_established_context_fails_closed(client, app):
