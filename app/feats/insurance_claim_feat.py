@@ -1851,6 +1851,15 @@ def _resolve_insurance_claim_impl(
                 error_message=f"Insurance claim {claim_id} not found",
             )
 
+        # Lock the GRANTED row submission locks, before status or capacity is read,
+        # so concurrent decisions on this entitlement run one at a time.
+        db.session.query(EntitlementEvent).filter(
+            EntitlementEvent.entitlement_id == claim.entitlement_id,
+            EntitlementEvent.class_id == claim.class_id,
+            EntitlementEvent.event_type == "GRANTED",
+        ).with_for_update().first()
+        db.session.refresh(claim)  # may have been decided while we waited
+
         # Terminal decisions are immutable — fail before any Ledger effect.
         if claim.status != insurance_claim_service.SUBMITTED:
             return InsuranceClaimResolutionResult(
