@@ -3,31 +3,19 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import event
 
 from app.extensions import db
 from app.feats.base import FEATContext
+from app.feats.direct_entitlement_grant_feat import execute_hall_pass_adjustment
 from app.feats.prod import record_attendance_session, record_hall_pass_log
 from app.models import AttendanceReasonCode, HallPassSettings, User
 from app.services.context_resolver import CanonicalContext
-from app.services.entitlement_service import grant_hall_passes
-from app.utils.canonical_temporal_resolver import (
-    CLASS_LEVEL_EVALUATION,
-    SYSTEM_LEVEL_EVALUATION,
-    canonical_temporal_resolver,
-)
 from tests.helpers import temporal
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
-
-
-def _current_utc():
-    return canonical_temporal_resolver(
-        SYSTEM_LEVEL_EVALUATION,
-        primitive="current_time",
-    ).canonical_now_utc
 
 
 @pytest.fixture(autouse=True)
@@ -78,7 +66,7 @@ def _seed_hall_pass_settings(classroom) -> None:
             # Tests issue passes as far back as yesterday. A pass is only issued
             # under settings already in effect (FEAT-PROD-002 §III), so these must
             # predate every issue time rather than take effect at insert.
-            effective_date=_current_utc() - timedelta(days=2),
+            effective_date=temporal.calendar_days_later(temporal.now(), -2),
             max_queue_limit=50,
             pass_type_payload=[
                 {"pass_name": "Bathroom", "max_queue": 50, "consume_pass": True},
@@ -105,13 +93,14 @@ def _issue_hall_pass(
     issued_at=None,
 ):
     student = classroom.students[student_index]
-    correlation_id = f"corr-{hall_pass_id.lower()}"
-    with FEATContext("FEAT-BYPASS-LEGACY", correlation_id=f"bypass:{correlation_id}"):
-        grant_hall_passes(
-            student.seat,
-            1,
-            correlation_id=correlation_id,
-        )
+    # The teacher's own grant command (FEAT-STOR-004), not a bypass.
+    execute_hall_pass_adjustment(
+        canonical_context=_teacher_ctx(classroom),
+        target_seat_id=student.seat.id,
+        quantity=1,
+        operation="add",
+        idempotency_key=f"hall-pass-verify:grant:{hall_pass_id}",
+    )
 
     return record_hall_pass_log(
         ctx=_teacher_ctx(classroom),
@@ -119,7 +108,7 @@ def _issue_hall_pass(
         destination=destination,
         reason="teacher_approved",
         idempotency_key=f"hall-pass-verify:{hall_pass_id}",
-        reference_time_utc=issued_at or _current_utc(),
+        reference_time_utc=issued_at or temporal.now(),
     ).hall_pass_log
 
 
@@ -141,7 +130,7 @@ def _mark_left(classroom, log, *, student_index: int = 0, at_time=None):
         reason_code=AttendanceReasonCode.HALL_PASS,
         hall_pass_id=log.hall_pass_id,
         idempotency_key=f"hall-pass-verify:left:{log.hall_pass_id}",
-        reference_time_utc=at_time or _current_utc(),
+        reference_time_utc=at_time or temporal.now(),
     ).session
 
 
@@ -155,7 +144,7 @@ def _mark_returned(classroom, log, *, student_index: int = 0, at_time=None):
         reason="Return from hall pass",
         hall_pass_id=log.hall_pass_id,
         idempotency_key=f"hall-pass-verify:return:{log.hall_pass_id}",
-        reference_time_utc=at_time or _current_utc(),
+        reference_time_utc=at_time or temporal.now(),
     ).session
 
 
@@ -239,13 +228,13 @@ def test_DOM_PROD_002__post_verify_no_match(client, verification_context):
 def test_DOM_PROD_002__post_verify_match_left(client, verification_context):
     """POST with a matching student who is currently out returns match with status."""
     classroom = verification_context["classroom"]
-    now = _current_utc()
+    now = temporal.now()
     log = _issue_hall_pass(
         classroom,
         hall_pass_id="HP-VERIFY-LEFT",
-        issued_at=now - timedelta(minutes=15),
+        issued_at=temporal.shifted(now, minutes=-15),
     )
-    _mark_left(classroom, log, at_time=now - timedelta(minutes=9))
+    _mark_left(classroom, log, at_time=temporal.shifted(now, minutes=-9))
 
     response = _post_verify(client, verification_context["token"], classroom)
 
@@ -261,15 +250,15 @@ def test_DOM_PROD_002__post_verify_match_left(client, verification_context):
 def test_DOM_PROD_002__post_verify_match_returned(client, verification_context):
     """POST matching a student who has returned shows returned status."""
     classroom = verification_context["classroom"]
-    now = _current_utc()
+    now = temporal.now()
     log = _issue_hall_pass(
         classroom,
         hall_pass_id="HP-VERIFY-RETURNED",
         destination="Office",
-        issued_at=now - timedelta(minutes=30),
+        issued_at=temporal.shifted(now, minutes=-30),
     )
-    _mark_left(classroom, log, at_time=now - timedelta(minutes=25))
-    _mark_returned(classroom, log, at_time=now - timedelta(minutes=10))
+    _mark_left(classroom, log, at_time=temporal.shifted(now, minutes=-25))
+    _mark_returned(classroom, log, at_time=temporal.shifted(now, minutes=-10))
 
     response = _post_verify(client, verification_context["token"], classroom)
 
@@ -305,13 +294,13 @@ def test_DOM_PROD_002__post_verify_wrong_class_rejected(client, verification_con
 def test_DOM_PROD_002__post_verify_old_pass_not_shown(client, verification_context):
     """Passes outside today's class-local window are not returned."""
     classroom = verification_context["classroom"]
-    yesterday = _current_utc() - timedelta(days=1)
+    yesterday = temporal.calendar_days_later(temporal.now(), -1)
     log = _issue_hall_pass(
         classroom,
         hall_pass_id="HP-VERIFY-OLD",
         issued_at=yesterday,
     )
-    _mark_left(classroom, log, at_time=yesterday + timedelta(minutes=5))
+    _mark_left(classroom, log, at_time=temporal.shifted(yesterday, minutes=5))
 
     response = _post_verify(client, verification_context["token"], classroom)
 
@@ -336,20 +325,14 @@ def test_DOM_PROD_002__post_verify_finds_match_beyond_first_20_records(client, v
     """
     classroom = verification_context["classroom"]
 
-    # Anchor every record to today's canonical class-local day so the fixture
-    # is deterministic regardless of wall-clock time. Using the same
-    # CLASS_LEVEL_EVALUATION authority the verifier uses guarantees these
-    # timestamps land inside the window the lookup scans, and it introduces no
-    # default/hardcoded timezone.
-    day_bounds = canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION,
-        canonical_execution_context=_teacher_ctx(classroom),
-        primitive="evaluation_day_boundaries",
+    # Anchor every record to today's class-local day, from the same resolver the
+    # verifier uses, so the timestamps land inside the window the lookup scans.
+    day_start, _ = temporal.class_day_bounds(
+        classroom.class_id, temporal.class_date_of(temporal.now(), classroom.class_id),
     )
-    day_start = day_bounds.boundary_start_utc
 
     # Target is the OLDEST record in today's window (day_start + 1 minute).
-    target_at = day_start + timedelta(minutes=1)
+    target_at = temporal.shifted(day_start, minutes=1)
     target_log = _issue_hall_pass(
         classroom,
         student_index=0,
@@ -366,7 +349,7 @@ def test_DOM_PROD_002__post_verify_finds_match_beyond_first_20_records(client, v
             student_index=1,
             hall_pass_id=f"HP-VERIFY-WINDOW-{i}",
             destination="Office",
-            issued_at=day_start + timedelta(minutes=2 + i),
+            issued_at=temporal.shifted(day_start, minutes=2 + i),
         )
 
     response = _post_verify(client, verification_context["token"], classroom)
@@ -484,7 +467,7 @@ def test_verification_form_accessibility(client, verification_context):
 
 def test_INV_ARC_019__newest_pass_of_the_day_is_shown(client, verification_context):
     classroom = verification_context["classroom"]
-    now = _current_utc()
+    now = temporal.now()
     older = _issue_hall_pass(
         classroom, hall_pass_id="HP-OLDER", destination="Bathroom",
         issued_at=temporal.shifted(now, minutes=-30),
