@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| SPEC-CLASS-001 | 1.2 | 2026-12-23 | 1.1 | Normative |
+| SPEC-CLASS-001 | 1.3 | 2026-12-28 | 1.2 | Normative |
 
 ## I. Purpose
 
@@ -48,7 +48,7 @@ serialization or historical format conversion.
   capacity or interest rate are absent. Nullable banking terms retain their unset values,
   including the nullable overdraft-protection flag;
 - current effective payroll SETTING_FIELDS (excluding retired rounding_mode);
-- current IN_USE rent settings excluding satisfaction_benefits and source timestamps;
+- the latest intended rent terms: the most recently recorded rent settings, including a scheduled replacement not yet in effect, excluding satisfaction_benefits and source timestamps. Export is configuration portability, not a report of what is in effect or of history;
 - current IN_USE hall-pass queue limit and selected pass entries;
 - selected IN_USE store definitions, rent-linked ones included, excluding source identities,
   rent-product links and collective instance codes;
@@ -102,6 +102,8 @@ effective dates separately; never relative-only time.
 Dates remain editable through normal settings. Payroll effective_date is computed by the
 receiving command before incorporating the newly selected schedule; never an import override.
 
+Imported rent is a replacement contract (`DOM-CLASS-003` §VII). A source first charge date earlier than the destination's termination instant is moved forward to the first date of the imported cadence on or after it.
+
 ## VIII. Execution and retry
 
 Preview binds file digest, destination, actor seat, schedule choices, relevant destination state
@@ -145,6 +147,8 @@ Migration rehearsal must preserve original insurance payloads and refusal on amb
 succession. No deployment is authorized by this specification.
 
 ## X. Amendment
+
+**1.3 (2026-12-28).** Rent is exported as the latest intended terms (§VI) and imported as a replacement contract (§VII).
 
 **1.2 (2026-12-23), owner rulings 2026-12-23.** Adds the Jobs allowance and job postings groups.
 

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-OBL-002 | 2.3 | 2026-11-25 | 2.2 | Normative |
+| FEAT-OBL-002 | 2.4 | 2026-12-28 | 2.3 | Normative |
 
 ---
 
@@ -58,6 +58,8 @@ Required canonical context:
 
 The request carries no cycle number. The lawful caller SHALL provide the upstream authority reference and version snapshot needed to validate the requested cycle.
 
+**Declared execution exception (`FEAT-CORE-000` §III.1.A, class 5, out-of-band operator).** The rent contract lineage release transition's termination of class-identity rent lineages (`DOM-OBL-001` §V.7), run under host authority from the command line, resolves each `class_id` it acts on and no principal. This declaration covers that operation only.
+
 ---
 
 ## IV. Orchestration Logic
@@ -78,7 +80,7 @@ The request carries no cycle number. The lawful caller SHALL provide the upstrea
 
 ### 3. Terminal case
 
-If the authoritative source has terminated, no successor cycle is created. Termination itself is a separate command (`terminate_bill_cycle`) and is not routed through succession.
+If the authoritative source has terminated, no successor cycle is created. Termination itself is a separate command (`terminate_bill_cycle`) and is not routed through succession. For a replaced rent contract the terminal row is appended under `DOM-OBL-001` §V.7, in the same transaction as the successor's first cycle when that comes first.
 
 ---
 
@@ -92,6 +94,8 @@ If the authoritative source has terminated, no successor cycle is created. Termi
 6. The cycle number is derived (`1` for an empty lineage, otherwise `current + 1`) and is never caller-supplied.
 7. Succession is lawful only for an empty lineage or a non-terminal latest cycle whose assessment point has arrived. A caller's own scheduling predicate does not substitute for this check. A later policy submission cannot move an existing cycle's assessment point.
 8. The latest cycle is not the current cycle: under advance assessment it is routinely an upcoming cycle whose period has not begun. Callers that need the current cycle use the period-containment query (DOM-OBL-001 §V.7).
+9. A rent `internal_ref` names one contract and every cycle on it carries one `policy_uuid`. A contract's first cycle is requested no earlier than its first charge date less its preview interval. No rent cycle is requested at or after a scheduled termination instant, and none on a class-identity rent lineage. No cycle is requested on a rent contract at or after a disablement recorded after that contract (`DOM-OBL-001` §IX.15), whether rent is enabled at the time of the run or not.
+10. Scheduled rent reconciliation is the only issuer of rent cycles and assessments. It processes every class that has a rent lineage or a scheduled rent contract, whether or not rent is enabled: succession only where lawful, and late fees and perk effects for every lineage, terminated ones included (`DOM-OBL-001` §IX.16).
 
 ---
 
@@ -110,6 +114,8 @@ If the authoritative source has terminated, no successor cycle is created. Termi
 ### Revision History
 
 > [!IMPORTANT]
+> **v2.4 (2026-12-28).** One `policy_uuid` per rent lineage, scheduled reconciliation as the only rent issuer (§V), the replaced contract's terminal row (§IV.3), and the release transition's declared execution exception (§III).
+>
 > **v2.3 (2026-11-25), documentation modernization.** Added this Amendment section (`SOP-DOC-000`
 > §VIII required one; none existed) and moved the v2.2 note below from the top of the document into
 > it, per `SOP-DOC-000` §VIII's rule that a revision note belongs under Amendment, not between the

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| FEAT-POL-001 | 2.3 | 2026-10-28 | 2.2 | Normative |
+| FEAT-POL-001 | 2.4 | 2026-12-28 | 2.3 | Normative |
 
 ## I. Purpose
 
@@ -42,6 +42,8 @@ Required canonical context:
 - `actor_role = teacher`
 
 The teacher seat SHALL be lawful for the class boundary.
+
+**Declared execution exception (`FEAT-CORE-000` §III.1.A, class 5, out-of-band operator).** The rent contract lineage release transition's retirement of rent policies (`DOM-POL-001` §IX), run under host authority from the command line, resolves each `class_id` it acts on and no principal. This declaration covers that operation only.
 
 This FEAT SHALL NOT reconstruct authority from labels, block names, join codes, or route-local state.
 
@@ -212,5 +214,7 @@ path rather than invent membership. This is a forward-only cutover, not a dual w
 
 
 ## XIII. Amendment
+
+**2.4 (2026-12-28).** §III declares the release transition's rent policy retirement as an out-of-band operator execution (`FEAT-CORE-000` v1.7).
 
 Revisions must remain consistent with `DOM-CLASS-001`, the consuming operational domain, and the governing FEAT and temporal invariants.

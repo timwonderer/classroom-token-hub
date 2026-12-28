@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-CORE-002 | 1.27 | 2026-12-26 | 1.26 | Constitutional |
+| DOM-CORE-002 | 1.28 | 2026-12-28 | 1.27 | Constitutional |
 
 ---
 
@@ -396,7 +396,7 @@ The former `interpretation_snapshots` (cache) and `interpretation_annotations` t
 - Policies does not originate mutations. Other domains submit definitions through Policies; each submission creates a new `policy_uuid` (see `DOM-POL-001` §VI, Insert and Availability Contract).
 - Rows are immutable after insert. Replacement is a new row, never an in-place edit. Mutable-singleton settings blobs are prohibited under `DOM-CLASS-003` §V.
 - Downstream domains reference `policy_uuid` as a non-FK provenance locator and freeze any terms they need for standalone executability (see `DOM-POL-001` §V.A, §IX).
-- Rent example: Class Configuration owns the `rent` feature flag (`class_features`); Policies stores the immutable `rent_settings` version rows; Obligations (`DOM-OBL-001`) owns `bill_cycles` and `assessment_events` (the recurring act of charging rent) and references the current rent `policy_uuid` for provenance.
+- Rent example: Class Configuration owns the `rent` feature flag (`class_features`); Policies stores the immutable `rent_settings` version rows; Obligations (`DOM-OBL-001`) owns `bill_cycles` and `assessment_events` (the recurring act of charging rent) and keeps one lineage per rent contract, each carrying that contract's `policy_uuid`.
 - Payroll example: Class Configuration owns the `payroll` feature flag; Policies stores effective-dated `payroll_settings` rows; `DOM-PROD-001` owns `payroll_event` and records the `policy_uuid` of the setting in force when each settled session closed (`DOM-PROD-001` §XV.3).
 - Hall-pass example: Class Configuration owns the `hall_pass` feature flag; Policies stores `hall_pass_settings` version rows; `DOM-PROD-001` owns `hall_pass_logs` and reads the current hall-pass `policy_uuid` at grant time to constrain what may be written.
 
@@ -511,6 +511,8 @@ and display `name`. Class deletion cascades groups. Policies reference it throug
 class-scoped composite foreign key. This is group identity, not policy versioning.
 
 ## VIII. Amendment
+
+Version 1.28 (2026-12-28) states that Obligations keeps one lineage per rent contract, each carrying that contract's `policy_uuid` (`DOM-OBL-001` v3.6). No table or column changes.
 
 Version 1.27 (2026-12-26) records that migration `c3f8a1d6b920` creates the four Jobs tables and the three Jobs fields registered in 1.26, and states two limits that already followed from `INV-ARC-021` §V.7 and `DOM-OPS-002`: a posting family is resolved by the FEAT, and nothing writes a Jobs row before its audit and destruction evidence exists. No table or column changes.
 
