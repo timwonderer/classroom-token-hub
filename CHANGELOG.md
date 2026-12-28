@@ -117,9 +117,27 @@ and this project follows semantic versioning principles.
 - <!-- notes: fixed -->
 
   **A late rent run keeps each period's own terms.** When rent periods are billed late,
-  each takes the amount, due dates and grace period that were in force when it should
-  have been issued, so a rent change only reaches periods not yet issued or previewed
+  each takes the amount, due dates and grace period that applied to its own due date,
+  so a change saved after a bill was due to go out never reaches it
   (`DOM-CLASS-003` §VII).
+
+- <!-- notes: new -->
+
+  **Choose when a rent change starts.** When you change the terms of rent that is already
+  running, Rent Settings asks whether to apply them on the next charge date or the one
+  after. Students see the current rent, the new rent and its start date on their Rent page.
+
+- <!-- notes: new -->
+
+  **Rent bill preview is always on.** Students see each rent bill before it is due. The
+  preview starts at half the rent period and can be any number of days shorter than it
+  (a daily rent has none). If a class had preview off, its teacher is taken to Rent
+  Settings at the next sign-in to save it once.
+
+- <!-- notes: internal -->
+
+  **Governing documents for rent change timing.** `DOM-CLASS-003` 2.9 (§VII, §IX) and
+  `DOM-POL-001A` 2.8 (§V.E), owner rulings 2026-12-28.
 
   Enforce the Store-only reversal rule at the Ledger boundary for Support
   tickets and remove the obsolete student bug-reward promise.

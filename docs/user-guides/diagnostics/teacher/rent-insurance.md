@@ -46,7 +46,7 @@ related:
 **The period was already billed**
 
 - **Check:** Look for the *These rent terms start [date]* notice on the Rent page.
-- **Fix:** Nothing to fix. Terms are fixed to a period when its bills go out. With bill preview on, a change saved during the preview window starts one period later. See [When a change takes effect](../../features/teacher/bills/rent-settings.md#when-a-change-takes-effect).
+- **Fix:** Nothing to fix. Terms are fixed to a period when its bills go out. A change saved after a bill has gone out starts with a later bill; the save dialog shows the dates you can choose. See [When a change takes effect](../../features/teacher/bills/rent-settings.md#when-a-change-takes-effect).
 
 ## Rent payments look wrong
 

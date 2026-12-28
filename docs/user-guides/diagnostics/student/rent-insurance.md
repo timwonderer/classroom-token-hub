@@ -14,7 +14,7 @@ related:
 
 - Is rent enabled for your class period? If your teacher turned it off and you owe nothing, the Rent page goes away. If you still owe rent, it stays so you can pay.
 - Are you viewing the correct class? Each class has its own rent.
-- Has your first bill been sent yet? Bills go out on the due date, or a few days before it if your class uses bill preview.
+- Has your first bill been sent yet? Bills go out some days before the due date (daily rent: on the date itself).
 - Do you have enough checking balance for the payment amount?
 - Looking for next period's bill? The page shows your oldest unpaid bill first. Pay it, and the next one appears.
 

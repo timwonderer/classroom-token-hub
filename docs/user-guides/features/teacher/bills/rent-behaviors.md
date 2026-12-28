@@ -28,9 +28,9 @@ These are your class's calendar days. The grace period ends at midnight in your 
 
 ## Student payment options
 
-Expand **Student Payment Options**. Three switches, each independent.
+Expand **Student Payment Options**. One number and two switches.
 
-- **Enable Bill Preview** — *Each rent bill goes out early, and students can pay it before its period starts.* Turning it on reveals **Preview Days Before Due**: how many days before the due date each bill goes out. With preview off, bills go out on the due date itself.
+- **Bill Preview (days before due)**: how many days before the due date each bill goes out, so students can see it and pay it early. Preview is always on. It starts at half the rent period (14 days for monthly, 3 for weekly, 7 for every two weeks) and must be shorter than the period. A daily rent has no preview.
 - **Allow Incremental Payment** — *Students can pay partial rent throughout the period before due date.*
 - **Prevent Purchase of Items Not Part of Rent** or **Prevent Purchase/Redemption When Late** — The label depends on your rent setup. When the restriction applies, a direct purchase requires **Essential: allow purchase when rent is overdue** on the store item. Linking the item to rent alone doesn’t qualify it.
 
@@ -43,9 +43,9 @@ Paying early does not start a period early. Perks tied to rent begin when the pa
 
 **A student is not "late" until grace ends.** Lateness is measured from the end of the grace period, not from the due date, so a three-day grace means nothing keyed on lateness fires until day four.
 
-**Preview also decides when your changes land.** A policy is fixed to a period when that period's bills go out, so with a seven-day preview a change you save in the last seven days of a period starts one period later than you might expect. See [When a change takes effect](rent-settings.md#when-a-change-takes-effect).
+**Preview also decides when your changes can land.** A bill's terms are fixed when it goes out, so a longer preview fixes them sooner. See [When a change takes effect](rent-settings.md#when-a-change-takes-effect).
 
-Turn on bill preview before you turn on penalties. A student who has never seen a bill coming and then gets fined for missing it learns that the system is arbitrary, which is the opposite of the lesson.
+If your class was set up with bill preview off, the next time you sign in you are taken to Rent Settings once to choose the number of days and save.
 
 ## Related guides
 

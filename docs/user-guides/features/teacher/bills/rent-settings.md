@@ -32,19 +32,26 @@ Two cards head the tab: **Current on Rent** and **Behind on Rent**, each a headc
 | **Current Rent Period** | The period in effect now, from its first day to its last covered day, or *Not active yet* |
 | **Next Due Date** | The last day to pay before the next period starts, or *Not scheduled yet* |
 
-Badges beneath show which behaviours are on: **Bill Preview** (with its day count when enabled), **Incremental Payment**, **Prevent Purchase When Late**, and **Total Students**. Green means on, grey means off.
+Badges beneath show which behaviours are on: **Bill Preview** (with its day count), **Incremental Payment**, **Prevent Purchase When Late**, and **Total Students**. Green means on, grey means off.
 
 **Student Roster** splits the class into a green **Current** section and a red **Behind** section. Behind rows read *Behind by X cycle* or *Behind by X cycles* — cycles, not days, so a student two periods in arrears is visibly worse off than one who is a day late. With no students it reads *No students in class yet.*
 
 ## When a change takes effect
 
-**A rent change never applies to a period students have already been billed for.** Once a period's bills have gone out, its terms are fixed — you cannot raise rent, shorten a grace period, or change a due date on a bill students already hold. Your change applies from the **first period not yet billed**, and the page tells you the exact date.
+**A rent change never applies to a period students have already been billed for.** Once a period's bills have gone out, its terms are fixed: you cannot raise rent, shorten a grace period, or change a due date on a bill students already hold.
 
-With **Bill Preview** on, next period's bills go out a few days before it starts. A change you save in those days misses that period too and starts the one after it. Save rent changes before the preview window opens if you want them to apply next period.
+When rent is running and you save a change to its terms, the page asks *When would you like this to take effect?* and shows two dates:
+
+- **Apply on [next charge date]** is the first charge that has not been billed yet.
+- **Apply on [following charge date]** leaves that charge as it is and starts with the one after.
+
+A bill goes out on its preview day even if you have not looked at it, so a change saved after that day starts with the following bill. For example, with rent due on the 20th and a 14-day preview, the April 20 bill goes out on April 6. A change saved on April 15 offers May 20 or June 20.
+
+Amount, frequency, due dates, grace period, late penalty, bill preview and partial payment are terms. The **Prevent Purchase When Late** and **Bypass CWI Warnings** switches apply as soon as you save, without asking. Before the first bill has gone out, a change applies as soon as you save it.
 
 You will see this in three places:
 
-- **When you save**, the confirmation names the date your new terms start and the terms students stay on until then.
+- **When you save**, the confirmation names the date your new terms start and the terms students stay on until then. Students see the current rent, the new rent and its start date on their **Rent** page.
 - **On the Overview tab**, a notice reads *These rent terms start [date]* for as long as the change is waiting, and the configuration card is retitled **Saved Rent Configuration** so it is clear you are looking at terms that are not yet in force. The notice says whether a period is *already underway* or the next period *has already been billed*.
 - **On the Settings tab**, the same notice sits above the form.
 
