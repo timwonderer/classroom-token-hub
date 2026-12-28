@@ -104,6 +104,12 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: fixed -->
 
+  **Office hall pass verification shows the latest pass.** When a student has had more than
+  one pass today, the page now shows the most recent one. If it cannot find a result for a
+  name, it says no record was found and asks staff to contact the teacher.
+
+- <!-- notes: fixed -->
+
   **"Bypass CWI Warnings" now works everywhere it applies.** The live warning on the rent
   and store item forms ignored the checkbox. The pricing rebalance also offered to change
   prices you had opted out. Those prices now show their recommended range as **Review only**
