@@ -117,6 +117,13 @@ and this project follows semantic versioning principles.
   Enforce the Store-only reversal rule at the Ledger boundary for Support
   tickets and remove the obsolete student bug-reward promise.
 
+### Security
+- <!-- notes: security-reliability -->
+
+  **The economy checker answers only for the active class.** The validation endpoint (`/admin/api/economy/validate/<feature>`) now refuses any
+  `class_id` other than the teacher's active class (`INV-ARC-004` §V.1), with the same response
+  `/admin/api/economy/analyze` gives.
+
 ## [2.9.1] - 2026-12-26 — Reversal rules and class goals
 
 Released as `3f648aa` on 2026-12-26 at 17:17 UTC by release run [51981275258](https://github.com/timwonderer/classroom-token-hub/actions/runs/51981275258). Migration `b4d9e2f7a1c6`. Record: [DEPLOY_2026-12-26_3f648aa.md](docs/ops/audits/DEPLOY_2026-12-26_3f648aa.md).
