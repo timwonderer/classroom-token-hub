@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-STOR-003 | 1.7 | 2026-12-23 | 1.6 | Normative |
+| FEAT-STOR-003 | 1.8 | 2026-12-28 | 1.7 | Normative |
 
 > **1.6 revision note.** Owner ruling 2026-11-03: filing limits are weekly, irrespective of billing cadence; rejected claims release their transaction/date but keep their filing slots. Submission is atomic, and incomplete claims remain rejectable with a claim-level reason. This supersedes the coverage-period allowance in earlier revisions.
 
@@ -46,7 +46,7 @@
 
 Define the lawful lifecycle for insurance claims made under active insurance entitlements.
 
-Insurance is a conditional entitlement. Purchasing insurance grants the covered seat the right to submit qualifying claims during the active coverage cycle. It does not guarantee that any individual claim will be approved.
+Insurance is a conditional entitlement. Purchasing insurance grants the covered seat the right to submit qualifying claims during the active coverage cycle, and afterwards where a claim is billing-affected (`DOM-STORE-001` §VIII.E.1). It does not guarantee that any individual claim will be approved.
 
 This FEAT coordinates:
 
@@ -125,13 +125,13 @@ Before submission, the FEAT SHALL establish:
 1. the referenced `entitlement_id` exists;
 2. the entitlement belongs to the target seat and class;
 3. the entitlement references a configured insurance capability;
-4. the entitlement is usable at the filing time (`DOM-STORE-001` §VIII.E.1): no `EXPIRED` or `REVOKED` event has taken effect, and Obligations reports the required premiums of its lineage satisfied at that time;
-5. the coverage period containing the filing time is identified; it scopes the payout capacity for this claim (§XII);
-6. configured filing allowance remains available in the class-local filing week.
+4. for an ordinary claim, the period containing the filing time has been recorded (otherwise `RENEWAL_RECONCILIATION_PENDING`) and the entitlement is usable at the filing time (`DOM-STORE-001` §VIII.E.1); for a billing-affected claim, every period begun by the filing time has been recorded and the entitlement was usable at the covered event, whatever its state at filing;
+5. the coverage period containing the allocation instant is identified; it scopes the payout capacity for this claim (§XII);
+6. configured filing allowance remains available in the class-local week of the allocation instant.
 
 Teacher cancellation of the insurance offering SHALL NOT invalidate an already-active entitlement.
 
-An entitlement remains eligible for claim submission while it is usable. Eligibility is evaluated once, at filing. A claim filed while the entitlement was usable remains adjudicable after a later lapse, expiry, nonpayment, or termination; a claim cannot be filed while the entitlement is gated, and a later payment does not retroactively validate the gated interval.
+An entitlement remains eligible for ordinary claim submission while it is usable. Eligibility is evaluated once, at filing. A claim filed while the entitlement was usable remains adjudicable after a later lapse, expiry, nonpayment, or termination; an ordinary claim cannot be filed while the entitlement is gated, and a later payment does not retroactively validate a gated interval. A billing-affected claim is judged at the covered event and may be filed after the entitlement has been gated or has ended. A billing-affected productivity claim SHALL fall within one coverage period and one filing week.
 
 ## V. Claim Submission
 
@@ -161,7 +161,6 @@ A transaction-based claim SHALL reference exactly one canonical Ledger `transact
 The FEAT SHALL validate that the transaction:
 
 - belongs to the covered seat and class;
-- falls within the configured claim window;
 - is of a type eligible under the configured insurance definition;
 - has not already been claimed in a manner prohibited by the policy;
 - otherwise satisfies mechanical eligibility rules.
@@ -188,6 +187,8 @@ transaction and MUST NOT alter the original purchase's insurance eligibility.
 The **filing window** is evaluated in class-local calendar dates: a transaction on
 class-local date `D` under a frozen `claim_window_days = N` may be filed through
 the end of class-local date `D + N`.
+
+A claim filed after the window is accepted for review. Approving it requires the teacher's written override reason, which is recorded on the claim. Where recorded facts show that a coverage period was not recorded, or was recorded late, while the claim's window was open, the teacher SHALL be shown those facts before deciding, with no instant inferred. The window is not otherwise extended.
 
 ### B. Productivity insurance
 
@@ -359,11 +360,11 @@ A monetary insurance entitlement meters two independent resources from its immut
 - TRANSACTION: `ceil(frozen.claims_per_week_equivalent)` claim filings per week.
 - PRODUCTIVITY: `ceil(frozen.claimable_dates_per_week_equivalent)` submitted date entries per week. A multi-date claim uses one slot for each date.
 
-The filing timestamp selects the week, not the loss date or decision time. SUBMITTED, APPROVED, and REJECTED filings all count. Re-filing a date after rejection consumes another slot; a same-correlation replay consumes none. Immutable submitted date assertions also count for historical incomplete claims without relational date rows.
+The allocation instant selects the week: the filing time, or for a billing-affected claim the covered event. Decision time never does. SUBMITTED, APPROVED, and REJECTED filings all count. Re-filing a date after rejection consumes another slot; a same-correlation replay consumes none. Immutable submitted date assertions also count for historical incomplete claims without relational date rows.
 
 Target reservation is separate: within an entitlement a transaction/date may back only one SUBMITTED or APPROVED claim. REJECTED releases the target only. Checks and claim/evidence writes serialize under the GRANTED row lock. A submission failure rolls back all its writes, including a parent claim created before an evidence conflict.
 
-**The payout period.** Payout capacity belongs to the coverage period containing filing; a decision in a later period still draws against the original filing period.
+**The payout period.** Payout capacity belongs to the coverage period containing the allocation instant; a decision in a later period still draws against it.
 
 **Resource 2 — period payout capacity.** The maximum monetary value the policy
 will disburse in the period:
@@ -441,6 +442,7 @@ Representative failures include:
 - `INSURANCE_ENTITLEMENT_NOT_FOUND`
 - `COVERAGE_NOT_ACTIVE`
 - `COVERAGE_EXPIRED`
+- `RENEWAL_RECONCILIATION_PENDING` (not a rejection: no claim is recorded and no allowance is used)
 - `CLAIM_ALLOWANCE_EXHAUSTED`
 - `INVALID_CLAIM_BASIS`
 - `TRANSACTION_NOT_ELIGIBLE`
@@ -484,14 +486,14 @@ The following are prohibited:
 On successful submission:
 
 - exactly one `SUBMITTED` claim exists;
-- the insurance entitlement remains active and unterminated;
+- the insurance entitlement is unaltered;
 - no monetary or payroll effect has occurred.
 
 ### Approved transaction claim
 
 - claim is `APPROVED`;
 - exactly one lawful compensatory Ledger effect exists for that approval;
-- the insurance entitlement remains active until its coverage boundary.
+- the insurance entitlement is unaltered.
 
 ### Approved productivity claim
 
@@ -499,7 +501,7 @@ On successful submission:
 - exactly one lawful Payroll `MANUAL_CREDIT` lifecycle exists;
 - the resulting monetary effect is posted through Productivity and Payroll authority;
 - historical productivity remains unchanged;
-- the insurance entitlement remains active until its coverage boundary.
+- the insurance entitlement is unaltered.
 
 ### Approved non-monetary claim
 
@@ -511,9 +513,11 @@ On successful submission:
 
 - claim is `REJECTED`;
 - no compensation is created;
-- the insurance entitlement remains active until its coverage boundary.
+- the insurance entitlement is unaltered.
 
 ## XIX. Amendment
+
+**1.8 (2026-12-28)** adds billing-affected claims, the derived allocation instant and `RENEWAL_RECONCILIATION_PENDING` (`DOM-STORE-001` v5.14 §VIII.E.1), and states that a claim filed after the window is accepted for review and needs an override reason to be approved. This supersedes the filing-time selection of week and coverage period for billing-affected claims.
 
 **1.7 (2026-12-23)** states that the refund outcome which let a student keep the item is historical only (`SPEC-OPS-001` v1.5). Claim eligibility is unchanged.
 

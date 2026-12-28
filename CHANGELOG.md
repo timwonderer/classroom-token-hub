@@ -9,6 +9,14 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Added
+- <!-- notes: internal -->
+
+  **Governing documents for missed insurance billing periods.** `DOM-STORE-001` v5.14
+  keeps coverage through a missed period and judges affected claims at the covered event.
+  `FEAT-STOR-007` v1.3 records missed periods without assessing them until the teacher
+  chooses Retry or Skip. `FEAT-STOR-003` v1.8 defines filing and allocation for
+  billing-affected claims.
+
 - <!-- notes: new -->
 
   **Read and close support tickets.** Teachers and students can open their

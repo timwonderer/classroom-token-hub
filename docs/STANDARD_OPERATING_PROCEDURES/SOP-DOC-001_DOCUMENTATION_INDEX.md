@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.97 | 2026-12-27 | 3.96 | Normative |
+| SOP-DOC-001 | 3.98 | 2026-12-28 | 3.97 | Normative |
 
 ---
 
@@ -293,6 +293,10 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.98 (2026-12-28):**
+
+- Register DOM-STORE-001 v5.14, FEAT-STOR-007 v1.3 and FEAT-STOR-003 v1.8: coverage through missed insurance billing periods, the teacher's Retry or Skip decision, and billing-affected claims (owner ruling 2026-12-28).
 
 **Version 3.97 (2026-12-27):**
 - Register SOP-DB-005 v1.3 and SOP-DEP-002 v1.33: backups are written to the encrypted drive only; the scheduled point is the main backup and a pre-release point is kept only until the next one. Owner ruling 2026-12-26.
