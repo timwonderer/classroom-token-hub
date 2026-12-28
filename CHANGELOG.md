@@ -120,6 +120,25 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: fixed -->
 
+  **Decided insurance claims show the amount that was paid.** When you open an approved
+  claim, the page shows the recorded payout. It stays the same after later claims or a
+  pay rate change. Rejected claims show no payout. Claims awaiting your decision still
+  show an estimate. Benefits remaining are shown only while a claim awaits your decision.
+
+- <!-- notes: fixed -->
+
+  **Office hall pass verification shows the latest pass.** When a student has had more than
+  one pass today, the page now shows the most recent one. If it cannot find a result for a
+  name, it says no record was found and asks staff to contact the teacher.
+
+- <!-- notes: internal -->
+
+  **INV-ARC-019 v1.11 §X.** Several student profiles matching a hall pass verification name
+  never select a student, and the response is the same as not found. The clause previously
+  called this case ambiguous.
+
+- <!-- notes: fixed -->
+
   **"Bypass CWI Warnings" now works everywhere it applies.** The live warning on the rent
   and store item forms ignored the checkbox. The pricing rebalance also offered to change
   prices you had opted out. Those prices now show their recommended range as **Review only**
@@ -132,6 +151,13 @@ and this project follows semantic versioning principles.
 
   Enforce the Store-only reversal rule at the Ledger boundary for Support
   tickets and remove the obsolete student bug-reward promise.
+
+### Security
+- <!-- notes: security-reliability -->
+
+  **The economy checker answers only for the active class.** The validation endpoint (`/admin/api/economy/validate/<feature>`) now refuses any
+  `class_id` other than the teacher's active class (`INV-ARC-004` §V.1), with the same response
+  `/admin/api/economy/analyze` gives.
 
 ## [2.9.1] - 2026-12-26 — Reversal rules and class goals
 
