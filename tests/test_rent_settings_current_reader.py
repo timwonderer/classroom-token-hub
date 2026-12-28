@@ -1,15 +1,8 @@
-"""The current rent policy is the newest recorded version.
+"""The current rent policy is the row in force now (DOM-CLASS-003 §VII).
 
-``get_rent_settings`` resolves the policy for new work, and operational paths
-(the overdue purchase gate, cycle creation, legacy payment) read it. Ordering it
-by a forward-dated ``rent_effective_at`` let an older row outrank the newest one.
-
-A rent policy binds when a period is issued (DOM-OBL-001 §V.7), so the newest row
-governs the first period issued after it is recorded, and every period already
-issued keeps the ``policy_uuid`` it froze. ``rent_effective_at`` records the start
-of that first period: a change saved mid-period is dated to the next boundary
-(DOM-CLASS-003 §VII, operator ruling 2026-09-30) and is still the row new work
-takes — it is never outranked by the date on it.
+The greatest ``rent_effective_at`` at or before the instant wins; among equals,
+the latest recorded. A row dated to a later charge date is pending, not current
+(owner ruling 2026-12-28).
 """
 
 from datetime import timedelta
@@ -18,7 +11,7 @@ from decimal import Decimal
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.services.admin_settings_service import supersede_rent_settings
-from app.services.class_configuration_query_service import get_rent_settings
+from app.services.class_configuration_query_service import get_latest_rent_settings, get_rent_settings
 from app.utils.canonical_temporal_resolver import utc_now
 from tests.helpers.canonical_classroom import provision_classroom
 from tests.helpers.class_domain import customize_rent_settings
@@ -38,11 +31,10 @@ def test_newest_recorded_rent_policy_is_current(app):
         assert current.rent_effective_at == current.rent_configured_at
 
 
-def test_a_row_dated_to_the_next_boundary_is_the_row_for_new_work(app):
-    """The date records when the row first governs; it never demotes the row."""
+def test_a_row_dated_to_a_later_charge_date_is_not_current_before_then(app):
     with app.app_context():
         classroom = provision_classroom("chemistry_p1")
-        customize_rent_settings(classroom.class_id, rent_amount=Decimal("40.00"))
+        now_row = customize_rent_settings(classroom.class_id, rent_amount=Decimal("40.00"))
         boundary = utc_now() + timedelta(days=5)
         with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"rent-dated:{classroom.class_id}"):
             dated = supersede_rent_settings(
@@ -52,6 +44,6 @@ def test_a_row_dated_to_the_next_boundary_is_the_row_for_new_work(app):
             )
         db.session.commit()
 
-        current = get_rent_settings(classroom.class_id)
-        assert current.policy_uuid == dated.policy_uuid
-        assert current.rent_effective_at == boundary
+        assert get_rent_settings(classroom.class_id).policy_uuid == now_row.policy_uuid
+        assert get_rent_settings(classroom.class_id, as_of=boundary).policy_uuid == dated.policy_uuid
+        assert get_latest_rent_settings(classroom.class_id).policy_uuid == dated.policy_uuid

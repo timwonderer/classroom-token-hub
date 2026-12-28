@@ -219,6 +219,14 @@ _ADMIN_CREDENTIAL_MAINTENANCE_ENDPOINTS = frozenset({
     'admin.account_delete',
 })
 
+#: Endpoints the rent preview update never holds back: the page that makes the
+#: update, sign-out, class switching, credential maintenance and class-less pages.
+_RENT_PREVIEW_OPEN_ENDPOINTS = _CLASSLESS_ADMIN_ENDPOINTS | _ADMIN_CREDENTIAL_MAINTENANCE_ENDPOINTS | {
+    'admin.rent_settings',
+    'admin.set_current_class',
+}
+
+
 #: The sysadmin counterpart: credential maintenance only (a sysadmin has no account-destruction route).
 _SYSADMIN_CREDENTIAL_MAINTENANCE_ENDPOINTS = frozenset({
     'sysadmin.passkey_settings',
@@ -285,14 +293,26 @@ def _credential_gate_response(user_id, *, maintenance_endpoints, settings_endpoi
     return redirect(url_for(settings_endpoint, tab=_CREDENTIAL_GATE_TABS[noncompliance.value]))
 
 
-def teacher_credential_gate_response(user_id):
-    """The gate for a teacher principal; ``None`` when the request may proceed."""
-    return _credential_gate_response(
+def teacher_credential_gate_response(user_id, class_id=None):
+    """The gate for a teacher principal; ``None`` when the request may proceed.
+
+    With the selected class, also sends the teacher to its rent settings while
+    that class's rent policy still has bill preview off.
+    """
+    gated = _credential_gate_response(
         user_id,
         maintenance_endpoints=_ADMIN_CREDENTIAL_MAINTENANCE_ENDPOINTS,
         settings_endpoint='admin.passkey_settings',
         background=_is_background_request(),
     )
+    if gated is not None or not class_id or _is_background_request():
+        return gated
+    if request.endpoint in _RENT_PREVIEW_OPEN_ENDPOINTS:
+        return None
+    from app.services.policy_reference_service import rent_preview_update_required
+    if not rent_preview_update_required(class_id):
+        return None
+    return redirect(url_for('admin.rent_settings'))
 
 
 def _teacher_session_ended(message):
@@ -346,7 +366,7 @@ def admin_required(f):
 
         # The credential gate runs before the classless-teacher onboarding redirect, so a
         # teacher with no class is still sent to Security rather than to onboarding.
-        gated = teacher_credential_gate_response(ctx.user_id)
+        gated = teacher_credential_gate_response(ctx.user_id, getattr(ctx, 'class_id', None))
         if gated is not None:
             return gated
 

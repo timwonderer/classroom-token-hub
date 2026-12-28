@@ -14,6 +14,8 @@ from bisect import bisect_right
 from datetime import datetime, timezone
 from typing import Optional
 
+from sqlalchemy import func, or_
+
 from app.extensions import db
 from app.models import (
     ClassEconomy,
@@ -358,43 +360,61 @@ def get_payroll_settings(class_id: str) -> Optional[PayrollSettings]:
     return current_payroll_setting(class_id)
 
 
-def get_rent_settings(class_id: str, *, as_of=None) -> Optional[RentSettings]:
-    """Get rent configuration for a class.
+def get_rent_settings(class_id: str, *, as_of=None, recorded_by=None) -> Optional[RentSettings]:
+    """The rent policy in force at ``as_of`` (default: now), or ``None``.
 
-    Includes rent_amount, due_day_of_month, first_rent_due_date, grace period.
+    ``rent_settings`` is append-only (DOM-POL-001 §VI.1). DOM-CLASS-003 §VII:
+    the row in force is the one with the greatest ``rent_effective_at`` at or
+    before the instant; among equals the latest recorded wins. A row dated to a
+    later charge date is pending, not current. If that row is HIDDEN there is
+    no policy; a RETIRED one still counts, because it was in force before its successor's date. A row with no ``rent_effective_at`` is effective when
+    recorded. ``recorded_by`` limits the answer to rows that existed then, so a
+    period issued late binds what the on-time run would have.
 
-    Args:
-        class_id: The class (UUID)
-
-    Returns:
-        RentSettings instance or None
-
-    Example:
-        rent = get_rent_settings(classroom.class_id)
-        if rent:
-            print(f"Students owe ${rent.rent_amount} on day {rent.due_day_of_month}")
-
-    ``rent_settings`` is append-only (DOM-POL-001 §VI.1): a class accumulates one
-    immutable row per teacher submission, so "the current policy" is the newest
-    ``IN_USE`` row, not merely the only row. Ordering is explicit and total —
-    ``rent_configured_at`` can collide within a request, so ``id`` breaks the tie —
-    because an unordered ``.first()`` here would hand callers a nondeterministic
-    historical policy.
-
-    With ``as_of``, the row in force at that instant: the newest one recorded at
-    or before it, retired since or not. Rows with no ``rent_configured_at``
-    cannot be placed in time and are never returned for an instant.
-
-    This resolves the policy in force for NEW work. A fact that already exists
-    resolves its own row by the ``policy_uuid`` it froze at creation time and must
-    not call this function (DOM-POL-001 §VII).
+    A fact that already exists resolves its own row by the ``policy_uuid`` it
+    froze and must not call this function (DOM-POL-001 §VII).
     """
-    query = RentSettings.query.filter_by(class_id=class_id)
-    if as_of is None:
-        query = query.filter_by(availability_state='IN_USE')
-    else:
-        query = query.filter(RentSettings.rent_configured_at <= as_of)
-    return query.order_by(RentSettings.rent_configured_at.desc(), RentSettings.id.desc()).first()
+    at = as_of if as_of is not None else canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="current_time",
+    ).canonical_now_utc
+    query = _rent_rows_by_date(class_id).filter(
+        or_(_RENT_EFFECTIVE.is_(None), _RENT_EFFECTIVE <= at)
+    )
+    if recorded_by is not None:
+        query = query.filter(RentSettings.rent_configured_at <= recorded_by)
+    row = query.first()
+    return None if row is not None and row.availability_state == 'HIDDEN' else row
+
+
+_RENT_EFFECTIVE = func.coalesce(RentSettings.rent_effective_at, RentSettings.rent_configured_at)
+
+
+def _rent_rows_by_date(class_id: str):
+    # Total order: two saves can share an instant, so ``id`` breaks the tie.
+    return RentSettings.query.filter_by(class_id=class_id).order_by(
+        _RENT_EFFECTIVE.desc().nulls_last(),
+        RentSettings.rent_configured_at.desc().nulls_last(),
+        RentSettings.id.desc(),
+    )
+
+
+def get_latest_rent_settings(class_id: str) -> Optional[RentSettings]:
+    """The policy the teacher last dated furthest ahead: pending rows included.
+
+    For the surfaces that edit or evaluate the saved policy, never for billing.
+    """
+    return _rent_rows_by_date(class_id).first()
+
+
+def get_pending_rent_settings(class_id: str, *, after=None) -> list[RentSettings]:
+    """Rows not yet in force at ``after`` (default: now), one per date, soonest first."""
+    at = after if after is not None else canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="current_time",
+    ).canonical_now_utc
+    by_date = {}
+    for row in _rent_rows_by_date(class_id).filter(_RENT_EFFECTIVE > at):
+        by_date.setdefault(row.rent_effective_at or row.rent_configured_at, row)
+    return list(by_date.values())[::-1]
 
 
 def get_hall_pass_settings(class_id: str) -> Optional[HallPassSettings]:

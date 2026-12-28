@@ -147,6 +147,19 @@
     </div>
 </div>
 
+{% if view.pending_rent_changes %}
+{% call cards.alert_card('info', 'Rent is changing', icon='event', body_class='mb-4', heading_tag='h2') %}
+    <p class="mb-1">Current rent: <strong>${{ "%.2f"|format(view.current_period.amount_due) }}</strong>
+        with a {{ view.settings.grace_period_days }}-day grace period.</p>
+    <ul class="mb-0">
+        {% for change in view.pending_rent_changes %}
+        <li>From {{ change.starts }}: <strong>{{ change.amount }} {{ change.cadence }}</strong>,
+            {{ change.grace_period_days }}-day grace period, {{ change.late_penalty }} late penalty.</li>
+        {% endfor %}
+    </ul>
+{% endcall %}
+{% endif %}
+
 <div class="card mb-4 {{ card_border }}">
     <div class="card-header {{ card_header_bg }}">
         <h2 class="h6 mb-0 d-flex align-items-center justify-content-between">

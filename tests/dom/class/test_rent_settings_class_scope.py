@@ -22,7 +22,7 @@ def test_DOM_CLASS_001__rent_settings_update_persists_class_scoped_row(client):
         grace_period_days="3",
         late_penalty_amount="10.00",
         late_penalty_type="once",
-        bill_preview_days="7",
+        bill_preview_days="6",
     )
 
     assert response.status_code == 302

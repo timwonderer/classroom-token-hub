@@ -22,6 +22,7 @@ from types import SimpleNamespace
 
 from app.extensions import db
 from app.models import ObligationAssessment, Transaction, BillCycle, Seat, ClassEconomy, IdentityProfile, RentSettings
+from app.services.class_configuration_query_service import get_pending_rent_settings
 from app.utils.temporal_display import format_date, format_local_date, format_timestamp
 from app.services import obligations_service
 from app.utils.economy_policy import frequency_label
@@ -107,6 +108,7 @@ class StudentObligationView:
     display_total_due: str | None = None  # Pre-formatted as "$X.XX"
     display_amount_paid: str | None = None  # Pre-formatted as "$X.XX"
     display_remaining_amount: str | None = None  # Pre-formatted as "$X.XX"
+    pending_rent_changes: list = field(default_factory=list)  # student rent page only
 
 
 @dataclass(frozen=True)
@@ -1127,6 +1129,7 @@ def build_student_rent_page_view(view: StudentObligationView) -> StudentObligati
             current["late_fees"] = [fee_row(r) for r in current["late_fees"]]
     return replace(
         view,
+        pending_rent_changes=pending_rent_changes(view.class_id),
         current_period=current,
         late_fees=[fee_row(r) for r in view.late_fees],
         payment_history=[{**p, "date_display": format_date(ctx, p.get("date"))} for p in view.payment_history],
@@ -1204,6 +1207,43 @@ def build_rent_period_dates_display(current_period_start, current_period_end, ne
     }
 
 
+def _rent_date(class_id, instant):
+    day = canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=SimpleNamespace(class_id=class_id),
+        primitive="localize_timestamp", timestamp=instant,
+    ).evaluation_date
+    return {"iso": day.isoformat(), "display": format_local_date(day, "full")}
+
+
+def build_rent_change_choice(class_id, first, following) -> dict:
+    """The two charge dates a teacher chooses between, and how far off the first is."""
+    now = canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="current_time",
+    ).canonical_now_utc
+    days = canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=SimpleNamespace(class_id=class_id),
+        primitive="calendar_days_between", start=now, end=first,
+    ).result["calendar_days"]
+    return {"first": _rent_date(class_id, first), "following": _rent_date(class_id, following), "days": days}
+
+
+def pending_rent_changes(class_id) -> list[dict]:
+    """Saved rent terms not yet in force, soonest first (SPEC-ECON-002 §VIII.1)."""
+    return [
+        {
+            "starts": _rent_date(class_id, row.rent_effective_at)["display"],
+            "amount": f"${row.rent_amount:.2f}",
+            "cadence": frequency_label(
+                row.frequency_type, custom_frequency_value=row.custom_frequency_value,
+                custom_frequency_unit=row.custom_frequency_unit,
+            ),
+            "grace_period_days": row.grace_period_days,
+            "late_penalty": f"${row.late_penalty_amount:.2f}",
+        }
+        for row in get_pending_rent_settings(class_id)
+    ]
+
+
 def resolve_rent_policy_deferral(class_id, pending_settings):
     """Describe a saved rent policy that is not yet the one students are billed under.
 
@@ -1254,7 +1294,22 @@ def resolve_rent_policy_deferral(class_id, pending_settings):
     # A terminal cycle (``next_assessment_at IS NULL``) mints no successor, so
     # there is no boundary at which the pending policy could take effect at all.
     takes_effect_on = None
+    after_next_charge = False
     if cycle.next_assessment_at is not None:
+        starts_at = cycle.next_assessment_at
+        # Saved to start with a later charge than the first unbilled one.
+        if pending_settings.rent_effective_at is not None and canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+            candidate=pending_settings.rent_effective_at, reference=starts_at,
+        ).is_later and canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+            candidate=pending_settings.rent_effective_at,
+            reference=canonical_temporal_resolver(
+                SYSTEM_LEVEL_EVALUATION, primitive="current_time",
+            ).canonical_now_utc,
+        ).is_later:
+            starts_at = pending_settings.rent_effective_at
+            after_next_charge = True
         # Class timezone, not UTC: this is a class-scoped deadline the teacher
         # reasons about locally, and SPEC-TIME-001 SS CLE is the only authority
         # that knows ``ClassEconomy.class_timezone``.
@@ -1262,7 +1317,7 @@ def resolve_rent_policy_deferral(class_id, pending_settings):
             CLASS_LEVEL_EVALUATION,
             canonical_execution_context=SimpleNamespace(class_id=class_id),
             primitive="localize_timestamp",
-            timestamp=cycle.next_assessment_at,
+            timestamp=starts_at,
         ).evaluation_date
 
     def _terms(policy):
@@ -1281,6 +1336,7 @@ def resolve_rent_policy_deferral(class_id, pending_settings):
         'cycle_number': cycle.cycle_number,
         'is_terminal': cycle.next_assessment_at is None,
         'billed_period_started': period_started,
+        'after_next_charge': after_next_charge,
         'takes_effect_on': takes_effect_on,
         'display_takes_effect_on': (
             format_local_date(takes_effect_on, "full") or ""

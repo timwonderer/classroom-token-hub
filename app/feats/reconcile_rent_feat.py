@@ -416,10 +416,11 @@ def _cycle_terms(class_id: str, cycle, current_settings: RentSettings, result) -
 
 
 def _successor_terms(class_id: str, latest, current_settings: RentSettings, now) -> RentSettings:
-    """The policy in force when the successor of ``latest`` was scheduled to be issued.
+    """The terms the successor of ``latest`` binds.
 
-    A period binds its terms when it is issued (DOM-CLASS-003 §VII), so a run
-    that issues it late must not reach for a change saved since.
+    A period binds, when issued, to the row in force at its due boundary
+    (DOM-CLASS-003 §VII). A run that issues it late reads that row as it stood at
+    the scheduled issue point, so a change recorded since never reaches it.
     """
     issue_at = obligations_service.get_assessment_point(latest)
     # Nothing is issued while rent is off (§IX.16): such a period is issued at
@@ -437,16 +438,62 @@ def _successor_terms(class_id: str, latest, current_settings: RentSettings, now)
                 issue_at = row.effective_at
                 break
     # Never older than the predecessor's terms (its own issue may have been late).
+    boundary = latest.next_assessment_at
     previous = RentSettings.query.filter_by(
         policy_uuid=latest.policy_uuid, class_id=class_id
     ).first()
-    if previous is not None and previous.rent_configured_at is not None and canonical_temporal_resolver(
-        SYSTEM_LEVEL_EVALUATION, primitive="later_than",
-        candidate=previous.rent_configured_at, reference=issue_at,
-    ).is_later:
-        issue_at = previous.rent_configured_at
+    if previous is not None and previous.rent_configured_at is not None:
+        if canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+            candidate=previous.rent_configured_at, reference=issue_at,
+        ).is_later:
+            issue_at = previous.rent_configured_at
+        effective = previous.rent_effective_at or previous.rent_configured_at
+        if canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+            candidate=effective, reference=boundary,
+        ).is_later:
+            boundary = effective
     # No dated row at that instant: keep the current policy.
-    return get_rent_settings(class_id, as_of=issue_at) or current_settings
+    return get_rent_settings(class_id, as_of=boundary, recorded_by=issue_at) or current_settings
+
+
+def next_rent_charge_dates(class_id: str) -> tuple[datetime, datetime] | None:
+    """Due boundaries of the first rent period not yet issued and the one after.
+
+    ``None`` when rent is not active: no period has been billed, so there is no
+    charge to defer. A period whose scheduled issue point has passed counts as
+    issued even if no run has created it yet. Pure read (INV-ARC-007).
+    """
+    cycle = obligations_service.get_latest_bill_cycle(f"rent:{class_id}")
+    settings = get_rent_settings(class_id)
+    if (cycle is None or cycle.class_id != class_id or cycle.next_assessment_at is None
+            or settings is None or not is_feature_enabled(class_id, "rent")):
+        return None
+    now = canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="current_time",
+    ).canonical_now_utc
+    ctx = SimpleNamespace(class_id=class_id)
+
+    def successor(previous):
+        terms = _successor_terms(class_id, previous, settings, now)
+        schedule = rent_schedule_service.resolve_cycle_schedule(
+            terms, context=ctx,
+            due_local_date=rent_schedule_service.local_date_of_instant(ctx, previous.next_assessment_at),
+        )
+        return SimpleNamespace(
+            class_id=class_id, policy_uuid=terms.policy_uuid,
+            next_assessment_at=schedule.next_assessment_at,
+        )
+
+    for _ in range(_MAX_CATCHUP_CYCLES):
+        if canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+            candidate=obligations_service.get_assessment_point(cycle), reference=now,
+        ).is_later:
+            return cycle.next_assessment_at, successor(cycle).next_assessment_at
+        cycle = successor(cycle)
+    return None
 
 
 def reconcile_rent(

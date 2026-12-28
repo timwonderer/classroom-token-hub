@@ -169,25 +169,25 @@ def test_deferral_clears_once_the_cycle_advances(app):
     """Advancing binds the pending policy, so the notice must stop appearing."""
     classroom = initialize("chemistry_p1", app)
     with app.app_context():
-        # Both saves carry clock-consistent instants: a successor takes the
-        # terms saved by its issue point (DOM-CLASS-003 §VII).
+        # The clock is pinned throughout: the policy in force is chosen by date
+        # (DOM-CLASS-003 §VII), and the provisioned row is dated at the real now.
         with temporal.pinned_clock(_T_INITIAL):
             _setup_rent_class(classroom.class_id, rent_amount=Decimal("50.00"))
-        execute_reconcile_rent(classroom.class_id, reference_time_utc=_T_INITIAL)
+            execute_reconcile_rent(classroom.class_id, reference_time_utc=_T_INITIAL)
 
         with temporal.pinned_clock(_T_MID_CYCLE):
             pending = customize_rent_settings(
                 classroom.class_id, rent_amount=Decimal("75.00")
             )
-        assert resolve_rent_policy_deferral(classroom.class_id, pending) is not None
+            assert resolve_rent_policy_deferral(classroom.class_id, pending) is not None
 
-        execute_reconcile_rent(
-            classroom.class_id, reference_time_utc=_T_AFTER_BOUNDARY
-        )
-
-        current = get_rent_settings(classroom.class_id)
-        assert current.policy_uuid == pending.policy_uuid
-        assert resolve_rent_policy_deferral(classroom.class_id, current) is None
+        with temporal.pinned_clock(_T_AFTER_BOUNDARY):
+            execute_reconcile_rent(
+                classroom.class_id, reference_time_utc=_T_AFTER_BOUNDARY
+            )
+            current = get_rent_settings(classroom.class_id)
+            assert current.policy_uuid == pending.policy_uuid
+            assert resolve_rent_policy_deferral(classroom.class_id, current) is None
 
 
 def test_terminal_cycle_reports_that_the_saved_policy_never_binds(app):

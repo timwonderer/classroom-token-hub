@@ -92,6 +92,8 @@ from app.services.store.builders import claim_day_label
 from app.services.obligation_view_model import (
     build_rent_first_due_display,
     build_rent_period_dates_display,
+    build_rent_change_choice,
+    pending_rent_changes,
     resolve_rent_policy_deferral,
 )
 from app.utils.economy_policy import (
@@ -177,6 +179,7 @@ from app.services.class_configuration_query_service import (
     get_class_economy_by_join_code,
     get_all_classes_by_teacher,
     verify_teacher_owns_class,
+    get_latest_rent_settings,
     get_rent_settings,
     get_current_economic_engine,
     get_hall_pass_settings,
@@ -197,8 +200,11 @@ from app.services.teacher_destruction import (
 )
 from app.services.teacher_destruction_failure_audit import records_destruction_failure
 from app.services.admin_settings_service import (
-    create_rent_settings,
     supersede_rent_settings,
+)
+from app.feats.reconcile_rent_feat import next_rent_charge_dates
+from app.services.policy_reference_service import (
+    default_rent_preview_days, rent_minimum_period_days, rent_preview_update_required,
 )
 from app.services.issue_service import create_support_ticket
 from app.services.support_operator_access import student_authored_clause
@@ -627,7 +633,9 @@ def before_request():
         and canonical_context is not None
         and getattr(canonical_context, "actor_role", None) == "teacher"
     ):
-        gated = teacher_credential_gate_response(canonical_context.user_id)
+        gated = teacher_credential_gate_response(
+            canonical_context.user_id, getattr(canonical_context, "class_id", None),
+        )
         if gated is not None:
             return gated
     if canonical_context and _route_uses_admin_class_context():
@@ -1782,6 +1790,10 @@ def _get_frozen_economy_analysis_payload(
     return payload, None
 
 
+#: Rent settings that are not terms of the rent: a change applies when saved.
+_RENT_NON_TERM_FIELDS = frozenset({'prevent_purchase_when_late', 'bypass_cwi_warnings', 'satisfaction_benefits'})
+
+
 def _resolve_payroll_settings_for_class_id(canonical_context, class_id):
     if not class_id:
         return None
@@ -1800,7 +1812,7 @@ def _resolve_rent_settings_for_class_id(class_id, policy_uuid=None):
     # snapshot must not keep warning against a configuration the teacher has
     # already superseded. Historical obligations resolve their own policy_uuid
     # and do not use this helper.
-    latest_policy = get_rent_settings(class_id)
+    latest_policy = get_latest_rent_settings(class_id)
     if latest_policy:
         return latest_policy
     # bill_cycles carries every obligation family, discriminated by internal_ref.
@@ -5329,8 +5341,8 @@ def rent_settings():
 
     payroll_settings = current_payroll_setting(class_id)
 
-    # Get or create rent settings for this canonical class
-    settings = get_rent_settings(class_id)
+    # The newest-dated policy, pending ones included: what the teacher last saved.
+    settings = get_latest_rent_settings(class_id)
 
     if request.method == 'POST':
         payload_hash = hashlib.sha256(
@@ -5345,61 +5357,120 @@ def rent_settings():
         ).hexdigest()[:16]
         idempotency_key = f"feat:rent:settings-update:{class_id}:{payload_hash}"
 
+        minimum_days = rent_minimum_period_days(
+            request.form.get('frequency_type', 'monthly'),
+            request.form.get('custom_frequency_value', 1, type=int),
+            request.form.get('custom_frequency_unit', 'days'),
+        )
+        preview_days = request.form.get('bill_preview_days', '').strip()
+        if minimum_days <= 1:
+            preview_days = 0  # no lawful preview fits inside a one-day period
+        elif not preview_days:
+            preview_days = default_rent_preview_days(minimum_days)
+        elif not preview_days.isdecimal() or not 0 < int(preview_days) < minimum_days:
+            flash(f"Rent settings were not saved. Bill preview days must be from 1 to {minimum_days - 1} "
+                  "for this payment frequency.", "danger")
+            return redirect(url_for('admin.rent_settings'))
+        else:
+            preview_days = int(preview_days)
+
         # Per MAP-UI-001, rent policy configuration is Class Configuration domain (FEAT-SETTINGS-001),
         # not admin action (FEAT-ADMN-001). Policy updates define the contractual terms that cause
         # assessments to exist; this is Class Configuration authority, not Obligations mutation.
-        with FEATContext("FEAT-SETTINGS-001", idempotency_key=idempotency_key):
-            # A submission is a NEW contract, never an edit of the old one
-            # (DOM-POL-001 §VI.1). The form carries the complete rent definition,
-            # so build the whole payload and hand it to the Policies command,
-            # which inserts a new immutable row with a new `policy_uuid` and
-            # retires the predecessor. Assessments that froze the old
-            # `policy_uuid` keep resolving the terms they were assessed under.
-            from app.models import _quantize_currency
+        # A submission is a NEW contract, never an edit of the old one
+        # (DOM-POL-001 §VI.1). Assessments that froze an old `policy_uuid`
+        # keep resolving the terms they were assessed under.
+        from app.models import _quantize_currency
 
-            frequency_type = request.form.get('frequency_type', 'monthly')
-            late_penalty_type = request.form.get('late_penalty_type', 'once')
-            first_due_date_str = request.form.get('first_rent_due_date')
+        frequency_type = request.form.get('frequency_type', 'monthly')
+        late_penalty_type = request.form.get('late_penalty_type', 'once')
+        first_due_date_str = request.form.get('first_rent_due_date')
 
-            payload = {
-                'rent_amount': _quantize_currency(request.form.get('rent_amount', '50.0')),
-                'frequency_type': frequency_type,
-                'custom_frequency_value': (
-                    int(request.form.get('custom_frequency_value', 1))
-                    if frequency_type == 'custom' else None
-                ),
-                'custom_frequency_unit': (
-                    request.form.get('custom_frequency_unit', 'days')
-                    if frequency_type == 'custom' else None
-                ),
-                # CLE, not a naive parse. `strptime` yields a naive midnight that a
-                # timezone=True column stores as midnight UTC, which for every class
-                # west of Greenwich is the PREVIOUS local day -- so a teacher who
-                # entered October 20 got a cycle boundary on the 19th, and the
-                # teacher page (formatting the stored instant) and the student page
-                # (deriving from cycle_boundary_at) showed different due dates for
-                # the same obligation. SPEC-TIME-001 §CLE names "obligation due
-                # dates" explicitly; this was the third site of the same defect,
-                # after payroll's first_pay_date and the store's activation dates.
-                'first_rent_due_date': canonical_temporal_resolver(
+        payload = {
+            'rent_amount': _quantize_currency(request.form.get('rent_amount', '50.0')),
+            'frequency_type': frequency_type,
+            'custom_frequency_value': (
+                int(request.form.get('custom_frequency_value', 1))
+                if frequency_type == 'custom' else None
+            ),
+            'custom_frequency_unit': (
+                request.form.get('custom_frequency_unit', 'days')
+                if frequency_type == 'custom' else None
+            ),
+            # CLE, not a naive parse. `strptime` yields a naive midnight that a
+            # timezone=True column stores as midnight UTC, which for every class
+            # west of Greenwich is the PREVIOUS local day -- so a teacher who
+            # entered October 20 got a cycle boundary on the 19th, and the
+            # teacher page (formatting the stored instant) and the student page
+            # (deriving from cycle_boundary_at) showed different due dates for
+            # the same obligation. SPEC-TIME-001 §CLE names "obligation due
+            # dates" explicitly; this was the third site of the same defect,
+            # after payroll's first_pay_date and the store's activation dates.
+            'first_rent_due_date': canonical_temporal_resolver(
+                CLASS_LEVEL_EVALUATION, canonical_execution_context=g.canonical_context,
+                primitive="evaluation_day_boundaries", evaluation_date=date.fromisoformat(first_due_date_str),
+            ).boundary_start_utc if first_due_date_str else None,
+            'due_day_of_month': int(request.form.get('due_day_of_month', 1)),
+            'grace_period_days': int(request.form.get('grace_period_days', 3)),
+            'late_penalty_amount': _quantize_currency(request.form.get('late_penalty_amount', '10.0')),
+            'late_penalty_type': late_penalty_type,
+            'late_penalty_frequency_days': (
+                int(request.form.get('late_penalty_frequency_days', 7))
+                if late_penalty_type == 'recurring' else None
+            ),
+            'bill_preview_enabled': preview_days > 0,
+            'bill_preview_days': preview_days,
+            'allow_incremental_payment': request.form.get('allow_incremental_payment') == 'on',
+            'prevent_purchase_when_late': request.form.get('prevent_purchase_when_late') == 'on',
+            'bypass_cwi_warnings': request.form.get('bypass_cwi_warnings') == 'on',
+        }
+
+        # Only what differs from the saved policy the form was rendered from. The form
+        # posts a date, not the stored instant, and hidden fields carry no choice.
+        if settings is not None:
+            if settings.first_rent_due_date and first_due_date_str == canonical_temporal_resolver(
+                CLASS_LEVEL_EVALUATION, canonical_execution_context=g.canonical_context,
+                primitive="localize_timestamp", timestamp=settings.first_rent_due_date,
+            ).evaluation_date.isoformat():
+                del payload['first_rent_due_date']
+            if 'custom' not in (frequency_type, settings.frequency_type):
+                del payload['custom_frequency_value'], payload['custom_frequency_unit']
+            if 'recurring' not in (late_penalty_type, settings.late_penalty_type):
+                del payload['late_penalty_frequency_days']
+        changed = {
+            field: value for field, value in payload.items()
+            if settings is None or getattr(settings, field) != value
+        }
+        terms = {f: v for f, v in changed.items() if f not in _RENT_NON_TERM_FIELDS}
+        others = {f: v for f, v in changed.items() if f in _RENT_NON_TERM_FIELDS}
+
+        # DOM-CLASS-003 §VII: the teacher says which charge the new terms start
+        # with. Recomputed here, so a stale page cannot choose a passed date.
+        effective_at = None
+        charge_dates = next_rent_charge_dates(class_id) if terms else None
+        if charge_dates:
+            choices = {
+                timing: (instant, canonical_temporal_resolver(
                     CLASS_LEVEL_EVALUATION, canonical_execution_context=g.canonical_context,
-                    primitive="evaluation_day_boundaries", evaluation_date=date.fromisoformat(first_due_date_str),
-                ).boundary_start_utc if first_due_date_str else None,
-                'due_day_of_month': int(request.form.get('due_day_of_month', 1)),
-                'grace_period_days': int(request.form.get('grace_period_days', 3)),
-                'late_penalty_amount': _quantize_currency(request.form.get('late_penalty_amount', '10.0')),
-                'late_penalty_type': late_penalty_type,
-                'late_penalty_frequency_days': (
-                    int(request.form.get('late_penalty_frequency_days', 7))
-                    if late_penalty_type == 'recurring' else None
-                ),
-                'bill_preview_enabled': request.form.get('bill_preview_enabled') == 'on',
-                'bill_preview_days': int(request.form.get('bill_preview_days', 7)),
-                'allow_incremental_payment': request.form.get('allow_incremental_payment') == 'on',
-                'prevent_purchase_when_late': request.form.get('prevent_purchase_when_late') == 'on',
-                'bypass_cwi_warnings': request.form.get('bypass_cwi_warnings') == 'on',
+                    primitive="localize_timestamp", timestamp=instant,
+                ).evaluation_date.isoformat())
+                for timing, instant in zip(('immediate', 'next_boundary'), charge_dates)
             }
-            block_settings = supersede_rent_settings(class_id=class_id, updates=payload)
+            effective_at, shown = choices.get(request.form.get('change_timing'), (None, None))
+            if effective_at is None or request.form.get('change_date') != shown:
+                flash("Rent settings were not saved. Choose which charge date the new terms start on; "
+                      "the dates on this page are the current ones.", "danger")
+                return redirect(url_for('admin.rent_settings'))
+
+        with FEATContext("FEAT-SETTINGS-001", idempotency_key=idempotency_key):
+            if effective_at is None:
+                block_settings = supersede_rent_settings(class_id=class_id, updates=changed)
+            else:
+                if others:  # not terms: they apply at once
+                    supersede_rent_settings(class_id=class_id, updates=others)
+                block_settings = supersede_rent_settings(
+                    class_id=class_id, updates=terms, effective_at=effective_at,
+                )
 
         # Rent no longer creates or manages store items. A teacher marks an
         # item rent-linked in the store itself, which records the grant on this
@@ -5414,7 +5485,7 @@ def rent_settings():
         # mid-cycle save takes effect only when the cycle advances. Saying
         # "updated successfully" and nothing else let a teacher believe a raise
         # or a longer preview window was live when it was not.
-        deferral = resolve_rent_policy_deferral(class_id, block_settings)
+        deferral = resolve_rent_policy_deferral(class_id, get_latest_rent_settings(class_id))
         if deferral is None:
             flash("Rent settings updated successfully!", "success")
         elif deferral['is_terminal']:
@@ -5593,6 +5664,15 @@ def rent_settings():
     # persists for the whole remaining cycle and is not tied to the request
     # that created it.
     rent_policy_deferral = resolve_rent_policy_deferral(class_id, settings)
+    rent_change = None
+    charge_dates = next_rent_charge_dates(class_id) if settings else None
+    if charge_dates:
+        rent_change = build_rent_change_choice(class_id, *charge_dates)
+    preview_minimum = rent_minimum_period_days(
+        *((settings.frequency_type, settings.custom_frequency_value, settings.custom_frequency_unit)
+          if settings else (DEFAULT_RENT_FREQUENCY,))
+    )
+    preview_update_required = rent_preview_update_required(class_id)
 
     canonical_rent_band = None
     # Gated on payroll only. This previously required `settings` as well — an
@@ -5663,6 +5743,11 @@ def rent_settings():
                           display_next_due_date=display_next_due_date,
                           canonical_rent_band=canonical_rent_band,
                           rent_policy_deferral=rent_policy_deferral,
+                          rent_change=rent_change,
+                          pending_rent_changes=pending_rent_changes(class_id),
+                          preview_minimum=preview_minimum,
+                          preview_default=default_rent_preview_days(preview_minimum),
+                          preview_update_required=preview_update_required,
                           current_period_start=current_period_start,
                           current_period_end=current_period_end,
                           next_due_date=next_due_date)

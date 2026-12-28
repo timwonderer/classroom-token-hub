@@ -13,6 +13,7 @@ from decimal import Decimal
 
 from app.extensions import db
 from app.models import InsurancePolicy, RentSettings
+from app.services.class_configuration_query_service import get_latest_rent_settings, is_feature_enabled
 from app.utils.canonical_temporal_resolver import (
     SYSTEM_LEVEL_EVALUATION,
     canonical_temporal_resolver,
@@ -40,6 +41,52 @@ def insurance_cadence(charge_frequency) -> str:
     if cadence is None:
         raise ValueError(f"unsupported insurance charge_frequency: {charge_frequency!r}")
     return cadence
+
+
+def rent_minimum_period_days(frequency_type, custom_value=None, custom_unit=None) -> int:
+    """The shortest possible rent period of a cadence, in calendar days."""
+    frequency = (frequency_type or "monthly").strip().lower()
+    unit, count = {"weekly": ("week", 1), "monthly": ("month", 1), "daily": ("day", 1)}.get(
+        frequency, ((custom_unit or "days").strip().lower().rstrip("s"), int(custom_value or 1)),
+    )
+    if unit == "day":
+        return count
+    return count * canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="minimum_period_duration", cadence=unit,
+    ).minimum_calendar_days
+
+
+def default_rent_preview_days(minimum_period_days: int) -> int:
+    """Half the shortest period, at least 1; 0 for a one-day period, which admits none."""
+    if minimum_period_days <= 1:
+        return 0
+    return max(1, minimum_period_days // 2)
+
+
+def rent_preview_terms(frequency_type, custom_value, custom_unit, preview_enabled, preview_days) -> dict:
+    """The preview a newly recorded rent policy carries (DOM-POL-001A §V.E).
+
+    A lawful interval is kept; anything else (a preview-off row carried forward,
+    or one too long for a new cadence) takes the default.
+    """
+    minimum = rent_minimum_period_days(frequency_type, custom_value, custom_unit)
+    if not (preview_enabled and preview_days is not None and 0 < preview_days < minimum):
+        preview_days = default_rent_preview_days(minimum)
+    return {"bill_preview_enabled": preview_days > 0, "bill_preview_days": preview_days}
+
+
+def rent_preview_update_required(class_id: str) -> bool:
+    """Whether the class's active rent policy still has preview off.
+
+    Read from the newest-dated row, so a saved preview-on policy that has not
+    started yet counts.
+    """
+    if not is_feature_enabled(class_id, "rent"):
+        return False
+    rent = get_latest_rent_settings(class_id)
+    return rent is not None and not rent.bill_preview_enabled and rent_minimum_period_days(
+        rent.frequency_type, rent.custom_frequency_value, rent.custom_frequency_unit,
+    ) > 1
 
 
 def insurance_recurring_terms_violation(

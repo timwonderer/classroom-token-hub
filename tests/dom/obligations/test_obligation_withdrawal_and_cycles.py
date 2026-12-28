@@ -42,7 +42,7 @@ from app.feats.withdraw_obligation_feat import (
 from app.models import BillCycle
 from app.services import obligations_service
 from app.services.obligations_service import SuccessionEligibility
-from tests.helpers.class_domain import customize_rent_settings
+from tests.helpers.class_domain import customize_rent_settings, record_preview_off_rent
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 
@@ -59,13 +59,16 @@ LINEAGE = "lineage:advance"
 
 
 def _policy(classroom, preview_days, *, incremental=False):
-    return customize_rent_settings(
-        classroom.class_id,
+    terms = dict(
+        frequency_type="monthly",
         rent_amount=Decimal("50.00"),
         late_penalty_amount=Decimal("0.00"),
-        bill_preview_enabled=preview_days > 0,
-        bill_preview_days=preview_days or 7,
         allow_incremental_payment=incremental,
+    )
+    if not preview_days:
+        return record_preview_off_rent(classroom.class_id, **terms)
+    return customize_rent_settings(
+        classroom.class_id, bill_preview_enabled=True, bill_preview_days=preview_days, **terms,
     )
 
 

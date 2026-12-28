@@ -231,6 +231,8 @@ def provision_classroom(classroom_key: str, *, with_payroll_settings: bool = Tru
             class_id=economy.class_id,
             rent_amount=Decimal('50.00'),
             frequency_type="weekly",
+            bill_preview_enabled=True,
+            bill_preview_days=3,
         )
         db.session.add(rent_settings)
 

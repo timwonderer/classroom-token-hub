@@ -36,7 +36,7 @@ from app.models import BillCycle, ClassFeature, ObligationAssessment, RentSettin
 from app.services.class_configuration_query_service import (
     economic_engine_effective_at,
     get_current_economic_engine,
-    get_rent_settings,
+    get_latest_rent_settings,
     is_feature_enabled,
 )
 from app.services.context_resolver import CanonicalContext
@@ -114,7 +114,7 @@ def test_a_rebalance_saved_mid_cycle_takes_effect_at_the_boundary(client, app):
 
     with app.app_context():
         # One appended rent row, dated to the boundary that closes the open period.
-        new = get_rent_settings(cid)
+        new = get_latest_rent_settings(cid)
         assert new.policy_uuid != old_uuid
         assert new.rent_amount > Decimal("1.00")
         assert new.rent_effective_at == boundary
@@ -166,7 +166,7 @@ def test_a_stale_apply_immediately_post_still_dates_rent_to_the_next_unbilled_pe
         client, app, extra_form={"activation_mode": "immediate", "confirm_immediate": "yes"},
     )
     with app.app_context():
-        new = get_rent_settings(cid)
+        new = get_latest_rent_settings(cid)
         assert new.policy_uuid != old_uuid
         assert new.rent_effective_at == boundary
 
@@ -177,7 +177,7 @@ def test_a_policy_mode_change_leaves_a_scheduled_rebalance_in_force(client, app)
     FEAT-ECON-001 §X)."""
     cid, old_uuid, boundary = _schedule_rent_rebalance(client, app)
     with app.app_context():
-        scheduled = get_rent_settings(cid)
+        scheduled = get_latest_rent_settings(cid)
         scheduled_uuid, rows_before = scheduled.policy_uuid, RentSettings.query.filter_by(class_id=cid).count()
         assert get_pending_rebalance_effective_at(cid) == boundary
 
@@ -188,7 +188,7 @@ def test_a_policy_mode_change_leaves_a_scheduled_rebalance_in_force(client, app)
         assert get_current_economic_engine(cid).economy_policy_mode == "tight"
         # The scheduled row is untouched and still the next period's terms.
         assert RentSettings.query.filter_by(class_id=cid).count() == rows_before
-        assert get_rent_settings(cid).policy_uuid == scheduled_uuid
+        assert get_latest_rent_settings(cid).policy_uuid == scheduled_uuid
         assert get_pending_rebalance_effective_at(cid) == boundary
         execute_reconcile_rent(cid, reference_time_utc=boundary + timedelta(hours=1))
         first, second = _cycles(cid)

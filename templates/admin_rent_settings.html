@@ -10,6 +10,15 @@
     that needs qualifying, and the Settings form is where the teacher is about to
     make the same assumption again. -#}
 {% macro rent_deferral_notice(deferral, body_class='mb-4') %}
+{% if pending_rent_changes|length > 1 %}
+  {% call cards.alert_card('info', 'Scheduled rent changes', icon='event', body_class=body_class, heading_tag='h2') %}
+    <ul class="mb-0">
+      {% for change in pending_rent_changes %}
+      <li>From {{ change.starts }}: <strong>{{ change.amount }} {{ change.cadence }}</strong></li>
+      {% endfor %}
+    </ul>
+  {% endcall %}
+{% endif %}
 {% if deferral %}
   {% if deferral.is_terminal %}
     {% call cards.alert_card('warning', 'These rent terms are not in effect', icon='pause_circle', body_class=body_class, role='status', heading_tag='h2') %}
@@ -30,7 +39,7 @@
       <strong>{{ deferral.enforced.amount }} {{ deferral.enforced.cadence }}</strong>{% if deferral.enforced.grace_period_days != deferral.pending.grace_period_days %},
       with a {{ deferral.enforced.grace_period_days }}-day grace period{% endif %}
       &mdash; the terms on this page take effect
-      <strong>{{ deferral.display_takes_effect_on }}</strong>{% if deferral.billed_period_started %}, the next rent due date{% else %}, when the already-billed period ends{% endif %}.
+      <strong>{{ deferral.display_takes_effect_on }}</strong>{% if deferral.after_next_charge %}, after the next charge date{% elif deferral.billed_period_started %}, the next rent due date{% else %}, when the already-billed period ends{% endif %}.
       {%- if deferral.amount_changed %}
       <br>Rent changes from {{ deferral.enforced.amount }} to
       <strong>{{ deferral.pending.amount }} {{ deferral.pending.cadence }}</strong> then.
@@ -248,9 +257,9 @@
         </div>
         <hr>
         <div class="d-flex flex-wrap gap-2">
-          <span class="badge {% if settings.bill_preview_enabled %}bg-success{% else %}bg-secondary{% endif %}">
-            Bill Preview{% if settings.bill_preview_enabled %} ({{ settings.bill_preview_days }} days){% endif %}
-          </span>
+          {% if settings.bill_preview_enabled %}
+          <span class="badge bg-success">Bill Preview ({{ settings.bill_preview_days }} days)</span>
+          {% endif %}
           <span class="badge {% if settings.allow_incremental_payment %}bg-success{% else %}bg-secondary{% endif %}">
             Incremental Payment
           </span>
@@ -356,6 +365,10 @@
   <div class="tab-pane fade" id="settings" role="tabpanel" aria-labelledby="settings-tab">
     <form method="POST" id="rentSettingsForm">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      {% if rent_change %}
+      <input type="hidden" name="change_timing" id="change_timing" value="">
+      <input type="hidden" name="change_date" id="change_date" value="">
+      {% endif %}
 
       {# The Enable Rent System toggle was removed 2026-08-16. Rent feature
          enablement is owned by Class Features (DOM-CLASS-001), configured
@@ -365,6 +378,14 @@
          hard-aborts 404 before this template is even rendered. #}
 
       {{ rent_deferral_notice(rent_policy_deferral) }}
+
+      {% if preview_update_required %}
+      {% call cards.alert_card('warning', 'Update your rent settings', icon='event_upcoming', body_class='mb-4', role='status', heading_tag='h2') %}
+        Bill preview is now always on, so students see each rent bill before it is due.
+        Check the number of days under <strong>Student Payment Options</strong>, then select
+        <strong>Save Settings</strong> to update this class.
+      {% endcall %}
+      {% endif %}
 
       <!-- Warning Banner (if applicable) -->
       {% if payroll_warning %}
@@ -559,34 +580,22 @@
           <!-- Student Payment Options -->
           <div class="accordion-item">
             <h2 class="accordion-header" id="headingOptions">
-              <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
-                data-bs-target="#collapseOptions" aria-expanded="false" aria-controls="collapseOptions">
+              <button class="accordion-button {% if not preview_update_required %}collapsed{% endif %}" type="button" data-bs-toggle="collapse"
+                data-bs-target="#collapseOptions" aria-expanded="{{ 'true' if preview_update_required else 'false' }}" aria-controls="collapseOptions">
                 <span class="material-symbols-outlined me-2" aria-hidden="true">payments</span><strong>Student Payment Options</strong>
                 <span class="badge bg-primary ms-2 d-none" id="paymentOptionsBadge">Active</span>
               </button>
             </h2>
-            <div id="collapseOptions" class="accordion-collapse collapse" aria-labelledby="headingOptions"
+            <div id="collapseOptions" class="accordion-collapse collapse {% if preview_update_required %}show{% endif %}" aria-labelledby="headingOptions"
               data-bs-parent="#rentSettingsAccordion">
               <div class="accordion-body">
                 <div class="row">
                   <div class="col-md-6 mb-3">
-                    <div class="form-check form-switch">
-                      <input class="form-check-input" type="checkbox" id="bill_preview_enabled"
-                        name="bill_preview_enabled" {% if settings.bill_preview_enabled %}checked{% endif %}
-                        onchange="toggleBillPreview()">
-                      <label class="form-check-label fw-bold" for="bill_preview_enabled">
-                        Enable Bill Preview
-                      </label>
-                    </div>
-                    <small class="text-muted d-block mb-2">Each rent bill goes out early, and students can pay it before its period starts</small>
-
-                    <div id="billPreviewDaysField"
-                      style="display: {% if settings.bill_preview_enabled %}block{% else %}none{% endif %};">
-                      <label for="bill_preview_days" class="form-label">Preview Days Before Due</label>
-                      <input type="number" min="1" max="365" class="form-control" id="bill_preview_days"
-                        name="bill_preview_days" value="{{ settings.bill_preview_days }}">
-                      <small class="text-muted">How many days before the due date each bill goes out. The new terms of a saved change apply only to bills not yet sent.</small>
-                    </div>
+                    <label for="bill_preview_days" class="form-label fw-bold">Bill Preview (days before due)</label>
+                    <input type="number" min="{{ 1 if preview_minimum > 1 else 0 }}" max="{{ preview_minimum - 1 }}" class="form-control"
+                      id="bill_preview_days" name="bill_preview_days" required aria-describedby="bill_preview_help"
+                      value="{{ settings.bill_preview_days if settings and settings.bill_preview_enabled else preview_default }}">
+                    <small class="text-muted d-block" id="bill_preview_help">How many days before the due date each bill goes out, so students can see and pay it early. It must be shorter than the rent period; a daily rent has no preview (0).</small>
                   </div>
 
                   <div class="col-md-6 mb-3">
@@ -890,6 +899,62 @@
   </div>
 </div>
 
+{% if rent_change %}
+<div class="modal fade" id="rentChangeModal" tabindex="-1" aria-labelledby="rentChangeTitle" aria-describedby="rentChangeText" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="rentChangeTitle">Change rent terms</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-0" id="rentChangeText">You are changing the terms of your rent. The next charge date is {{ rent_change.first.display }}, which is {{ rent_change.days }} days away. When would you like this to take effect?</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-rent-timing="immediate" data-rent-date="{{ rent_change.first.iso }}">Apply on {{ rent_change.first.display }}</button>
+        <button type="button" class="btn btn-outline-primary" data-rent-timing="next_boundary" data-rent-date="{{ rent_change.following.iso }}">Apply on {{ rent_change.following.display }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  // Ask when changed rent terms should start. The server checks the answer.
+  document.addEventListener('DOMContentLoaded', function () {
+    const form = document.getElementById('rentSettingsForm');
+    const modalElement = document.getElementById('rentChangeModal');
+    const timing = document.getElementById('change_timing');
+    const terms = ['rent_amount', 'frequency_type', 'custom_frequency_value', 'custom_frequency_unit',
+      'first_rent_due_date', 'due_day_of_month', 'grace_period_days', 'late_penalty_amount',
+      'late_penalty_type', 'late_penalty_frequency_days', 'bill_preview_days', 'allow_incremental_payment'];
+    const changed = (field) => {
+      if (field.type === 'checkbox') return field.checked !== field.defaultChecked;
+      if (field.tagName === 'SELECT') {
+        const initial = Array.from(field.options).findIndex(option => option.defaultSelected);
+        return field.selectedIndex !== Math.max(initial, 0);
+      }
+      return field.value !== field.defaultValue;
+    };
+    let opener = null;
+    form.addEventListener('submit', function (event) {
+      // A legacy preview-off policy changes on any save: the preview itself is new.
+      const needsChoice = {{ 'true' if preview_update_required else 'false' }} ||
+        terms.some(id => changed(document.getElementById(id)));
+      if (!needsChoice || timing.value) return;
+      event.preventDefault();
+      opener = event.submitter;
+      bootstrap.Modal.getOrCreateInstance(modalElement).show();
+    });
+    modalElement.addEventListener('shown.bs.modal', () => modalElement.querySelector('[data-rent-timing]').focus());
+    modalElement.addEventListener('hidden.bs.modal', () => { if (opener) opener.focus(); });
+    modalElement.querySelectorAll('[data-rent-timing]').forEach(button => button.addEventListener('click', () => {
+      timing.value = button.dataset.rentTiming;
+      document.getElementById('change_date').value = button.dataset.rentDate;
+      form.requestSubmit();
+    }));
+  });
+</script>
+{% endif %}
+
 <script>
   // toggleRentSettings() was removed 2026-08-16 with the is_enabled toggle.
   // Rent feature enablement is owned by Class Features, not by rent_settings.
@@ -906,17 +971,27 @@
     recurringField.style.display = (penaltyType === 'recurring') ? 'block' : 'none';
   }
 
-  function toggleBillPreview() {
-    const isEnabled = document.getElementById('bill_preview_enabled').checked;
-    const daysField = document.getElementById('billPreviewDaysField');
-    daysField.style.display = isEnabled ? 'block' : 'none';
+  // The preview must be shorter than the shortest period of the chosen cadence.
+  function fitBillPreview() {
+    const value = (id) => document.getElementById(id).value;
+    const unitDays = { days: 1, weeks: 7, months: 28 };
+    const frequency = value('frequency_type');
+    const period = frequency === 'custom'
+      ? (Number(value('custom_frequency_value')) || 1) * unitDays[value('custom_frequency_unit')]
+      : { daily: 1, weekly: 7, monthly: 28 }[frequency];
+    const field = document.getElementById('bill_preview_days');
+    field.max = period - 1;
+    field.min = period > 1 ? 1 : 0;
+    const days = Number(field.value);
+    if (days >= period || (period > 1 && days < 1)) field.value = period > 1 ? Math.max(1, Math.floor(period / 2)) : 0;
   }
 
   // Initialize on page load
   document.addEventListener('DOMContentLoaded', function () {
     toggleCustomFrequency();
     toggleRecurringPenalty();
-    toggleBillPreview();
+    ['frequency_type', 'custom_frequency_value', 'custom_frequency_unit'].forEach(id =>
+      document.getElementById(id).addEventListener('change', fitBillPreview));
 
     function toggleBadge(badgeId, isActive) {
       const badge = document.getElementById(badgeId);
@@ -941,12 +1016,10 @@
         (penaltyType && penaltyType.value === 'recurring' && recurringDays && Number(recurringDays.value || 0) > 0);
       toggleBadge('penaltiesBadge', penaltyActive);
 
-      const billPreviewEnabled = document.getElementById('bill_preview_enabled');
       const allowIncrementalPayment = document.getElementById('allow_incremental_payment');
       const preventPurchaseWhenLate = document.getElementById('prevent_purchase_when_late');
 
-      const paymentOptionsActive = (billPreviewEnabled && billPreviewEnabled.checked) ||
-        (allowIncrementalPayment && allowIncrementalPayment.checked) ||
+      const paymentOptionsActive = (allowIncrementalPayment && allowIncrementalPayment.checked) ||
         (preventPurchaseWhenLate && preventPurchaseWhenLate.checked);
       toggleBadge('paymentOptionsBadge', paymentOptionsActive);
     }
@@ -961,7 +1034,6 @@
       'late_penalty_amount',
       'late_penalty_type',
       'late_penalty_frequency_days',
-      'bill_preview_enabled',
       'bill_preview_days',
       'allow_incremental_payment',
       'prevent_purchase_when_late'

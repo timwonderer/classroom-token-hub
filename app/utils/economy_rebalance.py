@@ -30,6 +30,7 @@ from app.services.admin_settings_service import supersede_rent_settings
 from app.services import store_service
 from app.models import StoreProduct
 from app.services.class_configuration_query_service import (
+    get_pending_rent_settings,
     get_rent_settings,
     pending_economic_engines,
 )
@@ -315,16 +316,10 @@ def get_pending_rebalance_effective_at(class_id: str | None, *, reference_time: 
     reference_time = reference_time or canonical_temporal_resolver(
         SYSTEM_LEVEL_EVALUATION, primitive="current_time"
     ).canonical_now_utc
-    candidates: list[datetime] = []
-    rent = get_rent_settings(class_id)
-    if rent is not None and rent.rent_effective_at is not None:
-        if canonical_temporal_resolver(
-            SYSTEM_LEVEL_EVALUATION,
-            primitive="later_than",
-            candidate=rent.rent_effective_at,
-            reference=reference_time,
-        ).is_later:
-            candidates.append(rent.rent_effective_at)
+    candidates: list[datetime] = [
+        row.rent_effective_at
+        for row in get_pending_rent_settings(class_id, after=reference_time)[:1]
+    ]
     candidates.extend(
         engine.effective_at
         for engine in pending_economic_engines(class_id, as_of=reference_time)

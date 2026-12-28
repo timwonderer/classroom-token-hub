@@ -123,9 +123,10 @@ def test_DOM_CLASS_003__change_after_preview_issue_applies_to_following_period(a
         assert _bills(room) == _expect("50", "50", "80")
 
 
-def test_DOM_OBL_001__period_current_at_re_enablement_takes_terms_then_in_force(app):
-    """Nothing is issued while rent is off, so a change made then reaches the
-    period issued on re-enablement."""
+def test_DOM_CLASS_003__change_after_a_charge_date_never_reaches_it(app):
+    """A period binds to the row in force at its due boundary, so a change made
+    on April 20 (rent off) reaches May, not the April 20 charge issued on
+    re-enablement."""
     room = _room(app)
     with app.app_context():
         _run(room, _at(2, 20, 21))
@@ -142,7 +143,9 @@ def test_DOM_OBL_001__period_current_at_re_enablement_takes_terms_then_in_force(
         with temporal.pinned_clock(_at(5, 1)):
             enable_class_feature(class_id=room.class_id, feature="rent")
         _run(room, _at(5, 1, 13))
-        assert [(n, a) for n, a, _ in _bills(room)] == [(1, Decimal("50")), (3, Decimal("80"))]
+        assert [(n, a) for n, a, _ in _bills(room)] == [(1, Decimal("50")), (3, Decimal("50"))]
+        _run(room, _at(5, 14))
+        assert [(n, a) for n, a, _ in _bills(room)][-1] == (4, Decimal("80"))
 
 
 def test_DOM_CLASS_003__first_period_never_issued_takes_the_current_terms(app):

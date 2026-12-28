@@ -14,6 +14,7 @@ from typing import Any
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import ClassFeature
+from tests.helpers import temporal
 
 
 def enable_class_feature(*, class_id: str, feature_name: str = None, feature: str = None):
@@ -167,13 +168,13 @@ def customize_rent_settings(class_id: str, **fields: Any):
     FEAT-INTEGRITY enforcement.
     """
     from app.services.admin_settings_service import supersede_rent_settings
-    from app.services.class_configuration_query_service import get_rent_settings
+    from app.services.class_configuration_query_service import get_latest_rent_settings
 
     with FEATContext(
         "FEAT-TEST-SETUP",
         idempotency_key=f"rent_settings:customize:{class_id}",
     ):
-        if get_rent_settings(class_id) is None:
+        if get_latest_rent_settings(class_id) is None:
             raise AssertionError(
                 f"No canonical RentSettings found for class {class_id}; "
                 "provision_classroom is expected to seed exactly one."
@@ -267,4 +268,25 @@ def put_payroll_setting_in_force(class_id: str, **overrides):
     with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"payroll-setting-in-force:{class_id}:{now.isoformat()}"):
         row = append_payroll_setting(class_id=class_id, settings_data=data, effective_date=now, created_at=now)
     db.session.commit()
+    return row
+
+
+def record_preview_off_rent(class_id: str, *, at=None, **terms):
+    """A rent row with preview off, as recorded before preview became required.
+
+    The command can no longer write one, so it is inserted directly. Terms not
+    given are carried from the latest row.
+    """
+    from uuid import uuid4
+    from app.models import RentSettings
+    from app.services.class_configuration_query_service import get_latest_rent_settings
+
+    latest = get_latest_rent_settings(class_id)
+    fields = {f: getattr(latest, f) for f in RentSettings._FROZEN_POLICY_FIELDS}
+    fields.update(bill_preview_enabled=False, bill_preview_days=7, **terms)
+    at = at or temporal.now()
+    with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"preview-off:{uuid4().hex}"):
+        row = RentSettings(class_id=class_id, rent_configured_at=at, rent_effective_at=at, **fields)
+        db.session.add(row)
+        db.session.flush()
     return row
