@@ -123,7 +123,13 @@ directive.
 4. **System administration.** Operations of a principal whose `user_role` is
    `SYSADMIN`, which `INV-CORE-000` §III.4 forbids from holding class context.
    Not available to teacher or student principals.
-5. **Out-of-band operator.** The operator bootstrap command (FEAT-IDEN-008) and the rent contract lineage release transition (FEAT-POL-001 retirement and FEAT-OBL-002 termination of class-identity rent lineages), run under host authority from the command line (`DOM-OBL-001` §V.7, `DOM-POL-001` §IX). The transition resolves each `class_id` it acts on and no principal.
+5. **Out-of-band operator.** The operator bootstrap command (FEAT-IDEN-008), run
+   under host authority from the command line (`SPEC-OPS-004` §V: operator
+   provisioning is out-of-band). The new system principal has no class or seat.
+   Also the rent contract lineage release transition (FEAT-POL-001 retirement and
+   FEAT-OBL-002 termination of class-identity rent lineages; `DOM-OBL-001` §V.7,
+   `DOM-POL-001` §IX), run under host authority from the command line. The
+   transition resolves each `class_id` it acts on and no principal.
 
 6. **Principal credential maintenance.** Teacher or sysadmin initial/additional passkey enrollment,
    TOTP replacement and selected-passkey removal (DOM-IDEN-003 §VII.A)
