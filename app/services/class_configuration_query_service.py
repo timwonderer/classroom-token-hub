@@ -358,7 +358,7 @@ def get_payroll_settings(class_id: str) -> Optional[PayrollSettings]:
     return current_payroll_setting(class_id)
 
 
-def get_rent_settings(class_id: str) -> Optional[RentSettings]:
+def get_rent_settings(class_id: str, *, as_of=None) -> Optional[RentSettings]:
     """Get rent configuration for a class.
 
     Includes rent_amount, due_day_of_month, first_rent_due_date, grace period.
@@ -381,16 +381,20 @@ def get_rent_settings(class_id: str) -> Optional[RentSettings]:
     because an unordered ``.first()`` here would hand callers a nondeterministic
     historical policy.
 
+    With ``as_of``, the row in force at that instant: the newest one recorded at
+    or before it, retired since or not. Rows with no ``rent_configured_at``
+    cannot be placed in time and are never returned for an instant.
+
     This resolves the policy in force for NEW work. A fact that already exists
     resolves its own row by the ``policy_uuid`` it froze at creation time and must
     not call this function (DOM-POL-001 §VII).
     """
-    return (
-        RentSettings.query
-        .filter_by(class_id=class_id, availability_state='IN_USE')
-        .order_by(RentSettings.rent_configured_at.desc(), RentSettings.id.desc())
-        .first()
-    )
+    query = RentSettings.query.filter_by(class_id=class_id)
+    if as_of is None:
+        query = query.filter_by(availability_state='IN_USE')
+    else:
+        query = query.filter(RentSettings.rent_configured_at <= as_of)
+    return query.order_by(RentSettings.rent_configured_at.desc(), RentSettings.id.desc()).first()
 
 
 def get_hall_pass_settings(class_id: str) -> Optional[HallPassSettings]:

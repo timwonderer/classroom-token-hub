@@ -415,6 +415,40 @@ def _cycle_terms(class_id: str, cycle, current_settings: RentSettings, result) -
     return frozen
 
 
+def _successor_terms(class_id: str, latest, current_settings: RentSettings, now) -> RentSettings:
+    """The policy in force when the successor of ``latest`` was scheduled to be issued.
+
+    A period binds its terms when it is issued (DOM-CLASS-003 §VII), so a run
+    that issues it late must not reach for a change saved since.
+    """
+    issue_at = obligations_service.get_assessment_point(latest)
+    # Nothing is issued while rent is off (§IX.16): such a period is issued at
+    # the first re-enablement instead.
+    if not _rent_enabled_at(class_id, issue_at):
+        for row in reversed(get_class_feature_history(class_id, "rent")):  # oldest first
+            after = canonical_temporal_resolver(
+                SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+                candidate=row.effective_at, reference=issue_at,
+            ).is_later and not canonical_temporal_resolver(
+                SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+                candidate=row.effective_at, reference=now,
+            ).is_later
+            if after and _rent_enabled_at(class_id, row.effective_at):
+                issue_at = row.effective_at
+                break
+    # Never older than the predecessor's terms (its own issue may have been late).
+    previous = RentSettings.query.filter_by(
+        policy_uuid=latest.policy_uuid, class_id=class_id
+    ).first()
+    if previous is not None and previous.rent_configured_at is not None and canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+        candidate=previous.rent_configured_at, reference=issue_at,
+    ).is_later:
+        issue_at = previous.rent_configured_at
+    # No dated row at that instant: keep the current policy.
+    return get_rent_settings(class_id, as_of=issue_at) or current_settings
+
+
 def reconcile_rent(
     request: ReconcileRentRequest,
     *,
@@ -479,11 +513,10 @@ def reconcile_rent(
     ).canonical_now_utc
     enabled = is_feature_enabled(class_id, "rent")
 
-    # New cycles and new assessments are NEW work, so they take the policy
-    # currently in force and freeze its `policy_uuid` onto themselves. This is the
-    # mint point for the freeze: `rent_settings` is append-only, so an unordered
-    # lookup here could stamp a superseded policy onto a new cycle and pin the
-    # wrong amount permanently (DOM-POL-001 §VI.1, §VII).
+    # The current policy: the terms of a first cycle, which has no scheduled issue
+    # point, and of cycles carrying no `policy_uuid`. Every successor takes the
+    # terms of its own issue point (`_successor_terms`) and freezes that
+    # `policy_uuid` onto itself (DOM-POL-001 §VI.1, §VII).
     settings = get_rent_settings(class_id)
     if settings is None:
         return ReconcileRentResult(reason="NO_SETTINGS" if enabled else "RENT_DISABLED")
@@ -526,16 +559,18 @@ def reconcile_rent(
                 break
 
         if latest is None:
+            terms = settings
             due_local = rent_schedule_service.first_due_local_date(
-                settings, context=ctx, reference_time_utc=now
+                terms, context=ctx, reference_time_utc=now
             )
         else:
+            terms = _successor_terms(class_id, latest, settings, now)
             # Successor due date is the class-local date of the resolved next_assessment_at.
             due_local = rent_schedule_service.local_date_of_instant(
                 ctx, latest.next_assessment_at
             )
         schedule = rent_schedule_service.resolve_cycle_schedule(
-            settings, due_local_date=due_local, context=ctx
+            terms, due_local_date=due_local, context=ctx
         )
         # No period is scheduled that a recorded disablement prevents (§IX.15).
         if _rent_disabled_for_period(class_id, schedule.cycle_boundary_at, now):
@@ -548,7 +583,7 @@ def reconcile_rent(
                 cycle_boundary_at=schedule.cycle_boundary_at,
                 next_assessment_at=schedule.next_assessment_at,
                 grace_boundary_at=schedule.grace_boundary_at,
-                policy_uuid=settings.policy_uuid,
+                policy_uuid=terms.policy_uuid,
                 idempotency_key=f"{run_identity}:after:{evaluated_against}",
                 reference_time_utc=now,
             ),

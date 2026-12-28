@@ -25,6 +25,7 @@ from app.feats.reconcile_rent_feat import execute_reconcile_rent
 from app.models import BillCycle
 from app.services.obligation_view_model import resolve_rent_policy_deferral
 from app.services.class_configuration_query_service import get_rent_settings
+from tests.helpers import temporal
 from tests.helpers.class_domain import customize_rent_settings, enable_class_feature
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 
@@ -32,6 +33,7 @@ from tests.helpers.classroom_initializer import initialize, initialize_as_teache
 # same class-local calendar day.
 _FIRST_DUE = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
 _T_INITIAL = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+_T_MID_CYCLE = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
 _T_AFTER_BOUNDARY = datetime(2026, 2, 1, 12, 0, tzinfo=timezone.utc)
 
 # resolve_rent_policy_deferral reads the real wall clock (utc_now()), not an
@@ -167,12 +169,16 @@ def test_deferral_clears_once_the_cycle_advances(app):
     """Advancing binds the pending policy, so the notice must stop appearing."""
     classroom = initialize("chemistry_p1", app)
     with app.app_context():
-        _setup_rent_class(classroom.class_id, rent_amount=Decimal("50.00"))
+        # Both saves carry clock-consistent instants: a successor takes the
+        # terms saved by its issue point (DOM-CLASS-003 §VII).
+        with temporal.pinned_clock(_T_INITIAL):
+            _setup_rent_class(classroom.class_id, rent_amount=Decimal("50.00"))
         execute_reconcile_rent(classroom.class_id, reference_time_utc=_T_INITIAL)
 
-        pending = customize_rent_settings(
-            classroom.class_id, rent_amount=Decimal("75.00")
-        )
+        with temporal.pinned_clock(_T_MID_CYCLE):
+            pending = customize_rent_settings(
+                classroom.class_id, rent_amount=Decimal("75.00")
+            )
         assert resolve_rent_policy_deferral(classroom.class_id, pending) is not None
 
         execute_reconcile_rent(

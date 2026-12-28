@@ -114,6 +114,13 @@ and this project follows semantic versioning principles.
   future. It now contains today and never runs past the date a new payroll setting takes
   effect (`DOM-JOB-001` §VII.2). Paydays and pay amounts do not change.
 
+- <!-- notes: fixed -->
+
+  **A late rent run keeps each period's own terms.** When rent periods are billed late,
+  each takes the amount, due dates and grace period that were in force when it should
+  have been issued, so a rent change only reaches periods not yet issued or previewed
+  (`DOM-CLASS-003` §VII).
+
   Enforce the Store-only reversal rule at the Ledger boundary for Support
   tickets and remove the obsolete student bug-reward promise.
 
