@@ -104,6 +104,13 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: fixed -->
 
+  **A late insurance renewal no longer ends coverage for a premium that was just billed.**
+  For policies that cancel after unpaid days, a premium first billed after its cancellation
+  deadline had passed now gets the full number of days from when it was billed. If it can be
+  paid automatically, coverage continues. Premiums billed on time are unchanged.
+
+- <!-- notes: fixed -->
+
   **"Bypass CWI Warnings" now works everywhere it applies.** The live warning on the rent
   and store item forms ignored the checkbox. The pricing rebalance also offered to change
   prices you had opted out. Those prices now show their recommended range as **Review only**
