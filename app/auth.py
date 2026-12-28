@@ -117,7 +117,7 @@ def login_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         from app.services.context_resolver import (
-            request_context,
+            resolve_canonical_context,
             ContextNotEstablished,
             ContextMismatch,
             ContextForbidden,
@@ -125,7 +125,7 @@ def login_required(f):
         )
 
         try:
-            ctx = request_context()
+            ctx = resolve_canonical_context()
         except (ContextNotEstablished, ContextMismatch, ContextForbidden):
             if request.path.startswith('/api/'):
                 return jsonify({"status": "error", "error": "User not logged in or session expired"}), 401
@@ -324,7 +324,7 @@ def admin_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         from app.services.context_resolver import (
-            request_context,
+            resolve_canonical_context,
             ContextNotEstablished,
             ContextMismatch,
             ContextForbidden,
@@ -337,7 +337,7 @@ def admin_required(f):
         if g.get("teacher_session_expired"):
             return _teacher_session_ended("Your session expired. Please log in again.")
         try:
-            ctx = request_context(require_class=False)
+            ctx = resolve_canonical_context(require_class=False)
         except (ContextNotEstablished, ContextMismatch, ContextForbidden, ContextInvariantViolation):
             return _teacher_session_ended("Your session has ended. Please log in again.")
 
@@ -373,11 +373,11 @@ def system_admin_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         from app.services.context_resolver import (
-            request_context, BoundaryContext,
+            resolve_canonical_context, BoundaryContext,
             ContextNotEstablished, ContextMismatch, ContextForbidden,
         )
         try:
-            ctx = request_context(require_class=False)
+            ctx = resolve_canonical_context(require_class=False)
         except (ContextNotEstablished, ContextMismatch, ContextForbidden):
             return _sysadmin_session_ended("System administrator access required.")
 

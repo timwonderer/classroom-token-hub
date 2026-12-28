@@ -41,7 +41,7 @@ from flask import Flask, session as flask_session
 
 from app.extensions import db
 from app.models import ClassEconomy, IdentityProfile, Seat, User, UserRole
-from app.services.context_resolver import CanonicalContext, resolve_canonical_context
+from app.services.context_resolver import CanonicalContext, establish_request_context, resolve_canonical_context
 from tests.helpers.canonical_classroom import (
     ProvisionedClassroom,
     ProvisionedStudent,
@@ -273,6 +273,7 @@ def _assert_canonical_context(
             flask_session[key] = value
 
         try:
+            establish_request_context()  # the test stands in for the request boundary
             ctx = resolve_canonical_context()
         except Exception as exc:
             pytest.fail(

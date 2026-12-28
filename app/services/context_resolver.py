@@ -9,7 +9,7 @@ and never infers or reconstructs context.
 import logging
 from dataclasses import dataclass
 
-from flask import request, session
+from flask import has_request_context, request, session
 from app.extensions import db
 from app.models import Seat, User, UserRole
 
@@ -77,9 +77,10 @@ class BoundaryContext:
         raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
 
 
-def resolve_canonical_context(require_class: bool = True) -> CanonicalContext | BoundaryContext:
+def _resolve(require_class: bool = False) -> CanonicalContext | BoundaryContext:
     """
-    Establish the canonical class context for the current actor.
+    Resolve the canonical context for the current actor. Private: only
+    ``establish_request_context`` calls it, once per request.
     
     Args:
         require_class: If True, demands a full class context. If False, allows returning
@@ -158,24 +159,28 @@ def resolve_canonical_context(require_class: bool = True) -> CanonicalContext | 
 _REQUEST_OUTCOME = "cth.canonical_context"
 
 
-def establish_request_context() -> CanonicalContext | None:
+def establish_request_context() -> CanonicalContext | BoundaryContext | None:
     """Resolve once at the request boundary and keep the outcome (DOM-IDEN-006 §IX).
 
-    Kept on the request, not ``g``, so it can never carry over to another request.
+    The only caller of the resolution itself. Kept on the request, not ``g``, so it
+    can never carry over to another request.
     """
     try:
-        outcome = resolve_canonical_context(require_class=False)
+        outcome = _resolve()
     except ContextResolutionError as exc:
         outcome = exc
     request.environ[_REQUEST_OUTCOME] = outcome
     return outcome if isinstance(outcome, CanonicalContext) else None
 
 
-def request_context(require_class: bool = True) -> CanonicalContext | BoundaryContext:
-    """The boundary's outcome, with ``resolve_canonical_context``'s return and raise contract."""
-    outcome = request.environ.get(_REQUEST_OUTCOME)
-    if outcome is None:  # no boundary ran (a bare test request context)
-        return resolve_canonical_context(require_class=require_class)
+def resolve_canonical_context(require_class: bool = True) -> CanonicalContext | BoundaryContext:
+    """The context this request carries. Consumes the boundary's outcome; never resolves.
+
+    A request the boundary did not establish carries no context and fails closed.
+    """
+    outcome = request.environ.get(_REQUEST_OUTCOME) if has_request_context() else None
+    if outcome is None:
+        raise ContextNotEstablished("No canonical context was established for this request.")
     if isinstance(outcome, ContextResolutionError):
         raise outcome
     if require_class and isinstance(outcome, BoundaryContext):

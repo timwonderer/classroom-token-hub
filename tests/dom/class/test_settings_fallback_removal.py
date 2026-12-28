@@ -1,4 +1,5 @@
 """Tests verifying settings helpers refuse to fall back to missing scoped rows."""
+from app.services.context_resolver import establish_request_context
 from datetime import datetime, timezone
 
 import pytest
@@ -83,6 +84,7 @@ def test_DOM_IDEN_006__feature_settings_returns_defaults_without_scoped_row(clie
     with client.application.test_request_context("/"):
         for key, value in snapshot.items():
             flask_session[key] = value
+        establish_request_context()  # the test stands in for the request boundary
         result = get_feature_settings_for_student()
 
     defaults = FeatureSettings.get_defaults()

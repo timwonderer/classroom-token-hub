@@ -64,7 +64,7 @@ def _switch_from_second_tab(client, class_id):
 
 
 def _switch_after_first_resolution(monkeypatch, client, class_id):
-    original = context_resolver.resolve_canonical_context
+    original = context_resolver._resolve
     fired = []
 
     def resolve(*args, **kwargs):
@@ -75,7 +75,7 @@ def _switch_after_first_resolution(monkeypatch, client, class_id):
         return result
 
     db.session.commit()
-    monkeypatch.setattr(context_resolver, "resolve_canonical_context", resolve)
+    monkeypatch.setattr(context_resolver, "_resolve", resolve)
 
 
 def _trace_class(response):
@@ -216,3 +216,20 @@ def test_DOM_IDEN_006__control_student_and_sysadmin_requests(client, app):
     # Neither principal is admitted to the other's surface.
     assert console.get("/admin/payroll").status_code == 302
     assert client.get("/sysadmin/dashboard").status_code == 302
+
+
+def test_DOM_IDEN_006__request_without_established_context_fails_closed(client, app):
+    """A consumer never resolves for itself: no boundary outcome, no context."""
+    import pytest
+    from flask import session
+
+    classroom = initialize_as_teacher("chemistry_p1", client, app)
+    with client.session_transaction() as sess:
+        snapshot = dict(sess)
+    with app.test_request_context("/"):
+        session.update(snapshot)  # a valid sign-in, but the boundary did not run
+        with pytest.raises(context_resolver.ContextNotEstablished):
+            context_resolver.resolve_canonical_context()
+        context_resolver.establish_request_context()
+        assert context_resolver.resolve_canonical_context().class_id == classroom.class_id
+    assert not hasattr(context_resolver, "request_context")
