@@ -23,6 +23,7 @@ from app.models import EntitlementEvent, Transaction
 from app.services import insurance_claim_service
 from app.services.context_resolver import CanonicalContext
 from tests.helpers.class_domain import enable_class_feature
+from tests.helpers.canonical_classroom import login_teacher
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 
@@ -31,7 +32,7 @@ def _setup(app, filed):
     """A class with one bought policy (cap 30.00) and ``filed`` claims of 20.00 each."""
     c = initialize("chemistry_p1", app)
     s = c.students[0]
-    ids = {"class_id": c.class_id, "seat": s.seat_id}
+    ids = {"class_id": c.class_id, "seat": s.seat_id, "room": c}
     ids["teacher"] = CanonicalContext(user_id=c.teacher_user_id, class_id=c.class_id,
                                       seat_id=c.teacher_seat_id, actor_role="teacher")
     ids["student"] = CanonicalContext(user_id=s.user_id, class_id=c.class_id,
@@ -170,3 +171,56 @@ def test_FEAT_STOR_003__approval_and_submission_serialize_without_deadlock(
     assert all(r.success for r in results), results
     assert waited
     assert insurance_claim_service.get_claim(claim_id, class_id=ids["class_id"]).status == "APPROVED"
+
+
+def test_DOM_STORE_001__review_page_decision_counts_a_payout_made_while_it_waited(app, monkeypatch):
+    """The review page loads the entitlement's claims before it decides one."""
+    ids = _setup(app, filed=2)
+    one, two = ids["claims"]
+    page = app.test_client()
+    login_teacher(page, ids["room"])
+    db.session.commit()
+
+    def decide_on_the_page():
+        return page.post(f"/admin/insurance/claim/{two}", data={"status": "approved"})
+
+    _, waited = _race(app, monkeypatch, lambda: _approve(ids, one), decide_on_the_page)
+
+    assert _paid(ids) == [Decimal("10.00"), Decimal("20.00")]
+    assert waited
+
+
+def test_DOM_STORE_001__decision_rereads_sibling_claims_loaded_before_the_lock(app, monkeypatch):
+    ids = _setup(app, filed=2)
+    one, two = ids["claims"]
+
+    def decide_with_siblings_already_loaded():
+        # Inside an enclosing command the decision does not start its own transaction,
+        # so nothing discards what this session has already loaded.
+        with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"outer:{uuid4().hex}"):
+            loaded = insurance_claim_service.list_claims_for_entitlement(
+                class_id=ids["class_id"], entitlement_id=ids["entitlement"])
+            assert {c.claim_id for c in loaded} == {one, two}
+            return _approve(ids, two)
+
+    results, waited = _race(app, monkeypatch, lambda: _approve(ids, one),
+                            decide_with_siblings_already_loaded)
+
+    assert _paid(ids) == [Decimal("10.00"), Decimal("20.00")], results
+    assert waited
+
+
+def test_INV_ARC_003__a_seat_that_is_not_the_class_teachers_cannot_decide(app):
+    ids = _setup(app, filed=1)
+    [claim_id] = ids["claims"]
+    student = ids["student"]
+    forged = CanonicalContext(user_id=student.user_id, class_id=student.class_id,
+                              seat_id=student.seat_id, actor_role="teacher")
+
+    result = claims.resolve_insurance_claim(
+        canonical_context=forged, claim_id=claim_id, approved=True,
+        idempotency_key=f"admin-insurance-approve:{claim_id}")
+
+    assert (result.success, result.error_code) == (False, "UNAUTHORIZED")
+    assert _paid(ids) == []
+    assert insurance_claim_service.get_claim(claim_id, class_id=ids["class_id"]).status == "SUBMITTED"
