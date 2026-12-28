@@ -104,6 +104,13 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: fixed -->
 
+  **Decided insurance claims show the amount that was paid.** When you open an approved
+  claim, the page shows the recorded payout. It stays the same after later claims or a
+  pay rate change. Rejected claims show no payout. Claims awaiting your decision still
+  show an estimate.
+
+- <!-- notes: fixed -->
+
   **"Bypass CWI Warnings" now works everywhere it applies.** The live warning on the rent
   and store item forms ignored the checkbox. The pricing rebalance also offered to change
   prices you had opted out. Those prices now show their recommended range as **Review only**

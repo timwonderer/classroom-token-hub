@@ -6251,12 +6251,15 @@ def process_claim(claim_id):
 
     productivity = None
     hourly_rate = None
+    # A decided claim shows what was recorded, never today's rate or cap.
+    awaiting_decision = status == "SUBMITTED"
     if claim_type == "PRODUCTIVITY":
         productivity = build_productivity_review_context(claim, canonical_context=g.canonical_context)
-        try:
-            hourly_rate = productivity_hourly_rate(claim.class_id)
-        except Exception:  # payroll not configured: show hours without money
-            hourly_rate = None
+        if awaiting_decision:
+            try:
+                hourly_rate = productivity_hourly_rate(claim.class_id)
+            except Exception:  # payroll not configured: show hours without money
+                hourly_rate = None
 
     source_transaction = None
     source_id = claim_basis.get("transaction_id")
@@ -6271,7 +6274,7 @@ def process_claim(claim_id):
             (row.student_claimed_hours * hourly_rate * reimbursement for row in productivity.dates),
             Decimal("0"),
         ).quantize(Decimal("0.01"))
-    elif source_transaction is not None:
+    elif awaiting_decision and source_transaction is not None:
         estimated_payout = (abs(source_transaction.amount) * reimbursement).quantize(Decimal("0.01"))
     if estimated_payout is not None and contract.remaining_period_cap is not None:
         estimated_payout = min(estimated_payout, contract.remaining_period_cap)
@@ -6397,6 +6400,7 @@ def process_claim(claim_id):
         reimbursement_percentage=policy.reimbursement_percentage,
         source_transaction=source_transaction,
         estimated_payout=estimated_payout,
+        recorded_payout=claim.result_amount if status == "APPROVED" else None,
         waiting_period_days=policy.waiting_period_days or 0,
         filing_window_exceeded=filing_window_exceeded,
         claims_stats=SimpleNamespace(
