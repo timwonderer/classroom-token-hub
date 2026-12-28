@@ -126,10 +126,12 @@ directive.
 5. **Out-of-band operator.** The operator bootstrap command (FEAT-IDEN-008), run
    under host authority from the command line (`SPEC-OPS-004` §V: operator
    provisioning is out-of-band). The new system principal has no class or seat.
-   Also the rent contract lineage release transition (FEAT-POL-001 retirement and
-   FEAT-OBL-002 termination of class-identity rent lineages; `DOM-OBL-001` §V.7,
-   `DOM-POL-001` §IX), run under host authority from the command line. The
-   transition resolves each `class_id` it acts on and no principal.
+   Also the one-time rent lineage release transition (FEAT-POL-001 retirement and
+   FEAT-OBL-002 termination of class-identity rent lineages), run under host
+   authority from the command line. `DOM-OBL-001` §V.7 (Rent lineage release
+   transition) forbids attributing a principal to it. The transition resolves each
+   `class_id` it acts on and no principal. This covers that transition only and
+   no other rent operation.
 
 6. **Principal credential maintenance.** Teacher or sysadmin initial/additional passkey enrollment,
    TOTP replacement and selected-passkey removal (DOM-IDEN-003 §VII.A)
