@@ -66,7 +66,7 @@ def _seed_hall_pass_settings(classroom) -> None:
             # Tests issue passes as far back as yesterday. A pass is only issued
             # under settings already in effect (FEAT-PROD-002 §III), so these must
             # predate every issue time rather than take effect at insert.
-            effective_date=temporal.calendar_days_later(temporal.now(), -2),
+            effective_date=temporal.calendar_days_later(temporal.now(), -2, class_id=classroom.class_id),
             max_queue_limit=50,
             pass_type_payload=[
                 {"pass_name": "Bathroom", "max_queue": 50, "consume_pass": True},
@@ -294,7 +294,7 @@ def test_DOM_PROD_002__post_verify_wrong_class_rejected(client, verification_con
 def test_DOM_PROD_002__post_verify_old_pass_not_shown(client, verification_context):
     """Passes outside today's class-local window are not returned."""
     classroom = verification_context["classroom"]
-    yesterday = temporal.calendar_days_later(temporal.now(), -1)
+    yesterday = temporal.calendar_days_later(temporal.now(), -1, class_id=classroom.class_id)
     log = _issue_hall_pass(
         classroom,
         hall_pass_id="HP-VERIFY-OLD",
