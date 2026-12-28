@@ -807,7 +807,7 @@ def list_missed_premiums(class_id: str) -> list[MissedOffering]:
 class MissedPremiumDecisionResult:
     success: bool = False
     decided_cycle_ids: list[int] = field(default_factory=list)  # empty on a repeat
-    error_code: str | None = None  # NOT_AUTHORIZED | OFFERING_NOT_FOUND | STALE_DECISION
+    error_code: str | None = None  # NOT_AUTHORIZED | OFFERING_NOT_FOUND | RECONCILIATION_PENDING | STALE_DECISION
 
 
 def _already_decided(class_id: str, version_uuids: set[str], cycle_ids: list[int], choice: str) -> bool:
@@ -871,7 +871,7 @@ def decide_missed_premiums(
         periods = next(
             (b.periods for b in list_missed_premiums(class_id) if b.offering_id == offering_id), ()
         )
-        # A begun period the job has not recorded yet has not been shown either.
+        # A begun period the job has not recorded yet: this command never records it.
         unrecorded = False
         for entitlement_id in {p.entitlement_id for p in periods}:
             latest = obligations_service.get_latest_bill_cycle(premium_lineage_ref(entitlement_id))
@@ -881,9 +881,11 @@ def decide_missed_premiums(
             ).is_later:
                 unrecorded = True
 
-        if not shown or unrecorded or sorted(p.bill_cycle_id for p in periods) != shown:
-            if shown and not periods and _already_decided(class_id, version_uuids, shown, choice):
-                return MissedPremiumDecisionResult(success=True)
+        if shown and not periods and _already_decided(class_id, version_uuids, shown, choice):
+            return MissedPremiumDecisionResult(success=True)
+        if unrecorded:  # renewal has not caught up: the set is not complete yet
+            return MissedPremiumDecisionResult(error_code="RECONCILIATION_PENDING")
+        if not shown or sorted(p.bill_cycle_id for p in periods) != shown:
             return MissedPremiumDecisionResult(error_code="STALE_DECISION")
 
         for period in periods:  # oldest first

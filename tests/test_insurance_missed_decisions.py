@@ -400,14 +400,14 @@ def test_a_stale_decision_writes_nothing(app, shown):
     assert w.counts() == before
 
 
-def test_a_begun_period_not_yet_recorded_makes_the_list_stale(app):
+def test_a_begun_period_not_yet_recorded_is_refused_as_reconciliation_pending(app):
     w = _outage(app)
     [block] = w.shown(w.at(26, 10))
     before = w.counts()
 
     result = w.decide(w.at(32), SKIP, block)  # period 4 began Jan 31, no run since
 
-    assert result.error_code == "STALE_DECISION"
+    assert result.error_code == "RECONCILIATION_PENDING"
     assert w.counts() == before
 
 
