@@ -113,6 +113,14 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: fixed -->
 
+  **Teachers with no class selected can choose one.** A teacher who owns classes but
+  has none selected, for example after deleting the selected class, was returned to
+  sign-in by the class selection page. The page now opens for the signed-in teacher
+  (`DOM-IDEN-006` §VIII.3), and onboarding sends a teacher who already owns classes to
+  it instead of the create-class form.
+
+- <!-- notes: fixed -->
+
   **One class per request.** Each request now checks, acts and records
   against a single selected class, even if the class is changed in another tab
   while it runs. Run Payroll and manual payments name the class shown on the page,

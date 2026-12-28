@@ -2205,16 +2205,17 @@ def _get_validated_teacher_class_options(user_id: int) -> list[dict]:
 @admin_bp.route('/select-class-context', methods=['GET', 'POST'])
 def select_class_context():
     """Explicit teacher class-selection gate before dashboard access."""
-    ctx = getattr(g, "canonical_context", None)
-    if not ctx:
+    # Reached on the signed-in teacher alone (DOM-IDEN-006 §VII, §VIII.3): this page
+    # is where a class is chosen, so it cannot require the class context it establishes.
+    ctx = getattr(g, "principal_context", None)
+    if not ctx or ctx.actor_role != "teacher":
         flash("Admin session is invalid. Please log in again.", "error")
         return redirect(url_for("admin.login"))
 
     # This surface is not behind @admin_required, so it takes the credential gate itself.
-    if ctx.actor_role == "teacher":
-        gated = teacher_credential_gate_response(ctx.user_id)
-        if gated is not None:
-            return gated
+    gated = teacher_credential_gate_response(ctx.user_id)
+    if gated is not None:
+        return gated
 
     raw_options = _get_validated_teacher_class_options(ctx.user_id)
     if not raw_options:
@@ -10065,7 +10066,9 @@ def onboarding_status():
 @admin_bp.route('/onboarding', methods=['GET'])
 @admin_required
 def onboarding():
-    """Redirect to the standalone create-class form."""
+    """Send a teacher with classes to class selection, and one with none to create a class."""
+    if _get_validated_teacher_class_options(g.canonical_context.user_id):
+        return redirect(url_for('admin.select_class_context'))
     return redirect(url_for('admin.create_new_class'))
 
 
