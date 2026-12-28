@@ -104,6 +104,13 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: fixed -->
 
+  **One class per request.** Each teacher request now checks, acts and records
+  against a single selected class, even if the class is changed in another tab
+  while it runs. Run Payroll and manual payments name the class shown on the page,
+  and are refused if the selected class has since changed.
+
+- <!-- notes: fixed -->
+
   **"Bypass CWI Warnings" now works everywhere it applies.** The live warning on the rent
   and store item forms ignored the checkbox. The pricing rebalance also offered to change
   prices you had opted out. Those prices now show their recommended range as **Review only**

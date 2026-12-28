@@ -502,15 +502,14 @@ def create_app():
             g.canonical_context = None
             g.correlation_context = None
             return None
-        from app.services.context_resolver import resolve_canonical_context, ContextResolutionError
+        from app.services.context_resolver import establish_request_context
         from app.services.tlcp import resolve_actor_context
 
         from app.services.tlcp import observe_request
 
-        try:
-            g.canonical_context = resolve_canonical_context()
-        except ContextResolutionError:
-            g.canonical_context = None
+        # The one resolution: the auth decorators consume it, so authority checks,
+        # the handler and the request trace act on the same class.
+        g.canonical_context = establish_request_context()
         # Both dimensions, once: the surface the URL asked for and the
         # principal the session authenticated (INV-ARC-019 §V, §XIII).
         g.tlcp_observation = observe_request(g.canonical_context)

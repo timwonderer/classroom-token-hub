@@ -72,8 +72,8 @@ def dashboard():
     (INV-CORE-000) and fails closed for a cycle not belonging to the class.
     """
     try:
-        from app.services.context_resolver import resolve_canonical_context, ContextResolutionError
-        context = resolve_canonical_context()
+        from app.services.context_resolver import request_context, ContextResolutionError
+        context = request_context()
         user_id = context.user_id
         class_id = context.class_id
 

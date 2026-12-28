@@ -9,7 +9,7 @@ and never infers or reconstructs context.
 import logging
 from dataclasses import dataclass
 
-from flask import session
+from flask import request, session
 from app.extensions import db
 from app.models import Seat, User, UserRole
 
@@ -153,3 +153,33 @@ def resolve_canonical_context(require_class: bool = True) -> CanonicalContext | 
         seat_id=seat.id,
         actor_role=seat.role,
     )
+
+
+_REQUEST_OUTCOME = "cth.canonical_context"
+
+
+def establish_request_context() -> CanonicalContext | None:
+    """Resolve once at the request boundary and keep the outcome (DOM-IDEN-006 §IX).
+
+    Kept on the request, not ``g``, so it can never carry over to another request.
+    """
+    try:
+        outcome = resolve_canonical_context(require_class=False)
+    except ContextResolutionError as exc:
+        outcome = exc
+    request.environ[_REQUEST_OUTCOME] = outcome
+    return outcome if isinstance(outcome, CanonicalContext) else None
+
+
+def request_context(require_class: bool = True) -> CanonicalContext | BoundaryContext:
+    """The boundary's outcome, with ``resolve_canonical_context``'s return and raise contract."""
+    outcome = request.environ.get(_REQUEST_OUTCOME)
+    if outcome is None:  # no boundary ran (a bare test request context)
+        return resolve_canonical_context(require_class=require_class)
+    if isinstance(outcome, ContextResolutionError):
+        raise outcome
+    if require_class and isinstance(outcome, BoundaryContext):
+        if outcome.actor_role == "sysadmin":
+            raise ContextForbidden("System administrators cannot possess Class Context.")
+        raise ContextInvariantViolation("Missing canonical class_id in user context.")
+    return outcome

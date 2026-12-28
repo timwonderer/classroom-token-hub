@@ -503,7 +503,8 @@ def _handle_mismatched_admin_class_context():
     )
 
     message = "Switch to the selected class before making changes."
-    if request.is_json:
+    # A fetch() follows a redirect and reads it as success, so it gets JSON too.
+    if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return jsonify({'status': 'error', 'message': message}), 400
 
     flash(message, 'error')
@@ -7319,6 +7320,14 @@ def _run_payroll():
             flash(error_msg, "admin_error")
             return redirect(url_for('admin.dashboard'))
 
+        # The page names the class it was rendered for; a stale tab must not pay another.
+        if _admin_write_has_join_code_conflict(g.canonical_context):
+            message = "Class scope mismatch. Switch class from the navigation to continue."
+            if is_json:
+                return jsonify(status="error", message=message), 403
+            flash(message, "admin_error")
+            return redirect(url_for('admin.payroll'))
+
         selected_scope = _require_payroll_feature_scope_from_request()
         class_id = selected_scope['class_id']
 
@@ -7809,6 +7818,7 @@ def payroll():
         # Overview tab
         recent_payrolls=recent_payrolls,
         class_label=class_label,
+        active_class_id=selected_class_id,
         next_payroll_date=next_payroll_date,  # Pass UTC timestamp
         next_payroll_estimate=next_payroll_estimate,
         display_next_payroll_estimate=display_next_payroll_estimate,
