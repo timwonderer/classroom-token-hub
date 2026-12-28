@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.97 | 2026-12-27 | 3.96 | Normative |
+| SOP-DOC-001 | 3.98 | 2026-12-28 | 3.97 | Normative |
 
 ---
 
@@ -293,6 +293,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.98 (2026-12-28):**
+- Register DOM-OBL-001 v3.6, DOM-POL-001 v2.12, DOM-POL-001A v2.8, DOM-CLASS-003 v2.9, DOM-CORE-002 v1.28, FEAT-ECON-001 v3.2, FEAT-CLASS-004 v1.2, FEAT-OBL-002 v2.4, FEAT-POL-001 v2.4, FEAT-CORE-000 v1.7, SPEC-ECON-002 v2.4 and SPEC-CLASS-001 v1.3: each immutable rent policy owns one billing lineage, and a rent change is a replacement contract. These describe target behavior; it is not implemented.
 
 **Version 3.97 (2026-12-27):**
 - Register SOP-DB-005 v1.3 and SOP-DEP-002 v1.33: backups are written to the encrypted drive only; the scheduled point is the main backup and a pre-release point is kept only until the next one. Owner ruling 2026-12-26.

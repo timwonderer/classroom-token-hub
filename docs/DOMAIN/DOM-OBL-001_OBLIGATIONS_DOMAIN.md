@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-OBL-001 | 3.5 | 2026-12-23 | 3.4 | Constitutional |
+| DOM-OBL-001 | 3.6 | 2026-12-28 | 3.5 | Constitutional |
 
 ---
 
@@ -151,7 +151,13 @@ A waiver MAY carry a teacher-entered note explaining the reason. The note is opt
 
 ### 7. Bill Cycle
 
-A bill cycle is a recurring temporal instruction that says which policy UUID is current for a continuing obligation-producing relationship and when that cycle must be assessed again. It serves any recurring obligation lineage (rent per class, and insurance premiums per insurance entitlement), distinguished by `internal_ref` and `obligation_type`.
+A bill cycle is a recurring temporal instruction that says which policy UUID is current for a continuing obligation-producing relationship and when that cycle must be assessed again. It serves any recurring obligation lineage (rent per rent contract, and insurance premiums per insurance entitlement), distinguished by `internal_ref` and `obligation_type`.
+
+**Rent contract lineage.** Each immutable rent policy version is one rent contract and owns one lineage, identified by that `policy_uuid`. Every bill cycle of a rent lineage MUST carry that same `policy_uuid`. `class_id` is tenant isolation, not contractual identity. A rent lineage recorded before this version under a class identity is historical: it is terminated, never extended, relabelled or rewritten. A contract produces obligations under its immutable terms until it terminates; a new contract establishes a new lineage, and neither redefines the other's historical obligations. A class-identity rent lineage is never issued on again.
+
+**One contract at a time.** A class has at most one non-terminal rent lineage. A successor contract's first period MUST NOT begin before its predecessor's termination instant, so no two rent periods of a class overlap. A gap between them is rent-free: no recurring rent principal is assessed for it, then or later, and it is neither prorated nor bridged. Late fees on surviving earlier obligations keep accruing under their own frozen terms (§IX.16).
+
+A rent contract whose policy has since been retired or hidden (`DOM-POL-001` §VII) continues to be executed under its own `policy_uuid` until its termination instant.
 
 Bill cycle does not know the teacher's intent beyond the persisted policy UUID and the next assessment boundary.
 
@@ -174,15 +180,20 @@ The bill-cycle lifecycle has two operations, each an explicit command. Position 
 
   - when renewal is stopped, it is the end of the last committed period. The current period is committed. An upcoming, not-yet-begun period becomes committed once any lawful satisfaction has been applied to its assessment, in full or in part; then the lineage terminates at that period's end, and otherwise at the current period's end;
   - when an owning domain terminates for nonpayment, it is that domain's lawful deadline, which may fall inside a period.
+  - when a rent contract is replaced, or legacy rent is ended at a release transition, it is an instant no earlier than the end of the last period already issued on the predecessor. Every period already issued stands, whether or not any satisfaction has been applied to it, and nothing is withdrawn; its benefits follow its original terms. A period every one of whose assessments is already `WITHDRAWN` is not an issued period for this rule. The terminal row is appended when every predecessor period before that instant has been issued and either the successor's first cycle is issued or the instant has arrived; until then the scheduled replacement may itself be replaced.
+
+**Rent lineage release transition.** Ending class-identity rent lineages when contract lineages take effect is a one-time platform operation authorized by this section. It is not a teacher-initiated command and it has no principal: no teacher, student or system administrator requests it, and one MUST NOT be attributed to it (`FEAT-CORE-000` §III.1.A, class 5). It terminates each class-identity rent lineage as stated above and retires the rent policy versions recorded before it (`DOM-POL-001` §IX). It preserves every existing assessment and MUST NOT assess, schedule or otherwise create an obligation, including for a legacy period that was due and never issued; such a period is reported for explicit resolution. Operations does not own obligation facts (`DOM-OPS-001`) and does not govern this transition. This authorization covers that transition only: it exempts no other rent operation from principal requirements.
 
   In every case, each unsatisfied advance assessment for a period beginning at or after the termination instant is withdrawn (§V.8) in the same transaction, and every assessment for a period that began before the termination instant remains due. The termination instant may therefore precede the latest scheduled cycle's `next_assessment_at`.
+
+  Replacing a contract never replaces or withdraws a period already issued.
 
 **Succession eligibility.** Succession is lawful only when one of the following holds for the lineage, as read from authoritative Obligations state:
 
 - the lineage has no cycle; or
 - the latest cycle is non-terminal and its assessment point (`next_assessment_at − preview`, preview resolved from that cycle's own `policy_uuid`) has arrived at the canonically resolved reference time.
 
-Succession is unlawful for a lineage whose latest cycle is terminal, and unlawful before the latest cycle's assessment point. A later policy submission in the same family cannot move an existing cycle's assessment point, because that point resolves only from the cycle's own `policy_uuid`. "Has arrived" is evaluated through the Canonical Temporal Evaluation helper (`INV-ARC-015` §VII) against the reference time resolved for the command, never against a command-local current-time read or a direct datetime comparison. Eligibility is a domain determination; callers do not reconstruct it (`INV-ARC-009` §V). A caller's own scheduling predicate does not substitute for this rule.
+Succession is unlawful for a lineage whose latest cycle is terminal, and unlawful before the latest cycle's assessment point. A later policy submission in the same family cannot move an existing cycle's assessment point, because that point resolves only from the cycle's own `policy_uuid`. "Has arrived" is evaluated through the Canonical Temporal Evaluation helper (`INV-ARC-015` §VII) against the reference time resolved for the command, never against a command-local current-time read or a direct datetime comparison. Eligibility is a domain determination; callers do not reconstruct it (`INV-ARC-009` §V). A caller's own scheduling predicate does not substitute for this rule. A rent lineage for which a replacement is scheduled is also ineligible for a successor whose boundary would be at or after the scheduled termination instant. A rent contract's first cycle is requested no earlier than its first charge date less its bill preview interval.
 
 There is no separate genesis command. "First cycle" is a property of the lineage's state at the moment of succession, not a distinct operation.
 
@@ -281,7 +292,7 @@ Notes column contract:
 
 ### 2. `bill_cycles`
 
-Records recurring temporal progression for any continuing obligation-producing relationship (rent per class; insurance premiums per insurance entitlement), distinguished by `internal_ref` and the driven assessments' `obligation_type`.
+Records recurring temporal progression for any continuing obligation-producing relationship (rent per rent contract; insurance premiums per insurance entitlement), distinguished by `internal_ref` and the driven assessments' `obligation_type`.
 
 Key fields:
 
@@ -346,7 +357,7 @@ An assessment bound to a bill cycle is due at that cycle's `cycle_boundary_at`, 
 
 For one lineage at a reference time, **required obligations satisfied** is derived as: every assessment on the lineage that is due at or before the reference time is SATISFIED by facts recorded at or before that time. Assessments not yet due, including advance-assessed ones, are not required yet, and a `WITHDRAWN` assessment is never required. This is the product-blind domain read other domains consume; they MUST NOT inspect obligation tables or reconstruct payment status. It evaluates persisted obligations only and never synthesizes a hypothetical liability from `next_assessment_at`.
 
-**Default payment target.** When a payment is requested against a lineage without selecting a specific assessment, the target is the oldest OUTSTANDING assessment on that lineage, by due boundary. An explicitly selected assessment is honored when it is lawfully payable. This is a domain read; callers do not order assessments themselves.
+**Default payment target.** When a payment is requested against a lineage without selecting a specific assessment, the target is the oldest OUTSTANDING assessment on that lineage, by due boundary. An explicitly selected assessment is honored when it is lawfully payable. This is a domain read; callers do not order assessments themselves. A rent payment is requested against a seat's rent in the class, not against one contract: the target is the oldest OUTSTANDING assessment, by due boundary, across all of that seat's rent lineages in the class. Each assessment keeps the terms of the contract it was assessed under, including amount, late fees, incremental payment and benefits.
 
 Past due is derived as:
 
@@ -367,7 +378,7 @@ status == OUTSTANDING and canonical_now > due_at
 7. Insurance cancellation or termination prevents future recurring assessments; it does not rewrite prior obligation events.
 8. Rent waiver is lawful only for rent assessments.
 9. At a rent boundary, previously granted rent perks expire regardless of whether the current policy UUID remains the same.
-10. Current rent is determined by the cycle whose period contains the reference time (§V.7), not by the latest cycle and not by a mutable current flag.
+10. Current rent is determined by the class's rent cycle whose period contains the reference time (§V.7) and the exact `policy_uuid` that cycle carries: never by the latest cycle, the most recently recorded policy row or a mutable current flag. Where no period contains the reference time, no rent contract is in effect. A contract recorded but not yet begun is scheduled, not current. Obligations of earlier contracts remain historical facts, visible and payable.
 11. A qualifying rent outcome MAY coordinate a Store entitlement grant, but the
     grant is a separate cross-domain effect with `acquisition_type = GRANT`.
     Obligations does not create, count, expire, or otherwise mutate the Store
@@ -375,8 +386,8 @@ status == OUTSTANDING and canonical_now > due_at
 12. A coordinating FEAT MAY attempt satisfaction of an obligation immediately upon assessment. A failed attempt leaves the obligation OUTSTANDING; it remains satisfiable by any later lawful payment, before or after its due boundary.
 13. A benefit granted for satisfying a period's obligation belongs to that period. Satisfying it early grants nothing before the period begins; the benefit is granted when the period takes effect.
 14. Termination of a lineage stops future assessment only. Obligations already assessed remain due and satisfiable, except an unpaid advance assessment for a period that never becomes effective, which is withdrawn (§V.8); satisfying one after termination settles that obligation and nothing else.
-15. Rent succession and advance rent assessment are lawful only if rent is enabled at the successor period's `cycle_boundary_at` according to the class feature timeline known at that time. When rent is disabled effective at or before the boundary of an already-assessed future period, the outcome is decided per seat (§V.8): an assessment with no satisfaction is withdrawn, and that seat has no rent for the period; an assessment with any satisfaction is committed, and that seat's period takes effect with its ordinary benefits (granted when the period begins, under the existing satisfaction requirements) and any unpaid remainder stays owed. The disabling FEAT coordinates the withdrawals. No later rent period is scheduled for any seat while rent is disabled.
-16. Disabling the creation of new obligation state MUST NOT make surviving lawful obligation state impossible to resolve. While rent is disabled, succession and new rent assessment stop; everything needed to resolve what already exists continues: existing obligations remain viewable and payable, and grace and late-fee rules keep applying to them under the policy version each is frozen to. Resolving the last surviving obligation does not re-enable rent or schedule a successor. A feature toggle is never a debt-forgiveness mechanism.
+15. Rent succession and advance rent assessment are lawful only if rent is enabled at the successor period's `cycle_boundary_at` according to the class feature timeline known at that time. When rent is disabled effective at or before the boundary of an already-assessed future period, the outcome is decided per seat (§V.8): an assessment with no satisfaction is withdrawn, and that seat has no rent for the period; an assessment with any satisfaction is committed, and that seat's period takes effect with its ordinary benefits (granted when the period begins, under the existing satisfaction requirements) and any unpaid remainder stays owed. The disabling FEAT coordinates the withdrawals. No later rent period is scheduled for any seat while rent is disabled. Disabling rent terminates the class's rent contract; it does not pause it. It ends every rent contract recorded before the disablement takes effect, whether or not the terminal row has yet been appended and whatever the class's rent setting becomes later. Such a lineage issues only periods whose boundary is before the disablement instant (lawful under this rule's first sentence even when issued late; §IX.16(a)) and terminates, after the per-seat withdrawals above, at the end of its last committed period or, where no period beginning at or after the disablement instant is committed, at its first boundary at or after that instant. Enabling again never resumes it. A replacement scheduled before the disablement never takes effect. Enabling rent again creates no contract and no charge: a new policy submission is required, it establishes a new lineage, and no rent principal is assessed for the disabled interval.
+16. Disabling the creation of new obligation state MUST NOT make surviving lawful obligation state impossible to resolve. While rent is disabled, no rent period whose boundary is at or after the disablement instant is created or assessed. Three cases are distinct: (a) a period whose boundary is before an ordinary disablement was lawfully incurred and MAY be assessed late under its own contract (§IX.15); (b) after a rent lineage's termination instant no period is created on that lineage in any circumstance (§V.7); (c) the one-time release transition (§V.7) preserves existing assessments and creates none, including for a legacy period never issued. Everything needed to resolve what already exists continues: existing obligations remain viewable and payable, and grace and late-fee rules keep applying to them under the policy version each is frozen to. Resolving the last surviving obligation does not re-enable rent or schedule a successor. A feature toggle is never a debt-forgiveness mechanism.
 
 ---
 
@@ -406,6 +417,8 @@ resulting Store event.
 ---
 
 ## XI. Amendment
+
+> **v3.6 (2026-12-28).** One lineage per rent contract; replacement and release termination; rent payment target across a seat's contracts; current rent read; disabling terminates. Authorizes the one-time rent lineage release transition without a principal (§V.7) and distinguishes late assessment, creation after termination and the release transition (§IX.16).
 
 > **v3.5 (2026-12-23).** §II.C: a historical NSF fee is no longer reversible, because fees are not among the operations listed in `FEAT-LED-002` §VI.1.2 (owner ruling 2026-12-23). It is still not an obligation.
 

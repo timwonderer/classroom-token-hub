@@ -21,6 +21,13 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
+  **Governing documents for rent contract lineages.** Amendments to the Obligations,
+  Policies, Class Configuration, rent execution, disclosure and portability contracts
+  give each rent policy version its own billing lineage and make a rent change a
+  replacement contract with announced dates. Documentation only: rent behaves as before.
+
+- <!-- notes: internal -->
+
   **Governing documents for v2 Jobs.** New `DOM-JOB-001` and `FEAT-JOB-001` define
   contract-based classroom jobs, with matching amendments to the Ledger, Policies,
   Class Configuration, Operations, Economic Engine, Interpretation and portability

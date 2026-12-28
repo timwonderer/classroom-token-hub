@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| FEAT-ECON-001 | 3.1 | 2026-11-25 | 3.0 | FEAT |
+| FEAT-ECON-001 | 3.2 | 2026-12-28 | 3.1 | FEAT |
 
 ## I. Purpose
 
@@ -118,7 +118,7 @@ Each selected change is carried out by the command that owns it (`FEAT-CLASS-005
 
 | Change | Owning command | Record |
 |---|---|---|
-| Rent amount, rent late penalty | rent supersession (`DOM-POL-001` §VI.1) | a new `rent_settings` row |
+| Rent amount, rent late penalty | rent contract replacement (`DOM-CLASS-003` §VII) | a new `rent_settings` row |
 | Store price | product-version supersession | a new `store_products` version |
 | Overdraft fee | Economic Engine evolution (`FEAT-CLASS-005`) | a new `economic_engine` version |
 
@@ -132,10 +132,10 @@ Grouped teacher rebalance actions MUST NOT collapse several domains into shared 
 
 | Change | Takes effect |
 |---|---|
-| Rent amount, rent late penalty | from the first rent period not yet billed (§VII) |
+| Rent amount, rent late penalty | from a replacement contract's first charge date (§VII) |
 | Store price, overdraft fee | at once (§VIII) |
 
-Rent has no "immediate" option: a rent period already billed keeps the `policy_uuid` it froze (`DOM-OBL-001` §V.7), so a rent change can only ever govern the first period not yet billed. Execution MUST remain append-only and preserve historical replayability. Direct mutation of active policy state is prohibited.
+Rent has no "immediate" option: a rent period already issued is never replaced (`DOM-OBL-001` §V.7), so a rent change only governs periods of a replacement contract that begin after every issued period. Execution MUST remain append-only and preserve historical replayability. Direct mutation of active policy state is prohibited.
 
 ---
 
@@ -143,9 +143,9 @@ Rent has no "immediate" option: a rent period already billed keeps the `policy_u
 
 A change whose owner has a later boundary is recorded now as a row of its owning table dated to that boundary (`DOM-CLASS-003` §VII):
 
-- **Rent** — the start of the first rent period not yet issued. The open period is billed under the terms it froze; the next period issued takes the new row.
+- **Rent** — the termination instant already scheduled, or otherwise the current contract's first due boundary not yet issued. Issued periods stand under the old contract.
 
-The row is pending until its date and visible as pending (`DOM-CLASS-003` §X). Nothing is queued and nothing activates it later: no job, command or boundary hook runs when the date arrives.
+The row is pending until its date and visible as pending (`DOM-CLASS-003` §X). Nothing is queued. For rent, scheduled reconciliation issues the replacement's first period when its preview point arrives (`FEAT-OBL-002`); no other change type needs anything to run.
 
 ---
 
@@ -166,6 +166,8 @@ A later row of the same owning table supersedes an earlier one for the same effe
 A scheduled change is a real row of its owning table. It is withdrawn the way any policy is changed: by recording another row for the same boundary through the owning domain's own surface. No row is deleted or marked cancelled.
 
 A policy-mode change MUST NOT withdraw, supersede or otherwise revoke a scheduled rebalance, and no other action may do so implicitly. Owner ruling 2026-09-30: "Scheduling the rebalance was an explicit teacher action. Changing mode should not implicitly revoke a separately requested future action. If we want cancellation, that should itself be explicit." If a cancel action is ever offered it MUST be its own explicit teacher action.
+
+Disabling rent is an explicit teacher action that ends the rent contract and any scheduled replacement of it (`DOM-OBL-001` §IX.15).
 
 ---
 
@@ -248,6 +250,8 @@ where the owning table carries an author. No User foreign key or principal autho
 ### Revision History
 
 > [!IMPORTANT]
+> **v3.2 (2026-12-28).** A rent change is a replacement contract, issued by scheduled reconciliation; disabling rent ends it (`DOM-CLASS-003` v2.9).
+>
 > **v3.1 (2026-11-25), documentation modernization.** Added this Amendment section (`SOP-DOC-000`
 > §VIII required one; none existed) and moved the notes below from the top of the document into it,
 > per `SOP-DOC-000` §VIII's rule that a revision note belongs under Amendment, not between the header

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| FEAT-CLASS-004 | 1.1 | 2026-09-24 | 1.0 | Normative |
+| FEAT-CLASS-004 | 1.2 | 2026-12-28 | 1.1 | Normative |
 
 ---
 
@@ -94,6 +94,7 @@ Primary Key: `(class_id, feature, effective_at)`
 - New row inserted in `class_features`: `(class_id, feature, effective_at, economic_version_id, NULL deleted_at, created_at=now)`
 - Query `get_class_feature(class_id, feature, effective_at)` returns the new row
 - Soft-deleted prior versions remain in table (audit trail)
+- For `rent`: enabling creates no contract and no charge. A new rent policy submission is required; earlier settings MAY be offered as defaults.
 
 **Failure contract:**
 - `FEATURE_ALREADY_ENABLED`: Feature is already active for this class (disable first)
@@ -125,7 +126,7 @@ Primary Key: `(class_id, feature, effective_at)`
 - Query `get_class_feature(class_id, feature, effective_at)` returns None for queries at or after disablement time
 - Prior active version remains in table with deleted_at=NULL (audit trail)
 - Soft deletion preserves referential integrity (INV-ARC-016)
-- For `rent`: in the same transaction, every advance rent assessment whose period begins at or after `effective_at` and has no satisfaction applied is withdrawn through the Obligations withdrawal (`DOM-OBL-001` §V.8, §IX.15). One with any satisfaction applied is committed for its seat and is neither withdrawn nor reversed; that seat's period takes effect. Advance assessment must not make rent owed for a period that disabling rent prevents, and disabling rent does not rewrite money already applied. Existing assessed rent for periods that began before `effective_at` is untouched. No later rent period is scheduled while rent is disabled; existing rent obligations stay viewable and payable, and their grace and late-fee rules keep running (`DOM-OBL-001` §IX.16).
+- For `rent`: in the same transaction, every advance rent assessment whose period begins at or after `effective_at` and has no satisfaction applied is withdrawn through the Obligations withdrawal (`DOM-OBL-001` §V.8, §IX.15). One with any satisfaction applied is committed for its seat and is neither withdrawn nor reversed; that seat's period takes effect. Advance assessment must not make rent owed for a period that disabling rent prevents, and disabling rent does not rewrite money already applied. Existing assessed rent for periods that began before `effective_at` is untouched. In the same transaction the rent contract is terminated through `terminate_bill_cycle` at the end of the last committed period (`DOM-OBL-001` §IX.15), and any scheduled replacement lapses. Where a period that began before `effective_at` has not yet been issued, no terminal row is appended here: scheduled rent reconciliation issues that period and then appends the terminal row at the instant the same rule names, whether or not rent has since been enabled again. Existing rent obligations stay viewable and payable, and their grace and late-fee rules keep running (`DOM-OBL-001` §IX.16).
 
 **Failure contract:**
 - `FEATURE_NOT_ENABLED`: No active version found
@@ -188,3 +189,13 @@ Feature enablement/disablement is **naturally idempotent** on the (class_id, fea
 No explicit idempotency token required for basic operations.
 
 ---
+
+## X. Amendment
+
+### Revision History
+
+> [!IMPORTANT]
+> **v1.2 (2026-12-28).** Disabling rent terminates the rent contract, and enabling it again creates no contract or charge (`DOM-OBL-001` v3.6). Added this Amendment section (`SOP-DOC-000` §VIII requires one).
+
+Revisions to this document must increment the version number, update the Effective Date, and
+remain consistent with `DOM-CLASS-001`.

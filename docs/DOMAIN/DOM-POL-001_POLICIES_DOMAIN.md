@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-POL-001 | 2.11 | 2026-11-04 | 2.10 | Constitutional |
+| DOM-POL-001 | 2.12 | 2026-12-28 | 2.11 | Constitutional |
 
 ## I. Purpose
 
@@ -178,6 +178,8 @@ Examples of current contracts:
 - an entitlement created from a Store item carries the terms it needs to keep executing even if the source row is later removed;
 - a rent-linked entitlement created from a rent cycle stands on its own until the rent-period boundary closes it out.
 
+A recurring contract already established is not new work. Each further cycle of a rent contract's lineage freezes the same `policy_uuid` the lineage was established under, and may do so after that version is `RETIRED` or `HIDDEN`, until the lineage terminates. Selecting a retired version to establish a new relationship remains unlawful.
+
 Policies may be consulted to create a downstream fact. After creation, the only lawful policy read is the resolution of a frozen reference.
 
 ## VIII. FEAT-POL Contract
@@ -209,7 +211,9 @@ Availability states:
 
 - `IN_USE` - selectable for new work if the current class/cycle rules make it reachable
 - `HIDDEN` - not selectable for new work, but may return to `IN_USE`
-- `RETIRED` - not selectable for new work, may remain readable while live dependencies drain, and may later be physically deleted
+- `RETIRED` - not selectable to establish a new relationship; remains resolvable by exact `policy_uuid`, continues to govern relationships already established under it (§VII), and may later be physically deleted
+
+At the release transition to rent contract lineages, the rent policies of every class that has a class-identity rent lineage are retired through `FEAT-POL-001`. A retired version still governs the periods already issued under it.
 
 Definition payloads are immutable after insert.
 Replacement creates a new `policy_uuid`.
@@ -293,6 +297,8 @@ path rather than invent membership. This is a forward-only cutover, not a dual w
 
 
 ## XI. Amendment
+
+Version 2.12 (2026-12-28) lets an established rent contract keep freezing its `policy_uuid` after that version is `RETIRED` or `HIDDEN`, restates `RETIRED`, and has the rent policies of classes with a class-identity rent lineage retired at the release transition (`DOM-OBL-001` v3.6).
 
 Version 2.11 (2026-11-04) removes the reward and fine catalogs from the payroll policy family. Policies holds no reward or fine definitions: a teacher enters each credit's or fine's amount and reason (owner ruling 2026-11-04, issue #1701; `FEAT-LED-006`).
 

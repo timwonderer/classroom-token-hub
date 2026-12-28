@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| SPEC-ECON-002 | 2.3 | 2026-12-23 | 2.2 | Constitutional |
+| SPEC-ECON-002 | 2.4 | 2026-12-28 | 2.3 | Constitutional |
 
 ## I. Purpose
 
@@ -179,8 +179,10 @@ Example:
 
 ```
 Current Rent:          $1,000
-Pending Next-Cycle Rent: $1,200  (Effective: next rent cycle)
+Pending Rent: $1,200  (current rent ends May 1; first new charge May 15)
 ```
+
+Before confirming a rent change, the teacher MUST be shown the date the current contract ends and the first new charge date. Current rent is read under `DOM-OBL-001` §IX.10 and is zero where no contract is in effect. A scheduled rent shown as guidance MUST be labelled scheduled.
 
 
 ---
@@ -323,6 +325,8 @@ Economic policy therefore behaves as publicly visible constitutional law rather 
 ---
 
 ## XV. Amendment
+
+**2.4 (2026-12-28).** §VIII.1: a teacher sees both dates before confirming a rent change, and scheduled rent is labelled scheduled.
 
 **2.3 (2026-12-23), owner ruling 2026-12-23.** §V no longer reads as a right to bypass an owning domain's boundary. Recording a change at once does not mean applying it at once; the owning domain decides when it applies. Payroll, rent, Store and insurance behave as before.
 

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| DOM-CLASS-003 | 2.8 | 2026-12-23 | 2.7 | Constitutional |
+| DOM-CLASS-003 | 2.9 | 2026-12-28 | 2.8 | Constitutional |
 
 ## I. Purpose
 
@@ -211,6 +211,8 @@ A change is recorded with the instant from which it governs:
 
 The row in force at instant *t* is the one with the greatest effective instant at or before *t*; among rows sharing it, the latest recorded wins. Nothing activates a row. Time does: a pending row becomes the row in force when its date is reached. That is not hidden deferred mutation (§XI.1) — the future row is visible, immutable, and carries its own date.
 
+Rent is the exception: a scheduled rent contract is started by scheduled reconciliation issuing its first period, and the contract in effect is the one named by the current bill cycle.
+
 Economics governance MUST NOT encode:
 - operational cycle calculations,
 - renewal calculations,
@@ -219,7 +221,7 @@ Economics governance MUST NOT encode:
 
 Each owning domain states its boundary:
 - **Payroll** — the class's next payroll date (below).
-- **Rent** — the first rent period not yet issued. A rent policy binds when a period is issued (`DOM-OBL-001` §V.7), so every period already issued keeps the `policy_uuid` it froze and a change saved mid-period governs the next period. `rent_settings.rent_effective_at` records the start of that period.
+- **Rent** — a change is a replacement contract (`DOM-OBL-001` §V.7). Every submission is one, including a submission that changes nothing, and none replaces an issued period. The predecessor terminates at its first due boundary whose bill preview point has not passed or, if the teacher chooses, the one after it. The replacement's first charge date is on or after that instant and far enough ahead to permit its complete preview interval; only such dates are offered. Any gap is rent-free. `rent_settings.rent_effective_at` records the predecessor's termination instant and `first_rent_due_date` the replacement's first charge date. Before confirming, the teacher is shown both dates, and any upcoming period already billed that the change cannot reach. A class has at most one unissued scheduled rent contract: a later submission replaces it. A submission is based on the latest recorded rent terms, which need not be the current ones. A contract ended by disabling rent (`DOM-OBL-001` §IX.15) is not a predecessor the teacher chooses a date against: the next submission is a first contract whose first charge date is on or after that contract's end. A submission records the contract and writes no obligation state; scheduled rent reconciliation (`FEAT-OBL-002`) is the only issuer. All terms of the contract, including purchase restriction and rent-linked benefits, take effect when its first period begins. Rows of the in-force rule below do not decide current rent; `DOM-OBL-001` §IX.10 does.
 - **Economic Engine** — no operational boundary is defined; a change governs from the `effective_at` it is saved with, immediate unless a later instant is given. Which version is in force is answered by one resolver only, the version with the greatest `effective_at` at or before the instant (owner ruling 2026-09-30). A `class_features` row records whether a feature is on; it is not a second answer to which engine version governs.
 - **Jobs allowance** — the start of the next allowance period (`DOM-JOB-001` §VII.2). Recording and applying are separate. The setting is recorded as an Economic Engine version, which is in force for the class from its `effective_at` like any other. Jobs applies the allowance and the CWI that were in force at the later of the period's start and the instant the class first chose an allowance. A later save, and any CWI change, therefore reaches students at the next period and is shown with that date (§X). The first choice applies at once. The maximum contracts held gates only new acceptances and applies to the next attempt.
 - **Job postings** — a repeating posting's next cycle; a one-time posting has no later boundary (`DOM-JOB-001` §VII.1). A contract already accepted keeps the `policy_uuid` it froze.
@@ -261,7 +263,7 @@ A teacher-visible rebalance groups several economic changes into one review. It 
 - a change the teacher schedules for the next cycle is a row dated to the owning domain's next boundary (§VII); a change type whose owner defines no later boundary can only be applied immediately.
 
 Examples:
-- rent rebalance → a new `rent_settings` row (scheduled: dated to the first rent period not yet issued)
+- rent rebalance → a replacement rent contract through the same replacement as a settings submission; it keeps a termination instant already scheduled, and otherwise uses the first due boundary whose preview point has not passed
 - store price correction → a superseding `store_products` version
 - flat overdraft/NSF fee (`economic_engine.flat_overdraft_fee`) → a new `economic_engine` version. This is the only overdraft-related field the teacher-visible rebalance selects or mutates; no live FEAT currently applies it to a charge: CTH charges no NSF/overdraft fee (owner ruling 2026-10-07, `DOM-OBL-001` §II.C). It persists as configuration surface; it does not describe an active charge. The overdraft-protection setting (`economic_engine.overdraft_protection_enabled`, surfaced on the derived `BankingDirective` read projection as `protection_enabled`) and the `progressive_overdraft_fee` field are separate `economic_engine` fields, changed only through the Economic Engine evolution command directly — not through this rebalance. Protection is unaffected by either the flat fee's dormancy or the rebalance and stays live.
 
@@ -398,6 +400,8 @@ claims, entitlements and historical prices are unaffected.
 ### Revision History
 
 > [!IMPORTANT]
+> **v2.9 (2026-12-28).** A rent change is a replacement contract (§VII, §IX; `DOM-OBL-001` v3.6).
+>
 > **v2.8 (2026-12-23), owner rulings 2026-12-23.** §V and §VII name job postings and the Jobs allowance and state the boundary from which each applies, distinguishing the instant a setting is recorded from the instant it applies. No existing family's boundary changes.
 >
 > **v2.6 (2026-10-14), review correction.** v2.5's §IX example named the wrong field (`protection_enabled`, which exists only on the derived `BankingDirective` read projection) and overstated the rebalance's reach: only the flat `economic_engine.flat_overdraft_fee` is rebalance-selectable. `economic_engine.overdraft_protection_enabled` and `progressive_overdraft_fee` are changed only through the Economic Engine evolution command directly, not through the rebalance. §IX corrected accordingly.
