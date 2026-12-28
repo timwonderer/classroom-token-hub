@@ -337,10 +337,6 @@ def list_insurance_claims(*, class_id: str) -> list[InsuranceClaim]:
     )
 
 
-def get_insurance_claim(*, claim_id: str) -> InsuranceClaim | None:
-    """Resolve one canonical insurance claim by its UUID."""
-    return InsuranceClaim.query.filter(InsuranceClaim.claim_id == claim_id).first()
-
 _BANKING_REDIRECT_QUERY_KEYS = {
     "student",
     "account",
@@ -6233,8 +6229,9 @@ def process_claim(claim_id):
     )
     from app.services.insurance_policy_service import normalize_insurance_type
 
-    claim = get_insurance_claim(claim_id=str(claim_id))
-    if claim is None or claim.class_id != g.canonical_context.class_id:
+    # INV-ARC-004 §V.1: class scope is part of the read, not a check after it.
+    claim = insurance_claim_service.get_claim(str(claim_id), class_id=g.canonical_context.class_id)
+    if claim is None:
         abort(404)
     form = AdminClaimProcessForm()
     claim_basis = claim.claim_basis or {}
@@ -6284,7 +6281,9 @@ def process_claim(claim_id):
         entitlement_id=claim.entitlement_id,
         target_seat_id=claim.target_seat_id,
     )
-    student_profile = IdentityProfile.query.filter_by(seat_id=claim.target_seat_id).first()
+    student_profile = IdentityProfile.query.filter_by(
+        seat_id=claim.target_seat_id, class_id=claim.class_id
+    ).first()
     student_name = (
         student_profile.full_name if student_profile
         else getattr(claim.target_seat, "public_id", "")

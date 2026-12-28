@@ -291,7 +291,8 @@
           <dt>Claims used</dt>
           <dd>{{ claim.student_first_name }} has used {{ contract.weekly_consumed }} of {{ contract.weekly_allowance }} {{ 'date filings' if contract.allowance_unit == 'date' else 'claims' }} available in this claim's filing week (Monday–Sunday). Rejection does not return a filing slot.</dd>
           {% endif %}
-          {% if contract.maximum_policy_payout %}
+          {# Remaining benefits are today's figure, so only an undecided claim shows them. #}
+          {% if contract.maximum_policy_payout and claim.status == 'SUBMITTED' %}
           <dt>Benefits remaining</dt>
           <dd class="mb-0">${{ '%.2f'|format(contract.remaining_period_cap) }}{% if claim_dates.period_resets_on %} before {{ claim_dates.period_resets_on }}{% endif %}<br><span class="small text-muted">Resets to ${{ '%.2f'|format(contract.maximum_policy_payout) }} when a new coverage period starts.</span></dd>
           {% endif %}

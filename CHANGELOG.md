@@ -107,7 +107,7 @@ and this project follows semantic versioning principles.
   **Decided insurance claims show the amount that was paid.** When you open an approved
   claim, the page shows the recorded payout. It stays the same after later claims or a
   pay rate change. Rejected claims show no payout. Claims awaiting your decision still
-  show an estimate.
+  show an estimate. Benefits remaining are shown only while a claim awaits your decision.
 
 - <!-- notes: fixed -->
 
