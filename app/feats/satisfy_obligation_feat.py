@@ -8,12 +8,20 @@ Per DOM-OBL-001 §IX.2 and FEAT-OBL-003 orchestration.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 from app.extensions import db
-from app.models import ObligationAssessment
+from app.models import BillCycle, ObligationAssessment
 from app.services import obligations_service
-from app.feats.base import requires_feat_context, FEATContext
+from app.feats.base import (
+    FEATContext, get_active_feat_name, require_recordable_instant, requires_feat_context,
+)
+from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
+
+
+# Names the one caller that may waive an insurance premium (FEAT-STOR-007 §V.C).
+MISSED_PREMIUM_DECISION = "FEAT-STOR-007:missed-premium-decision"
 
 
 @dataclass
@@ -25,24 +33,54 @@ class SatisfyObligationRequest:
     method: Literal['PAYMENT', 'WAIVED']  # Satisfaction method
     ledger_transaction_id: int | None = None  # Required for PAYMENT, NULL for WAIVED
     notes: str | None = None  # Optional free-text note (DOM-OBL-001 §VII.1 notes contract)
+    recorded_at: datetime | None = None  # One decision instant; never earlier than the command
+
+
+def _is_skipped_missed_premium(assessment, recorded_at, waiver_authority) -> bool:
+    """A premium the teacher's Skip assessed and waives in one act, its period begun.
+
+    The assessment must carry the waiver's own instant, so no premium assessed by
+    anything else (the purchase, an advance run, an earlier Retry) can be waived.
+    """
+    if (
+        assessment.obligation_type != 'INSURANCE_PREMIUM'
+        or waiver_authority != MISSED_PREMIUM_DECISION
+        or get_active_feat_name() != "FEAT-STOR-007"
+        or recorded_at is None
+    ):
+        return False
+    cycle = BillCycle.query.filter_by(
+        id=assessment.bill_cycle_id, class_id=assessment.class_id
+    ).one_or_none()
+    if cycle is None:
+        return False
+    return canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="same_instant",
+        candidate=assessment.timestamp, reference=recorded_at,
+    ).is_same and not canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+        candidate=cycle.cycle_boundary_at, reference=recorded_at,
+    ).is_later
 
 
 def satisfy_obligation(
     request: SatisfyObligationRequest,
     *,
     context: FEATContext,
+    waiver_authority: str | None = None,
 ) -> ObligationAssessment:
     """
     Record lawful satisfaction of an assessed obligation.
 
     Per DOM-OBL-001 §IX.2:
     - PAYMENT may occur multiple times for partial payment
-    - WAIVED is rent-only and closes outstanding remainder
+    - WAIVED is lawful for rent, and for an insurance premium only under
+      MISSED_PREMIUM_DECISION; it closes the outstanding remainder
     - WAIVED creates no Ledger movement
 
     Preconditions:
     - correlation_id identifies an existing ASSESSMENT
-    - method is lawful for the assessment type (WAIVED only for RENT)
+    - method is lawful for the assessment type
     - For PAYMENT: ledger_transaction_id references a lawful Ledger row
     - For PAYMENT: Ledger transaction belongs to same class/seat boundary
     - idempotency_key prevents duplicate satisfaction
@@ -79,7 +117,9 @@ def satisfy_obligation(
 
     # Method validation per FEAT-OBL-003 §IV.3
     if request.method == 'WAIVED':
-        if assessment.obligation_type != 'RENT':
+        if assessment.obligation_type != 'RENT' and not _is_skipped_missed_premium(
+            assessment, request.recorded_at, waiver_authority
+        ):
             raise ValueError(f"WAIVED is only lawful for RENT; got {assessment.obligation_type}")
 
     # For PAYMENT, verify Ledger transaction
@@ -124,6 +164,8 @@ def satisfy_obligation(
 
     # Phase 2: Mutation (atomic transaction)
 
+    require_recordable_instant(request.recorded_at)
+
     # Normalize notes: empty string ≡ NULL per DOM-OBL-001 §VII.1.
     notes_value = (request.notes or '').strip() or None
 
@@ -135,7 +177,7 @@ def satisfy_obligation(
         event_type=request.method,  # PAYMENT or WAIVED
         obligation_type=assessment.obligation_type,
         bill_cycle_id=assessment.bill_cycle_id,
-        # timestamp is set automatically by default=utc_now
+        timestamp=request.recorded_at,  # None: the column default records now
         # For PAYMENT, reference the Ledger transaction
         ledger_transaction_id=request.ledger_transaction_id if request.method == 'PAYMENT' else None,
         notes=notes_value,

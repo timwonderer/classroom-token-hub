@@ -995,11 +995,103 @@ def get_current_bill_cycle(
     return None
 
 
+def list_missed_cycles(
+    class_id: str,
+    internal_refs,
+    *,
+    reference_time_utc: datetime | None = None,
+) -> list[BillCycle]:
+    """Cycles whose period ended with no assessment recorded before its end.
+
+    One set-based read over the given lineages of one class. A later assessment
+    (a retried or skipped premium) does not take a period off this list.
+    Terminal cycles have no period and never appear.
+    """
+    refs = list(internal_refs)
+    if not refs:
+        return []
+    reference = canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION,
+        canonical_execution_context=_class_ctx(class_id),
+        primitive="current_time",
+        reference_time_utc=reference_time_utc,
+    ).canonical_now_utc
+    assessed_in_time = db.session.query(ObligationAssessment.id).filter(
+        ObligationAssessment.class_id == BillCycle.class_id,
+        ObligationAssessment.bill_cycle_id == BillCycle.id,
+        ObligationAssessment.event_type == "ASSESSMENT",
+        ObligationAssessment.timestamp < BillCycle.next_assessment_at,
+    ).exists()
+    return (
+        db.session.query(BillCycle)
+        .filter(
+            BillCycle.class_id == class_id,
+            BillCycle.internal_ref.in_(refs),
+            BillCycle.next_assessment_at <= reference,  # NULL (terminal) never matches
+            ~assessed_in_time,
+        )
+        .order_by(BillCycle.internal_ref, BillCycle.cycle_number)
+        .all()
+    )
+
+
+def list_cycles_with_first_assessment(
+    class_id: str,
+    internal_refs,
+    *,
+    window_start: datetime,
+    window_end: datetime,
+) -> list[tuple[BillCycle, datetime | None]]:
+    """``(cycle, first assessment instant or None)`` around ``[window_start, window_end)``.
+
+    The non-terminal cycles of the given lineages that overlap the range, plus
+    the period (across those lineages) that ended last before it. One query.
+    """
+    refs = list(internal_refs)
+    if not refs:
+        return []
+    in_scope = (BillCycle.class_id == class_id, BillCycle.internal_ref.in_(refs))
+    previous_end = (
+        db.session.query(db.func.max(BillCycle.next_assessment_at))
+        .filter(*in_scope, BillCycle.next_assessment_at <= window_start)
+        .scalar_subquery()
+    )
+    first = (
+        db.session.query(
+            ObligationAssessment.bill_cycle_id.label("cycle_id"),
+            db.func.min(ObligationAssessment.timestamp).label("assessed_at"),
+        )
+        .filter(
+            ObligationAssessment.class_id == class_id,
+            ObligationAssessment.internal_ref.in_(refs),
+            ObligationAssessment.event_type == "ASSESSMENT",
+        )
+        .group_by(ObligationAssessment.bill_cycle_id)
+        .subquery()
+    )
+    rows = (
+        db.session.query(BillCycle, first.c.assessed_at)
+        .outerjoin(first, first.c.cycle_id == BillCycle.id)
+        .filter(
+            *in_scope,
+            BillCycle.cycle_boundary_at < window_end,
+            db.or_(
+                BillCycle.next_assessment_at > window_start,
+                BillCycle.next_assessment_at == previous_end,
+            ),
+        )
+        .order_by(BillCycle.cycle_boundary_at, BillCycle.id)
+        .all()
+    )
+    return [(cycle, assessed_at) for cycle, assessed_at in rows]
+
+
 def are_required_obligations_satisfied(
     class_id: str,
     internal_ref: str,
     *,
     reference_time_utc: datetime | None = None,
+    missed_grace_days: int | None = None,
 ) -> bool:
     """Whether every required obligation of a bill-cycle lineage is satisfied (§VIII).
 
@@ -1009,6 +1101,10 @@ def are_required_obligations_satisfied(
     not-yet-assessed (recorded after the reference time) and WITHDRAWN
     assessments are not required. Product-blind; consumers MUST NOT
     reconstruct this from obligation tables.
+
+    ``missed_grace_days`` (chosen by the consumer from its frozen terms): an
+    assessment recorded at or after its own cycle's period end is not required
+    until that many class-local days after the assessment.
     """
     reference = canonical_temporal_resolver(
         CLASS_LEVEL_EVALUATION,
@@ -1016,19 +1112,18 @@ def are_required_obligations_satisfied(
         primitive="current_time",
         reference_time_utc=reference_time_utc,
     ).canonical_now_utc
-    cycle_ids = [
-        row.id
-        for row in db.session.query(BillCycle.id).filter_by(
-            class_id=class_id, internal_ref=internal_ref
-        )
-    ]
-    if not cycle_ids:
+    period_ends = dict(
+        db.session.query(BillCycle.id, BillCycle.next_assessment_at)
+        .filter_by(class_id=class_id, internal_ref=internal_ref)
+        .all()
+    )
+    if not period_ends:
         return True
     assessments = (
         db.session.query(ObligationAssessment)
         .filter(
             ObligationAssessment.class_id == class_id,
-            ObligationAssessment.bill_cycle_id.in_(cycle_ids),
+            ObligationAssessment.bill_cycle_id.in_(list(period_ends)),
             ObligationAssessment.event_type == "ASSESSMENT",
         )
         .all()
@@ -1042,6 +1137,33 @@ def are_required_obligations_satisfied(
             reference=reference,
         ).is_later:
             continue  # not yet assessed then: nothing was payable
+        period_end = period_ends[assessment.bill_cycle_id]
+        if (
+            missed_grace_days is not None
+            and period_end is not None
+            and not canonical_temporal_resolver(
+                CLASS_LEVEL_EVALUATION,
+                canonical_execution_context=_class_ctx(class_id),
+                primitive="later_than",
+                candidate=period_end,
+                reference=assessment.timestamp,
+            ).is_later
+        ):
+            deadline = canonical_temporal_resolver(
+                CLASS_LEVEL_EVALUATION,
+                canonical_execution_context=_class_ctx(class_id),
+                primitive="shift_calendar_days",
+                timestamp=assessment.timestamp,
+                days=missed_grace_days,
+            ).shifted_timestamp_utc
+            if canonical_temporal_resolver(
+                CLASS_LEVEL_EVALUATION,
+                canonical_execution_context=_class_ctx(class_id),
+                primitive="later_than",
+                candidate=deadline,
+                reference=reference,
+            ).is_later:
+                continue  # billed after its period ended: still within its grace
         state = get_obligation_state(assessment.correlation_id, as_of=reference)
         if state is None or state.is_withdrawn or state.due_at is None:
             continue

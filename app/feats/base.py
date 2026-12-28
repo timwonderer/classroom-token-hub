@@ -11,6 +11,7 @@ from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy import event
 from app.extensions import db
 from app.utils.helpers import loggable_token
+from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,17 @@ def get_correlation_id() -> str:
 def get_idempotency_key() -> str | None:
     """Return the active command reservation key, if one was supplied."""
     return getattr(_feat_context, "idempotency_key", None)
+
+def require_recordable_instant(recorded_at) -> None:
+    """A supplied event instant may not precede the command that records it."""
+    if recorded_at is None:
+        return
+    if not is_feat_active() or canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+        candidate=_feat_context.started_at, reference=recorded_at,
+    ).is_later:
+        raise ValueError("recorded_at must not be earlier than the command recording it")
+
 
 def is_nested_feat() -> bool:
     """Check if the current FEAT is nested inside another FEAT."""
@@ -398,6 +410,10 @@ class FEATContext:
                 "flush_count": getattr(_feat_context, "flush_count", 0)
             })
         
+        if not active:
+            _feat_context.started_at = canonical_temporal_resolver(
+                SYSTEM_LEVEL_EVALUATION, primitive="current_time"
+            ).canonical_now_utc
         _feat_context.active_feat = self.feat_name
         _feat_context.correlation_id = self.correlation_id
         _feat_context.idempotency_key = self.idempotency_key
