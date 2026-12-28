@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| INV-ARC-019 | 1.10 | 2026-12-22 | 1.9 | Constitutional |
+| INV-ARC-019 | 1.11 | 2026-12-27 | 1.10 | Constitutional |
 
 ---
 
@@ -284,8 +284,8 @@ acts as an external entity under the verification capability, not as an economic
 The response is limited to the supplied name's presence in that class and same-day hall-pass
 metadata; it exposes neither the roster nor multi-day history or internal identifiers. Profile names
 select a verification subject; they never establish class scope, authenticate a user, grant a
-capability, or authorize mutation. Multiple matching student profiles are ambiguous even if only one
-has a pass. No global name search or retained claim hash is permitted for this verification.
+capability, or authorize mutation. Multiple matching student profiles never select a student, even if
+only one has a pass: the response is the same as not found. No global name search or retained claim hash is permitted for this verification.
 
 The approved encrypted name fields are sufficient; do not create a second persistent name-lookup
 representation for hall-pass verification.
