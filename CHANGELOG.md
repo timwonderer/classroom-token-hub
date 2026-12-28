@@ -9,6 +9,13 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Added
+- <!-- notes: internal -->
+
+  **Intended-class assertion, governing text.** `DOM-IDEN-006` v1.5 adds §X.A: a
+  teacher request using a non-safe HTTP method states the class its page was
+  rendered for, and is refused when that is missing, malformed or different from
+  the active class. It never establishes or changes context.
+
 - <!-- notes: new -->
 
   **Read and close support tickets.** Teachers and students can open their
