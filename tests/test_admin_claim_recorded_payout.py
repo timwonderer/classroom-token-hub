@@ -17,7 +17,8 @@ from app.feats.base import FEATContext
 from app.feats.class_configuration import configure_insurance_definition
 from app.feats.insurance_claim_feat import submit_insurance_claim
 from app.feats.purchase_insurance_feat import execute_purchase_insurance
-from app.models import EntitlementEvent, InsuranceClaim, Transaction
+from app.models import EntitlementEvent, Transaction
+from app.services import insurance_claim_service
 from app.services.context_resolver import CanonicalContext
 from tests.helpers import temporal
 from tests.helpers.canonical_classroom import login_teacher, provision_classroom
@@ -96,7 +97,7 @@ def _decide(app, client, ids, claim_id, expected, **data):
     _teacher(client, ids)
     assert client.post(f"/admin/insurance/claim/{claim_id}", data=data).status_code == 302
     db.session.expire_all()
-    assert db.session.get(InsuranceClaim, claim_id).status == expected
+    assert insurance_claim_service.get_claim(claim_id, class_id=ids["class_id"]).status == expected
 
 
 def _page(client, ids, claim_id):
@@ -228,7 +229,7 @@ def test_INV_ARC_004__claim_page_refuses_another_class_before_reading_the_claim(
             assert reads and all("insurance_claims.class_id = " in sql for sql in reads)
 
     db.session.expire_all()
-    assert db.session.get(InsuranceClaim, claim_id).status == "SUBMITTED"
+    assert insurance_claim_service.get_claim(claim_id, class_id=ids["class_id"]).status == "SUBMITTED"
     assert _credits(app, ids) == []
     _teacher(client, ids)
     assert client.get(path).status_code == 200
