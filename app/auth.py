@@ -421,11 +421,6 @@ def is_student_account_active(student):
     return student is not None
 
 
-def get_logged_in_user():
-    """Return the logged-in canonical credential identity, if present."""
-    return get_current_user()
-
-
 def find_canonical_user_by_auth_username(username: str, *, expected_role: str):
     """Return the canonical credential principal for a normalized login name."""
     from app.models import User
@@ -440,65 +435,17 @@ def find_canonical_user_by_auth_username(username: str, *, expected_role: str):
     return user
 
 
-def get_current_student_seat():
-    """Return the active seat for the current student session, if present."""
-    seat = get_current_seat()
-    return seat
-
-
-def _first_present_session_value(*keys):
-    """Return the first non-empty value found in session for the provided keys."""
-    for key in keys:
-        value = session.get(key)
-        if value is not None and value != "":
-            return value
-    return None
-
-
-def get_current_seat():
-    """
-    Return the current Seat from session context.
-
-    Resolution order:
-    1) current_seat_id
-    Returns None when canonical seat context cannot be resolved safely.
-    """
+def get_current_seat(context):
+    """The Seat named by the canonical context the caller received, or None."""
     from app.models import Seat
 
-    if hasattr(g, "_auth_current_seat_cache"):
-        return g._auth_current_seat_cache
-
-    context = getattr(g, "_auth_canonical_context_cache", None)
-    if context is None:
-        try:
-            from app.services.context_resolver import resolve_canonical_context
-
-            context = resolve_canonical_context()
-        except Exception:
-            context = None
-        g._auth_canonical_context_cache = context
-    if not context:
-        return None
-    seat = db.session.get(Seat, context.seat_id)
-    if seat:
-        g._auth_current_seat_cache = seat
-    return seat
+    seat_id = getattr(context, "seat_id", None)  # a context without a class has none
+    return db.session.get(Seat, seat_id) if seat_id is not None else None
 
 
-def get_current_class_id():
-    """
-    Return current class identifier from canonical request context.
-    """
-    context = getattr(g, "_auth_canonical_context_cache", None)
-    if context is None:
-        try:
-            from app.services.context_resolver import resolve_canonical_context, ContextResolutionError
-
-            context = resolve_canonical_context()
-        except Exception:
-            context = None
-        g._auth_canonical_context_cache = context
-    return getattr(context, "class_id", None) if context else None
+def get_current_class_id(context):
+    """The class named by the canonical context the caller received, or None."""
+    return getattr(context, "class_id", None)
 
 
 def set_canonical_user_session(*, username_lookup_hash: str, expected_role: str):
@@ -533,6 +480,7 @@ def establish_teacher_session(user):
 
     session["user_id"] = user.id
     session["role"] = "admin"
+    g.session_established_as = "teacher"  # read by request correlation after the view
     session["current_session_nonce"] = nonce
     # The cookie dies with the server-side window.
     session[SESSION_EXPIRES_AT_KEY] = expires_at.isoformat()
@@ -557,6 +505,7 @@ def end_signed_in_session():
         with FEATContext("FEAT-IDEN-009", idempotency_key=f"identity:sign-out:{user_id}:{nonce}"):
             revoke_signed_in_session(user_id, nonce)
     session.clear()
+    g.session_established_as = "anonymous"
 
 
 def establish_sysadmin_session(user):
@@ -570,6 +519,7 @@ def establish_sysadmin_session(user):
     nonce = establish_sysadmin_session_fields(user)
     session["user_id"] = user.id
     session["role"] = "sysadmin"
+    g.session_established_as = "sysadmin"  # read by request correlation after the view
     session["current_session_nonce"] = nonce
     session.permanent = True
 
@@ -598,6 +548,7 @@ def establish_student_session(user, *, class_id: str | None = None, seat_id: int
 
     session["user_id"] = user.id
     session["role"] = "student"
+    g.session_established_as = "student"  # read by request correlation after the view
     session["current_session_nonce"] = nonce
     session["login_time"] = now.isoformat()
     session["last_activity"] = now.isoformat()
@@ -607,43 +558,15 @@ def establish_student_session(user, *, class_id: str | None = None, seat_id: int
     session.permanent = True
 
 
-def get_current_user():
-    """
-    Return the current User from session/seat context.
-
-    Resolution order:
-    1) canonical user_id session key
-    Returns None when unavailable.
-    """
+def get_current_user(principal):
+    """The User named by the principal context the caller received, or None."""
     from app.models import User
 
-    if hasattr(g, "_auth_current_user_cache"):
-        return g._auth_current_user_cache
-
-    from app.utils.user_ids import session_user_id
-    user_id = session_user_id(session)
-    if user_id:
-        user = db.session.get(User, user_id)
-        if user:
-            g._auth_current_user_cache = user
-            return user
-
-    return None
+    user_id = getattr(principal, "user_id", None)
+    return db.session.get(User, user_id) if user_id is not None else None
 
 
-def require_seat_context():
-    """
-    Return a Seat when valid seat context exists.
-
-    Aborts with HTTP 401 when seat context cannot be resolved.
-    """
-    seat = get_current_seat()
-    if seat:
-        return seat
-    abort(401)
-
-
-def switch_student_session_context(student, *, class_id: str, seat_id: int):
+def switch_student_session_context(student, *, principal, class_id: str, seat_id: int, previous_class_id=None):
     """
     CANONICAL SESSION CONTEXT SWITCH.
     Logs the transition and ensures all session keys are synchronized.
@@ -651,17 +574,16 @@ def switch_student_session_context(student, *, class_id: str, seat_id: int):
     from flask import abort, session, current_app
     from app.services.tlcp import class_log_ref
 
-    old_class = getattr(getattr(g, "canonical_context", None), "class_id", None)
+    old_class = previous_class_id
 
     from app.models import Seat
 
     from app.services.identity_service import lock_session_target, select_student_class_fields, session_is_current
-    from app.utils.user_ids import session_user_id
 
     linked_user = lock_session_target(
-        session_user_id(session), class_id=class_id, seat_id=seat_id, role="student",
+        getattr(principal, "user_id", None), class_id=class_id, seat_id=seat_id, role="student",
     )
-    if not session_is_current(linked_user, session.get("current_session_nonce")):
+    if not session_is_current(linked_user, getattr(principal, "session_nonce", None)):
         abort(403)
     seat = db.session.get(Seat, seat_id)
     select_student_class_fields(linked_user, class_id=class_id, seat_id=seat_id)

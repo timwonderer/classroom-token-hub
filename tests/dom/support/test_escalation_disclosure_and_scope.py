@@ -211,19 +211,19 @@ def test_DOM_IDEN_001__student_detail_seat_refuses_to_cross_a_class_boundary(cli
             class_id = class_a.class_id
 
         g.canonical_context = _Ctx()
-        assert _resolve_student_detail_seat(student_a.seat.public_id) is not None
+        assert _resolve_student_detail_seat(student_a.seat.public_id, g.canonical_context) is not None
 
     with app.test_request_context("/admin/students"):
         class _ForeignCtx:
             class_id = class_b.class_id
 
         g.canonical_context = _ForeignCtx()
-        assert _resolve_student_detail_seat(student_a.seat.public_id) is None
+        assert _resolve_student_detail_seat(student_a.seat.public_id, g.canonical_context) is None
 
     # No class scope at all is not a licence to guess.
     with app.test_request_context("/admin/students"):
         g.canonical_context = None
-        assert _resolve_student_detail_seat(student_a.seat.public_id) is None
+        assert _resolve_student_detail_seat(student_a.seat.public_id, g.canonical_context) is None
 
 
 def test_DOM_IDEN_001__resolve_scope_denies_rather_than_guessing_a_class(client):
@@ -242,7 +242,7 @@ def test_DOM_IDEN_001__resolve_scope_denies_rather_than_guessing_a_class(client)
 
         g.canonical_context = None
         with pytest.raises(AccessScopeDenied) as excinfo:
-            resolve_scope(actor=student.user, actor_role="student")
+            resolve_scope(actor=student.user, actor_role="student", context=None)
 
     assert excinfo.value.reason_code == "no_class_scope"
 

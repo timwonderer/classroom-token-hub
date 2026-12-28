@@ -9,7 +9,7 @@ and never infers or reconstructs context.
 import logging
 from dataclasses import dataclass
 
-from flask import has_request_context, request, session
+from flask import g, has_request_context, request, session
 from app.extensions import db
 from app.models import Seat, User, UserRole
 
@@ -75,6 +75,40 @@ class BoundaryContext:
         if name in forbidden:
             raise AttributeError(f"Strict context invariant violation: cannot access {name}")
         raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+
+
+@dataclass(frozen=True)
+class PrincipalContext:
+    """Who the request authenticated as, with or without a class (DOM-IDEN-006 §VII).
+
+    A distinct context for authentication and credential maintenance, not a partial
+    ``CanonicalContext``: it carries no class or seat and confers no class authority.
+    ``class_pointer_present`` records that the sign-in cookie or the principal's row
+    holds a class or seat pointer, which request correlation needs to notice a system
+    administrator carrying one.
+    """
+    user_id: str
+    actor_role: str  # "student", "teacher" or "sysadmin"
+    session_nonce: str | None = None
+    class_pointer: str | None = None
+    class_pointer_present: bool = False
+
+
+def _principal() -> PrincipalContext | None:
+    from app.utils.user_ids import parse_user_id
+    user_id = parse_user_id(session.get("user_id"))
+    user = db.session.get(User, user_id) if user_id is not None else None
+    if user is None:
+        return None
+    # Either carrier counts: the class the cookie names, or the pointer on the row.
+    pointer = session.get("class_id") or getattr(user, "last_active_class_id", None)
+    return PrincipalContext(
+        user_id=user_id,
+        actor_role=getattr(user.user_role, "value", user.user_role),
+        session_nonce=session.get("current_session_nonce"),
+        class_pointer=str(pointer) if pointer else None,
+        class_pointer_present=bool(pointer or getattr(user, "last_active_seat_id", None)),
+    )
 
 
 def _resolve(require_class: bool = False) -> CanonicalContext | BoundaryContext:
@@ -170,7 +204,9 @@ def establish_request_context() -> CanonicalContext | BoundaryContext | None:
     except ContextResolutionError as exc:
         outcome = exc
     request.environ[_REQUEST_OUTCOME] = outcome
-    return outcome if isinstance(outcome, CanonicalContext) else None
+    g.principal_context = _principal()
+    g.canonical_context = outcome if isinstance(outcome, CanonicalContext) else None
+    return g.canonical_context
 
 
 def resolve_canonical_context(require_class: bool = True) -> CanonicalContext | BoundaryContext:

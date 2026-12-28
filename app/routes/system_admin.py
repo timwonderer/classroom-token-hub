@@ -221,7 +221,7 @@ def logout():
 def passkey_register_start():
     """FEAT-IDEN-102: authorize with a fresh TOTP code, issue registration options."""
     ctx = g.canonical_context
-    user = get_current_user()
+    user = get_current_user(getattr(g, "principal_context", None))
     if not user or ctx.actor_role != 'sysadmin':
         abort(404)
     username = session.get("sysadmin_auth_username") or "System administrator"
@@ -280,9 +280,9 @@ def passkey_cancel():
     return passkey_management.cancel(user_id=g.canonical_context.user_id)
 
 
-def _sysadmin_for_totp_replacement():
-    user = db.session.get(User, g.canonical_context.user_id)
-    if not user or g.canonical_context.actor_role != 'sysadmin':
+def _sysadmin_for_totp_replacement(context):
+    user = db.session.get(User, context.user_id)
+    if not user or context.actor_role != 'sysadmin':
         abort(404)
     return user
 
@@ -297,7 +297,7 @@ def _totp_replacement_alias(user):
 @limiter.limit("10 per minute")
 def totp_replace_challenge():
     """FEAT-IDEN-106: issue the challenge a fresh passkey assertion must answer."""
-    user = _sysadmin_for_totp_replacement()
+    user = _sysadmin_for_totp_replacement(g.canonical_context)
     return totp_replacement.challenge(user_id=user.id)
 
 
@@ -306,7 +306,7 @@ def totp_replace_challenge():
 @limiter.limit("10 per minute")
 def totp_replace_start():
     """FEAT-IDEN-106: verify the passkey assertion and stage the replacement authenticator."""
-    user = _sysadmin_for_totp_replacement()
+    user = _sysadmin_for_totp_replacement(g.canonical_context)
     return totp_replacement.start(user_id=user.id, account_name=_totp_replacement_alias(user))
 
 
@@ -331,7 +331,7 @@ def totp_replace_cancel():
 def passkey_settings():
     """Passkey management page."""
     ctx = g.canonical_context
-    user = get_current_user()
+    user = get_current_user(getattr(g, "principal_context", None))
     if not user or ctx.actor_role != 'sysadmin':
         abort(404)
     # Operations surface: SLE (UTC); a sysadmin never holds class context.

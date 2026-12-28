@@ -53,7 +53,7 @@ def home():
     # Check for user session and redirect accordingly
     from app.auth import get_current_user
 
-    user = get_current_user()
+    user = get_current_user(getattr(g, "principal_context", None))
     if user:
         role = getattr(user.user_role, "value", user.user_role)
         if role == 'sysadmin':

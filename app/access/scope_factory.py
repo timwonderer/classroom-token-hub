@@ -28,8 +28,7 @@ def _store_session_class_context(*, class_id: str | None, join_code: str | None)
     return None
 
 
-def _scope_from_runtime_seat(*, actor, selected_class_id: str | None) -> Scope | None:
-    context = getattr(g, "canonical_context", None)
+def _scope_from_runtime_seat(*, actor, context, selected_class_id: str | None) -> Scope | None:
     if not context:
         return None
     current_seat = db.session.get(Seat, context.seat_id)
@@ -100,10 +99,9 @@ def resolve_student_class_switch_scope(*, actor, class_id: str) -> ResolvedStude
     return ResolvedStudentClassSwitch(scope=scope, seat_id=seat.id)
 
 
-def _resolve_teacher_scope(*, actor, selected_class_id: str | None) -> Scope:
+def _resolve_teacher_scope(*, actor, context, selected_class_id: str | None) -> Scope:
     normalized_class_id = (selected_class_id or "").strip() or None
     if not normalized_class_id:
-        context = getattr(g, "canonical_context", None)
         normalized_class_id = getattr(context, "class_id", None)
     if normalized_class_id:
         class_row = ClassEconomy.query.filter_by(
@@ -151,8 +149,8 @@ def _resolve_teacher_scope(*, actor, selected_class_id: str | None) -> Scope:
     )
 
 
-def resolve_scope(*, actor, selected_class_id: str | None = None, actor_role: str = "student") -> Scope:
-    """Resolve a request-time scope for the current actor inside the selected class."""
+def resolve_scope(*, actor, context, selected_class_id: str | None = None, actor_role: str = "student") -> Scope:
+    """Resolve a scope for the actor inside the class named by the context the caller received."""
     if actor is None:
         raise AccessScopeDenied(
             reason_code="missing_actor",
@@ -160,11 +158,10 @@ def resolve_scope(*, actor, selected_class_id: str | None = None, actor_role: st
         )
 
     if actor_role == "teacher":
-        return _resolve_teacher_scope(actor=actor, selected_class_id=selected_class_id)
+        return _resolve_teacher_scope(actor=actor, context=context, selected_class_id=selected_class_id)
 
-    context = getattr(g, "canonical_context", None)
     selected_class_id = selected_class_id or getattr(context, "class_id", None)
-    scope = _scope_from_runtime_seat(actor=actor, selected_class_id=selected_class_id)
+    scope = _scope_from_runtime_seat(actor=actor, context=context, selected_class_id=selected_class_id)
     if scope is not None:
         return scope
     # Fail closed. The removed fallback here queried every claimed seat the user

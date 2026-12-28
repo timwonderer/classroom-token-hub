@@ -64,10 +64,19 @@ def _switch_from_second_tab(client, class_id):
 
 
 def _switch_after_first_resolution(monkeypatch, client, class_id):
-    original = context_resolver._resolve
+    """Switch class from the second tab right after the request boundary resolved.
+
+    Hooked on the request trace's observation, which the boundary hook calls
+    immediately after resolving and before any decorator or handler runs. It is
+    not part of context resolution, so the hook holds whether or not the code
+    under test resolves once.
+    """
+    from app.services import tlcp
+
+    original = tlcp.observe_request
     fired = []
 
-    def resolve(*args, **kwargs):
+    def observe(*args, **kwargs):
         result = original(*args, **kwargs)
         if not fired:
             fired.append(True)
@@ -75,7 +84,7 @@ def _switch_after_first_resolution(monkeypatch, client, class_id):
         return result
 
     db.session.commit()
-    monkeypatch.setattr(context_resolver, "_resolve", resolve)
+    monkeypatch.setattr(tlcp, "observe_request", observe)
 
 
 def _trace_class(response):
@@ -233,3 +242,34 @@ def test_DOM_IDEN_006__request_without_established_context_fails_closed(client, 
         context_resolver.establish_request_context()
         assert context_resolver.resolve_canonical_context().class_id == classroom.class_id
     assert not hasattr(context_resolver, "request_context")
+
+
+def test_DOM_IDEN_006__each_request_resolves_exactly_once(client, app, monkeypatch):
+    """§IX: one resolution per request, whatever the principal and however many consumers."""
+    a = initialize_as_teacher("chemistry_p1", client, app)
+    enable_class_feature(class_id=a.class_id, feature="payroll")
+    db.session.commit()
+    calls = []
+    original = context_resolver._resolve
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(context_resolver, "_resolve", counted)
+
+    def resolutions(make_request):
+        calls.clear()
+        make_request()
+        return len(calls)
+
+    assert resolutions(lambda: client.get("/admin/payroll")) == 1
+    assert resolutions(lambda: client.get("/admin/students")) == 1
+    assert resolutions(lambda: client.post("/admin/run_payroll", json={"class_id": a.class_id}, headers=XHR)) == 1
+    assert resolutions(lambda: flask_app.test_client().get("/admin/login")) == 1
+
+    student_client = flask_app.test_client()
+    from tests.helpers.canonical_classroom import login_student
+    login_student(student_client, a.students[0])
+    db.session.commit()
+    assert resolutions(lambda: student_client.get("/student/dashboard")) == 1
