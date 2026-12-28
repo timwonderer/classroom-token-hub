@@ -123,6 +123,11 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: fixed -->
 
+  **Insurance claims stay within the coverage limit.** Approving two claims at the same
+  moment can no longer pay more than the coverage limit, and a claim is decided only once.
+
+- <!-- notes: fixed -->
+
   **"Bypass CWI Warnings" now works everywhere it applies.** The live warning on the rent
   and store item forms ignored the checkbox. The pricing rebalance also offered to change
   prices you had opted out. Those prices now show their recommended range as **Review only**
