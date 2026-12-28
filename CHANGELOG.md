@@ -131,8 +131,9 @@ and this project follows semantic versioning principles.
 
   **Rent bill preview is always on.** Students see each rent bill before it is due. The
   preview starts at half the rent period and can be any number of days shorter than it
-  (a daily rent has none). If a class had preview off, its teacher is taken to Rent
-  Settings at the next sign-in to save it once.
+  . Rent can no longer be charged every day: the shortest rent period is two days. If a
+  class had preview off, its teacher is taken to Rent Settings at the next sign-in to
+  save it once.
 
 - <!-- notes: internal -->
 

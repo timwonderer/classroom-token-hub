@@ -441,8 +441,8 @@
                     <label for="frequency_type" class="form-label fw-bold">Payment Frequency</label>
                     <select class="form-select" id="frequency_type" name="frequency_type"
                       onchange="toggleCustomFrequency()" required>
-                      <option value="daily" {% if settings.frequency_type=='daily' %}selected{% endif %}>Per Day
-                      </option>
+                      {% if settings.frequency_type=='daily' %}<option value="daily" selected>Per Day (no longer available)
+                      </option>{% endif %}
                       <option value="weekly" {% if settings.frequency_type=='weekly' %}selected{% endif %}>Per Week
                       </option>
                       <option value="monthly" {% if settings.frequency_type=='monthly' %}selected{% endif %}>Per Month

@@ -30,7 +30,7 @@ These are your class's calendar days. The grace period ends at midnight in your 
 
 Expand **Student Payment Options**. One number and two switches.
 
-- **Bill Preview (days before due)**: how many days before the due date each bill goes out, so students can see it and pay it early. Preview is always on. It starts at half the rent period (14 days for monthly, 3 for weekly, 7 for every two weeks) and must be shorter than the period. A daily rent has no preview.
+- **Bill Preview (days before due)**: how many days before the due date each bill goes out, so students can see it and pay it early. Preview is always on. It starts at half the rent period (14 days for monthly, 3 for weekly, 7 for every two weeks) and must be shorter than the period. Rent cannot be charged every day, so every rent has a preview.
 - **Allow Incremental Payment** — *Students can pay partial rent throughout the period before due date.*
 - **Prevent Purchase of Items Not Part of Rent** or **Prevent Purchase/Redemption When Late** — The label depends on your rent setup. When the restriction applies, a direct purchase requires **Essential: allow purchase when rent is overdue** on the store item. Linking the item to rent alone doesn’t qualify it.
 

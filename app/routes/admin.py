@@ -361,7 +361,7 @@ _BANKING_REDIRECT_QUERY_KEYS = {
 # marks an option `selected` only from an existing RentSettings row, so with none
 # the browser selects the first option; the server-rendered pricing band must
 # describe that same cadence or it prices a period the page is not displaying.
-DEFAULT_RENT_FREQUENCY = "daily"
+DEFAULT_RENT_FREQUENCY = "monthly"
 
 ADMIN_FEATURE_ENDPOINTS = {
     "admin.payroll": "payroll",
@@ -5364,8 +5364,10 @@ def rent_settings():
         )
         preview_days = request.form.get('bill_preview_days', '').strip()
         if minimum_days <= 1:
-            preview_days = 0  # no lawful preview fits inside a one-day period
-        elif not preview_days:
+            flash("Rent settings were not saved. Rent can no longer be charged every day: "
+                  "choose a payment frequency of at least two days.", "danger")
+            return redirect(url_for('admin.rent_settings'))
+        if not preview_days:
             preview_days = default_rent_preview_days(minimum_days)
         elif not preview_days.isdecimal() or not 0 < int(preview_days) < minimum_days:
             flash(f"Rent settings were not saved. Bill preview days must be from 1 to {minimum_days - 1} "

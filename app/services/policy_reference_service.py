@@ -57,7 +57,7 @@ def rent_minimum_period_days(frequency_type, custom_value=None, custom_unit=None
 
 
 def default_rent_preview_days(minimum_period_days: int) -> int:
-    """Half the shortest period, at least 1; 0 for a one-day period, which admits none."""
+    """Half the shortest period, at least 1; 0 for a one-day period, which only a policy recorded before 2.8 still has."""
     if minimum_period_days <= 1:
         return 0
     return max(1, minimum_period_days // 2)

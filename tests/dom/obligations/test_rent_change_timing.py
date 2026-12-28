@@ -265,6 +265,20 @@ def test_DOM_POL_001A__rent_preview_is_required_to_fit_inside_the_period(
         assert (_rows(room) > before) is saved
 
 
+# A blank preview takes the default, so only the cadence rule can refuse these.
+@pytest.mark.parametrize("frequency,value,unit,saved", [
+    ("daily", "1", "days", False), ("custom", "1", "days", False), ("custom", "2", "days", True),
+])
+def test_DOM_POL_001A__a_one_day_rent_cadence_is_refused(app, client, frequency, value, unit, saved):
+    room = _room(app)
+    with app.app_context():
+        before = _rows(room)
+        _, data = _form(client, _at(1, 5), room, frequency_type=frequency,
+                        custom_frequency_value=value, custom_frequency_unit=unit, bill_preview_days="")
+        _post(client, _at(1, 5), room, data)
+        assert (_rows(room) > before) is saved
+
+
 def test_DOM_POL_001A__preview_off_is_read_as_zero_until_replaced(app):
     room = _room(app, legacy=True)
     with app.app_context():

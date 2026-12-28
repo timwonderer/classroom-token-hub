@@ -75,7 +75,7 @@ Turning rent off in your class features stops **new** rent. It never erases what
 Open the **Settings** tab and expand **Rent Amount & Frequency**.
 
 - **Rent Amount ($)** — *How much students pay per rent period*
-- **Payment Frequency** — **Per Day**, **Per Week**, **Per Month (30 days)**, or **Custom**
+- **Payment Frequency** — **Per Week**, **Per Month (30 days)**, or **Custom**. Rent cannot be charged every day; a custom period must be at least two days
 
 Choosing **Custom** reveals two more fields: **Custom Period Value** (*Number of time units*) and **Custom Period Unit** (**Days** / **Weeks** / **Months**). The section header then carries a **Custom** badge so you can see at a glance that this class is not on a standard cycle.
 

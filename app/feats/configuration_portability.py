@@ -13,6 +13,7 @@ from app.services.insurance_configuration import create_tier_group, submit_insur
 from app.services.store_service import HIDDEN, IN_USE, publish_product, _validate_definition
 from app.services.payroll.settings import save_payroll_setting
 from app.services.admin_settings_service import supersede_rent_settings
+from app.services.policy_reference_service import rent_minimum_period_days
 from app.services.hall_pass_configuration import save_hall_pass_setup_config
 from app.services.audit_service import emit_audit_event
 
@@ -352,7 +353,11 @@ def confirm_import(context, session_nonce, raw, confirmation):
             results["payroll"] = row.policy_uuid
             results["payroll_effective_at"] = row.effective_date.isoformat()
         if "rent" in decoded:
-            row = supersede_rent_settings(class_id=context.class_id, updates=decoded["rent"])
+            rent = decoded["rent"]
+            if rent_minimum_period_days(rent.get("frequency_type"), rent.get("custom_frequency_value"),
+                                        rent.get("custom_frequency_unit")) <= 1:
+                raise ConfigurationError("Rent can no longer be charged every day; this configuration cannot be imported")
+            row = supersede_rent_settings(class_id=context.class_id, updates=rent)
             results["rent"] = row.policy_uuid
         if "hall_pass" in decoded:
             row = save_hall_pass_setup_config(user_id=context.user_id, class_id=context.class_id,

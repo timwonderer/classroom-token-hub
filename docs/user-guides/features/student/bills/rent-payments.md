@@ -13,7 +13,7 @@ Rent has its own **Rent** item in the sidebar. The status card shows your oldest
 
 Rent and its late fees are a single bill. You do not pay them separately — the app adds them up, shows you the itemised total, and clears both at once.
 
-Each rent bill normally arrives some days **before** its due date (daily rent does not). You can pay it as soon as it arrives. The page always shows your **oldest unpaid bill first**, so you never pay next period's rent while this period's is still owed.
+Each rent bill arrives some days **before** its due date. You can pay it as soon as it arrives. The page always shows your **oldest unpaid bill first**, so you never pay next period's rent while this period's is still owed.
 
 If your teacher has changed the rent and it has not started yet, a **Rent is changing** notice shows the current rent, the new rent and the date it starts.
 
