@@ -98,6 +98,7 @@
       </div>
 
       <form method="post" action="{{ url_for('admin.update_economy_policy') }}" class="row g-3 align-items-stretch">
+        {{ intended_class_input }}
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% for mode_key, mode in policy_modes.items() %}
         <div class="col-lg-4">
@@ -151,6 +152,7 @@
 
       {% if show_rebalance_review and rebalance_preview %}
       <form method="post" action="{{ url_for('admin.apply_economy_rebalance') }}" class="mt-4">
+        {{ intended_class_input }}
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
           <div>
@@ -256,6 +258,7 @@
               <div class="p-3 bg-light rounded h-100">
                 <div class="text-muted small">Expected Hours/Week</div>
                 <form method="post" action="{{ url_for('admin.update_expected_weekly_hours') }}">
+                  {{ intended_class_input }}
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <div class="input-group">
                     <label class="visually-hidden" for="expected-weekly-hours">Expected weekly hours</label><input id="expected-weekly-hours" type="number" step="0.01" min="0.25" max="80" name="expected_weekly_hours" class="form-control" value="{{ expected_hours }}">
@@ -282,6 +285,7 @@
           <div class="p-3 bg-light rounded cwi-hours-panel">
             <div class="text-muted small">Expected Hours/Week</div>
             <form method="post" action="{{ url_for('admin.update_expected_weekly_hours') }}">
+              {{ intended_class_input }}
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <div class="input-group">
                 <label class="visually-hidden" for="expected-weekly-hours-empty">Expected weekly hours</label><input id="expected-weekly-hours-empty" type="number" step="0.01" min="0.25" max="80" name="expected_weekly_hours" class="form-control" placeholder="e.g. 5.0">

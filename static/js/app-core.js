@@ -193,6 +193,11 @@
     if (token && !headers.has('X-CSRFToken')) {
       headers.set('X-CSRFToken', token);
     }
+    // DOM-IDEN-006 §X.A: the class this page was rendered for, never the class active now.
+    const renderedClass = document.querySelector('meta[name="rendered-class-id"]')?.getAttribute('content');
+    if (renderedClass && !/^(GET|HEAD|OPTIONS)$/i.test(options.method || 'GET')) {
+      headers.set('X-Intended-Class-Id', renderedClass);
+    }
 
     return fetch(url, {
       ...options,

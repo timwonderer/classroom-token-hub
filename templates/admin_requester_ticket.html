@@ -12,11 +12,13 @@ is needed, return it to the developer and explain what still needs investigation
 <h2 class="h5">Developer resolution awaiting your review</h2>
 {% if adjudication %}
 <form method="post" action="{{ url_for('admin.decide_requester_ticket', issue_ref=ticket.ref) }}" class="mb-3">
+    {{ intended_class_input }}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="transition_id" value="{{ transition_id }}">
     <button type="submit" class="btn btn-success" name="decision" value="close">Accept and close</button>
 </form>
 <form method="post" action="{{ url_for('admin.decide_requester_ticket', issue_ref=ticket.ref) }}" class="mb-3">
+    {{ intended_class_input }}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="transition_id" value="{{ transition_id }}">
     <label class="form-label" for="justification">Reason for returning the ticket</label>

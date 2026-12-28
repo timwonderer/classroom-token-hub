@@ -37,6 +37,7 @@ from urllib.parse import urlparse
 from sqlalchemy import desc, text, or_, and_, func
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 import sqlalchemy as sa
+from markupsafe import Markup
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 import pyotp
 import pytz
@@ -1455,6 +1456,16 @@ def inject_student_detail_url():
         return detail_url or url_for("admin.students")
 
     return {"student_detail_url": student_detail_url}
+
+
+@admin_bp.app_context_processor
+def inject_intended_class_input():
+    """The hidden input that states which class a teacher form was rendered for (DOM-IDEN-006 §X.A)."""
+    # A template hook the framework calls, so it may read the request's context.
+    context = getattr(g, "canonical_context", None)
+    class_id = getattr(context, "class_id", None)
+    field = Markup('<input type="hidden" name="intended_class_id" value="{}">')
+    return {"intended_class_input": field.format(class_id) if class_id else ""}
 
 
 def _get_table_names() -> set[str]:

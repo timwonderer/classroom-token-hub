@@ -141,7 +141,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 return;
             }
 
-            fetch('{{ url_for("admin.delete_join_code") }}', {
+            window.AppCore.csrfFetch('{{ url_for("admin.delete_join_code") }}', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

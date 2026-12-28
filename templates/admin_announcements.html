@@ -91,6 +91,7 @@
 
 <!-- Delete Confirmation Form (hidden) -->
 <form id="delete-form" method="POST" hidden>
+    {{ intended_class_input }}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
 </form>
 
@@ -99,7 +100,7 @@
 {% block extra_scripts %}
 <script>
 function toggleAnnouncement(announcementId) {
-    fetch(`/admin/announcements/toggle/${announcementId}`, {
+    window.AppCore.csrfFetch(`/admin/announcements/toggle/${announcementId}`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
