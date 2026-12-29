@@ -374,6 +374,8 @@ def test_DOM_OBL_001__no_rent_for_caught_up_periods_rent_was_disabled_for(app):
     classroom = initialize("chemistry_p1", app)
     with app.app_context():
         class_id = classroom.class_id
+        # The preset classroom's own rent enablement precedes this scenario's.
+        earlier = len(get_class_feature_history(class_id, "rent"))
         with temporal.pinned_clock(_SETUP):
             _configure_rent(classroom)
             _claim_roster(classroom)
@@ -389,9 +391,8 @@ def test_DOM_OBL_001__no_rent_for_caught_up_periods_rent_was_disabled_for(app):
         # this provisioned class does not meet; only the timeline row matters here.
         with temporal.pinned_clock(_utc(2026, 1, 3, 18, 0)):    # after cycle 3's boundary
             enable_class_feature(class_id=class_id, feature="rent")
-        assert [r.economic_version_id is not None for r in get_class_feature_history(class_id, "rent")] == [
-            True, False, True,
-        ]
+        assert [r.economic_version_id is not None
+                for r in get_class_feature_history(class_id, "rent")[earlier:]] == [True, False, True]
 
         result = _reconcile(classroom, _utc(2026, 1, 5, 18, 0))
 
