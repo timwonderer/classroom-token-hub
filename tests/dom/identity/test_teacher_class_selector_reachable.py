@@ -4,6 +4,10 @@ from app.feats.base import FEATContext
 from app.models import User
 from tests.helpers.canonical_classroom import login_teacher, provision_classroom
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.passkey import (
+    finish_sign_in, give_totp_seed, record_passkey, start_sign_in, totp_code,
+)
+from tests.test_login_hardening_s5 import _create_teacher
 
 
 def _teacher_of_two_classes_with_none_selected(client, app):
@@ -112,3 +116,80 @@ def test_DOM_IDEN_006__selector_links_to_the_create_class_form(client, app):
     _teacher_of_two_classes_with_none_selected(client, app)
 
     assert b'href="/admin/create-class"' in client.get("/admin/select-class-context").data
+
+
+# -------- sign-in never chooses a class
+
+def test_DOM_IDEN_006__teacher_with_no_class_at_all_reaches_create_class(client, app, monkeypatch):
+    teacher, secret = _create_teacher("no_classes_yet")
+    monkeypatch.setattr("app.routes.admin.verify_turnstile_token", lambda *a, **k: True)
+    client.post("/admin/login", data={"username": "no_classes_yet", "totp_code": totp_code(secret)})
+
+    response = client.get("/admin/select-class-context", follow_redirects=True)
+
+    assert response.status_code == 200
+    assert response.request.path == "/admin/create-class"
+    assert len(response.history) == 2  # selector, onboarding, form: no loop
+
+
+def _sole_class_teacher(client, app, *, selected):
+    classroom = initialize_as_teacher("chemistry_p1", client, app)
+    teacher_id = classroom.teacher_user.id
+    with app.app_context():
+        give_totp_seed(teacher_id)
+    if not selected:  # what deleting the selected class leaves behind: ON DELETE SET NULL
+        with FEATContext("FEAT-TEST-SETUP", idempotency_key="selector:sole-unselected"):
+            user = db.session.get(User, teacher_id)
+            user.last_active_class_id = user.last_active_seat_id = None
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess.clear()
+    return classroom
+
+
+def _stored_selection(user_id):
+    db.session.expire_all()
+    user = db.session.get(User, user_id)
+    return user.last_active_class_id, user.last_active_seat_id
+
+
+def test_DOM_IDEN_006__totp_sign_in_does_not_select_a_sole_class(client, app, monkeypatch):
+    classroom = _sole_class_teacher(client, app, selected=False)
+    monkeypatch.setattr("app.routes.admin.verify_turnstile_token", lambda *a, **k: True)
+
+    response = client.post(
+        "/admin/login?next=/admin/students",
+        data={"username": "teacher.alice", "totp_code": totp_code()},
+        follow_redirects=True,
+    )
+
+    assert response.request.path == "/admin/select-class-context"
+    assert _stored_selection(classroom.teacher_user.id) == (None, None)
+
+
+def test_DOM_IDEN_006__totp_sign_in_keeps_a_stored_selection(client, app, monkeypatch):
+    classroom = _sole_class_teacher(client, app, selected=True)
+    monkeypatch.setattr("app.routes.admin.verify_turnstile_token", lambda *a, **k: True)
+
+    response = client.post(
+        "/admin/login?next=/admin/students",
+        data={"username": "teacher.alice", "totp_code": totp_code()},
+    )
+
+    assert response.location.endswith("/admin/students")
+    assert client.get("/admin/students").status_code == 200
+    assert _stored_selection(classroom.teacher_user.id) == (classroom.class_id, classroom.teacher_seat.id)
+
+
+def test_DOM_IDEN_006__passkey_sign_in_with_no_selection_ends_at_the_selector(client, app):
+    classroom = _sole_class_teacher(client, app, selected=False)
+    with app.app_context():
+        authenticator = record_passkey(classroom.teacher_user.id)
+    db.session.commit()
+
+    signed_in = finish_sign_in(client, authenticator, start_sign_in(client, "teacher.alice"))
+    assert signed_in.status_code == 200, signed_in.get_json()
+    response = client.get(signed_in.get_json()["redirect"], follow_redirects=True)
+
+    assert response.request.path == "/admin/select-class-context"
+    assert _stored_selection(classroom.teacher_user.id) == (None, None)

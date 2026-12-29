@@ -113,6 +113,11 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: fixed -->
 
+  **Signing in no longer picks a class for you.** A teacher with no class
+  selected chooses one after signing in, even with only one class.
+
+- <!-- notes: fixed -->
+
   **Teachers with no class selected can choose one.** A teacher who owns classes but
   has none selected, for example after deleting the selected class, was returned to
   sign-in by the class selection page. The page now opens for the signed-in teacher
