@@ -31,6 +31,7 @@ from app.services.entitlement_service import get_hall_pass_balance
 from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.canonical_session import request_principal
 
 
 def _teacher_ctx(classroom) -> CanonicalContext:
@@ -168,6 +169,7 @@ def test_INV_PROD_007__removing_a_previously_claimed_now_unclaimed_seat_succeeds
         canonical_context=_teacher_ctx(classroom), seat_id=seat_id,
         correlation_id="hp-life:remove-unclaimed",
         idempotency_key="hp-life:remove-unclaimed",
+        principal=request_principal(),
     )
     db.session.commit()
     db.session.expire_all()

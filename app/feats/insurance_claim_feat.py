@@ -2002,20 +2002,13 @@ def _resolve_insurance_claim_impl(
                 error_message="Invalid canonical context",
             )
 
-        if canonical_context.actor_role != "teacher":
+        # INV-ARC-003: the actor owns the class and holds its teacher Seat.
+        teacher_seat = insurance_claim_service.deciding_teacher_seat(canonical_context)
+        if teacher_seat is None:
             return InsuranceClaimResolutionResult(
                 success=False,
                 error_code="UNAUTHORIZED",
-                error_message="Only teachers can resolve insurance claims",
-            )
-
-        # Get teacher seat for authorization
-        teacher_seat = db.session.get(Seat, canonical_context.seat_id)
-        if not teacher_seat or teacher_seat.class_id != canonical_context.class_id:
-            return InsuranceClaimResolutionResult(
-                success=False,
-                error_code="UNAUTHORIZED",
-                error_message="Teacher not found or class mismatch",
+                error_message="Only the class's teacher can resolve insurance claims",
             )
 
         # 2. Load the class-scoped claim. Lifecycle authority lives on InsuranceClaim.
@@ -2036,7 +2029,11 @@ def _resolve_insurance_claim_impl(
             EntitlementEvent.class_id == claim.class_id,
             EntitlementEvent.event_type == "GRANTED",
         ).with_for_update().first()
-        db.session.refresh(claim)  # may have been decided while we waited
+        # Rows loaded before the lock may predate a decision made while we waited
+        # (the review page preloads sibling claims): reread what the database holds.
+        insurance_claim_service.reread_entitlement_claims(
+            class_id=claim.class_id, entitlement_id=claim.entitlement_id
+        )
 
         # Terminal decisions are immutable — fail before any Ledger effect.
         if claim.status != insurance_claim_service.SUBMITTED:

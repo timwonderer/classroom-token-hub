@@ -24,6 +24,7 @@ from tests.helpers.canonical_classroom import login_teacher
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.destruction import manual_proof
 from tests.helpers.jobs_domain import job_posting, record_job_row
+from tests.helpers.canonical_session import request_principal
 
 
 def _bulk(client, seat_ids, phrase, **proof):
@@ -78,7 +79,8 @@ def _seat_by_pending_removal(client, room, seat_id):
         seat.user_id = seat.claimed_at = None
     db.session.commit()
     _signed_in(client)
-    assert remove_pending_student_seat(canonical_context=_context(room), seat_id=seat_id, **_keys()) == "REMOVED"
+    assert remove_pending_student_seat(canonical_context=_context(room), seat_id=seat_id,
+                                       principal=request_principal(), **_keys()) == "REMOVED"
     db.session.commit()
 
 

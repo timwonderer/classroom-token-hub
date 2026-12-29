@@ -30,9 +30,11 @@ import uuid
 
 from app.extensions import db
 from app.models import (
+    ClassEconomy,
     EntitlementEvent,
     InsuranceClaim,
     InsuranceClaimProductivityDate,
+    Seat,
     Transaction,
 )
 from app.services.insurance_coverage_service import ClaimAllocation, class_local_date
@@ -249,6 +251,32 @@ def get_claim(claim_id: str, *, class_id: str) -> Optional[InsuranceClaim]:
         )
         .first()
     )
+
+
+def deciding_teacher_seat(ctx) -> Optional[Seat]:
+    """The acting teacher's Seat if they may decide this class's claims (INV-ARC-003).
+
+    The actor must own the class and hold its teacher Seat; otherwise ``None``.
+    """
+    if ctx.actor_role != "teacher" or ClassEconomy.query.filter_by(
+        class_id=ctx.class_id, teacher_user_id=ctx.user_id,
+    ).first() is None:
+        return None
+    return Seat.query.filter_by(
+        id=ctx.seat_id, class_id=ctx.class_id, user_id=ctx.user_id, role="teacher",
+    ).first()
+
+
+def reread_entitlement_claims(*, class_id: str, entitlement_id: str) -> None:
+    """Overwrite this session's copies of an entitlement's claims and date rows.
+
+    For a caller that has just taken the entitlement lock: anything it loaded
+    earlier may be older than a decision committed while it waited.
+    """
+    for model in (InsuranceClaim, InsuranceClaimProductivityDate):
+        db.session.query(model).filter_by(
+            class_id=class_id, entitlement_id=entitlement_id
+        ).populate_existing().all()
 
 
 def list_claims_for_entitlement(
