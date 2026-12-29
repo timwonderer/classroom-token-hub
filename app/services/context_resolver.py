@@ -151,8 +151,8 @@ def _resolve(require_class: bool = False) -> CanonicalContext | BoundaryContext:
     try:
         context = _class_context(user, user_id)
         if is_teacher and context.actor_role != UserRole.TEACHER.value:
-            # Open owner question (seat pointer retirement plan §11 question 1): tamper signal?
-            logger.warning("Canonical seat pointer names a non-teacher seat: seat_id=%s", context.seat_id)
+            # No identifier: internal ids stay out of logs (DOM-OPS-001 §7).
+            logger.warning("Canonical seat pointer names a non-teacher seat")
             raise ContextInvariantViolation("Teacher selection names a non-teacher seat.")
     except (ContextInvariantViolation, ContextMismatch):
         # A teacher whose stored selection yields no membership stays signed in with
@@ -185,7 +185,7 @@ def _class_context(user: User, user_id: str) -> CanonicalContext:
             logger.warning("Canonical seat pointer names no seat in the active class")
             raise ContextInvariantViolation("Missing or deleted last_active_seat_id.")
         if seat.user_id != user_id:
-            # Open owner question (seat pointer retirement plan §11 question 1): tamper signal?
+            # Owner ruling 2026-12-29: stays signed in, no class authority, explicit selection.
             logger.warning("Canonical seat pointer belongs to another user: seat=%s", seat.public_id)
             raise ContextMismatch("last_active_seat_id does not belong to authenticated user.")
     else:

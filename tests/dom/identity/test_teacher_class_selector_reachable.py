@@ -149,6 +149,14 @@ def _teacher_with_unusable_selection(client, app, case="other_class"):
     return first, second
 
 
+def test_DOM_OPS_001__non_teacher_seat_warning_carries_no_internal_id(client, app, caplog):
+    _teacher_with_unusable_selection(client, app, "student_role")
+    with caplog.at_level("WARNING", logger="app.services.context_resolver"):
+        client.get("/admin/students")
+    [record] = [r for r in caplog.records if "non-teacher seat" in r.getMessage()]
+    assert not record.args and not any(ch.isdigit() for ch in record.getMessage())
+
+
 def _signed_in(client):
     with client.session_transaction() as sess:
         return sess.get("user_id")
