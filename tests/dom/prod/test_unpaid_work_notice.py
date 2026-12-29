@@ -51,6 +51,7 @@ from tests.helpers.canonical_classroom import login_student, login_teacher
 from tests.helpers.class_domain import put_payroll_setting_in_force
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.browser import launch_chromium
+from tests.helpers.canonical_session import request_principal
 
 NOTICE_ID = "unpaid-work-notice"
 HEADING = "Students are working, but payroll hasn't been set up yet."
@@ -120,6 +121,7 @@ def _unclaim(classroom, student) -> None:
         last_name=student.last_name,
         correlation_id=f"test-unclaim-{seat.id}",
         idempotency_key=f"test:unclaim:{seat.id}",
+        principal=request_principal(),
     )
     db.session.expire_all()
     assert db.session.get(Seat, student.seat.id).user_id is None

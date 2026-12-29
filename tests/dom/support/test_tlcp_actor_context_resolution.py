@@ -194,7 +194,7 @@ def test_DOM_IDEN_006__a_contradictory_signed_in_context_is_still_refused_and_lo
     assert response.status_code in (302, 401)
     assert "/admin/students" not in response.headers.get("Location", "")
     assert any(
-        "Canonical seat pointer crosses class boundary" in record.getMessage()
+        "Canonical seat pointer names no seat in the active class" in record.getMessage()
         for record in caplog.records
     )
 

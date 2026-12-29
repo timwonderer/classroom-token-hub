@@ -6,6 +6,7 @@ from app.feats.identity_feat import bind_authenticated_student_to_class, resolve
 from app.models import Seat, IdentityProfile, User
 from tests.helpers.classroom_initializer import initialize, initialize_as_student, initialize_as_teacher
 from tests.helpers.canonical_classroom import login_student
+from tests.helpers.canonical_session import request_principal
 
 
 def assert_claim_cleared(seat):
@@ -88,7 +89,7 @@ def test_batch_namesakes_get_system_codes_and_bind(client):
     result = bind_authenticated_student_to_class(
         user_id=source.students[0].user.id, join_code=target.join_code,
         first_name='New', last_name='Student', dedupe_code=codes[-2],
-        correlation_id='corr_claim_lifecycle', idempotency_key='claim-lifecycle:bind',
+        correlation_id='corr_claim_lifecycle', idempotency_key='claim-lifecycle:bind', principal=request_principal(),
     )
     assert result.success
     assert_claim_cleared(db.session.get(Seat, result.seat_id))

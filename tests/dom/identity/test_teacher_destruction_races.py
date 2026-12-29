@@ -631,7 +631,7 @@ def test_two_surviving_class_commands_cannot_orphan_the_teacher(app, reverse):
 
         def execute():
             try:
-                _hard_delete_class_scope(class_id=ctx.class_id, canonical_context=ctx, **_keys())
+                _hard_delete_class_scope(class_id=ctx.class_id, canonical_context=ctx, **_keys(), principal=None)
             except _DeletionScopeChanged:
                 return False
             return True

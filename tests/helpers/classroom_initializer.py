@@ -273,6 +273,7 @@ def _assert_canonical_context(
             flask_session[key] = value
 
         try:
+            app.preprocess_request()  # the real request boundary establishes the context
             ctx = resolve_canonical_context()
         except Exception as exc:
             pytest.fail(
