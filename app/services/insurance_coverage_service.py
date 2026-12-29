@@ -197,6 +197,91 @@ def _missed_grace_days(class_id: str, grant: EntitlementEvent | None) -> int | N
     return version.cancel_after_days
 
 
+def continuation_chain(class_id: str, grant: EntitlementEvent) -> list[str]:
+    """``grant``'s entitlement and every entitlement that continues it, in order."""
+    children = {
+        (row.payload or {}).get("continues_entitlement_id"): row.entitlement_id
+        for row in EntitlementEvent.query.filter_by(
+            class_id=class_id, target_seat_id=grant.target_seat_id,
+            entitlement_type="INSURANCE", event_type="GRANTED",
+        )
+    }
+    chain = [grant.entitlement_id]
+    while chain[-1] in children and children[chain[-1]] not in chain:
+        chain.append(children[chain[-1]])
+    return chain
+
+
+def is_reconciliation_pending(
+    class_id: str, chain: list[str], *, reference_time_utc: datetime
+) -> bool:
+    """Whether a period of ``chain`` begun by the reference time is not yet recorded."""
+    for entitlement_id in chain:
+        latest = obligations_service.get_latest_bill_cycle(premium_lineage_ref(entitlement_id))
+        if latest is not None and latest.next_assessment_at is not None and not canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION,
+            canonical_execution_context=_ctx(class_id),
+            primitive="later_than",
+            candidate=latest.next_assessment_at,
+            reference=reference_time_utc,
+        ).is_later:
+            return True
+    return False
+
+
+@dataclass(frozen=True)
+class MissedRange:
+    """One missed period, widened back by the filing window.
+
+    A covered event in ``[from, end)`` makes a claim filed at or after ``end``
+    billing-affected. The dates are the same boundaries for dated claims.
+    """
+    from_utc: datetime
+    end_utc: datetime
+    from_date: date
+    end_date: date
+
+
+@dataclass(frozen=True)
+class ClaimAllocation:
+    """What places one entitlement's claims in time (DOM-STORE-001 §VIII.E.1)."""
+    class_id: str
+    insurance_type: str
+    ranges: tuple[MissedRange, ...] = ()  # empty: every claim allocates when filed
+
+
+def get_claim_allocation(
+    class_id: str, chain: list[str], version, *, reference_time_utc: datetime | None = None
+) -> ClaimAllocation:
+    """The missed periods of ``chain`` that move a claim's allocation to the covered event.
+
+    ``version`` is the frozen policy of the claim's entitlement. A non-monetary
+    claim has no covered event and is never billing-affected.
+    """
+    if version.insurance_type not in ("TRANSACTION", "PRODUCTIVITY"):
+        return ClaimAllocation(class_id, version.insurance_type)
+    window = version.claim_window_days if version.insurance_type == "TRANSACTION" else None
+    ranges = []
+    for cycle in obligations_service.list_missed_cycles(
+        class_id, [premium_lineage_ref(e) for e in chain], reference_time_utc=reference_time_utc
+    ):
+        from_utc, from_date = cycle.cycle_boundary_at, class_local_date(class_id, cycle.cycle_boundary_at)
+        if window is not None:
+            shifted = canonical_temporal_resolver(
+                CLASS_LEVEL_EVALUATION,
+                canonical_execution_context=_ctx(class_id),
+                primitive="shift_calendar_days",
+                date=from_date,
+                days=-int(window),
+            )
+            from_utc, from_date = shifted.boundary_start_utc, shifted.shifted_date
+        ranges.append(MissedRange(
+            from_utc=from_utc, end_utc=cycle.next_assessment_at,
+            from_date=from_date, end_date=class_local_date(class_id, cycle.next_assessment_at),
+        ))
+    return ClaimAllocation(class_id, version.insurance_type, tuple(ranges))
+
+
 @dataclass(frozen=True)
 class InsuranceUsability:
     """Why an insurance entitlement is or is not usable at a reference time."""
