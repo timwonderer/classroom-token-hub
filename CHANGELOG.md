@@ -21,6 +21,12 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
+  **A context's seat is read within its class.** Routes, FEATs and services read the
+  signed-in seat through `identity_service.get_context_seat`, which filters on both the
+  context's seat and class. `tests/guards/context_seat_reads.py` holds the rule.
+
+- <!-- notes: internal -->
+
   **Request context is handed down, not looked up.** Context is resolved once at the
   request boundary; route handlers and hooks read it and pass it to every helper,
   service and command as an argument (`DOM-IDEN-006` §IX–§X). Helpers no longer read
