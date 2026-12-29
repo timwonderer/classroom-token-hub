@@ -34,8 +34,6 @@ import html
 import re
 import secrets
 
-import pyotp
-
 from app.extensions import db
 from app.hash_utils import hash_username_lookup
 from app.models import (
@@ -228,20 +226,22 @@ def _preset_classroom(record: dict) -> ProvisionedClassroom:
         economy=db.session.get(ClassEconomy, record["class_id"]),
         class_id=record["class_id"],
         teacher_user=teacher_user,
-        teacher_seat=db.session.get(Seat, record["teacher_seat_id"]),
+        teacher_seat=_seat_in(record["class_id"], record["teacher_seat_id"]),
         teacher_user_id=teacher_user.id,
         teacher_seat_id=record["teacher_seat_id"],
         students=[ProvisionedStudent(
-            user=db.session.get(User, s["user_id"]), seat=db.session.get(Seat, s["seat_id"]),
-            profile=IdentityProfile.query.filter_by(seat_id=s["seat_id"]).first(), **s)
+            user=db.session.get(User, s["user_id"]), seat=_seat_in(record["class_id"], s["seat_id"]),
+            profile=_profile_in(record["class_id"], s["seat_id"]), **s)
             for s in record["students"]],
     )
 
 
-def provision_custom_classroom(*, teacher_username: str, display_name: str, roster: list[dict],
+def _provision_custom_classroom(*, teacher_username: str, display_name: str, roster: list[dict],
                                section: str | None = None, class_timezone: str = "America/Los_Angeles",
                                with_payroll_settings: bool = True) -> ProvisionedClassroom:
     """Provision a one-off classroom for a teacher outside the canonical set, through the same pages.
+
+    Called only by classroom_initializer.initialize_custom(), which runs the self-tests on the result.
 
     For tests that need a teacher who owns exactly one class. Roster rows carry first_name,
     last_name, chosen_word, pin and passphrase, as canonical roster rows do.
@@ -273,7 +273,7 @@ def _provision(classroom_def: dict, teacher_def: dict, with_payroll_settings: bo
     db.session.expire_all()
     economy = db.session.get(ClassEconomy, class_id)
     teacher_user = db.session.get(User, teacher_user.id)
-    teacher_seat = db.session.get(Seat, teacher_seat.id)
+    teacher_seat = _seat_in(class_id, teacher_seat.id)
 
     # Canonical teachers pass the credential compliance gate (SPEC-TEST-001): a 160-bit
     # authenticator seed and one activated passkey. Gate tests start from the explicit
@@ -332,7 +332,7 @@ def login_student(client, student: ProvisionedStudent) -> None:
             "student sign-in", response)
     _land(client, response)
     db.session.expire_all()
-    seat = db.session.get(Seat, student.seat_id)
+    seat = _seat_in(student.seat.class_id, student.seat_id)
     if db.session.get(User, student.user_id).last_active_seat_id != seat.id:
         public_id = db.session.get(ClassEconomy, seat.class_id).class_public_id
         response = _post(client, f"/student/switch-class/{public_id}")
@@ -343,6 +343,15 @@ def login_student(client, student: ProvisionedStudent) -> None:
 # ---------------------------------------------------------------------------
 # Internal helpers: each step is the request a person's browser would send
 # ---------------------------------------------------------------------------
+
+def _seat_in(class_id: str, seat_id: int) -> Seat:
+    """A seat read inside its class: classroom-local rows are never fetched by id alone."""
+    return Seat.query.filter_by(id=seat_id, class_id=class_id).one()
+
+
+def _profile_in(class_id: str, seat_id: int) -> IdentityProfile:
+    return IdentityProfile.query.filter_by(seat_id=seat_id, class_id=class_id).one()
+
 
 def _post(client, url, *, data=None, json=None, headers=None):
     """POST as a browser does: when CSRF protection is on, send the token the page carries."""
@@ -453,7 +462,7 @@ def _provision_teacher_and_class(classroom_def: dict, teacher_def: dict):
     """
     from flask import current_app
     from app.feats.teacher_signup_feat import read_signup
-    from tests.helpers.passkey import ensure_credential_compliance
+    from tests.helpers.passkey import ensure_credential_compliance, totp_code
 
     client = current_app.test_client()
     username = teacher_def["username"]
@@ -483,7 +492,7 @@ def _provision_teacher_and_class(classroom_def: dict, teacher_def: dict):
         db.session.rollback()
         _expect(bool(secret), "signup authenticator step", response)
         response = _post(client, "/admin/signup", data={
-            "username": username, "totp_code": pyotp.TOTP(secret).now(), "tos_agreed": "true"})  # signup checks against the wall clock
+            "username": username, "totp_code": totp_code(secret), "tos_agreed": "true"})
         _expect(response.status_code == 302, "signup completion", response)
         db.session.expire_all()
         teacher_user = User.query.filter_by(username_lookup_hash=lookup, user_role="teacher").first()
@@ -534,7 +543,7 @@ def add_roster_seats(classroom: ProvisionedClassroom, rows: list[dict]) -> list[
     if db.session.get(User, classroom.teacher_user_id).last_active_class_id != classroom.class_id:
         response = _post(browser, "/admin/current-class", json={"class_id": classroom.class_id})
         _expect(response.status_code == 200, "class selection", response)
-    return [db.session.get(Seat, seat_id) for seat_id in _upload_roster(browser, classroom.class_id, rows)]
+    return [_seat_in(classroom.class_id, seat_id) for seat_id in _upload_roster(browser, classroom.class_id, rows)]
 
 
 def join_another_class(student: ProvisionedStudent, classroom: ProvisionedClassroom) -> Seat:
@@ -552,7 +561,7 @@ def join_another_class(student: ProvisionedStudent, classroom: ProvisionedClassr
         "join_code": join_code, "first_name": student.first_name,
         "last_name": student.last_name, "dedupe_code": claim_code})
     db.session.expire_all()
-    seat = db.session.get(Seat, seat_id)
+    seat = _seat_in(classroom.class_id, seat_id)
     _expect(response.status_code == 302 and seat.user_id == student.user_id, "joining another class", response)
     return seat
 
@@ -581,7 +590,9 @@ def claim_roster_seat(join_code: str, seat_id: int, row: dict) -> ProvisionedStu
     Namesakes are told apart by the claim code the application assigned at upload,
     which the teacher reads off the roster page and hands to the student.
     """
-    claim_code = db.session.get(Seat, seat_id).dedupe_code or ""
+    # The join code names the class, as it does for the student; every read below stays inside it.
+    class_id = ClassEconomy.query.filter_by(join_code=join_code).one().class_id
+    claim_code = _seat_in(class_id, seat_id).dedupe_code or ""
     db.session.rollback()
     _let_throttles_lapse()
     browser = current_app.test_client()
@@ -608,9 +619,10 @@ def claim_roster_seat(join_code: str, seat_id: int, row: dict) -> ProvisionedStu
     _expect(response.status_code == 302 and "setup-complete" in response.headers["Location"],
             "credential setup", response)
     db.session.expire_all()
-    seat = db.session.get(Seat, seat_id)
+    seat = _seat_in(class_id, seat_id)
     student_user = db.session.get(User, seat.user_id)
-    profile = IdentityProfile.query.filter_by(seat_id=seat.id).first()
+    _expect(student_user is not None and student_user.last_active_seat_id == seat.id, "seat ownership", response)
+    profile = _profile_in(class_id, seat_id)
     return ProvisionedStudent(
         user=student_user, seat=seat, profile=profile, user_id=student_user.id, seat_id=seat.id,
         first_name=row["first_name"], last_name=row["last_name"], chosen_word=row["chosen_word"],

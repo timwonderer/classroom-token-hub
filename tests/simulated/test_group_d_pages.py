@@ -39,6 +39,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from flask import current_app
 
 from app.feats.support_lifecycle import latest_transition_id
 from app.extensions import db
@@ -87,66 +88,29 @@ ANCHOR_DISPLAY_NAME = "Group D Accessibility Fixture"
 
 def _find_or_create_anchor_classroom() -> tuple[str, int, int, str]:
     """The (class_id, teacher_seat_id, student_seat_id, student_public_id)
-    this file's tests run against.
-
-    Reuses a previously-provisioned Group D anchor classroom when this
-    persistent world already has one (tagged by ANCHOR_DISPLAY_NAME), or
-    provisions a fresh one -- through the same production service functions
-    tests/simulated/test_group_l_pages.py uses for its own anchor classroom
-    (provision_custom_classroom), never hand-assembled ORM rows -- when none
-    exists yet. Unlike Group J/L, Group D has no reason to always mint a
-    fresh classroom (nothing here needs a plaintext username recovered
-    later), so reusing one keeps this file's provisioning cost down the way
-    the announcement/claim/issue/policy helpers below already do for rows
-    within the class.
+    this file's tests run against: a classroom the canonical initializer
+    provisions for this run, with a teacher of its own, as Group J and L do.
+    It is identified by the class_id the initializer returns, never looked
+    up by its display name.
     """
-    from app.models import ClassEconomy, Seat
+    from tests.helpers.canonical_identities import CLASSROOMS
+    from tests.helpers.classroom_initializer import initialize_custom
 
-    # Search every matching class, not just the first: an earlier interrupted
-    # run can leave an incomplete anchor (same display_name, no student user)
-    # behind in this persistent world, and a naive .first() could keep
-    # re-selecting that same incomplete row forever -- discarding it and
-    # minting a fresh replacement on every run instead of ever converging on
-    # a completed one.
-    existing = None
-    teacher_seat = student_seat = None
-    for candidate in ClassEconomy.query.filter_by(display_name=ANCHOR_DISPLAY_NAME).order_by(
-        ClassEconomy.class_id.asc()
-    ):
-        candidate_teacher_seat = Seat.query.filter_by(class_id=candidate.class_id, role="teacher").first()
-        # Filter for a claimed seat (user_id set) here rather than after: an
-        # unclaimed seat ordered ahead of a claimed one would otherwise make
-        # this candidate look incomplete even though a usable seat exists.
-        candidate_student_seat = (
-            Seat.query.filter_by(class_id=candidate.class_id, role="student")
-            .filter(Seat.user_id.isnot(None))
-            .order_by(Seat.id.asc())
-            .first()
-        )
-        if candidate_teacher_seat is not None and candidate_student_seat is not None:
-            existing, teacher_seat, student_seat = candidate, candidate_teacher_seat, candidate_student_seat
-            break  # first complete anchor found -- reuse it
-
-    if existing is None:
-        from tests.helpers.canonical_classroom import provision_custom_classroom
-        from tests.helpers.canonical_identities import CLASSROOMS
-
-        # No explicit app_context() here: this helper is only ever called from
-        # the test function below, inside the ambient context the app/client
-        # fixtures already establish.
-        classroom = provision_custom_classroom(
-            teacher_username=f"teacher.axe-group-d.{uuid4().hex[:12]}",
-            display_name=ANCHOR_DISPLAY_NAME, section="Accessibility",
-            roster=[CLASSROOMS["chemistry_p1"]["roster"][0]],
-        )
-        db.session.commit()
-        existing, teacher_seat, student_seat = classroom.economy, classroom.teacher_seat, classroom.students[0].seat
+    # No explicit app_context() here: this helper is only ever called from
+    # the test function below, inside the ambient context the app/client
+    # fixtures already establish.
+    classroom = initialize_custom(
+        current_app,
+        teacher_username=f"teacher.axe-group-d.{uuid4().hex[:12]}",
+        display_name=ANCHOR_DISPLAY_NAME, section="Accessibility",
+        roster=[CLASSROOMS["chemistry_p1"]["roster"][0]],
+    )
+    db.session.commit()
+    existing, teacher_seat, student_seat = classroom.economy, classroom.teacher_seat, classroom.students[0].seat
 
     # student.file_claim/view_policy 404 (app/routes/student.py's
     # enforce_student_feature_gates) unless 'insurance' is enabled for the
-    # class -- the original anchor already had it on; a freshly-provisioned
-    # (or partially-provisioned, from an earlier interrupted run) class may
-    # not, so this is checked and fixed on every call, not just on creation.
+    # class -- the original anchor already had it on; a freshly-provisioned class does not.
     from app.services.class_configuration_query_service import is_feature_enabled as _class_feature_enabled
     if not _class_feature_enabled(existing.class_id, "insurance"):
         from tests.helpers.class_domain import enable_class_feature

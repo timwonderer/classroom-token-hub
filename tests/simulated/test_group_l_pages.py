@@ -28,7 +28,7 @@ from tests.helpers.axe_wcag import (
     student_session as _build_student_session,
     wcag_live_server,  # noqa: F401 -- fixture, used via pytest injection
 )
-from tests.helpers.canonical_classroom import provision_custom_classroom
+from tests.helpers.classroom_initializer import initialize_custom
 from tests.helpers.canonical_identities import CLASSROOMS
 from tests.helpers.browser import launch_chromium
 
@@ -45,7 +45,8 @@ def _provision_recovery_classroom_and_select(app):
     from app.feats.teacher_recovery_feat import begin_attempt, select_class_recipients
 
     with app.app_context():
-        classroom = provision_custom_classroom(
+        classroom = initialize_custom(
+            app,
             teacher_username=f"teacher.axe-group-l.{secrets.token_hex(6)}",
             display_name="Group L Accessibility Fixture", section="Recovery",
             roster=CLASSROOMS["chemistry_p1"]["roster"],

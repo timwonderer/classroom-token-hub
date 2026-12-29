@@ -2900,8 +2900,8 @@ def signup():
         return _rerender_totp_step("Security verification failed. Please complete the check and try again.")
 
     # Verify TOTP
-    totp = pyotp.TOTP(totp_secret)
-    if not totp.verify(totp_code):
+    from app.services.credential_lifecycle import evaluate_staged_totp_code
+    if not evaluate_staged_totp_code(totp_secret, totp_code):
         return _rerender_totp_step("Invalid TOTP code. Please try again.")
 
     # Check ToS

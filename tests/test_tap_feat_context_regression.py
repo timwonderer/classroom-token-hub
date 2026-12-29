@@ -20,7 +20,7 @@ def test_tap_in_succeeds_through_the_http_route(client, app):
     """The route is the ingress the student actually uses; it must not 500."""
     classroom, student = initialize_as_student("chemistry_p1", client, app)
 
-    response = tap_in_student(client, pin="2580")
+    response = tap_in_student(client, pin=student.pin)
 
     assert response.status_code == 200, response.get_data(as_text=True)
     assert response.get_json()["active"] is True
@@ -37,10 +37,10 @@ def test_tap_out_succeeds_through_the_http_route(client, app):
     """Stopping work runs the same nesting path and was equally broken."""
     classroom, student = initialize_as_student("chemistry_p1", client, app)
 
-    assert tap_in_student(client, pin="2580").status_code == 200
+    assert tap_in_student(client, pin=student.pin).status_code == 200
     response = client.post(
         "/api/tap",
-        json={"action": "tap_out", "pin": "2580", "reason": "done"},
+        json={"action": "tap_out", "pin": student.pin, "reason": "done"},
     )
 
     assert response.status_code == 200, response.get_data(as_text=True)

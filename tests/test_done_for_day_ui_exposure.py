@@ -45,8 +45,8 @@ def test_is_done_for_day_false_before_any_done_for_day_event(client, app):
 def test_is_done_for_day_true_after_a_done_for_day_stop_work(client, app):
     classroom, student = initialize_as_student("chemistry_p1", client, app)
 
-    assert tap_in_student(client, pin="2580").status_code == 200
-    assert _tap_out_done(client, pin="2580").status_code == 200
+    assert tap_in_student(client, pin=student.pin).status_code == 200
+    assert _tap_out_done(client, pin=student.pin).status_code == 200
 
     with app.app_context():
         assert is_done_for_day(student.seat.id, classroom.class_id, ctx=_ctx(classroom, student)) is True
@@ -56,8 +56,8 @@ def test_get_class_attendance_status_reports_done(client, app):
     """The shared read that feeds both the page render and the poller."""
     classroom, student = initialize_as_student("chemistry_p1", client, app)
 
-    assert tap_in_student(client, pin="2580").status_code == 200
-    assert _tap_out_done(client, pin="2580").status_code == 200
+    assert tap_in_student(client, pin=student.pin).status_code == 200
+    assert _tap_out_done(client, pin=student.pin).status_code == 200
 
     with app.app_context():
         state = get_class_attendance_status(
@@ -74,17 +74,17 @@ def test_tap_response_reports_done_for_day_after_the_done_reason(client, app):
     """
     classroom, student = initialize_as_student("chemistry_p1", client, app)
 
-    assert tap_in_student(client, pin="2580").status_code == 200
-    response = _tap_out_done(client, pin="2580")
+    assert tap_in_student(client, pin=student.pin).status_code == 200
+    response = _tap_out_done(client, pin=student.pin)
 
     assert response.status_code == 200
     assert response.get_json()["done"] is True
 
 
 def test_tap_response_reports_done_false_for_an_ordinary_tap_in(client, app):
-    initialize_as_student("chemistry_p1", client, app)
+    _, student = initialize_as_student("chemistry_p1", client, app)
 
-    response = tap_in_student(client, pin="2580")
+    response = tap_in_student(client, pin=student.pin)
 
     assert response.status_code == 200
     assert response.get_json()["done"] is False
@@ -97,8 +97,8 @@ def test_student_status_poll_reports_done_after_done_for_day(client, app):
     """
     classroom, student = initialize_as_student("chemistry_p1", client, app)
 
-    assert tap_in_student(client, pin="2580").status_code == 200
-    assert _tap_out_done(client, pin="2580").status_code == 200
+    assert tap_in_student(client, pin=student.pin).status_code == 200
+    assert _tap_out_done(client, pin=student.pin).status_code == 200
 
     response = client.get("/api/student-status")
 
@@ -112,10 +112,10 @@ def test_a_repeated_start_work_while_already_active_reports_done_false(client, a
     which hardcodes "done": False -- correct because a still-active session
     can never itself be a completed done-for-day event.
     """
-    initialize_as_student("chemistry_p1", client, app)
+    _, student = initialize_as_student("chemistry_p1", client, app)
 
-    assert tap_in_student(client, pin="2580").status_code == 200
-    response = tap_in_student(client, pin="2580")
+    assert tap_in_student(client, pin=student.pin).status_code == 200
+    response = tap_in_student(client, pin=student.pin)
 
     assert response.status_code == 200
     assert response.get_json()["done"] is False
@@ -129,10 +129,10 @@ def test_a_further_stop_work_while_already_done_still_reports_done(client, app):
     """
     classroom, student = initialize_as_student("chemistry_p1", client, app)
 
-    assert tap_in_student(client, pin="2580").status_code == 200
-    assert _tap_out_done(client, pin="2580").status_code == 200
+    assert tap_in_student(client, pin=student.pin).status_code == 200
+    assert _tap_out_done(client, pin=student.pin).status_code == 200
 
-    response = _tap_out_done(client, pin="2580")
+    response = _tap_out_done(client, pin=student.pin)
 
     assert response.status_code == 200
     assert response.get_json()["done"] is True

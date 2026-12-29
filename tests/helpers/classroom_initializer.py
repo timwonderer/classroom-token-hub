@@ -48,6 +48,7 @@ from tests.helpers.canonical_classroom import (
     login_student,
     login_teacher,
     provision_classroom,
+    _provision_custom_classroom,
 )
 
 
@@ -62,6 +63,20 @@ def initialize(classroom_key: str, app: Flask, *, with_payroll_settings: bool = 
     (e.g. unit tests on services or models).
     """
     classroom = provision_classroom(classroom_key, with_payroll_settings=with_payroll_settings)
+    _assert_db_invariants(classroom)
+    return classroom
+
+
+def initialize_custom(app: Flask, *, teacher_username: str, display_name: str, roster: list[dict],
+                      section: str | None = None) -> ProvisionedClassroom:
+    """Provision a one-off classroom for a teacher of its own and run the DB self-test.
+
+    For the simulated-world tests, whose database persists between runs: they need a teacher
+    who owns exactly one class on every run, which no canonical teacher can be there.
+    Roster rows are canonical roster rows (first_name, last_name, chosen_word, pin, passphrase).
+    """
+    classroom = _provision_custom_classroom(
+        teacher_username=teacher_username, display_name=display_name, roster=roster, section=section)
     _assert_db_invariants(classroom)
     return classroom
 
@@ -157,7 +172,7 @@ def _assert_db_invariants(classroom: ProvisionedClassroom) -> None:
     )
 
     # Re-query teacher seat
-    teacher_seat = db.session.get(Seat, classroom.teacher_seat.id)
+    teacher_seat = Seat.query.filter_by(id=classroom.teacher_seat.id, class_id=classroom.class_id).one_or_none()
     _check(teacher_seat is not None, f"Teacher Seat not found in DB for id={classroom.teacher_seat.id}")
     _check(teacher_seat.role == "teacher", f"Teacher Seat.role is {teacher_seat.role!r}, expected 'teacher'")
     _check(
@@ -191,7 +206,7 @@ def _assert_db_invariants(classroom: ProvisionedClassroom) -> None:
             f"{prefix} User.last_active_seat_id {user.last_active_seat_id} != seat.id {student.seat.id}",
         )
 
-        seat = db.session.get(Seat, student.seat.id)
+        seat = Seat.query.filter_by(id=student.seat.id, class_id=classroom.class_id).one_or_none()
         _check(seat is not None, f"{prefix} Seat not found in DB")
         _check(seat.role == "student", f"{prefix} Seat.role is {seat.role!r}, expected 'student'")
         _check(
@@ -209,7 +224,7 @@ def _assert_db_invariants(classroom: ProvisionedClassroom) -> None:
 
         _check(seat.dedupe_code is None, f"{prefix} Seat.dedupe_code survived claim")
 
-        profile = IdentityProfile.query.filter_by(seat_id=seat.id).first()
+        profile = IdentityProfile.query.filter_by(seat_id=seat.id, class_id=classroom.class_id).first()
         _check(profile is not None, f"{prefix} IdentityProfile not found for seat_id={seat.id}")
         _check(
             profile.class_id == classroom.class_id,

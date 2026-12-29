@@ -12,7 +12,7 @@ is no way to recover the plaintext for an already-claimed seat from the
 database, ours or production's. So this file provisions its own small,
 dedicated classroom through the same production service functions
 SPEC-TEST-001's canonical initializer itself calls (create_teacher,
-provision_custom_classroom) --
+initialize_custom) --
 never hand-assembled ORM rows -- and lets it become a real, permanent
 addition to the simulated world, consistent with this directory's "create
 via FEAT when nothing matches, contribute it back" convention.
@@ -66,7 +66,7 @@ from tests.helpers.axe_wcag import (
     sync_playwright,
     wcag_live_server,  # noqa: F401 -- fixture, used via pytest injection
 )
-from tests.helpers.canonical_classroom import provision_custom_classroom
+from tests.helpers.classroom_initializer import initialize_custom
 from tests.helpers.canonical_identities import CLASSROOMS
 from tests.helpers.browser import launch_chromium
 
@@ -98,7 +98,8 @@ def _provision_recovery_classroom(app):
     from app.extensions import db
 
     with app.app_context():
-        classroom = provision_custom_classroom(
+        classroom = initialize_custom(
+            app,
             teacher_username=f"teacher.axe-group-j.{secrets.token_hex(6)}",
             display_name="Group J Accessibility Fixture", section="Recovery",
             roster=CLASSROOMS["chemistry_p1"]["roster"],

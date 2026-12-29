@@ -124,11 +124,12 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: internal -->
 
-  **Teacher sign-in checks the authenticator code on one clock.** The sign-in page
-  judged a code twice, once against the server's wall clock and once against the
-  application's time authority. Both checks now use the time authority
-  (`SPEC-TIME-001`). Nothing changes for teachers; tests that set the clock can now
-  sign a teacher in through the real page.
+  **Teacher sign-in and signup check authenticator codes on one clock.** The sign-in
+  page judged a code twice, once against the server's wall clock and once against the
+  application's time authority, and signup judged its code against the wall clock.
+  All of these checks now use the time authority (`SPEC-TIME-001`). Nothing changes
+  for teachers; tests that set the clock can now sign a teacher up and in through the
+  real pages.
 
 - <!-- notes: fixed -->
 
