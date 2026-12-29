@@ -4,6 +4,7 @@ from app.feats.base import FEATContext, generate_correlation_id
 from app.models import ActorRequestTrace, Seat
 from app.services.context_resolver import CanonicalContext
 from tests.helpers.classroom_initializer import initialize
+from tests.helpers.canonical_session import request_principal
 
 
 def _trace(seat, request_id):
@@ -31,7 +32,7 @@ def test_class_destruction_deletes_traces_and_spares_sibling(client):
         class_id=first.class_id,
         canonical_context=CanonicalContext(user_id=first.teacher_user.id,
             class_id=first.class_id, seat_id=first.teacher_seat.id, actor_role="teacher"),
-        correlation_id=generate_correlation_id(), idempotency_key="trace:destroy-class",
+        correlation_id=generate_correlation_id(), idempotency_key="trace:destroy-class", principal=request_principal(),
     )
     db.session.expire_all()
     assert ActorRequestTrace.query.filter(ActorRequestTrace.id.in_(deleted_ids)).count() == 0

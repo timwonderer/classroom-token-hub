@@ -21,6 +21,15 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
+  **Request context is handed down, not looked up.** Context is resolved once at the
+  request boundary; route handlers and hooks read it and pass it to every helper,
+  service and command as an argument (`DOM-IDEN-006` §IX–§X). Helpers no longer read
+  the session or `g` for class, seat or user. A principal context carries the
+  signed-in user for requests without a class, and the request trace records only what
+  the boundary established. `tests/guards/context_acquisition.py` holds the rule.
+
+- <!-- notes: internal -->
+
   **Governing documents for v2 Jobs.** New `DOM-JOB-001` and `FEAT-JOB-001` define
   contract-based classroom jobs, with matching amendments to the Ledger, Policies,
   Class Configuration, Operations, Economic Engine, Interpretation and portability
@@ -105,6 +114,18 @@ and this project follows semantic versioning principles.
 - <!-- notes: fixed -->
 
   **Student actions check the current seat.** A student action now confirms, at the moment it is saved, that the seat still belongs to the signed-in student.
+
+- <!-- notes: fixed -->
+
+  **One class per request.** Each request now checks, acts and records
+  against a single selected class, even if the class is changed in another tab
+  while it runs. Run Payroll and manual payments name the class shown on the page,
+  and are refused if the selected class has since changed.
+
+- <!-- notes: fixed -->
+
+  **Insurance claims stay within the coverage limit.** Approving two claims at the same
+  moment can no longer pay more than the coverage limit, and a claim is decided only once.
 
 - <!-- notes: fixed -->
 

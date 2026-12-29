@@ -33,6 +33,7 @@ from tests.dom.identity.helpers import (
     student_lookup_recovery_code,
     student_setup_pin_passphrase,
 )
+from tests.helpers.canonical_session import request_principal
 
 
 # ----------------------------------------------------------------------
@@ -575,7 +576,7 @@ def test_recovery_completion_rechecks_authorization(client, recovery_data, monke
                 seat_id=recovery_data["teacher_seat"].id, actor_role="teacher",
             ),
             seat_id=recovery_data["seat"].id,
-            correlation_id="corr_recovery_reissue", idempotency_key="recovery:reissue",
+            correlation_id="corr_recovery_reissue", idempotency_key="recovery:reissue", principal=request_principal(),
         )
         assert result.success
     elif reason == "missing":

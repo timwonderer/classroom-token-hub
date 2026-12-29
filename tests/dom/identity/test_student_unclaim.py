@@ -8,6 +8,7 @@ from app.feats.identity_feat import activate_student_credentials, bind_authentic
 from app.models import AttendanceSession, ClassEconomy, IdentityProfile, Seat, Transaction, User
 from app.services.ledger_posting_service import create_pending_transaction
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.canonical_session import request_principal
 
 
 def _unclaim(client, seat, **changes):
@@ -88,7 +89,7 @@ def test_unclaim_preserves_multi_class_user_and_allows_consolidation(client, app
                           seat_id=sibling_seat.id, role="student")
     result = bind_authenticated_student_to_class(user_id=old_user_id,
         join_code=classroom.join_code, first_name='Fresh', last_name='Claim',
-        correlation_id='corr_unclaim_bind', idempotency_key='unclaim:bind')
+        correlation_id='corr_unclaim_bind', idempotency_key='unclaim:bind', principal=request_principal())
     assert result.success and result.seat_id == seat.id
     db.session.refresh(seat)
     assert seat.user_id == old_user_id

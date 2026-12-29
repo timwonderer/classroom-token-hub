@@ -79,3 +79,16 @@ def student_context(seat_id):
     """The CanonicalContext a student request holds for this claimed seat."""
     seat = db.session.get(Seat, seat_id)
     return CanonicalContext(user_id=seat.user_id, class_id=seat.class_id, seat_id=seat.id, actor_role="student")
+
+
+def request_principal():
+    """The principal context the request boundary establishes for the current test request.
+
+    Tests that call an identity command directly stand in for the route, which passes
+    the request's principal context down (DOM-IDEN-006 §VII, §X).
+    """
+    from flask import g
+    from app.services.context_resolver import establish_request_context
+
+    establish_request_context()
+    return g.principal_context

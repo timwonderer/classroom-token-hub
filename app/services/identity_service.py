@@ -192,17 +192,20 @@ def session_is_current(user, session_nonce):
     ).is_earlier
 
 
-def interactive_session_is_current(user):
-    """For interactive commands, bind the locked User to the actual request."""
-    from flask import has_request_context, session
-    from app.utils.user_ids import session_user_id
+def interactive_session_is_current(user, principal):
+    """For interactive commands, bind the locked User to the request's principal context.
+
+    ``principal`` is what the request boundary established (DOM-IDEN-006 §VII); the
+    caller passes it down. Outside a request there is no sign-in to bind to.
+    """
+    from flask import has_request_context
 
     if user is None:
         return False
     if not has_request_context():
         return True
-    return (session_user_id(session) == user.id
-            and session_is_current(user, session.get("current_session_nonce")))
+    return (principal is not None and principal.user_id == user.id
+            and session_is_current(user, principal.session_nonce))
 
 
 def lock_claim_target(seat_id, claim_generation, *, class_id):
