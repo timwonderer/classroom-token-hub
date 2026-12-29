@@ -11,6 +11,7 @@ from typing import Any
 from bs4 import BeautifulSoup
 
 from flask.testing import FlaskClient
+from tests.helpers.class_request import public_class_id
 
 
 def admin_generate_recovery_code(client: FlaskClient, seat_id: int):
@@ -115,7 +116,7 @@ def student_switch_class(client: FlaskClient, class_id: str):
 
 
 def admin_set_current_class(client: FlaskClient, class_id: str):
-    return client.post("/admin/current-class", json={"class_id": class_id})
+    return client.post("/admin/current-class", json={"class_public_id": public_class_id(class_id)})
 
 
 def valid_destruction_gate(expected_phrase: str) -> dict[str, Any]:

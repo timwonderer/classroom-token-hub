@@ -48,14 +48,15 @@ def _two_classes(client, app):
     return a.class_id, b.class_id, a
 
 
-def _switch_from_second_tab(client, class_id):
+def _switch_from_second_tab(client, class_public_id):
+    """Takes the public id: resolving it here would query inside the request under test."""
     cookie = client.get_cookie("session").value
     out = {}
 
     def run():
         other = flask_app.test_client()
         other.set_cookie("session", cookie)
-        out["status"] = other.post("/admin/current-class", json={"class_id": class_id}).status_code
+        out["status"] = other.post("/admin/current-class", json={"class_public_id": class_public_id}).status_code
 
     thread = threading.Thread(target=run)
     thread.start()
@@ -73,6 +74,7 @@ def _switch_after_first_resolution(monkeypatch, client, class_id):
     """
     from app.services import tlcp
 
+    class_public_id = public_class_id(class_id)
     original = tlcp.observe_request
     fired = []
 
@@ -80,7 +82,7 @@ def _switch_after_first_resolution(monkeypatch, client, class_id):
         result = original(*args, **kwargs)
         if not fired:
             fired.append(True)
-            _switch_from_second_tab(client, class_id)
+            _switch_from_second_tab(client, class_public_id)
         return result
 
     db.session.commit()
@@ -149,7 +151,7 @@ def test_DOM_IDEN_006__stale_tab_run_payroll_is_refused(client, app):
     a_id, b_id, _ = _two_classes(client, app)
     rendered = _page_class(client)  # page rendered for A
     assert rendered == public_class_id(a_id)
-    _switch_from_second_tab(client, b_id)
+    _switch_from_second_tab(client, public_class_id(b_id))
     before = _payroll_rows(a_id), _payroll_rows(b_id)
 
     response = class_request(client, rendered).post("/admin/run_payroll", json={}, headers=XHR)
@@ -163,7 +165,7 @@ def test_DOM_IDEN_006__stale_tab_manual_payment_is_refused(client, app):
     a_id, b_id, a = _two_classes(client, app)
     page = client.get("/admin/payroll").get_data(as_text=True)
     assert f'name="intended_class_id" value="{public_class_id(a_id)}"' in page
-    _switch_from_second_tab(client, b_id)
+    _switch_from_second_tab(client, public_class_id(b_id))
     before = _payroll_rows(a_id), _payroll_rows(b_id)
 
     response = client.post("/admin/payroll/manual-payment", headers=XHR, data={
@@ -190,7 +192,7 @@ def test_DOM_IDEN_006__control_run_payroll_on_active_class(client, app):
 def test_DOM_IDEN_006__control_class_selection_succeeds(client, app):
     a = initialize_as_teacher("chemistry_p1", client, app)
 
-    assert client.post("/admin/current-class", json={"class_id": a.class_id}).status_code == 200
+    assert client.post("/admin/current-class", json={"class_public_id": public_class_id(a.class_id)}).status_code == 200
 
 
 def test_DOM_IDEN_006__control_classless_teacher_is_sent_to_onboarding(client, app):

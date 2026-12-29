@@ -391,8 +391,5 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script>
-    const CURRENT_CLASS_ID = {{ current_class_id|tojson }};
-</script>
 <script src="{{ static_url('js/attendance.js') }}"></script>
 {% endblock %}

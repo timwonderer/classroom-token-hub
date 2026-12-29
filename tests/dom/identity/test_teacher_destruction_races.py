@@ -41,6 +41,7 @@ from tests.helpers.passkey import (
     finish_sign_in, give_totp_seed, record_passkey, start_sign_in, totp_code,
 )
 from tests.helpers.class_request import class_request
+from tests.helpers.class_request import public_class_id
 
 
 @pytest.fixture(autouse=True)
@@ -528,7 +529,7 @@ def test_student_pointer_and_unclaim(app, client, mode, reverse):
 
     def select():
         if mode == "select":
-            response = client.post("/student/select-class-context", data=dict(class_id=b.class_id))
+            response = client.post("/student/select-class-context", data=dict(class_public_id=public_class_id(b.class_id)))
             assert response.status_code in (302, 403)
             return response.status_code == 302 and response.location.endswith("/student/dashboard")
         response = client.post("/student/login", data=dict(

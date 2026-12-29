@@ -277,11 +277,10 @@ class ClassOption:
     of available classes. All fields are pre-formatted and immutable.
     """
 
-    class_id: str
-    """UUID of this class.
+    class_public_id: str
+    """Public id of this class: the value a page carries to name it.
 
-    Canonical identifier used for routing and data access. Example:
-    "550e8400-e29b-41d4-a716-446655440000"
+    The handler resolves it to ``class_id``; the internal id is never rendered.
     """
 
     display_name: str
@@ -365,11 +364,10 @@ class StudentClassOption:
     dropdown/list of available classes. All fields are pre-formatted and immutable.
     """
 
-    class_id: str
-    """UUID of this class.
+    class_public_id: str
+    """Public id of this class: the value a page carries to name it.
 
-    Canonical identifier used for routing and data access. Example:
-    "550e8400-e29b-41d4-a716-446655440000"
+    The handler resolves it to ``class_id``; the internal id is never rendered.
     """
 
     display_name: str
@@ -655,7 +653,7 @@ def build_admin_class_selection_view(
 
     class_options = tuple(
         ClassOption(
-            class_id=str(cls.get("class_id") or ""),
+            class_public_id=str(cls.get("class_public_id") or ""),
             display_name=(cls.get("display_name") or cls.get("class_identifier") or cls.get("join_code") or "").strip(),
             join_code=(cls.get("join_code") or "").strip(),
             student_count=int(cls.get("student_count") or 0),
@@ -693,7 +691,7 @@ def build_student_class_selection_view(
     """
     class_options = tuple(
         StudentClassOption(
-            class_id=str(cls.get("class_id") or ""),
+            class_public_id=str(cls.get("class_public_id") or ""),
             display_name=(cls.get("display_name") or cls.get("class_identifier") or cls.get("join_code") or "").strip(),
             join_code=(cls.get("join_code") or "").strip(),
             teacher_display_name=(cls.get("teacher_name") or "Teacher").strip(),

@@ -924,7 +924,7 @@ def create_app():
             )
             available_classes = [
                 {
-                    'class_id': class_row.class_id,
+                    'class_public_id': class_row.class_public_id,
                     'class_identifier': (
                         f"{class_row.display_name or class_row.join_code}"
                         f" — {class_row.section.strip()}"

@@ -91,6 +91,17 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **Pages name a class by its public id.** The three class selectors (the
+  teacher's class page, the teacher's sidebar switcher and the student's class
+  page) now send `class_public_id`, which the server resolves to the internal
+  id before its ownership or membership check; a request carrying an internal
+  id is refused. Five places that put the internal id in page source without
+  any reader are removed: attributes on the Students and Payroll pages, a
+  script constant on the student dashboard, and the hidden class fields of the
+  announcement form and the unpaid-work notice (`DOM-OPS-001` §7).
+
+- <!-- notes: internal -->
+
   **Database backups are written to the encrypted drive only** (SOP-DB-005 1.3, SOP-DEP-002 1.33). Scheduled and
   pre-release backups no longer touch the operator's computer, and `prerelease.sh` refuses before stopping production
   when the drive is absent. A release no longer deletes the nightly backup: its own backup sits beside the nightly

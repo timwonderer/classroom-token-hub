@@ -14,6 +14,7 @@ from sqlalchemy import event
 from app.extensions import db
 from app.models import User
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import public_class_id
 
 
 @contextmanager
@@ -55,7 +56,7 @@ def test_INV_ARC_007__teacher_class_selection_post_still_commits_the_switch(clie
 
     with _commits() as commits:
         response = client.post(
-            "/admin/select-class-context", data={"class_id": classroom.class_id}
+            "/admin/select-class-context", data={"class_public_id": public_class_id(classroom.class_id)}
         )
 
     assert response.status_code == 302

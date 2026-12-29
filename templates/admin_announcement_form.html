@@ -46,7 +46,6 @@
                         <p class="mb-0">This announcement will post to the class currently selected in the sidebar:
                         <strong>{{ active_class_label }}</strong>.</p>
                     {% endcall %}
-                    {{ form.class_id }}
                     {% elif action == 'Edit' and teacher_block %}
                     {% call cards.alert_card('info', 'Class Period: ' ~ teacher_block.class_label, icon='groups', body_class='mb-3') %}
                         <p class="mb-0">To post to a different class, switch class in the sidebar and create a new announcement.</p>

@@ -89,11 +89,11 @@
       <form method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="mb-3">
-          <label for="class_id" class="form-label">Classes you have access to</label>
-          <select id="class_id" name="class_id" class="form-select" required>
+          <label for="class_public_id" class="form-label">Classes you have access to</label>
+          <select id="class_public_id" name="class_public_id" class="form-select" required>
             <option value="" disabled{% if not class_selection_view.available_classes|selectattr('is_current')|list %} selected{% endif %}>Select class</option>
             {% for option in class_selection_view.available_classes %}
-              <option value="{{ option.class_id }}"{% if option.is_current %} selected{% endif %}>{{ option.display_name }} ({{ option.join_code }})</option>
+              <option value="{{ option.class_public_id }}"{% if option.is_current %} selected{% endif %}>{{ option.display_name }} ({{ option.join_code }})</option>
             {% endfor %}
           </select>
         </div>

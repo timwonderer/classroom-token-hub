@@ -28,6 +28,7 @@ from tests.helpers.classroom_initializer import initialize_as_student, initializ
 from tests.helpers.operation_routes import seed_sysadmin_session
 from tests.dom.interpretation.helpers import create_sysadmin
 from tests.test_login_hardening_s5 import _create_teacher
+from tests.helpers.class_request import public_class_id
 
 
 @pytest.fixture
@@ -244,7 +245,7 @@ def test_DOM_IDEN_003__expired_teacher_cookie_is_ended_before_any_route(client, 
     expires_at = _row(classroom.teacher_user_id).current_session_expires_at
 
     with temporal.pinned_clock(temporal.shifted(expires_at, minutes=1)):
-        client.post("/admin/select-class-context", data={"class_id": classroom.class_id})
+        client.post("/admin/select-class-context", data={"class_public_id": public_class_id(classroom.class_id)})
 
     assert "user_id" not in _session(client)
 

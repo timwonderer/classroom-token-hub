@@ -197,7 +197,7 @@ def test_DOM_IDEN_006__stale_tab_form_is_refused(client, app):
     page = client.get("/admin/banking").get_data(as_text=True)
     rendered = re.search(rf'name="{FIELD}" value="([^"]+)"', page).group(1)
     assert rendered == pub(a.class_id) != a.class_id
-    assert client.post("/admin/current-class", json={"class_id": b.class_id}).status_code == 200
+    assert client.post("/admin/current-class", json={"class_public_id": pub(b.class_id)}).status_code == 200
     before = _state(a.class_id, b.class_id)
 
     response = client.post(BANKING, data={**BANKING_FORM, FIELD: rendered})
@@ -211,7 +211,7 @@ def test_DOM_IDEN_006__stale_tab_script_request_is_refused(client, app):
     page = client.get("/admin/students").get_data(as_text=True)
     rendered = re.search(r'<meta name="rendered-class-id" content="([^"]+)"', page).group(1)
     assert rendered == pub(a.class_id) != a.class_id
-    assert client.post("/admin/current-class", json={"class_id": b.class_id}).status_code == 200
+    assert client.post("/admin/current-class", json={"class_public_id": pub(b.class_id)}).status_code == 200
     before = _state(a.class_id, b.class_id)
 
     response = client.post(TAP_IN, json={"seat_ids": [b.students[0].seat.id]}, headers={HEADER: rendered})
@@ -223,7 +223,7 @@ def test_DOM_IDEN_006__stale_tab_script_request_is_refused(client, app):
 def test_DOM_IDEN_006__rendered_value_is_the_context_of_the_rendering_request(client, app):
     a, b = _two_classes(client, app)
     for classroom in (a, b):
-        assert client.post("/admin/current-class", json={"class_id": classroom.class_id}).status_code == 200
+        assert client.post("/admin/current-class", json={"class_public_id": pub(classroom.class_id)}).status_code == 200
         page = client.get("/admin/banking").get_data(as_text=True)
         assert set(re.findall(rf'name="{FIELD}" value="([^"]+)"', page)) == {pub(classroom.class_id)}
 
@@ -322,7 +322,7 @@ def test_DOM_IDEN_006__account_operations_need_no_assertion(client, app):
 
 def test_DOM_IDEN_006__session_and_class_selection_need_no_assertion(client, app):
     _, b = _two_classes(client, app)
-    assert client.post("/admin/current-class", json={"class_id": b.class_id}).status_code == 200
+    assert client.post("/admin/current-class", json={"class_public_id": pub(b.class_id)}).status_code == 200
     assert client.post("/admin/logout").status_code == 302
     assert client.get("/admin/onboarding/status", headers=XHR).status_code == 401
 

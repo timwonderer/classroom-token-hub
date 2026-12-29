@@ -176,6 +176,7 @@ from app.services.store.builders import build_claim_review_dates, build_filed_cl
 from app.services.store.form_contract import contract_payload, form_field_catalog, resolve_store_form_contract
 from app.services.class_configuration_economic_service import build_economic_view
 from app.services.class_configuration_query_service import (
+    get_class_by_public_id,
     get_class_economy,
     get_class_economy_by_join_code,
     get_all_classes_by_teacher,
@@ -2109,7 +2110,7 @@ def _get_validated_teacher_class_options(user_id: int) -> list[dict]:
         return []
 
     class_rows = (
-        db.session.query(ClassEconomy.class_id, ClassEconomy.display_name)
+        db.session.query(ClassEconomy.class_id, ClassEconomy.display_name, ClassEconomy.class_public_id)
         .filter(ClassEconomy.teacher_user_id == user_id)
         .order_by(ClassEconomy.created_at.asc(), ClassEconomy.class_id.asc())
         .all()
@@ -2117,7 +2118,7 @@ def _get_validated_teacher_class_options(user_id: int) -> list[dict]:
     if not class_rows:
         return []
 
-    class_ids = [class_id for class_id, _display_name in class_rows if class_id]
+    class_ids = [row.class_id for row in class_rows if row.class_id]
     teacher_seats = {
         seat.class_id: seat
         for seat in Seat.query.filter(
@@ -2128,7 +2129,7 @@ def _get_validated_teacher_class_options(user_id: int) -> list[dict]:
         if seat.class_id
     }
     options = []
-    for class_id, display_name in class_rows:
+    for class_id, display_name, class_public_id in class_rows:
         if not class_id:
             continue
         # Resolve the canonical seat for this class; fail closed if missing.
@@ -2139,8 +2140,9 @@ def _get_validated_teacher_class_options(user_id: int) -> list[dict]:
         options.append(
             {
                 "class_id": class_id,
+                "class_public_id": class_public_id,
                 "join_code": join_code,
-                "display_name": display_name or join_code or class_id,
+                "display_name": display_name or join_code or "",
                 "seat_id": seat.id,
             }
         )
@@ -2184,8 +2186,9 @@ def select_class_context():
 @requires_feat_context("FEAT-IDEN-009", key_per_call=True)
 def _apply_teacher_class_selection(ctx, raw_options):
     """The submitted class selection: move the teacher's canonical pointers."""
-    selected_class_id = (request.form.get("class_id") or "").strip()
-    selected = next((item for item in raw_options if item["class_id"] == selected_class_id), None)
+    # The page names a class by its public id; the option it matches carries the class_id.
+    selected_public_id = (request.form.get("class_public_id") or "").strip()
+    selected = next((item for item in raw_options if item["class_public_id"] == selected_public_id), None)
     if not selected:
         flash("Invalid class selection.", "error")
         from app.services.identity.builders import build_admin_class_selection_view
@@ -2508,9 +2511,8 @@ def dashboard():
 def dismiss_unpaid_work_notice():
     """Record that the class's teacher dismissed the unpaid-work notice (FEAT-CLASS-008).
 
-    The class is the active canonical class. The form's ``class_id`` is the class
-    the notice was rendered for; it is checked against the active class and
-    refused on mismatch, never used to pick one. The FEAT does not re-check the
+    The class is the active canonical class. A page rendered for another class is
+    refused by the intended-class assertion before this runs. The FEAT does not re-check the
     notice's condition: a dismissal after payroll setup is recorded harmlessly
     (DOM-PROD-001 §XV.6).
     """
@@ -2526,8 +2528,7 @@ def dismiss_unpaid_work_notice():
 
     ctx = g.canonical_context
     class_id = (getattr(ctx, "class_id", None) or "").strip()
-    posted_class_id = (form.class_id.data or "").strip()
-    if not class_id or posted_class_id != class_id:
+    if not class_id:
         flash("Switch to the selected class before making changes.", "error")
         return redirect(url_for(return_endpoint))
     if verify_teacher_owns_class(class_id, ctx.user_id) is None:
@@ -3281,16 +3282,19 @@ def students():
 @admin_required
 @outside_class_scope('class_selection')
 def set_current_class():
-    """Set the current class using class_id as the backend session reference."""
+    """Set the current class. The page names it by public id, resolved here to ``class_id``."""
     data = request.get_json(silent=True) or {}
-    class_id = (data.get('class_id') or '').strip()
-    if not class_id:
-        return jsonify({'status': 'error', 'message': 'Class ID required'}), 400
+    class_public_id = (data.get('class_public_id') or '').strip()
+    if not class_public_id:
+        return jsonify({'status': 'error', 'message': 'Class required'}), 400
 
     user_id = g.canonical_context.user_id
-    class_row = verify_teacher_owns_class(class_id, user_id)
+    named = get_class_by_public_id(class_public_id)
+    # Unknown and not-owned answer alike, so this is no class-existence oracle.
+    class_row = verify_teacher_owns_class(named.class_id, user_id) if named else None
     if class_row is None:
         return jsonify({'status': 'error', 'message': 'Access denied'}), 403
+    class_id = class_row.class_id
 
     # Resolve the teacher's canonical seat in the target class. Both pointers must
     # move together: setting last_active_class_id without last_active_seat_id leaves
@@ -9714,9 +9718,6 @@ def announcement_create():
     selected_class_id = class_context["class_id"]
 
     form = AnnouncementForm()
-    form.class_id.data = selected_class_id
-    if request.method == 'GET':
-        form.class_id.data = selected_class_id
 
     if form.validate_on_submit():
         try:
@@ -9780,7 +9781,6 @@ def announcement_edit(announcement_id):
 
     # Get the class info for this announcement
     form = AnnouncementForm(obj=announcement)
-    form.class_id.data = class_context["class_id"]
     if request.method == 'GET':
         # Show back the class day the teacher chose, not the UTC date of the
         # stored end-of-day instant.

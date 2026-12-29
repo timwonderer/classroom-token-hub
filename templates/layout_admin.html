@@ -218,7 +218,7 @@
                 <label for="admin-class-switcher-select" class="sidebar-switcher-label">Switch Class</label>
                 <select id="admin-class-switcher-select" class="form-select form-select-sm">
                     {% for class_option in admin_available_classes %}
-                    <option value="{{ class_option.class_id }}" {% if class_option.is_current %}selected{% endif %}>
+                    <option value="{{ class_option.class_public_id }}" {% if class_option.is_current %}selected{% endif %}>
                         {{ class_option.class_identifier }}
                     </option>
                     {% endfor %}
@@ -495,8 +495,8 @@
             }
 
             classSwitcher.addEventListener('change', function () {
-                const classId = this.value;
-                if (!classId) {
+                const classPublicId = this.value;
+                if (!classPublicId) {
                     return;
                 }
 
@@ -505,7 +505,7 @@
                     headers: {
                         'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify({ class_id: classId })
+                    body: JSON.stringify({ class_public_id: classPublicId })
                 }).then(async (response) => {
                     const payload = await response.json().catch(() => ({}));
                     if (response.ok) {
