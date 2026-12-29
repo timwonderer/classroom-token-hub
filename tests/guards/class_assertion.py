@@ -27,7 +27,9 @@ def route_violations(url_map, view_functions, unauthenticated):
             continue
         view = view_functions[rule.endpoint]
         holds = [gate for gate in _GATES if getattr(view, gate, False)]
-        if len(holds) + (rule.endpoint in unauthenticated) != 1:
+        # A signed-in view with no role gate (class selection, sign-out) states that itself.
+        declared_alone = not holds and bool(getattr(view, "outside_class_scope", None))
+        if len(holds) + declared_alone + (rule.endpoint in unauthenticated) != 1:
             found.add(rule.endpoint)
     return sorted(found)
 

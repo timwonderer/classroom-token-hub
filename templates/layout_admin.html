@@ -12,7 +12,7 @@
        server-side value per teacher, so a second tab switching class
        changes this tab's context while this tab keeps showing the old
        class. Stamping it lets the page notice it has gone stale. #}
-    <meta name="rendered-class-id" content="{{ (g.canonical_context.class_id if g.canonical_context is defined and g.canonical_context else '') or '' }}">
+    <meta name="rendered-class-id" content="{{ rendered_class_public_id|default('') }}">
 
     <!-- PWA Meta Tags -->
     <meta name="theme-color" content="teal">
@@ -695,7 +695,7 @@
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
         if (!data || data.status !== 'success') { return; }
-        var active = data.active_class_id || '';
+        var active = data.active_class_public_id || '';
         // Only an actual, known divergence raises the banner. An absent value
         // means the answer is unknown, and warning on unknown would train the
         // teacher to ignore it.

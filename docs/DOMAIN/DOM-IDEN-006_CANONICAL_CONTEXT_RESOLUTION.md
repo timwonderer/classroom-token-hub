@@ -121,7 +121,7 @@ No function below the request boundary may perform independent session reads to 
 
 Every class-scoped interactive teacher request that uses a non-safe HTTP method MUST carry an assertion of its intended class. The requirement concerns intended scope. It applies whether or not the request writes domain state, and includes previews, reviews, exports and reads made by such a method. Requests using a safe method are outside this section.
 
-The **intended-class assertion** is the `class_id` of the class that the initiating page or interaction was rendered for. It SHALL be rendered from the canonical context established for the request that produced that page. It SHALL NOT be re-resolved, and the active class SHALL NOT be substituted for it at submission time.
+The **intended-class assertion** names the class that the initiating page or interaction was rendered for. A page carries it as that class's `class_public_id`, never its `class_id`; the request boundary resolves it to a `class_id` before comparing, and a value that resolves to no class contradicts canonical context. It SHALL be rendered from the canonical context established for the request that produced that page. It SHALL NOT be re-resolved, and the active class SHALL NOT be substituted for it at submission time.
 
 The assertion is not an authority source. It does not establish canonical context and SHALL NOT override or modify canonical context. It is distinct from any command target and SHALL NOT select one.
 

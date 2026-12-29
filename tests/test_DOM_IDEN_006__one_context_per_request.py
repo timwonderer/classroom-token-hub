@@ -22,7 +22,7 @@ from tests.helpers.canonical_classroom import login_teacher, provision_classroom
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
 from tests.helpers.operation_routes import seed_sysadmin_session
-from tests.helpers.class_request import class_request
+from tests.helpers.class_request import class_request, public_class_id
 
 XHR = {"X-Requested-With": "XMLHttpRequest"}
 MISMATCH = "CLASS_ASSERTION_MISMATCH"
@@ -148,7 +148,7 @@ def test_DOM_IDEN_006__race_run_payroll_pays_the_traced_class(client, app, monke
 def test_DOM_IDEN_006__stale_tab_run_payroll_is_refused(client, app):
     a_id, b_id, _ = _two_classes(client, app)
     rendered = _page_class(client)  # page rendered for A
-    assert rendered == a_id
+    assert rendered == public_class_id(a_id)
     _switch_from_second_tab(client, b_id)
     before = _payroll_rows(a_id), _payroll_rows(b_id)
 
@@ -162,12 +162,12 @@ def test_DOM_IDEN_006__stale_tab_run_payroll_is_refused(client, app):
 def test_DOM_IDEN_006__stale_tab_manual_payment_is_refused(client, app):
     a_id, b_id, a = _two_classes(client, app)
     page = client.get("/admin/payroll").get_data(as_text=True)
-    assert f'name="intended_class_id" value="{a_id}"' in page
+    assert f'name="intended_class_id" value="{public_class_id(a_id)}"' in page
     _switch_from_second_tab(client, b_id)
     before = _payroll_rows(a_id), _payroll_rows(b_id)
 
     response = client.post("/admin/payroll/manual-payment", headers=XHR, data={
-        "intended_class_id": a_id, "description": "Bonus", "amount": "5", "account_type": "checking",
+        "intended_class_id": public_class_id(a_id), "description": "Bonus", "amount": "5", "account_type": "checking",
         "payment_type": "deposit", "student_ids": [a.students[0].seat.public_id],
     })
 

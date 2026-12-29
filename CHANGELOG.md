@@ -17,7 +17,9 @@ and this project follows semantic versioning principles.
   the active class. It never establishes or changes context. The older check on
   a `class_id` field in a teacher request is removed: nothing read that field, so
   it is no longer looked at, and the economy check endpoints answer for the
-  active class whatever a body names.
+  active class whatever a body names. Pages carry the class's public id for
+  this, and the server resolves it to the internal id before comparing; the
+  class selector and sign-out are declared outside the requirement.
 
 - <!-- notes: new -->
 

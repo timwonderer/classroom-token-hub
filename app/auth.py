@@ -344,6 +344,14 @@ def _is_class_id(value):
         return False
 
 
+def _class_id_for_public_id(class_public_id):
+    """The page carries the public id; scope is compared as ``class_id``. Unknown is ``None``."""
+    from app.services.class_configuration_query_service import get_class_by_public_id
+
+    class_row = get_class_by_public_id(class_public_id)
+    return class_row.class_id if class_row else None
+
+
 def _class_assertion_refusal(ctx):
     """Refuse a non-safe teacher request that does not name the class in context.
 
@@ -363,7 +371,7 @@ def _class_assertion_refusal(ctx):
         reason, status = "missing", 400
     elif len(set(asserted)) != 1 or not _is_class_id(asserted[0]):
         reason, status = "invalid", 400
-    elif asserted[0] != active:
+    elif _class_id_for_public_id(asserted[0]) != active:
         reason, status = "mismatch", 409
     else:
         return None
@@ -374,7 +382,7 @@ def _class_assertion_refusal(ctx):
     current_app.logger.warning(
         "Intended-class assertion refused: reason=%s endpoint=%s method=%s route=%s active=%s asserted=%s",
         reason, request.endpoint, request.method, loggable_route(), class_log_ref(active),
-        class_log_ref(asserted[0]) if status == 409 else "-",
+        class_log_ref(_class_id_for_public_id(asserted[0])) if status == 409 else "-",
     )
     message = (
         "This page is for a different class than the one now active. Switch class from the "

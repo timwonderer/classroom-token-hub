@@ -25,13 +25,13 @@ except ImportError:  # pragma: no cover - environment-dependent dependency
 
 REPO = Path(__file__).resolve().parent.parent
 
-#: Endpoints that accept a non-safe method with no role decorator. Pinned: add only a route that
-#: carries no teacher authority, or that selects a class or ends a sign-in.
+#: Endpoints that accept a non-safe method from a caller who is not signed in. Pinned: add only a
+#: route that carries no authority. A signed-in view is gated or declared, never listed here.
 UNAUTHENTICATED = frozenset({
-    "admin.confirm_reset", "admin.login", "admin.logout", "admin.passkey_auth_finish",
+    "admin.confirm_reset", "admin.login", "admin.passkey_auth_finish",
     "admin.passkey_auth_start", "admin.recover", "admin.recovery_select_class",
     "admin.recovery_submit_class_code", "admin.reset_credentials", "admin.resume_credentials",
-    "admin.save_recovery_progress", "admin.select_class_context", "admin.signup",
+    "admin.save_recovery_progress", "admin.signup",
     "api.handle_tap", "main.verify_hall_pass", "recovery.account_lookup",
     "student.claim_account", "student.create_username", "student.login", "student.logout",
     "student.select_class_context", "student.setup_pin_passphrase", "student.verify_saved_username",
@@ -42,10 +42,12 @@ UNAUTHENTICATED = frozenset({
 DECLARED = {
     "admin.account_delete": "account",
     "admin.create_new_class": "class_creation",
+    "admin.logout": "session",
     "admin.passkey_cancel": "account",
     "admin.passkey_delete": "account",
     "admin.passkey_register_finish": "account",
     "admin.passkey_register_start": "account",
+    "admin.select_class_context": "class_selection",
     "admin.set_current_class": "class_selection",
     "admin.setup_recovery": "account",
     "admin.totp_replace_cancel": "account",
@@ -55,8 +57,6 @@ DECLARED = {
     "api.rotate_hall_pass_verify_token": "account",
 }
 
-#: Forms that post outside the requirement without a declaration on the view (not teacher-gated).
-UNGATED_FORM_TARGETS = {"admin.logout", "admin.select_class_context"}
 #: Account and sign-in requests only; no class-scoped caller.
 FETCH_ALLOWED = {"static/js/passkey.js"}
 #: The helper itself, which adds the header.
@@ -77,7 +77,7 @@ def test_DOM_IDEN_006__teacher_forms_render_the_assertion():
     sources = _templates()
     names = teacher_templates(sources)
     assert {"admin_banking.html", "components/unpaid_work_notice.html", "student_detail.html"} <= names
-    exempt = set(DECLARED) | UNGATED_FORM_TARGETS
+    exempt = set(DECLARED)
     found = {name: lines for name in names if (lines := form_violations(sources[name], exempt))}
     assert found == {}
 
@@ -127,6 +127,14 @@ def test_DOM_IDEN_006__guard_reports_ungated_and_ungated_order_routes_in_any_blu
     assert route_violations(synthetic.url_map, synthetic.view_functions, set()) == [
         "bare", "newthing.reversed", "newthing.ungated",
     ]
+
+
+def test_DOM_IDEN_006__guard_takes_a_declaration_as_the_one_authority_of_an_ungated_view():
+    from flask import Flask
+    synthetic = Flask(__name__)
+    synthetic.add_url_rule("/out", "out", outside_class_scope("session")(lambda: ""), methods=["POST"])
+    assert route_violations(synthetic.url_map, synthetic.view_functions, set()) == []
+    assert route_violations(synthetic.url_map, synthetic.view_functions, {"out"}) == ["out"]
 
 
 def test_DOM_IDEN_006__guard_reports_an_added_declaration(app):

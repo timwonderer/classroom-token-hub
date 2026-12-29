@@ -22,7 +22,7 @@ from tests.dom.operation.test_sysadmin_grafana_auth import _create_sysadmin_via_
 from tests.test_DOM_IDEN_006__one_context_per_request import _switch_after_first_resolution
 from tests.helpers.canonical_classroom import login_student, login_teacher, provision_classroom
 from tests.helpers.class_domain import enable_class_feature
-from tests.helpers.class_request import class_request
+from tests.helpers.class_request import class_request, public_class_id as pub
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
 from tests.helpers.operation_routes import seed_sysadmin_session
 
@@ -103,7 +103,7 @@ def test_DOM_IDEN_006__contradicting_assertion_refuses_form_and_json(client, app
     before = _state(a.class_id, b.class_id)
     stale = class_request(client, b.class_id)
     _assert_form_refused(client, stale.post(BANKING, data=BANKING_FORM), "different class")
-    _assert_form_refused(client, client.post(BANKING, data={**BANKING_FORM, FIELD: b.class_id}), "different class")
+    _assert_form_refused(client, client.post(BANKING, data={**BANKING_FORM, FIELD: pub(b.class_id)}), "different class")
     _assert_json_refused(stale.post(TAP_IN, json={"seat_ids": [a.students[0].seat.id]}), 409, "MISMATCH")
     assert _state(a.class_id, b.class_id) == before
 
@@ -115,7 +115,7 @@ def test_DOM_IDEN_006__agreeing_assertion_proceeds(client, app, carrier):
     if carrier == "header":
         response = class_request(client, a.class_id).post(BANKING, data=BANKING_FORM)
     else:
-        response = client.post(BANKING, data={**BANKING_FORM, FIELD: a.class_id})
+        response = client.post(BANKING, data={**BANKING_FORM, FIELD: pub(a.class_id)})
     assert response.status_code == 302, response.data
     assert _state(a.class_id)[0][0] == before_a[0][0] + 1
     assert _state(b.class_id) == before_b
@@ -140,7 +140,7 @@ def test_DOM_IDEN_006__agreeing_assertion_proceeds(client, app, carrier):
 def test_DOM_IDEN_006__malformed_or_ambiguous_assertion_is_refused(client, app, headers, fields):
     """No value is preferred over another, whichever carrier or position holds the right one."""
     a, b = _two_classes(client, app)
-    swap = {"A": a.class_id, "B": b.class_id, "A,B": f"{a.class_id},{b.class_id}"}
+    swap = {"A": pub(a.class_id), "B": pub(b.class_id), "A,B": f"{pub(a.class_id)},{pub(b.class_id)}"}
     before = _state(a.class_id, b.class_id)
     response = client.post(
         BANKING,
@@ -154,7 +154,7 @@ def test_DOM_IDEN_006__malformed_or_ambiguous_assertion_is_refused(client, app, 
 def test_DOM_IDEN_006__agreeing_carriers_and_surrounding_space_proceed(client, app):
     a, _ = _two_classes(client, app)
     response = class_request(client, a.class_id).post(
-        BANKING, data={**BANKING_FORM, FIELD: [f" {a.class_id} ", a.class_id]}
+        BANKING, data={**BANKING_FORM, FIELD: [f" {pub(a.class_id)} ", pub(a.class_id)]}
     )
     assert response.status_code == 302 and not response.headers["Location"].endswith("/admin/")
 
@@ -184,7 +184,7 @@ def test_DOM_IDEN_006__stale_tab_form_is_refused(client, app):
     a, b = _two_classes(client, app)
     page = client.get("/admin/banking").get_data(as_text=True)
     rendered = re.search(rf'name="{FIELD}" value="([^"]+)"', page).group(1)
-    assert rendered == a.class_id
+    assert rendered == pub(a.class_id) != a.class_id
     assert client.post("/admin/current-class", json={"class_id": b.class_id}).status_code == 200
     before = _state(a.class_id, b.class_id)
 
@@ -198,7 +198,7 @@ def test_DOM_IDEN_006__stale_tab_script_request_is_refused(client, app):
     a, b = _two_classes(client, app)
     page = client.get("/admin/students").get_data(as_text=True)
     rendered = re.search(r'<meta name="rendered-class-id" content="([^"]+)"', page).group(1)
-    assert rendered == a.class_id
+    assert rendered == pub(a.class_id) != a.class_id
     assert client.post("/admin/current-class", json={"class_id": b.class_id}).status_code == 200
     before = _state(a.class_id, b.class_id)
 
@@ -213,7 +213,7 @@ def test_DOM_IDEN_006__rendered_value_is_the_context_of_the_rendering_request(cl
     for classroom in (a, b):
         assert client.post("/admin/current-class", json={"class_id": classroom.class_id}).status_code == 200
         page = client.get("/admin/banking").get_data(as_text=True)
-        assert set(re.findall(rf'name="{FIELD}" value="([^"]+)"', page)) == {classroom.class_id}
+        assert set(re.findall(rf'name="{FIELD}" value="([^"]+)"', page)) == {pub(classroom.class_id)}
 
 
 def test_DOM_IDEN_006__rendering_never_rereads_the_active_class(client, app, monkeypatch, tlcp_trace_enabled):
@@ -225,7 +225,7 @@ def test_DOM_IDEN_006__rendering_never_rereads_the_active_class(client, app, mon
 
     db.session.rollback()
     assert db.session.get(User, a.teacher_user_id).last_active_class_id == b.class_id  # control
-    assert set(re.findall(rf'name="{FIELD}" value="([^"]+)"', page)) == {a.class_id}
+    assert set(re.findall(rf'name="{FIELD}" value="([^"]+)"', page)) == {pub(a.class_id)}
 
 
 def test_DOM_IDEN_006__assertion_never_changes_the_class_acted_on(client, app):
@@ -284,14 +284,14 @@ def test_DOM_IDEN_006__multipart_upload_and_export_accept_the_field(client, app)
     a, _ = _two_classes(client, app)
     for action in ("upload", "export"):
         response = client.post(
-            "/admin/configuration/", data={"action": action, FIELD: a.class_id}, content_type="multipart/form-data"
+            "/admin/configuration/", data={"action": action, FIELD: pub(a.class_id)}, content_type="multipart/form-data"
         )
         assert response.status_code == 200, response.data  # the handler answered, not the check
 
 
 def test_DOM_IDEN_006__safe_methods_are_untouched(client, app):
     a, b = _two_classes(client, app)
-    for headers in ({}, {HEADER: b.class_id}, {HEADER: "junk"}):
+    for headers in ({}, {HEADER: pub(b.class_id)}, {HEADER: "junk"}):
         assert client.get("/admin/banking", headers=headers).status_code == 200
         assert client.head("/admin/banking", headers=headers).status_code == 200
 

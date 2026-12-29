@@ -1382,14 +1382,24 @@ def inject_student_detail_url():
     return {"student_detail_url": student_detail_url}
 
 
+def _active_class_public_id(class_id):
+    class_row = db.session.get(ClassEconomy, class_id) if class_id else None
+    return class_row.class_public_id if class_row else None
+
+
 @admin_bp.app_context_processor
 def inject_intended_class_input():
     """The hidden input that states which class a teacher form was rendered for (DOM-IDEN-006 §X.A)."""
     # A template hook the framework calls, so it may read the request's context.
     context = getattr(g, "canonical_context", None)
     class_id = getattr(context, "class_id", None)
+    # A page shows the public id only; the request boundary resolves it back to class_id.
+    public_id = _active_class_public_id(class_id) or ""
     field = Markup('<input type="hidden" name="intended_class_id" value="{}">')
-    return {"intended_class_input": field.format(class_id) if class_id else ""}
+    return {
+        "intended_class_input": field.format(public_id) if public_id else "",
+        "rendered_class_public_id": public_id,
+    }
 
 
 def _get_table_names() -> set[str]:
@@ -2138,6 +2148,7 @@ def _get_validated_teacher_class_options(user_id: int) -> list[dict]:
 
 
 @admin_bp.route('/select-class-context', methods=['GET', 'POST'])
+@outside_class_scope('class_selection')
 def select_class_context():
     """Explicit teacher class-selection gate before dashboard access."""
     ctx = getattr(g, "canonical_context", None)
@@ -3149,6 +3160,7 @@ def customizations():
 
 
 @admin_bp.route('/logout', methods=['POST'])
+@outside_class_scope('session')
 def logout():
     """Admin logout.
 
@@ -9984,7 +9996,7 @@ def onboarding_status():
             # told "applied to 0 student(s)" with no cause named, and reasonably
             # concludes the feature is broken. Every admin page already polls this
             # endpoint, so returning the active class lets a stale page notice.
-            'active_class_id': active_class_id,
+            'active_class_public_id': _active_class_public_id(active_class_id),
         })
 
     except Exception as e:

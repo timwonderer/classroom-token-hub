@@ -11,6 +11,14 @@ from functools import partialmethod
 from werkzeug.datastructures import Headers
 
 from app.auth import INTENDED_CLASS_HEADER
+from app.extensions import db
+from app.models import ClassEconomy
+
+
+def public_class_id(class_id):
+    """What a page rendered for ``class_id`` carries: its public id. Anything else passes through."""
+    class_row = db.session.get(ClassEconomy, class_id)
+    return class_row.class_public_id if class_row else class_id
 
 
 class class_request:
@@ -20,7 +28,8 @@ class class_request:
 
     def open(self, *args, **kwargs):
         headers = Headers(kwargs.pop("headers", None))
-        headers.set(INTENDED_CLASS_HEADER, self.class_id)
+        with self.client.application.app_context():
+            headers.set(INTENDED_CLASS_HEADER, public_class_id(self.class_id))
         return self.client.open(*args, headers=headers, **kwargs)
 
     post = partialmethod(open, method="POST")
