@@ -79,6 +79,16 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **Release levels are decided by deployment governance.** `SOP-DEP-002` v1.34 is now the only
+  document that classifies a release as PATCH, MINOR or MAJOR, by what users must newly understand,
+  decided by the release approver. `SOP-DB-004` v1.6 (renamed *Live-v2 Migration Contract*) keeps
+  every migration classification, evidence and recovery rule and no longer derives a version from
+  them; a release's operational risk is stated separately from its level. `SOP-DEP-002` §VII.E adds
+  a release requirement: user guides and contextual help are verified against the exact release,
+  and an incomplete or unverified guide blocks it. Owner rulings 2026-12-29.
+
+- <!-- notes: internal -->
+
   **Database backups are written to the encrypted drive only** (SOP-DB-005 1.3, SOP-DEP-002 1.33). Scheduled and
   pre-release backups no longer touch the operator's computer, and `prerelease.sh` refuses before stopping production
   when the drive is absent. A release no longer deletes the nightly backup: its own backup sits beside the nightly

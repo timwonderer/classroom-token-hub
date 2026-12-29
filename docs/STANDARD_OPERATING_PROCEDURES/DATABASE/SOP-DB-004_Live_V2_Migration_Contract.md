@@ -1,8 +1,8 @@
-# SOP-DB-004: Live-v2 Migration and Semantic-Versioning Contract
+# SOP-DB-004: Live-v2 Migration Contract
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DB-004 | 1.5 | 2026-11-29 | 1.4 | Normative |
+| SOP-DB-004 | 1.6 | 2026-12-29 | 1.5 | Normative |
 
 > [!NOTE]
 > §VII and §VIII record the owner ruling of 2026-10-06 on compatibility: physical schema coexistence
@@ -14,9 +14,9 @@
 
 Production holds real classroom data. This document fixes, before any change to that state is
 written, how a change is classified, what it may and may not do to existing production data, what
-evidence must exist before, during and after cutover, how rollback is decided, and how a release
-is numbered. It binds humans and agents who plan, review, approve and release changes; it does not
-define application behavior.
+evidence must exist before, during and after cutover, and how rollback is decided. It binds humans
+and agents who plan, review, approve and release changes; it does not define application behavior,
+and it does not decide a release's product version (§X).
 
 ## II. Scope
 
@@ -26,8 +26,8 @@ carries them. It applies prospectively only (§V.3).
 
 It does not replace `SOP-DB-001` (how a migration file is written and tested), `SOP-DB-003` (the
 PR-blocking Schema Change Gate), `SOP-DEP-001` (live-test rehearsal) or `SOP-DEP-002` (production
-releases). It adds the classification, history, evidence and versioning rules those documents do
-not state, and where it is stricter it says so (§XII).
+releases). It adds the classification, history and evidence rules those documents do not state,
+and where it is stricter it says so (§XII).
 
 ## III. Authority Level
 
@@ -92,6 +92,9 @@ what is not permitted until they have.
 6. **Rollback boundary.** The first revision in a release whose `downgrade()` is not both defined
    and rehearsed (`SOP-DB-003` §VII.5). Past it, recovery is snapshot restore or a reviewed
    fix-forward, never a downgrade.
+7. **Semantic version (of a record).** In this document "semantic version" always means the
+   explicit version of a persisted row's meaning (§VII.3). It is not the product release version,
+   which this document does not govern (§X).
 
 ## VI. Classification
 
@@ -239,40 +242,24 @@ The record states which row applies and names the rollback boundary before the w
 3. `flask db current` equals the expected head.
 4. The release record (§XI) is written to `docs/ops/audits/` and is immutable once finalized.
 
-## X. Semantic Versioning
+## X. Product Version
 
-1. **What a version identifies.** A version `MAJOR.MINOR.PATCH` identifies a release of the
-   application together with the set of Alembic revisions it carries. It is recorded as the Git tag
-   `vMAJOR.MINOR.PATCH` on the release SHA, a `CHANGELOG.md` section of the same number, and the
-   release record (§XI).
-2. **Contract surface.** For this system the contract with users and operators is the persisted
-   data and its meaning, plus what a teacher or student is able to do. Source structure is not part
-   of it.
-3. **Rules.** A release takes the highest level any of its changes requires.
+This document assigns no product version. `SOP-DEP-002` §VII.D is the sole authority for product
+release classification, semantic versioning and release tagging.
 
-   | Level | Required when |
-   |-------|---------------|
-   | MAJOR | The meaning of retained data changes in a way a user would observe in existing records (a new semantic version changes what existing historical records mean to the user), or the identity, tenancy or authority model changes, or a capability users depend on is removed. |
-   | MINOR | A capability is added or changed, or the release contains any `M2` or `M4` change, including any forward-only revision or a new semantic version written, or an `M1` change that fails §IX.4's first row. |
-   | PATCH | The release is `M0`, or only `M1` changes that add no capability and pass §IX.4's first row. Nothing else is PATCH. |
-
-4. **Untagged releases.** A release with no migration (`M0`) may ship untagged as a hotfix from an
-   approved lineage ref. The next tagged release's record names it. A release containing any
-   migration is tagged.
-5. **No retroactive renumbering.** Releases shipped before this document keep their numbers, and
-   the rules apply from the next tag. Under §X.3 the v2.1.1 release, which carried forward-only
-   revisions (`docs/ops/audits/DEPLOY_2026-10-04_2bdfac65e.md`), would have been a MINOR; that is
-   recorded as a deviation, not corrected.
-6. **Where the number is used.** The version lives in the tag, the changelog and the release
-   record. The application does not report one at runtime, and this contract does not require it
-   to.
+The Migration Class, Historical State and Risk of §VI, and the recovery row of §IX.4, are assessments
+that deployment governance MUST read and record for every release that carries a change classified
+here. They decide what evidence, what window and what recovery a release needs. None of them
+determines whether a release is PATCH, MINOR or MAJOR, and no class or state is translated into a
+version increment.
 
 ## XI. Release Record Additions
 
 The dated record under `docs/ops/audits/` (`DEPLOY_<date>_<sha>.md`) adds, for any release with a
 migration: the classification table (§VI) with each change's class, historical state and risk; the
 rollback boundary and the §IX.4 row chosen; the baseline timestamps and comparison result (§IX.5);
-the named independent observer; and the version assigned under §X with the level that required it.
+and the named independent observer. The release's product version, the approver's rationale and
+the operational-risk statement are recorded under `SOP-DEP-002` §VII.D.
 
 ## XII. Relationship to Existing Procedures
 
@@ -281,11 +268,23 @@ the named independent observer; and the version assigned under §X with the leve
   the only place a data rewrite is classified, and the PR description cites it.
 - `SOP-DEP-001` §XIV defers to `migrations/forward_only_register.txt` for the complete list of
   forward-only revisions; §V.5 gives the definition.
-- `SOP-DEP-002` is unchanged. §IX adds evidence to its checklist; it removes none.
+- `SOP-DEP-002` owns product release classification, versioning and tagging (its §VII.D). §IX here
+  adds evidence to its checklist; it removes none.
 - `SOP-TEST-004` governs evidence for release compatibility claims. The classes and historical states
   defined in §VI determine which of its invalidation triggers a release fires.
 
 ## XIII. Amendment
+
+> v1.6 (2026-12-29): authority boundary corrected (owner ruling 2026-12-29). Product release
+> classification, semantic versioning and tagging are governed solely by `SOP-DEP-002` §VII.D. This
+> document's title, §I and §II no longer claim them; §X is replaced; §XI and §XII point to
+> `SOP-DEP-002`; §V.7 separates a record's semantic version from the product version. The tagging,
+> untagged-hotfix, no-renumbering and where-recorded rules of the former §X.1 and §X.4–§X.6 moved to
+> `SOP-DEP-002` §VII.D unchanged in substance. The former §X.3, which derived PATCH, MINOR and MAJOR
+> from migration classes, is withdrawn. The file was renamed from
+> `SOP-DB-004_Live_V2_Migration_And_Versioning_Contract.md`. No classification, historical-state,
+> risk, compatibility, evidence or recovery rule changes. Releases already shipped keep their
+> numbers, and records that cite the former §X stand as written.
 
 > v1.5 (2026-11-29): §XII refers release compatibility evidence to `SOP-TEST-004`. No classification
 > or versioning rule changes. Owner approval 2026-11-29.
