@@ -10,12 +10,6 @@ from tests.helpers.class_request import class_request
 
 VALIDATE = "/admin/api/economy/validate/rent"
 ANALYZE = "/admin/api/economy/analyze"
-MISMATCH = {
-    "status": "error",
-    "message": "Class scope mismatch. Switch class from the navigation to continue.",
-}
-
-
 def _classes(client, app):
     """Alice's active class, Alice's other class, Brian's class; signed in as Alice on the first.
 
@@ -39,25 +33,34 @@ def _classes(client, app):
     return rows
 
 
-def _assert_refused(client, active, path, class_id):
-    """Signed in on ``active`` and saying so, naming ``class_id`` as the target."""
-    response = class_request(client, active.class_id).post(path, json={"value": "100", "class_id": class_id})
-    assert (response.status_code, response.get_json()) == (403, MISMATCH)
+def _assert_body_class_is_not_read(client, active, path, class_id):
+    """A ``class_id`` in the body is no scope: the answer is the active class's, whatever it names.
+
+    The request states its class through the intended-class assertion (DOM-IDEN-006 §X.A); one
+    naming another class is refused there, before the endpoint runs.
+    """
+    plain = class_request(client, active.class_id).post(path, json={"value": "100"})
+    named = class_request(client, active.class_id).post(path, json={"value": "100", "class_id": class_id})
+    assert plain.status_code == named.status_code == 200
+    answers = [response.get_json() for response in (plain, named)]
+    for answer in answers:  # stamped per request, so never equal
+        answer.get("analysis_schedule", {}).pop("last_updated_at", None)
+    assert answers[0] == answers[1]
+    return answers[1]
 
 
-def test_INV_ARC_004__validate_refuses_another_teachers_class(client, app):
-    active, _, brian = _classes(client, app)
-    _assert_refused(client, active, VALIDATE, brian.class_id)
+def test_INV_ARC_004__validate_never_answers_for_a_class_named_in_the_body(client, app):
+    active, other, brian = _classes(client, app)
+    for class_id in (brian.class_id, other.class_id, str(uuid.uuid4())):
+        breakdown = _assert_body_class_is_not_read(client, active, VALIDATE, class_id)["cwi_breakdown"]
+        assert (breakdown["pay_rate_per_minute"], breakdown["expected_weekly_hours"]) == (0.25, 10.0)
 
 
-def test_INV_ARC_004__validate_refuses_same_teachers_other_class(client, app):
+def test_INV_ARC_004__request_stating_another_class_is_refused(client, app):
     active, other, _ = _classes(client, app)
-    _assert_refused(client, active, VALIDATE, other.class_id)
-
-
-def test_INV_ARC_004__validate_refuses_unknown_class_identically(client, app):
-    active, _, _ = _classes(client, app)
-    _assert_refused(client, active, VALIDATE, str(uuid.uuid4()))
+    for path in (VALIDATE, ANALYZE):
+        response = class_request(client, other.class_id).post(path, json={"value": "100"})
+        assert response.status_code == 409
 
 
 def test_INV_ARC_004__validate_answers_for_the_active_class(client, app):
@@ -71,7 +74,7 @@ def test_INV_ARC_004__validate_answers_for_the_active_class(client, app):
     assert breakdown["expected_weekly_hours"] == 10.0
 
 
-def test_INV_ARC_004__analyze_refuses_any_non_active_class(client, app):
+def test_INV_ARC_004__analyze_never_answers_for_a_class_named_in_the_body(client, app):
     active, other, brian = _classes(client, app)
     for class_id in (other.class_id, brian.class_id, str(uuid.uuid4())):
-        _assert_refused(client, active, ANALYZE, class_id)
+        _assert_body_class_is_not_read(client, active, ANALYZE, class_id)

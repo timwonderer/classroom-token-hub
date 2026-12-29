@@ -398,42 +398,6 @@ def _get_admin_class_context_redirect_endpoint() -> str:
     return 'admin.dashboard'
 
 
-def _get_requested_admin_class_id() -> str | None:
-    """Resolve request-scoped class_id from an explicit class selector."""
-    endpoint = request.endpoint or ''
-
-    if request.method == 'GET':
-        class_candidate = request.args.get('class_id')
-    elif request.is_json:
-        payload = request.get_json(silent=True) or {}
-        class_candidate = payload.get('class_id')
-    else:
-        class_candidate = request.form.get('class_id')
-
-    if class_candidate:
-        normalized_class_id = (class_candidate or '').strip()
-        if normalized_class_id:
-            return normalized_class_id
-
-    return None
-
-
-def _admin_request_has_join_code_conflict(canonical_context=None) -> bool:
-    """Return True when request-supplied class selector disagrees with active class context."""
-    if canonical_context is None:
-        return False
-
-    requested_class_id = _get_requested_admin_class_id()
-    if not requested_class_id:
-        return False
-
-    session_class_id = (getattr(canonical_context, "class_id", None) or '').strip()
-    if not session_class_id:
-        return True
-
-    return requested_class_id != session_class_id
-
-
 def _route_uses_admin_class_context() -> bool:
     endpoint = request.endpoint or ''
     if not endpoint.startswith('admin.'):
@@ -470,27 +434,6 @@ def _resolve_admin_class_context(canonical_context=None) -> dict | None:
         'join_code': get_display_join_code(class_row.class_id),
         'display_name': class_row.display_name or get_display_join_code(class_row.class_id),
     }
-
-
-def _handle_mismatched_admin_class_context(canonical_context):
-    current_app.logger.error(
-        "Blocked admin write with mismatched class context",
-        extra={
-            'endpoint': request.endpoint,
-            'method': request.method,
-            'route': loggable_route(),
-            'session_join_code': _get_teacher_user_join_code(canonical_context),
-            'requested_class': class_log_ref(_get_requested_admin_class_id()),
-        },
-    )
-
-    message = "Switch to the selected class before making changes."
-    # A fetch() follows a redirect and reads it as success, so it gets JSON too.
-    if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest":
-        return jsonify({'status': 'error', 'message': message}), 400
-
-    flash(message, 'error')
-    return redirect(url_for(_get_admin_class_context_redirect_endpoint()))
 
 
 def _handle_missing_admin_class_context(canonical_context):
@@ -617,11 +560,6 @@ def before_request():
         if context:
             g.admin_class_context = context
             g.admin_join_code = context['join_code']
-
-        # A selector naming another class is refused here; the intended-class assertion,
-        # a separate requirement, is checked in admin_required.
-        if _admin_request_has_join_code_conflict(canonical_context):
-            return _handle_mismatched_admin_class_context(canonical_context)
 
     if _route_requires_admin_class_context() and g.admin_class_context is None:
         response = _handle_missing_admin_class_context(canonical_context)
@@ -10192,21 +10130,9 @@ def api_economy_analyze():
     try:
         user_id = g.canonical_context.user_id
         data = request.get_json() or {}
-        # Per DOM-CORE-001 canonical context resolution: scope MUST come
-        # from the server-resolved canonical_context, not client input.
-        # Only honor an explicit class_id from the payload if it matches
-        # the canonical context (defensive; the client should not send
-        # class_id at all).
-        canonical_class_id = getattr(g.canonical_context, 'class_id', None)
-        payload_class_id = (data.get('class_id') or '').strip() or None
-        if payload_class_id and canonical_class_id and payload_class_id != canonical_class_id:
-            return jsonify({
-                'status': 'error',
-                'message': 'Class scope mismatch. Switch class from the navigation to continue.',
-            }), 403
-        class_id = canonical_class_id or payload_class_id
-        if not class_id:
-            return jsonify({'status': 'error', 'message': 'No active class scope for economy analysis.'}), 400
+        # INV-ARC-004 §V.1: only the active class answers. A class_id in the body is not read;
+        # the request states its class through the intended-class assertion (DOM-IDEN-006 §X.A).
+        class_id = g.canonical_context.class_id
 
         try:
             payroll_settings = _resolve_admin_payroll_settings_for_class_id(g.canonical_context, class_id)
@@ -10301,13 +10227,6 @@ def api_economy_validate(feature):
         data = request.get_json()
 
         value = _quantize_currency(data.get('value', '0'))
-        # INV-ARC-004 §V.1: owning a class is not enough; only the active one answers.
-        # One refusal for every other value, so this is no class-existence oracle.
-        if _admin_request_has_join_code_conflict(g.canonical_context):
-            return jsonify({
-                'status': 'error',
-                'message': 'Class scope mismatch. Switch class from the navigation to continue.',
-            }), 403
         feature = feature.lower()
         # NOTE (SPEC-ECON-003 migration): insurance validation is retired from this
         # generic endpoint. Insurance recommendations/consequences are owned by the

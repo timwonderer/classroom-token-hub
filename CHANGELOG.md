@@ -14,7 +14,10 @@ and this project follows semantic versioning principles.
   **Intended-class assertion, governing text.** `DOM-IDEN-006` v1.5 adds §X.A: a
   teacher request using a non-safe HTTP method states the class its page was
   rendered for, and is refused when that is missing, malformed or different from
-  the active class. It never establishes or changes context.
+  the active class. It never establishes or changes context. The older check on
+  a `class_id` field in a teacher request is removed: nothing read that field, so
+  it is no longer looked at, and the economy check endpoints answer for the
+  active class whatever a body names.
 
 - <!-- notes: new -->
 
