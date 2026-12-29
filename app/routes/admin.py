@@ -2638,10 +2638,10 @@ def login():
                 decrypted_secret = None
 
             if decrypted_secret:
-                try:
-                    totp_valid = pyotp.TOTP(decrypted_secret).verify(totp_code, valid_window=1)
-                except (TypeError, ValueError):
-                    totp_valid = False
+                # The same check, on the same clock, as the locked re-check below: the
+                # resolver's (SPEC-TIME-001). pyotp's own default reads the wall clock.
+                from app.services.credential_lifecycle import evaluate_totp_code
+                totp_valid = evaluate_totp_code(user, totp_code)
                 if totp_valid:
                     attempt_token = secrets.token_urlsafe(32)
                     user_id, generation = user.id, user.credential_generation

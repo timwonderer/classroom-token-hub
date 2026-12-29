@@ -122,6 +122,14 @@ and this project follows semantic versioning principles.
   retries and stored fingerprints are unchanged, and nothing uses the new paths yet.
 
 ### Fixed
+- <!-- notes: internal -->
+
+  **Teacher sign-in checks the authenticator code on one clock.** The sign-in page
+  judged a code twice, once against the server's wall clock and once against the
+  application's time authority. Both checks now use the time authority
+  (`SPEC-TIME-001`). Nothing changes for teachers; tests that set the clock can now
+  sign a teacher in through the real page.
+
 - <!-- notes: fixed -->
 
   **One class per request.** Each request now checks, acts and records

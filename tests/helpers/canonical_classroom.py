@@ -432,10 +432,9 @@ def _signed_in_browser(user: User):
 
 def _sign_in_teacher(client, username: str, user: User) -> None:
     from app.utils.encryption import decrypt_totp
-    from tests.helpers.passkey import hold_seed
-    seed = decrypt_totp(user.totp_secret_encrypted)
-    hold_seed(seed)
-    code = pyotp.TOTP(seed).now()  # the sign-in page checks against the wall clock, even when a test pins the resolver's
+    from tests.helpers.passkey import hold_seed, totp_code
+    hold_seed(decrypt_totp(user.totp_secret_encrypted))
+    code = totp_code()
     _let_throttles_lapse()
     response = _post(client, "/admin/login", data={"username": username, "totp_code": code})
     _expect(response.status_code == 302 and "/admin/login" not in response.headers["Location"],
