@@ -351,6 +351,12 @@
           <p class="mb-0">Payroll settings can still be saved.</p>
         {% endcall %}
       </div>
+      {% elif pending_cwi_is_zero %}
+      <div class="col-12 mb-3">
+        {% call cards.alert_card('warning', 'Pricing guidance will become unavailable', icon='info', heading_tag='h2', body_class='mb-3') %}
+          <p class="mb-0">A scheduled payroll rate results in a CWI of zero. CWI-based pricing guidance stays available until that rate takes effect, then becomes unavailable. You can still configure prices and issue manual payments.</p>
+        {% endcall %}
+      </div>
       {% endif %}
 
       <!-- LEFT: Settings Form -->

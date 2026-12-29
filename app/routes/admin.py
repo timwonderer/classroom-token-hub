@@ -7744,7 +7744,9 @@ def payroll():
     # template-level "%.2f"|format() calls on raw pay_rate values)
     current_setting_display = build_payroll_settings_display(current_setting)
     payroll_form = build_payroll_settings_form(form_setting)
-    cwi_is_zero = any(s is not None and s.pay_rate == 0 for s in (current_setting, form_setting))
+    cwi_is_zero = current_setting is not None and current_setting.pay_rate == 0
+    # Guidance stays available until a scheduled zero rate takes effect.
+    pending_cwi_is_zero = not cwi_is_zero and any(p.pay_rate == 0 for p in pending_settings)
     pending_setting_views = [
         {
             'display_rate_with_unit': build_payroll_settings_display(pending)['display_rate_with_unit'],
@@ -7835,6 +7837,7 @@ def payroll():
         next_change_effective=next_change_effective_utc,  # Pass UTC timestamp
         payroll_form=payroll_form,
         cwi_is_zero=cwi_is_zero,
+        pending_cwi_is_zero=pending_cwi_is_zero,
         show_setup_banner=show_setup_banner,
         can_run_payroll=can_run_payroll,
         # DOM-PROD-001 §XV.6: composed by the view model from the owning domains.

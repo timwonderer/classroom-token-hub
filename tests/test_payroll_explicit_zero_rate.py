@@ -69,6 +69,17 @@ def test_DOM_PROD_001__typed_zero_is_saved_and_warned(client, app, amount):
     assert "Payroll settings can still be saved." in page
 
 
+def test_scheduled_zero_rate_is_not_called_the_current_rate(client, app):
+    """A zero rate that has not taken effect leaves today's guidance alone."""
+    classroom = _teacher(client, app)
+    _save_rate(client, classroom, "15.00")
+    _save_rate(client, classroom, "0")
+    assert current_payroll_setting(classroom.class_id).pay_rate == Decimal("0.25")
+    page = client.get("/admin/payroll").get_data(as_text=True)
+    assert "Your current payroll rate results in a CWI of zero" not in page
+    assert "Pricing guidance will become unavailable" in page
+
+
 def test_control__positive_rate_has_no_warning(client, app):
     classroom = _teacher(client, app)
     _save_rate(client, classroom, "15.00")
