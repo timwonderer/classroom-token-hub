@@ -1,6 +1,6 @@
 """An explicit zero pay rate is lawful and shown as zero; a blank amount is not zero.
 
-DOM-PROD-001 §XVI (what is shown and what is paid cannot diverge) and the owner
+DOM-PROD-001 §XV.11 (what is shown and what is paid cannot diverge) and the owner
 ruling of 2026-12-27: nothing substitutes a positive rate for a stored zero,
 CWI guidance is absent rather than invented, and nothing else is locked.
 """
@@ -16,6 +16,7 @@ from tests.helpers import temporal
 from tests.helpers.canonical_classroom import login_student
 from tests.helpers.class_domain import (
     enable_class_feature,
+    put_payroll_setting_in_force,
     update_expected_weekly_hours,
     update_payroll_settings,
     update_rent_settings,
@@ -227,3 +228,27 @@ def test_control__readable_rent_amount_is_saved(client, app, amount):
     enable_class_feature(class_id=classroom.class_id, feature="rent")
     _save_rent(client, classroom, amount)
     assert _rent_amount(classroom.class_id) == Decimal(amount)
+
+
+def _rent_page(client):
+    response = client.get("/admin/rent-settings")
+    assert response.status_code == 200
+    return response.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("rate, warned", [("0.25", True), ("0", False)])
+def test_SPEC_ECON_003__saved_rent_is_judged_by_the_cwi_band_only(client, app, rate, warned):
+    """The rent page's warning comes from the CWI band; a zero rate has no band, so no warning."""
+    classroom = _teacher(client, app, with_payroll_settings=True)
+    enable_class_feature(class_id=classroom.class_id, feature="rent")
+    assert update_expected_weekly_hours(client, "5").status_code in (200, 302)
+    put_payroll_setting_in_force(classroom.class_id, pay_rate=Decimal(rate))
+    # $0.25 a minute for 5 hours is $75 a week. The removed rule assumed 30 hours a
+    # week whatever the class had set, so it accepted this rent: it is over the band
+    # for 5 hours and under 80% of the assumed $1800 a month.
+    _save_rent(client, classroom, "1000")
+    assert _rent_amount(classroom.class_id) == Decimal("1000.00")
+
+    page = _rent_page(client)
+    assert ("above the recommended maximum" in page) is warned
+    assert "estimated monthly payroll" not in page

@@ -16,6 +16,10 @@ and this project follows semantic versioning principles.
   turned on, and the teacher is told that pricing guidance is unavailable
   instead of being shown recommendations. Saving payroll or rent settings with
   a blank, non-numeric or negative amount is now refused, and nothing is saved.
+  A lost-time insurance claim that would pay $0.00 can no longer be approved;
+  the teacher is told to reject it with a reason instead. The warning on the
+  rent settings page now uses the same recommended range as the rest of the
+  page, based on the class's expected weekly hours.
 
 ### Added
 - <!-- notes: new -->

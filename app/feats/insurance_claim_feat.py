@@ -1672,6 +1672,17 @@ def _approve_productivity_claim(
         }
 
     total_recognized = _quantize_currency(total_recognized)
+    # An approved productivity claim has exactly one MANUAL_CREDIT (FEAT-STOR-003 §XVIII).
+    # With nothing to pay there is none to post, so the claim cannot be approved.
+    if total_recognized <= Decimal("0.00"):
+        return InsuranceClaimResolutionResult(
+            success=False,
+            error_code="NO_RECOGNIZED_PAYOUT",
+            error_message=(
+                "This approval would pay nothing, so the claim cannot be approved. "
+                "Reject it with a reason instead."
+            ),
+        )
 
     # ── Phase B — monetary effect FIRST ──────────────────────────────────────
     # One compensatory MANUAL_CREDIT through Productivity & Payroll (never direct).
@@ -1679,52 +1690,50 @@ def _approve_productivity_claim(
     # claim leaves SUBMITTED. The FEAT transaction then commits nothing about this
     # approval: no teacher_approved_hours, no recognized_payout, no payroll/ledger
     # lineage. The entire approval unit is atomic, not merely the status field.
-    payroll_event_id = None
-    if total_recognized > Decimal("0.00"):
-        # The payout was priced at the hourly rate of the payroll setting in
-        # force, so the credit carries that setting as its provenance
-        # (DOM-PROD-001 §VIII.3: a manual_credit posting another domain's
-        # calculation retains the provenance that calculation used).
-        payroll_setting = current_payroll_setting(class_id)
-        if payroll_setting is None:
-            return InsuranceClaimResolutionResult(
-                success=False,
-                error_code="PAYROLL_COMPENSATION_FAILED",
-                error_message="No payroll settings to post MANUAL_CREDIT under",
-            )
-        # Nested FEAT-PROD-003 shares this thread's correlation (atomicity guard).
-        active_correlation = get_correlation_id()
-        from app.feats.prod import _record_payroll_event_impl as record_payroll_event_command
+    # The payout was priced at the hourly rate of the payroll setting in
+    # force, so the credit carries that setting as its provenance
+    # (DOM-PROD-001 §VIII.3: a manual_credit posting another domain's
+    # calculation retains the provenance that calculation used).
+    payroll_setting = current_payroll_setting(class_id)
+    if payroll_setting is None:
+        return InsuranceClaimResolutionResult(
+            success=False,
+            error_code="PAYROLL_COMPENSATION_FAILED",
+            error_message="No payroll settings to post MANUAL_CREDIT under",
+        )
+    # Nested FEAT-PROD-003 shares this thread's correlation (atomicity guard).
+    active_correlation = get_correlation_id()
+    from app.feats.prod import _record_payroll_event_impl as record_payroll_event_command
 
-        try:
-            payroll_result = record_payroll_event_command(
-                ctx=canonical_context,
-                target_seat_id=claim.target_seat_id,
-                payroll_event_type="manual_credit",
-                correlation_id=active_correlation,
-                idempotency_key=(
-                    idempotency_key or f"FEAT-STOR-003:productivity-credit:{claim.claim_id}"
+    try:
+        payroll_result = record_payroll_event_command(
+            ctx=canonical_context,
+            target_seat_id=claim.target_seat_id,
+            payroll_event_type="manual_credit",
+            correlation_id=active_correlation,
+            idempotency_key=(
+                idempotency_key or f"FEAT-STOR-003:productivity-credit:{claim.claim_id}"
+            ),
+            policy_uuid=payroll_setting.policy_uuid,
+            mechanism="SYSTEM",
+            amount=total_recognized,
+            summary_json={
+                "description": (
+                    f"Insurance payout: {policy_terms.title or 'insurance policy'} (lost time, "
+                    + ", ".join(r.claim_date.strftime("%b %d").replace(" 0", " ") for r in rows)
+                    + ")"
                 ),
-                policy_uuid=payroll_setting.policy_uuid,
-                mechanism="SYSTEM",
-                amount=total_recognized,
-                summary_json={
-                    "description": (
-                        f"Insurance payout: {policy_terms.title or 'insurance policy'} (lost time, "
-                        + ", ".join(r.claim_date.strftime("%b %d").replace(" 0", " ") for r in rows)
-                        + ")"
-                    ),
-                    "insurance_claim_id": claim.claim_id,
-                    "entitlement_id": entitlement_id,
-                },
-            )
-        except Exception as e:  # payroll/ledger coordination failure
-            return InsuranceClaimResolutionResult(
-                success=False,
-                error_code="PAYROLL_COMPENSATION_FAILED",
-                error_message=f"MANUAL_CREDIT posting failed: {e}",
-            )
-        payroll_event_id = payroll_result.payroll_event.id
+                "insurance_claim_id": claim.claim_id,
+                "entitlement_id": entitlement_id,
+            },
+        )
+    except Exception as e:  # payroll/ledger coordination failure
+        return InsuranceClaimResolutionResult(
+            success=False,
+            error_code="PAYROLL_COMPENSATION_FAILED",
+            error_message=f"MANUAL_CREDIT posting failed: {e}",
+        )
+    payroll_event_id = payroll_result.payroll_event.id
 
     # ── Phase C — persist adjudication + terminal APPROVED transition ─────────
     # Reached only after the money is posted. The service re-validates the

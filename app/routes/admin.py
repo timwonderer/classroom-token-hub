@@ -83,7 +83,7 @@ from app.forms import (
 # Import utility functions
 from app.utils.helpers import safe_redirect_target, generate_anonymous_code, loggable_route, loggable_token, render_template_with_fallback as render_template
 from app.utils.join_code import generate_join_code, get_display_join_code
-from app.utils.economy_balance import EconomyBalanceChecker
+from app.utils.economy_balance import EconomyBalanceChecker, WarningLevel
 from app.services.payroll.builders import (
     build_correction_paid_label,
     build_payroll_effective_date_text,
@@ -5452,35 +5452,7 @@ def rent_settings():
     from app.services.obligation_view_model import build_rent_waiver_history_rows
     waiver_history = build_rent_waiver_history_rows(class_id, waiver_history_raw)
 
-    # Calculate payroll warning
     payroll_warning = None
-    if settings and settings.rent_amount > Decimal('0') and payroll_settings:
-        # Calculate rent per month based on frequency
-        rent_per_month = settings.rent_amount
-        thirty_days = Decimal('30')
-        four_weeks = Decimal('4')
-        if settings.frequency_type == 'daily':
-            rent_per_month = settings.rent_amount * thirty_days
-        elif settings.frequency_type == 'weekly':
-            rent_per_month = settings.rent_amount * four_weeks
-        elif settings.frequency_type == 'custom':
-            if settings.custom_frequency_unit == 'days':
-                rent_per_month = settings.rent_amount * (
-                    thirty_days / Decimal(str(settings.custom_frequency_value))
-                )
-            elif settings.custom_frequency_unit == 'weeks':
-                rent_per_month = settings.rent_amount * (
-                    thirty_days / (Decimal(str(settings.custom_frequency_value)) * Decimal('7'))
-                )
-            elif settings.custom_frequency_unit == 'months':
-                rent_per_month = settings.rent_amount / Decimal(str(settings.custom_frequency_value))
-
-        # Using simple mode settings if available
-        pay_per_minute = Decimal(str(payroll_settings.pay_rate))
-        estimated_monthly_payroll = pay_per_minute * 60 * 6 * 20  # 6 hours/day * 20 days
-
-        if estimated_monthly_payroll > 0 and rent_per_month > estimated_monthly_payroll * Decimal('0.8'):  # If rent is more than 80% of payroll
-            payroll_warning = f"Rent (${rent_per_month:.2f}/month) exceeds recommended 80% of estimated monthly payroll (${estimated_monthly_payroll:.2f}). Students may struggle to afford rent."
 
     # The products this rent policy hands out when a student pays. Read from
     # the policy's own benefit list — the product carries no rent flag, so this
@@ -5623,6 +5595,14 @@ def rent_settings():
                     custom_frequency_unit=band_frequency_unit,
                 ),
             }
+            # The saved rent is judged by the same check that validates the form,
+            # not by a second calculation here (SPEC-ECON-003 §4).
+            if settings and settings.rent_amount > 0 and rent_cwi > 0 and not settings.bypass_cwi_warnings:
+                payroll_warning = next(
+                    (w.message for w in rent_checker.check_rent_balance(settings, rent_cwi)
+                     if w.level != WarningLevel.INFO),
+                    None,
+                )
         except (TypeError, ValueError, AttributeError):
             canonical_rent_band = None
 
