@@ -1902,6 +1902,8 @@ def insurance_marketplace():
                 claims_open_on=claims_open_on,
                 # The day the next premium period starts.
                 renews_on=renews_on,
+                # Claims wait while a begun period is unrecorded.
+                claim_pending=_claim_is_pending(class_id, grant, now=now_utc),
                 # Derived from the Obligations read (DOM-STORE-001 §VIII.E.1).
                 premiums_current=insurance_coverage.are_premiums_current(
                     class_id, grant.entitlement_id
@@ -1938,6 +1940,14 @@ def insurance_marketplace():
         grouped_policies=grouped_policies,
         ungrouped_policies=ungrouped_policies,
         owned_coverage=owned_coverage,
+        ended_claimable=[
+            SimpleNamespace(
+                entitlement_id=grant.entitlement_id,
+                policy_uuid=version.policy_uuid,
+                title=version.title or "Insurance policy",
+            )
+            for grant, version in _ended_claimable_grants(seat_id, class_id)
+        ],
         insurance_for_sale=insurance_for_sale,
         marketing_badges=MARKETING_BADGES,
         my_claims=build_insurance_claim_rows(
@@ -2251,6 +2261,34 @@ def _active_insurance_entitlement_id(seat_id, class_id, policy_uuid):
     return None
 
 
+def _claim_is_pending(class_id, grant, *, now) -> bool:
+    """A begun coverage period is not recorded yet, so no claim can be filed (FEAT-STOR-003)."""
+    return insurance_coverage.is_reconciliation_pending(
+        class_id, insurance_coverage.continuation_chain(class_id, grant), reference_time_utc=now
+    )
+
+
+def _ended_claimable_grants(seat_id, class_id):
+    """Ended coverage a claim may still name: one with a missed billing period."""
+    from app.models import EntitlementEvent
+
+    ended = []
+    for grant in EntitlementEvent.query.filter_by(
+        class_id=class_id, target_seat_id=seat_id,
+        entitlement_type="INSURANCE", event_type="GRANTED",
+    ).order_by(EntitlementEvent.timestamp.asc()):
+        if get_entitlement_status(grant.entitlement_id, class_id) not in ("EXPIRED", "REVOKED"):
+            continue
+        version = insurance_defs.get_insurance_definition(
+            (grant.payload or {}).get("policy_uuid"), class_id=class_id
+        )
+        if version is not None and insurance_coverage.get_claim_allocation(
+            class_id, insurance_coverage.continuation_chain(class_id, grant), version
+        ).ranges:
+            ended.append((grant, version))
+    return ended
+
+
 def _eligible_claim_transactions(seat_id, class_id, entitlement_id, limit=25):
     """Recent money-out transactions a TRANSACTION policy might cover (FEAT validates).
 
@@ -2303,8 +2341,17 @@ def file_claim(policy_uuid):
         if getattr(context, "identity_profile", None) else ""
     )
 
-    # Fail closed unless the student CURRENTLY holds this exact coverage.
-    entitlement_id = _active_insurance_entitlement_id(seat_id, class_id, policy_uuid)
+    # Fail closed unless the student CURRENTLY holds this exact coverage, or
+    # names ended coverage of theirs that a claim may still draw on.
+    ended_entitlement_id = request.args.get("entitlement")
+    if ended_entitlement_id:
+        entitlement_id = next((
+            grant.entitlement_id
+            for grant, version in _ended_claimable_grants(seat_id, class_id)
+            if grant.entitlement_id == ended_entitlement_id and version.policy_uuid == policy_uuid
+        ), None)
+    else:
+        entitlement_id = _active_insurance_entitlement_id(seat_id, class_id, policy_uuid)
     if entitlement_id is None:
         flash("You don't hold active coverage for that policy.", "error")
         return redirect(url_for('student.student_insurance'))
@@ -2406,8 +2453,21 @@ def file_claim(policy_uuid):
         context,
         _list_insurance_claims(class_id=class_id, target_seat_id=seat_id, entitlement_id=entitlement_id),
     )
+    grant = insurance_coverage.get_insurance_grant(class_id, entitlement_id)
+    claim_pending = _claim_is_pending(
+        class_id, grant,
+        now=canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION, canonical_execution_context=context, primitive="current_time",
+        ).canonical_now_utc,
+    )
+    from app.feats.insurance_claim_feat import RECONCILIATION_PENDING_MESSAGE
+
     return render_template(
         'student_file_claim.html',
+        pending_message=RECONCILIATION_PENDING_MESSAGE if claim_pending else None,
+        claim_action=url_for(
+            'student.file_claim', policy_uuid=policy_uuid, entitlement=ended_entitlement_id or None,
+        ),
         student=student_name,
         policy=policy_view,
         form=form,
@@ -2523,8 +2583,13 @@ def view_policy(policy_uuid):
             if normalize_insurance_type(policy.insurance_type) == "PRODUCTIVITY" else "claims"
         ),
     )
+    from app.services.store.builders import build_waived_periods
+
     return render_template(
         'student_view_policy.html',
+        waived_periods=(
+            build_waived_periods(context, entitlement.entitlement_id) if entitlement is not None else []
+        ),
         student=student_name,
         enrollment=enrollment,
         claims=build_insurance_claim_rows(

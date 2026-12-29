@@ -175,6 +175,12 @@
               {% endif %}
             </dd>
           </dl>
+          {% if interruption_facts %}
+          <h3 class="h6 mt-3">Filing was interrupted</h3>
+          <ul class="mb-0">
+            {% for fact in interruption_facts %}<li>{{ fact }}</li>{% endfor %}
+          </ul>
+          {% endif %}
           {% else %}
           <p class="text-muted mb-0">The purchase this claim refers to could not be found in this class.</p>
           {% endif %}
@@ -282,6 +288,10 @@
           {% if reimbursement_percentage is not none %}
           <dt>Pays back</dt>
           <dd>{{ '%g'|format(reimbursement_percentage|float) }}% of the loss</dd>
+          {% endif %}
+          {% if waived_periods %}
+          <dt>Skipped premiums</dt>
+          {% for period in waived_periods %}<dd>{{ period }}: Nothing owed (waived)</dd>{% endfor %}
           {% endif %}
           {% if contract.claim_window_days is not none %}
           <dt>Filing window</dt>

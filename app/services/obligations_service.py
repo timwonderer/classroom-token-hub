@@ -1070,6 +1070,25 @@ def list_unassessed_cycles(class_id: str, internal_refs) -> list[BillCycle]:
     )
 
 
+def list_waived_cycles(class_id: str, internal_ref: str) -> list[BillCycle]:
+    """The lineage's cycles whose liability was waived, oldest first."""
+    waived = db.session.query(ObligationAssessment.correlation_id).filter(
+        ObligationAssessment.class_id == class_id,
+        ObligationAssessment.internal_ref == internal_ref,
+        ObligationAssessment.event_type == "WAIVED",
+    )
+    billed = db.session.query(ObligationAssessment.bill_cycle_id).filter(
+        ObligationAssessment.class_id == class_id,
+        ObligationAssessment.event_type == "ASSESSMENT",
+        ObligationAssessment.correlation_id.in_(waived),
+    )
+    return (
+        BillCycle.query.filter(BillCycle.class_id == class_id, BillCycle.id.in_(billed))
+        .order_by(BillCycle.cycle_boundary_at)
+        .all()
+    )
+
+
 def list_cycles_with_first_assessment(
     class_id: str,
     internal_refs,

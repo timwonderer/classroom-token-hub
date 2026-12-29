@@ -62,7 +62,7 @@
 
 {% block content %}
 {% set rank_label = {1: 'Basic', 2: 'Mid', 3: 'Premium'} %}
-{% set start_tab = 'coverage' if owned_coverage or not insurance_for_sale else 'buy' %}
+{% set start_tab = 'coverage' if owned_coverage or ended_claimable or not insurance_for_sale else 'buy' %}
 
 {% macro per(policy) -%}
 {{ {'MONTHLY': 'month', 'WEEKLY': 'week'}.get((policy.charge_frequency or '')|upper, 'period') }}
@@ -254,6 +254,9 @@
             {% endcall %}
             {% endif %}
 
+            {% if cov.claim_pending %}
+            <p class="alert alert-info mt-3 mb-0" role="status">Insurance renewal reconciliation is pending for this coverage. Your claim can be filed once renewal has been processed. Nothing has been rejected or decided.</p>
+            {% endif %}
             {% if not cov.premiums_current %}
             {% call cards.alert_card('danger', 'Coverage is paused', icon='warning', body_class='mt-3') %}
             <p class="mb-0">A premium is unpaid, so claims are refused until you pay it. Losses while coverage is paused stay uncovered after you pay.</p>
@@ -291,6 +294,19 @@
       {% endif %}
     </div>
     {% endfor %}
+    {% if ended_claimable %}
+    <section class="card mt-3" aria-labelledby="ended-claimable-heading">
+      <div class="card-body">
+        <h2 class="h6" id="ended-claimable-heading">Ended coverage you can still claim on</h2>
+        <p class="small">Billing was missed during this coverage, so you can still file for a loss that happened while you were covered.</p>
+        <ul class="mb-0">
+          {% for ended in ended_claimable %}
+          <li><a href="{{ url_for('student.file_claim', policy_uuid=ended.policy_uuid, entitlement=ended.entitlement_id) }}">File a claim on {{ ended.title }} (ended)</a></li>
+          {% endfor %}
+        </ul>
+      </div>
+    </section>
+    {% endif %}
   </div>
 
   {# ---- Buy coverage ------------------------------------------------------ #}

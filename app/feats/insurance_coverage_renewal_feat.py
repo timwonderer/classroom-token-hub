@@ -803,6 +803,28 @@ def list_missed_premiums(class_id: str) -> list[MissedOffering]:
     return blocks
 
 
+def list_blocked_renewals(class_id: str) -> list[tuple[str | None, int]]:
+    """``(plan title, students)`` whose renewal an unresolved version history stops. Read-only."""
+    ended = {
+        row.entitlement_id for row in EntitlementEvent.query.filter(
+            EntitlementEvent.class_id == class_id,
+            EntitlementEvent.entitlement_type == "INSURANCE",
+            EntitlementEvent.event_type.in_(["EXPIRED", "REVOKED"]),
+        )
+    }
+    blocked: dict[str | None, set[int]] = {}
+    for entitlement_id, grant in _insurance_grants(class_id).items():
+        latest = obligations_service.get_latest_bill_cycle(premium_lineage_ref(entitlement_id))
+        if (
+            entitlement_id in ended or latest is None or latest.next_assessment_at is None
+            or not _unresolved_version_uuids(class_id, latest)
+        ):
+            continue
+        version = insurance_defs.get_insurance_definition(latest.policy_uuid, class_id=class_id)
+        blocked.setdefault(version.title, set()).add(grant.target_seat_id)
+    return sorted(((title, len(seats)) for title, seats in blocked.items()), key=str)
+
+
 @dataclass
 class MissedPremiumDecisionResult:
     success: bool = False

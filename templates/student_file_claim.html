@@ -84,10 +84,12 @@
   <div class="card shadow-sm mb-4">
     <div class="card-body">
       <h2 class="h6 mb-3">New claim</h2>
-      {% if not claimable %}
+      {% if pending_message %}
+      <p class="alert alert-info mb-0" role="status">{{ pending_message }}</p>
+      {% elif not claimable %}
       <p class="text-muted mb-0">Claims for this policy type aren't available from this form yet.</p>
       {% else %}
-      <form method="POST" action="{{ url_for('student.file_claim', policy_uuid=policy.policy_uuid) }}">
+      <form method="POST" action="{{ claim_action }}">
         {{ form.hidden_tag() }}
         <input type="hidden" name="claim_nonce" value="{{ claim_nonce }}">
 

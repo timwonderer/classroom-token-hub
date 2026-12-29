@@ -9,6 +9,16 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Added
+- <!-- notes: new -->
+
+  **Decide on insurance premiums that were not billed.** When a premium was not
+  billed before its coverage period ended, the teacher dashboard lists each
+  affected plan with its periods, prices and student count, and the teacher
+  chooses to retry billing or to skip those periods. Skipped periods read as
+  "Nothing owed (waived)". Students can file claims for losses during such
+  periods, including on coverage that has since ended, and see when renewal
+  processing is still pending.
+
 - <!-- notes: internal -->
 
   **Governing documents for missed insurance billing periods.** `DOM-STORE-001` v5.14

@@ -2538,6 +2538,7 @@ def dashboard():
 
     return render_template(
         'admin_dashboard.html',
+        **_missed_premium_notice(ctx, class_options),
         **build_payroll_schedule_time_displays(
             ctx, next_payroll_date=next_payroll_date, payroll_updated_at=payroll_updated_at,
         ),
@@ -6219,6 +6220,75 @@ def delete_insurance_policy(policy_uuid):
     return redirect(url_for('admin.insurance_management'))
 
 
+_MISSED_PREMIUM_REFUSALS = {
+    "NOT_AUTHORIZED": "You can only decide premiums for the class you are working in. Nothing was changed.",
+    "OFFERING_NOT_FOUND": "That insurance plan is not in this class. Nothing was changed.",
+    "RECONCILIATION_PENDING": (
+        "Renewal processing has not finished recording every missed period, so this list is not "
+        "complete. Nothing was changed. Try again after renewal has been processed."
+    ),
+    "STALE_DECISION": (
+        "The missed periods changed since this page was loaded. Nothing was changed. "
+        "Review the list and decide again."
+    ),
+}
+
+
+def _missed_premium_notice(ctx, class_options) -> dict:
+    """What the dashboard shows about unbilled insurance periods. Read-only."""
+    from app.feats.insurance_coverage_renewal_feat import (
+        RETRY, SKIP, list_blocked_renewals, list_missed_premiums,
+    )
+    from app.services.store.builders import build_missed_offering_views
+
+    blocks = list_missed_premiums(ctx.class_id)
+    versions = {}
+    if blocks:
+        versions = {
+            row.policy_uuid: row
+            for row in insurance_defs.list_insurance_definitions(class_id=ctx.class_id)
+        }
+    return {
+        "missed_offerings": build_missed_offering_views(ctx, blocks, versions=versions),
+        "blocked_renewals": list_blocked_renewals(ctx.class_id),
+        "classes_with_missed_premiums": [
+            option.get("display_name") or "Another class"
+            for option in class_options
+            if option["class_id"] != ctx.class_id and list_missed_premiums(option["class_id"])
+        ],
+        "retry_choice": RETRY,
+        "skip_choice": SKIP,
+    }
+
+
+@admin_bp.route('/insurance/missed-premiums', methods=['POST'])
+@admin_required
+def decide_missed_insurance_premiums():
+    """Retry or Skip one offering's missed periods (FEAT-STOR-007 §V.C)."""
+    from app.feats.insurance_coverage_renewal_feat import RETRY, SKIP, decide_missed_premiums
+
+    choice = request.form.get("choice")
+    if choice not in (RETRY, SKIP):
+        abort(400)
+    result = decide_missed_premiums(
+        class_id=g.canonical_context.class_id,
+        offering_id=request.form.get("offering_id") or "",
+        choice=choice,
+        shown_cycle_ids=request.form.getlist("cycle_id", type=int),
+        canonical_context=g.canonical_context,
+        correlation_id=f"corr_insmissed_{uuid.uuid4().hex}",
+    )
+    if not result.success:
+        flash(_MISSED_PREMIUM_REFUSALS[result.error_code], "danger")
+    elif not result.decided_cycle_ids:
+        flash("This decision was already recorded. Nothing more was changed.", "info")
+    elif choice == SKIP:
+        flash("Skipped. Nothing is owed for those periods.", "success")
+    else:
+        flash("Billed. Each premium was charged if the student could cover it; the rest stay owed.", "success")
+    return redirect(url_for("admin.dashboard"))
+
+
 @admin_bp.route('/insurance/claim/<claim_id>', methods=['GET', 'POST'])
 @admin_required
 def process_claim(claim_id):
@@ -6392,8 +6462,24 @@ def process_claim(claim_id):
         ),
         period_resets_on=period_resets_on,
     )
+    from app.services.insurance_coverage_service import continuation_chain, get_insurance_grant
+    from app.services.store.builders import build_filing_interruption_facts, build_waived_periods
+
+    interruption_facts = []
+    if filing_window_exceeded and source_transaction is not None:
+        grant = get_insurance_grant(claim.class_id, claim.entitlement_id)
+        interruption_facts = build_filing_interruption_facts(
+            g.canonical_context,
+            grant=grant,
+            chain=continuation_chain(claim.class_id, grant),
+            event_at=source_transaction.timestamp,
+            filed_at=claim.submitted_at,
+            window_days=contract.claim_window_days,
+        )
     return render_template(
         'admin_process_claim.html',
+        interruption_facts=interruption_facts,
+        waived_periods=build_waived_periods(g.canonical_context, claim.entitlement_id),
         current_page='insurance',
         claim=claim_view,
         claim_dates=claim_dates,

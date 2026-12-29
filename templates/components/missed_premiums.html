@@ -1,0 +1,46 @@
+{% for offering in missed_offerings %}
+<section class="card border-warning mb-4" aria-labelledby="missed-heading-{{ loop.index }}">
+  <div class="card-body">
+    <h2 class="h5" id="missed-heading-{{ loop.index }}">Missed insurance billing: {{ offering.title }}</h2>
+    <p>Billing did not run for these periods, so no premium was charged. Coverage has continued. Decide once for this plan.</p>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <caption class="visually-hidden">Periods not billed for {{ offering.title }}</caption>
+        <thead>
+          <tr><th scope="col">Period starts</th><th scope="col">Period ends</th><th scope="col">Plan version</th><th scope="col" class="text-end">Students</th><th scope="col" class="text-end">Premium each</th></tr>
+        </thead>
+        <tbody>
+          {% for period in offering.periods %}
+          <tr>
+            <td>{{ period.start }}</td>
+            <td>{{ period.end }}</td>
+            <td>{{ period.version }} (saved {{ period.version_saved }})</td>
+            <td class="text-end">{{ period.students }}</td>
+            <td class="text-end">${{ "%.2f"|format(period.premium) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="fw-semibold">Not billed: ${{ "%.2f"|format(offering.total) }} across {{ offering.student_count }} student(s).</p>
+    <ul class="small">
+      <li><strong>Retry</strong> bills these premiums now at the price shown and tries to collect them.</li>
+      <li><strong>Skip</strong> records that nothing is owed for these periods. It cannot be undone.</li>
+    </ul>
+    <form method="POST" action="{{ url_for('admin.decide_missed_insurance_premiums') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="class_id" value="{{ g.canonical_context.class_id }}">
+      <input type="hidden" name="offering_id" value="{{ offering.offering_id }}">
+      {% for cycle_id in offering.cycle_ids %}<input type="hidden" name="cycle_id" value="{{ cycle_id }}">{% endfor %}
+      <button type="submit" name="choice" value="{{ retry_choice }}" class="btn btn-primary">Retry billing</button>
+      <button type="submit" name="choice" value="{{ skip_choice }}" class="btn btn-outline-secondary">Skip these periods</button>
+    </form>
+  </div>
+</section>
+{% endfor %}
+{% for title, count in blocked_renewals %}
+<div class="alert alert-warning" role="alert">Insurance renewal for {{ count }} student(s) on {{ title or 'Insurance policy' }} has stopped because the policy's history has a data error. Nothing has been billed, ended or changed. It has been recorded for the platform operator.</div>
+{% endfor %}
+{% if classes_with_missed_premiums %}
+<div class="alert alert-info" role="status">Missed insurance billing is also waiting for your decision in: {{ classes_with_missed_premiums|join(', ') }}. Switch class to review it.</div>
+{% endif %}
