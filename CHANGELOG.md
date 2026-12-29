@@ -8,6 +8,9 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Changed
+- Documentation: authority to execute and attribution of an operation are now stated as separate things. Scheduled and follow-on system work holds no teacher authority, and each domain names which seat its records carry (DOM-IDEN-006 §XII.A, DOM-OBL-001, DOM-STORE-001, DOM-PROD-001, DOM-IDEN-003). No behavior change.
+
 ### Added
 - <!-- notes: new -->
 

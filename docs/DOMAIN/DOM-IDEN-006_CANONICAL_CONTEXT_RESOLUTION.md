@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-IDEN-006 | 1.4 | 2026-11-23 | 1.3 | Constitutional |
+| DOM-IDEN-006 | 1.6 | 2026-12-28 | 1.4 | Constitutional |
 
 ## I. Purpose
 This document defines the **Canonical Context Resolution** within Classroom Token Hub. It governs how the system determines the active class context for a given user, ensuring that all actions are performed within the correct classroom boundaries. It also defines how missing or malformed context is handled.
@@ -148,6 +148,19 @@ The following patterns are prohibited in authenticated runtime code:
 - alternate constructors for `canonicalContext`;
 - compatibility bridges that reconstruct context from non-canonical state.
 
+## XII.A System Execution and Attribution
+
+Authority to execute and attribution of an operation are distinct.
+
+- **Authority to execute** comes from an established canonical context at the authenticated request boundary (§VII, §IX), or from system execution lawfully started by its owning domain: a scheduled job, or a consequence of another lawful command.
+- **Attribution** is which Seat a record names as actor or counterparty. Naming a Seat in an attribution field does not confer or imply that Seat's authority.
+
+System execution holds no principal and no teacher authority. It MUST NOT construct or present a teacher's, or any other principal's, `canonicalContext` or principal context in order to pass an authority check.
+
+Class-scoped system execution MUST carry its `class_id` explicitly, without a principal. Missing required scope fails closed, and every execution re-evaluates current domain authority (`INV-ARC-001` §V, *Principal and system execution scopes*).
+
+A domain whose class-scoped operations run under system execution, or post to a counterparty, MUST designate in its own DOM document the legitimate actor or counterparty for each such operation, and which Seat, if any, the record names. Absent a designation, the operation is not lawful system execution.
+
 ## XIII. Relationship to Identity Lifecycle
 
 This document governs runtime context resolution only.
@@ -167,3 +180,5 @@ Revisions to this document must:
 5. Preserve the rule that `canonicalContext` is resolved exactly once at the authenticated request boundary and consumed downstream without re-resolution.
 
 **2026-11-23 amendment:** Records the owner-approved credential lifecycle scope, activation, reconciliation and retention boundaries. Class isolation and foundational lifecycle requirements remain unchanged.
+
+**1.6 (2026-12-28).** Adds §XII.A, System Execution and Attribution (owner ruling 2026-12-28). Canonical context resolution for requests is unchanged.

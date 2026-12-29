@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-IDEN-003 | 2.18 | 2026-12-22 | 2.17 | Constitutional |
+| DOM-IDEN-003 | 2.19 | 2026-12-28 | 2.18 | Constitutional |
 
 ---
 
@@ -514,6 +514,9 @@ activity. Account destruction composes the same domain command as manual deletio
 and removes every owned class, seat, support artifact, and orphaned student User.
 A failed account transaction rolls back; a later sweep can retry.
 
+Scheduled destruction is system execution (`DOM-IDEN-006` §XII.A). The teacher
+principal is its target; it names no Seat as actor.
+
 
 ## X. Credential Summary
 
@@ -560,6 +563,8 @@ removes this state. SPEC-CLASS-001 is incorporated for artifact and execution bi
 
 
 ## XII. Amendment
+
+**2.19 (2026-12-28).** §IX.A records that scheduled destruction is system execution naming no actor Seat (owner ruling 2026-12-28, `DOM-IDEN-006` §XII.A).
 
 
 **2026-12-22 amendment (owner-approved local WebAuthn cutover):** Use CTH-owned WebAuthn operations and atomic retirement with existing TOTP, SATAR and enrollment requirements.

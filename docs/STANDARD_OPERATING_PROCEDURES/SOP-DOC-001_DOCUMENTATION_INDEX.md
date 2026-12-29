@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.97 | 2026-12-27 | 3.96 | Normative |
+| SOP-DOC-001 | 3.99 | 2026-12-28 | 3.97 | Normative |
 
 ---
 
@@ -293,6 +293,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.99 (2026-12-28):**
+- Register DOM-IDEN-006 v1.6, DOM-OBL-001 v3.7, DOM-STORE-001 v5.14, DOM-PROD-001 v1.20 and DOM-IDEN-003 v2.19: authority to execute is distinct from attribution, and each domain designates the actor or counterparty of its system operations. Owner ruling 2026-12-28.
 
 **Version 3.97 (2026-12-27):**
 - Register SOP-DB-005 v1.3 and SOP-DEP-002 v1.33: backups are written to the encrypted drive only; the scheduled point is the main backup and a pre-release point is kept only until the next one. Owner ruling 2026-12-26.
