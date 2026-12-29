@@ -7,10 +7,12 @@ whether the seat is then unclaimed or claimed by someone else.
 
 import importlib
 from concurrent.futures import ThreadPoolExecutor
+from time import monotonic, sleep
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import text
 
 from app.extensions import db
 from app.feats.base import FEATContext
@@ -22,6 +24,7 @@ from app.feats.insurance_claim_feat import submit_insurance_claim
 from app.feats.insurance_premium_payment_feat import execute_insurance_premium_payment
 from app.feats.purchase_insurance_feat import execute_purchase_insurance
 from app.feats.rent_payment_feat import execute_rent_bill_payment
+from app.feats.transfer_feat import execute_account_transfer
 from app.models import AttendanceSession, EntitlementEvent, IssueCategory, PendingAction, Seat, Transaction
 from app.services.context_resolver import CanonicalContext, ContextNotEstablished
 from app.services.ledger_balance_query_service import get_available_balances
@@ -159,6 +162,62 @@ def test_DOM_IDEN_002__command_committed_before_unclaim_stands(client, app, comm
     assert after != before
     _on_other_connection(app, lambda: _unclaim(ids))
     assert _state(ids) == after
+
+
+def _wait_for_lock_waiters(watch, count):
+    deadline = monotonic() + 15
+    waiting = "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
+    while watch.execute(text(waiting)).scalar() < count:
+        assert monotonic() < deadline, f"fewer than {count} sessions are waiting on a lock"
+        sleep(0.05)
+
+
+def test_DOM_IDEN_002__transfer_that_waited_behind_unclaim_refuses(client, app):
+    """The check must follow the lock wait: the transfer starts while the seat is still
+    claimed, queues for the Seat row behind Unclaim, and gets it after Unclaim commits."""
+    ids = _setup(client, app)
+    before = _state(ids)
+    user_id = db.session.get(Seat, ids["seat"]).user_id
+    db.session.remove()
+    outcome = {}
+
+    def on_its_own_connection(work):
+        def run():
+            with app.app_context():
+                try:
+                    work()
+                    db.session.commit()
+                except Exception as error:  # reported to the test, which asserts on it
+                    db.session.rollback()
+                    outcome[work.__name__] = error
+                finally:
+                    db.session.remove()
+        return run
+
+    def unclaim():
+        _unclaim(ids)
+
+    def transfer():
+        with FEATContext("FEAT-LED-000", idempotency_key=f"wait:{uuid4().hex}"):
+            execute_account_transfer(
+                seat_id=ids["seat"], class_id=ids["class_id"], user_id=user_id,
+                amount=Decimal("40.00"), from_account="checking", to_account="savings")
+
+    autocommit = db.engine.connect().execution_options(isolation_level="AUTOCOMMIT")
+    with db.engine.connect() as holder, autocommit as watch, ThreadPoolExecutor(2) as pool:
+        holder.execute(text("SELECT id FROM seats WHERE id = :id FOR UPDATE"), {"id": ids["seat"]})
+        first = pool.submit(on_its_own_connection(unclaim))
+        _wait_for_lock_waiters(watch, 1)
+        second = pool.submit(on_its_own_connection(transfer))
+        _wait_for_lock_waiters(watch, 2)
+        holder.rollback()
+        first.result(timeout=20)
+        second.result(timeout=20)
+
+    assert "unclaim" not in outcome, outcome
+    assert isinstance(outcome.get("transfer"), ContextNotEstablished), outcome
+    assert db.session.get(Seat, ids["seat"]).claimed_at is None
+    assert _state(ids) == before
 
 
 def _issue(context):

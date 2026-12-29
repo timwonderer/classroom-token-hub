@@ -1847,6 +1847,11 @@ def _resolve_insurance_claim_impl(
                 error_message=f"Insurance claim {claim_id} not found",
             )
 
+        # The claimant's Seat first, as submission takes it: Seat, then GRANTED. A payout
+        # locks that Seat anyway, so taking it later would invert the order and deadlock.
+        db.session.query(Seat).filter(
+            Seat.id == claim.target_seat_id, Seat.class_id == claim.class_id
+        ).with_for_update().first()
         # Lock the GRANTED row submission locks, before status or capacity is read,
         # so concurrent decisions on this entitlement run one at a time.
         db.session.query(EntitlementEvent).filter(
