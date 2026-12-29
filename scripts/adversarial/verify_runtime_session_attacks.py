@@ -12,7 +12,7 @@ from pathlib import Path
 from app import create_app
 from app.extensions import db
 from app.models import ClassEconomy, Seat, User
-from app.services.context_resolver import ContextResolutionError, resolve_canonical_context
+from app.services.context_resolver import ContextResolutionError, establish_request_context, resolve_canonical_context
 from app.utils.canonical_temporal_resolver import utc_now
 from tests.helpers.canonical_session import set_canonical_context
 
@@ -31,6 +31,7 @@ def context_attack(app, user, seat_id, class_id):
         with db.session.no_autoflush, app.test_request_context("/student/dashboard"):
             from flask import session
             session["user_id"] = user.id
+            establish_request_context()  # stands in for the request boundary
             try:
                 resolve_canonical_context()
             except ContextResolutionError:
@@ -68,6 +69,7 @@ def run_attacks(app, topology):
     with app.test_request_context("/student/dashboard"):
         from flask import session
         session["user_id"] = user.id
+        establish_request_context()
         ctx = resolve_canonical_context()
         if (ctx.seat_id, ctx.class_id) != (alice.id, a1.class_id):
             raise ValueError("Lawful context control failed")

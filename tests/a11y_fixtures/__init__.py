@@ -30,7 +30,7 @@ import importlib
 from dataclasses import dataclass, field
 from typing import Callable
 
-from flask import render_template, template_rendered
+from flask import before_render_template, render_template, template_rendered
 from sqlalchemy import event
 
 FIXTURE_MODULES = (
@@ -134,7 +134,7 @@ def render_state(flask_app, state: RenderState, *, status: int = 200) -> Rendere
 
 def _render(flask_app, state, status, rendered, statements) -> RenderedFixture:
     with flask_app.test_request_context(state.path + (f"?{state.query}" if state.query else "")):
-        if state.actor:
+        def attach_context(sender, template, context, **extra):
             from flask import g
 
             from app.services.context_resolver import CanonicalContext
@@ -143,6 +143,11 @@ def _render(flask_app, state, status, rendered, statements) -> RenderedFixture:
             g.canonical_context = CanonicalContext(
                 user_id="a11y-fixture-user", class_id=CLASS_ID, seat_id=1, actor_role=state.actor,
             )
+
+        # Attached after the template hooks have run: they hand an attached
+        # context to database reads, and a fixture supplies those view models itself.
+        if state.actor:
+            before_render_template.connect(attach_context, flask_app)
         try:
             html = render_template(state.template, **state.context())
         except Exception as exc:
@@ -150,6 +155,8 @@ def _render(flask_app, state, status, rendered, statements) -> RenderedFixture:
                 f"template: templates/{state.template}\nstate: {state.state}\n"
                 f"reason: fixture cannot render: {type(exc).__name__}: {exc}"
             ) from exc
+        finally:
+            before_render_template.disconnect(attach_context, flask_app)
         response = flask_app.make_response((html, status))
         response = flask_app.process_response(response)
 
