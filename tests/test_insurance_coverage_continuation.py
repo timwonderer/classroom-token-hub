@@ -31,7 +31,7 @@ from app.services import insurance_definition_service as defs
 from app.services import obligations_service
 from app.services.insurance_coverage_service import is_insurance_usable, premium_lineage_ref
 from tests.test_insurance_coverage_renewal_feat import (  # noqa: F401  (world fixture)
-    B1, PREMIUM, PREVIEW_2, PURCHASE, US,
+    B1, PREMIUM, PREVIEW_2, PREVIEW_3, PURCHASE, US,
     _cancel, _clock, _expiry_job, local, world,
 )
 
@@ -40,7 +40,7 @@ from tests.test_insurance_coverage_renewal_feat import (  # noqa: F401  (world f
 CHANGED = local(1, 11)
 
 
-def _edit(w, **changes):
+def _edit(w, at=CHANGED, **changes):
     """Teacher edits the current policy: a new version superseding it."""
     submission = dict(
         insurance_type="TRANSACTION", premium=str(PREMIUM), charge_frequency="WEEKLY",
@@ -49,7 +49,7 @@ def _edit(w, **changes):
         bill_preview_days=3, nonpayment_mode="ACCUMULATE", title="Cover v2",
     )
     submission.update(changes)
-    with _clock(CHANGED):
+    with _clock(at):
         row = configure_insurance_definition(
             class_id=w.class_id, submission=submission, canonical_context=w.teacher_ctx,
             supersedes_policy_uuid=w.policy_uuid,
@@ -220,10 +220,21 @@ def test_reactivated_offering_continues_its_holders(world):
     w.fund(PURCHASE - timedelta(hours=1), Decimal("40.00"))
     w.buy()
     _set_state(w, w.policy_uuid, defs.HIDDEN)
+    assert w.renew(PREVIEW_2).cycles_scheduled == [2]  # hiding stops nothing
     # Putting it back on sale mints an identical successor (admin reactivate route).
-    reactivated = _edit(w, title="Cover")
-    w.renew(PREVIEW_2)
+    reactivated = _edit(w, at=local(1, 18), title="Cover")
+    w.renew(PREVIEW_3)
     assert _grants(w)[1].payload["policy_uuid"] == reactivated
+
+
+def test_hidden_successor_is_still_continued_onto(world):
+    w = world()
+    w.fund(PURCHASE - timedelta(hours=1), Decimal("40.00"))
+    w.buy()
+    successor = _edit(w, premium="15.00")
+    _set_state(w, successor, defs.HIDDEN)
+    w.renew(PREVIEW_2)
+    assert _grants(w)[1].payload["policy_uuid"] == successor
 
 
 def test_student_who_stops_renewal_first_is_not_continued(world):
