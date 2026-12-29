@@ -134,6 +134,11 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: fixed -->
 
+  **Insurance claims stay within the coverage limit.** Approving two claims at the same
+  moment can no longer pay more than the coverage limit, and a claim is decided only once.
+
+- <!-- notes: fixed -->
+
   **Decided insurance claims show the amount that was paid.** When you open an approved
   claim, the page shows the recorded payout. It stays the same after later claims or a
   pay rate change. Rejected claims show no payout. Claims awaiting your decision still
