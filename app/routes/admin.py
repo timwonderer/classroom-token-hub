@@ -6982,7 +6982,7 @@ def economic_engine():
         fine_count=len(fines),
         banking_settings=economic_engine,
         banking_summary=summarize_banking(economic_engine),
-        cwi_is_zero=bool(payroll_settings) and payroll_settings.pay_rate == 0,
+        cwi_is_zero=_resolved_cwi(current_class_id) == 0,
         analysis=analysis,
         warnings_by_level=warnings_by_level,
         warnings_by_feature=warnings_by_feature,
@@ -7738,8 +7738,9 @@ def payroll():
     # template-level "%.2f"|format() calls on raw pay_rate values)
     current_setting_display = build_payroll_settings_display(current_setting)
     payroll_form = build_payroll_settings_form(form_setting)
-    cwi_is_zero = current_setting is not None and current_setting.pay_rate == 0
-    # Guidance stays available until a scheduled zero rate takes effect.
+    resolved_cwi = _resolved_cwi(selected_class_id)
+    cwi_is_zero = resolved_cwi == 0
+    # A scheduled zero rate changes nothing until it takes effect.
     pending_cwi_is_zero = not cwi_is_zero and any(p.pay_rate == 0 for p in pending_settings)
     pending_setting_views = [
         {
@@ -7833,6 +7834,7 @@ def payroll():
         payroll_form=payroll_form,
         cwi_is_zero=cwi_is_zero,
         pending_cwi_is_zero=pending_cwi_is_zero,
+        guidance_available=bool(resolved_cwi),
         show_setup_banner=show_setup_banner,
         can_run_payroll=can_run_payroll,
         # DOM-PROD-001 §XV.6: composed by the view model from the owning domains.
@@ -7853,6 +7855,16 @@ def payroll():
         feature_options=feature_options,
         selected_feature_scope=selected_scope,
     )
+
+
+def _resolved_cwi(class_id):
+    """The class's CWI as the Engine resolves it: None while an input is missing, else the amount.
+
+    Zero and missing are different answers; a stored rate alone tells neither.
+    """
+    from app.services.economic_engine import resolve_base
+
+    return resolve_base(class_id).cwi
 
 
 def _entered_amount(raw):
@@ -10403,7 +10415,7 @@ def api_economy_validate(feature):
         checker = EconomyBalanceChecker(user_id, class_id=getattr(payroll_settings, "class_id", None))
         # Use expected_weekly_hours from payroll_settings, not from request
         cwi_calc = checker.calculate_cwi(payroll_settings)
-        if cwi_calc is None and payroll_settings.pay_rate == 0:
+        if cwi_calc is None and _resolved_cwi(payroll_settings.class_id) == 0:
             return jsonify({
                 'status': 'warning',
                 'message': 'Pricing guidance unavailable: your current payroll rate results in a CWI of zero.',

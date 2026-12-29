@@ -64,6 +64,7 @@ def test_DOM_PROD_001__typed_zero_is_saved_and_warned(client, app, amount):
     _save_rate(client, classroom, amount)
     assert any(c == "success" for c, _ in _flashes(client))
     assert current_payroll_setting(classroom.class_id).pay_rate == Decimal("0")
+    update_expected_weekly_hours(client, expected_weekly_hours="10")
     page = client.get("/admin/payroll").get_data(as_text=True)
     assert WARNING in page
     assert "Payroll settings can still be saved." in page
@@ -78,6 +79,32 @@ def test_scheduled_zero_rate_is_not_called_the_current_rate(client, app):
     page = client.get("/admin/payroll").get_data(as_text=True)
     assert "Your current payroll rate results in a CWI of zero" not in page
     assert "Pricing guidance will become unavailable" in page
+    # No expected weekly hours yet, so nothing claims guidance is available today.
+    assert "stays available" not in page
+    update_expected_weekly_hours(client, expected_weekly_hours="10")
+    assert "stays available" in client.get("/admin/payroll").get_data(as_text=True)
+
+
+def test_zero_rate_without_hours_still_asks_for_hours(client, app):
+    """A missing input is not a CWI of zero: the teacher is told what to set."""
+    classroom = _teacher(client, app)
+    _save_rate(client, classroom, "0")
+    economy = client.get("/admin/economic-engine").get_data(as_text=True)
+    assert "Expected weekly hours not set" in economy
+    assert WARNING not in economy
+    assert "expected weekly hours" in _validate_rent(client).get_json()["message"].lower()
+
+
+def test_negative_cwi_is_not_ready():
+    from app.services.economic_engine import EconomicBase
+
+    def base(cwi):
+        return EconomicBase(class_id="c", economic_version_id=None, economy_policy_mode="balanced",
+                            expected_weekly_hours=Decimal("10"), hourly_pay_rate=None, cwi=cwi)
+
+    assert base(Decimal("0")).is_ready
+    assert not base(Decimal("-150.00")).is_ready
+    assert not base(None).is_ready
 
 
 def test_control__positive_rate_has_no_warning(client, app):
@@ -123,9 +150,21 @@ def test_zero_rate_gives_no_recommendation_and_no_error(client, app):
     assert body["warnings"] == []
     assert not body.get("recommendations")
     assert "expected weekly hours" not in body["message"].lower()
-    for url in ("/admin/economic-engine", "/admin/rent-settings", "/admin/store",
-                "/admin/banking", "/admin/payroll", "/admin/insurance", "/admin/feature-settings"):
-        assert client.get(url).status_code == 200, url
+
+
+@pytest.mark.parametrize("url", ["/admin/economic-engine", "/admin/rent-settings", "/admin/store",
+                                 "/admin/banking", "/admin/payroll", "/admin/insurance", "/admin/feature-settings"])
+def test_zero_rate_pages_render(client, app, url):
+    classroom = _teacher(client, app)
+    _save_rate(client, classroom, "0")
+    update_expected_weekly_hours(client, expected_weekly_hours="10")
+    assert client.get(url).status_code == 200
+
+
+def test_zero_rate_engine_page_says_guidance_is_unavailable(client, app):
+    classroom = _teacher(client, app)
+    _save_rate(client, classroom, "0")
+    update_expected_weekly_hours(client, expected_weekly_hours="10")
     economy = client.get("/admin/economic-engine").get_data(as_text=True)
     assert WARNING in economy
     assert "Expected weekly hours not set" not in economy

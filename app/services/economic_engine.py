@@ -239,7 +239,7 @@ class EconomicBase:
         """Readiness of the Engine base for CWI-dependent economics."""
         return (
             EconomicEngineReadiness.READY
-            if self.cwi is not None
+            if self.cwi is not None and self.cwi >= 0  # a negative CWI stays fail-closed
             else EconomicEngineReadiness.NOT_READY
         )
 

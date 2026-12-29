@@ -354,7 +354,7 @@
       {% elif pending_cwi_is_zero %}
       <div class="col-12 mb-3">
         {% call cards.alert_card('warning', 'Pricing guidance will become unavailable', icon='info', heading_tag='h2', body_class='mb-3') %}
-          <p class="mb-0">A scheduled payroll rate results in a CWI of zero. CWI-based pricing guidance stays available until that rate takes effect, then becomes unavailable. You can still configure prices and issue manual payments.</p>
+          <p class="mb-0">A scheduled payroll rate results in a CWI of zero. {% if guidance_available %}CWI-based pricing guidance stays available until that rate takes effect, then becomes unavailable.{% else %}CWI-based pricing guidance will be unavailable once that rate takes effect.{% endif %} You can still configure prices and issue manual payments.</p>
         {% endcall %}
       </div>
       {% endif %}
