@@ -113,6 +113,13 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: fixed -->
 
+  **A class selection that no longer holds keeps you signed in.** A teacher whose
+  stored class selection cannot be confirmed is sent to class selection instead of
+  being signed out. Background requests are answered with
+  `CLASS_SELECTION_REQUIRED`.
+
+- <!-- notes: fixed -->
+
   **Signing in no longer picks a class for you.** A teacher with no class
   selected chooses one after signing in, even with only one class.
 

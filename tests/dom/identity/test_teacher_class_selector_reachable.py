@@ -1,11 +1,14 @@
 """DOM-IDEN-006 §VIII.3: a teacher with no class selected reaches class selection."""
+import pytest
+
 from app.extensions import db
 from app.feats.base import FEATContext
-from app.models import User
+from app.models import Seat, User
+from tests.helpers import temporal
 from tests.helpers.canonical_classroom import login_teacher, provision_classroom
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.passkey import (
-    finish_sign_in, give_totp_seed, record_passkey, start_sign_in, totp_code,
+    finish_sign_in, give_totp_seed, make_passkey_missing, record_passkey, start_sign_in, totp_code,
 )
 from tests.test_login_hardening_s5 import _create_teacher
 
@@ -118,7 +121,93 @@ def test_DOM_IDEN_006__selector_links_to_the_create_class_form(client, app):
     assert b'href="/admin/create-class"' in client.get("/admin/select-class-context").data
 
 
-# -------- sign-in never chooses a class
+# -------- the stored selection yields no valid membership: principal only, never signed out
+
+BACKGROUND = {"Sec-Fetch-Mode": "cors"}
+
+
+def _teacher_with_unusable_selection(client, app, case="other_class"):
+    """A signed-in teacher whose stored class and seat pointer do not name a membership."""
+    first = initialize_as_teacher("chemistry_p1", client, app)
+    second = provision_classroom("ap_csp_p3")  # the same teacher's other class
+    login_teacher(client, first)
+    with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"selector:unusable:{case}"):
+        user = db.session.get(User, first.teacher_user.id)
+        if case == "missing":
+            user.last_active_seat_id = None
+        elif case == "other_class":
+            user.last_active_seat_id = second.teacher_seat.id
+        elif case == "other_user":
+            user.last_active_seat_id = Seat.query.filter(
+                Seat.class_id == first.class_id, Seat.role == "student", Seat.claimed_at.isnot(None),
+            ).first().id
+        elif case == "student_role":
+            seat = db.session.get(Seat, first.teacher_seat.id)
+            seat.role = "student"
+            seat.claimed_at = temporal.now()
+    db.session.commit()
+    return first, second
+
+
+def _signed_in(client):
+    with client.session_transaction() as sess:
+        return sess.get("user_id")
+
+
+@pytest.mark.parametrize("case", ["missing", "other_class", "other_user", "student_role"])
+def test_DOM_IDEN_006__unusable_selection_reaches_the_selector_signed_in(client, app, case):
+    first, second = _teacher_with_unusable_selection(client, app, case)
+
+    hop = client.get("/admin/students")
+    assert hop.status_code == 302 and hop.location.endswith("/admin/onboarding")
+    assert client.get("/admin/onboarding").location.endswith("/admin/select-class-context")
+    assert client.get("/admin/select-class-context").status_code == 200
+    assert _signed_in(client) == first.teacher_user.id
+
+    client.post("/admin/select-class-context", data={"class_id": second.class_id})
+    assert client.get("/admin/students").status_code == 200
+
+
+@pytest.mark.parametrize("case", ["missing", "other_class", "other_user", "student_role"])
+def test_DOM_IDEN_006__unusable_selection_refuses_a_background_request_with_json(client, app, case):
+    first, _ = _teacher_with_unusable_selection(client, app, case)
+
+    response = client.get("/admin/students", headers=BACKGROUND)
+
+    assert response.status_code == 403
+    assert response.get_json()["code"] == "CLASS_SELECTION_REQUIRED"
+    assert _signed_in(client) == first.teacher_user.id
+
+
+def test_DOM_IDEN_006__unusable_selection_and_noncompliant_credentials_reach_security(client, app):
+    first, _ = _teacher_with_unusable_selection(client, app)
+    with app.app_context():
+        make_passkey_missing(first.teacher_user.id)
+    db.session.commit()
+
+    for path in ("/admin/students", "/admin/select-class-context"):
+        response = client.get(path)
+        assert response.status_code == 302 and "tab=" in response.location, path
+        assert client.get(response.location).status_code == 200, path
+    assert _signed_in(client) == first.teacher_user.id
+
+
+@pytest.mark.parametrize("ending", ["superseded", "expired"])
+def test_DOM_IDEN_003__unusable_selection_does_not_keep_a_finished_sign_in(client, app, ending):
+    first, _ = _teacher_with_unusable_selection(client, app)
+    with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"selector:{ending}"):
+        user = db.session.get(User, first.teacher_user.id)
+        if ending == "superseded":
+            user.current_session_nonce = "another-sign-in"
+        else:
+            user.current_session_expires_at = temporal.shifted(temporal.now(), minutes=-1)
+    db.session.commit()
+
+    response = client.get("/admin/students")
+
+    assert response.status_code == 302 and "/admin/login" in response.location
+    assert _signed_in(client) is None
+
 
 def test_DOM_IDEN_006__teacher_with_no_class_at_all_reaches_create_class(client, app, monkeypatch):
     teacher, secret = _create_teacher("no_classes_yet")
