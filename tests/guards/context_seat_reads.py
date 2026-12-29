@@ -91,6 +91,10 @@ def violations(text: str) -> list[int]:
             aliases |= {
                 t.id for n in nodes if isinstance(n, ast.Assign) and _is_context_seat_id(n.value, aliases)
                 for t in n.targets if isinstance(t, ast.Name)
+            } | {  # annotated form: seat_id: int = context.seat_id
+                n.target.id for n in nodes
+                if isinstance(n, ast.AnnAssign) and n.value is not None
+                and isinstance(n.target, ast.Name) and _is_context_seat_id(n.value, aliases)
             }
         inner: set[int] = set()  # calls already judged as part of an outer chain
         for node in sorted((n for n in nodes if isinstance(n, ast.Call)),

@@ -55,6 +55,11 @@ def test_INV_ARC_019__guard_reports_the_real_helper_with_its_class_scope_removed
     """,
     """
     def page(context):
+        seat_id: int = context.seat_id
+        return db.session.get(Seat, seat_id)
+    """,
+    """
+    def page(context):
         seat_id = getattr(context, "seat_id", None)
         return db.session.get(Seat, seat_id) if seat_id else None
     """,
