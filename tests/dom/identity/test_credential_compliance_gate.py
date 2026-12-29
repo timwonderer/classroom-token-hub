@@ -39,6 +39,7 @@ from tests.helpers.classroom_initializer import initialize_as_student, initializ
 from tests.helpers.operation_routes import seed_sysadmin_session
 from tests.helpers.passkey import (
     HELD_SEED,
+    held_seed,
     SHORT_SEED,
     ensure_credential_compliance,
     TestAuthenticator,
@@ -593,14 +594,14 @@ def test_DOM_IDEN_003__a_principal_with_no_passkey_remediates_end_to_end(client,
 
     with temporal.pinned_clock(start):
         assert client.get(_home(role)).location.endswith(_security_location(role, "passkey_missing"))
-        started = start_registration(client, prefix=prefix, code=pyotp.TOTP(HELD_SEED).at(start))
+        started = start_registration(client, prefix=prefix, code=pyotp.TOTP(held_seed()).at(start))
         assert started.status_code == 200, started.get_json()
         finished = finish_registration(client, TestAuthenticator(user_id), started, prefix=prefix, name="First key")
         assert finished.status_code == 200, finished.get_json()
         # enrolment ends the sign-in
         assert client.get(_home(role)).location.split("?")[0].endswith(f"{prefix}/login")
 
-    _sign_in(client, role, monkeypatch, username, HELD_SEED)
+    _sign_in(client, role, monkeypatch, username, held_seed())
     assert credential_compliance(db.session.get(User, user_id)) is CredentialCompliance.COMPLIANT
     home = client.get(_home(role))
     assert home.status_code == 200, home.location

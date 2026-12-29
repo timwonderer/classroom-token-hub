@@ -9,6 +9,17 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Added
+- <!-- notes: internal -->
+
+  **Tests provision classrooms through the real pages.** The canonical test initializer
+  signs the teacher up, creates the class, uploads the roster, claims each seat and signs
+  in by sending the requests a browser sends; it writes no identity or settings row itself.
+  The test harness keeps two database templates, each built once per run and copied for
+  every test: migrated only, and migrated with canonical classrooms whose features, rent
+  and hall pass settings a teacher has already saved. Tests that need those prerequisites
+  carry the `preset_classroom` marker. The canonical fixture PIN is now `2580`, since the
+  application refuses sequential PINs.
+
 - <!-- notes: new -->
 
   **Read and close support tickets.** Teachers and students can open their

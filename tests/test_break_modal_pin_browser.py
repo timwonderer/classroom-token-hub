@@ -89,12 +89,12 @@ def page():
 
 
 def test_hall_pass_request_sends_the_modal_pin_without_a_native_dialog(page):
-    page.fill("#breakPinInput", "1234")
+    page.fill("#breakPinInput", "2580")
     page.get_by_role("button", name="Bathroom").click()
 
     page.wait_for_function("() => window.__posts.length === 1")
     assert page.evaluate("() => window.__posts") == [
-        {"url": "/api/hall-pass/request", "body": {"destination": "Bathroom", "pin": "1234"}}
+        {"url": "/api/hall-pass/request", "body": {"destination": "Bathroom", "pin": "2580"}}
     ]
     assert page.dialogs == []
 
@@ -123,7 +123,7 @@ def test_an_empty_pin_is_announced_only_once_it_applies(page):
 
 
 def test_choosing_a_destination_returns_focus_to_the_break_button(page):
-    page.fill("#breakPinInput", "1234")
+    page.fill("#breakPinInput", "2580")
     page.get_by_role("button", name="Bathroom").click()
 
     page.wait_for_function("() => document.activeElement.id === 'breakBtn'")

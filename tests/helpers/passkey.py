@@ -98,11 +98,26 @@ def finish_sign_in(client, authenticator, started, *, prefix="/admin", count=1):
 HELD_SEED = "KRSXG5CTMVRXEZLUKN2XAZLSMRSXGZLT"
 
 
-def totp_code(seed=HELD_SEED):
-    """The current code for ``seed`` at the resolver's instant (never the wall clock)."""
+#: The seed in the authenticator app the test is holding: the canonical teacher's signup seed once
+#: one has signed up or signed in, ``HELD_SEED`` after ``give_totp_seed``.
+_AUTHENTICATOR = {"seed": HELD_SEED}
+
+
+def hold_seed(seed):
+    """Put ``seed`` in the test's authenticator app, so ``totp_code()`` reads from it."""
+    _AUTHENTICATOR["seed"] = seed
+
+
+def held_seed():
+    """The seed in the test's authenticator app."""
+    return _AUTHENTICATOR["seed"]
+
+
+def totp_code(seed=None):
+    """The current code for ``seed`` (default: the held seed) at the resolver's instant, never the wall clock."""
     import pyotp
     from tests.helpers import temporal
-    return pyotp.TOTP(seed).at(temporal.now())
+    return pyotp.TOTP(seed or _AUTHENTICATOR["seed"]).at(temporal.now())
 
 
 def give_totp_seed(user_id, seed=HELD_SEED):
@@ -112,6 +127,7 @@ def give_totp_seed(user_id, seed=HELD_SEED):
     from app.utils.encryption import encrypt_totp
     with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"test:seed:{uuid.uuid4().hex}"):
         db.session.get(User, user_id).totp_secret_encrypted = encrypt_totp(seed)
+    hold_seed(seed)
 
 
 # ---- credential compliance (DOM-IDEN-003 §VII.A; SPEC-TEST-001 / SPEC-TEST-002) --------------
@@ -135,6 +151,9 @@ def ensure_credential_compliance(user_id):
     user = db.session.get(User, user_id)
     if user.totp_secret_encrypted is None:
         give_totp_seed(user_id)
+    else:
+        from app.utils.encryption import decrypt_totp
+        hold_seed(decrypt_totp(user.totp_secret_encrypted))
     if not has_activated_passkey(user):
         record_passkey(user_id, name="Fixture key")
 

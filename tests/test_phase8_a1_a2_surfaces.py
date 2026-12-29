@@ -27,6 +27,9 @@ from app.services.class_configuration_query_service import get_rent_settings
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
 from tests.helpers.class_domain import customize_rent_settings, enable_class_feature
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
+
 
 class TestA1StudentRentSurface:
     """

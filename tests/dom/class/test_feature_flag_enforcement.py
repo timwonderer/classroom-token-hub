@@ -21,7 +21,7 @@ from decimal import Decimal
 from app.services.ledger_balance_query_service import get_available_balances
 
 # tests/helpers/canonical_identities.py provisions every student with this PIN.
-CANONICAL_STUDENT_PIN = "1234"
+CANONICAL_STUDENT_PIN = "2580"
 
 pytestmark = [pytest.mark.critical, pytest.mark.regression]
 
