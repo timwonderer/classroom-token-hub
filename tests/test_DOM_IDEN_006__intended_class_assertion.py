@@ -108,6 +108,18 @@ def test_DOM_IDEN_006__contradicting_assertion_refuses_form_and_json(client, app
     assert _state(a.class_id, b.class_id) == before
 
 
+@pytest.mark.parametrize("mode", ["cors", "same-origin", "no-cors"])
+def test_DOM_IDEN_006__background_form_submission_gets_an_explicit_failure(client, app, mode):
+    """A fetch() posting form data, with no JSON body or XHR header, follows a redirect as success."""
+    a, b = _two_classes(client, app)
+    before = _state(a.class_id, b.class_id)
+    background = {"Sec-Fetch-Mode": mode}
+    stale = client.post(BANKING, data={**BANKING_FORM, FIELD: pub(b.class_id)}, headers=background)
+    _assert_json_refused(stale, 409, "MISMATCH")
+    _assert_json_refused(client.post(BANKING, data=BANKING_FORM, headers=background), 400, "MISSING")
+    assert _state(a.class_id, b.class_id) == before
+
+
 @pytest.mark.parametrize("carrier", ["header", "field"])
 def test_DOM_IDEN_006__agreeing_assertion_proceeds(client, app, carrier):
     a, b = _two_classes(client, app)
