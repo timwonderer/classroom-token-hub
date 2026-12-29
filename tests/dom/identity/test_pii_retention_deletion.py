@@ -18,7 +18,7 @@ from sqlalchemy import text
 from app import db
 from app.feats.base import FEATContext
 from app.models import ClassEconomy, IdentityProfile, Seat, User
-from app.services.classroom_setup import delete_seat_with_profile
+from app.utils.student_deletion import remove_student_from_teacher_scope
 from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
@@ -50,7 +50,7 @@ def test_seat_deletion_removes_the_identity_profile_in_the_same_transaction(clie
     profile_id = _assert_pii_is_present(seat).id
 
     with FEATContext("FEAT-IDEN-007", idempotency_key="arc018:seat-delete"):
-        delete_seat_with_profile(seat)
+        remove_student_from_teacher_scope(seat_id, classroom.teacher_user.id, classroom.class_id)
         db.session.flush()
         # Before the transaction closes, not merely after it. §VIII.1 requires
         # that no window exists in which the profile outlives its seat.
@@ -73,7 +73,7 @@ def test_seat_deletion_removes_the_claim_verification_hashes(client):
     assert seat.claim_first_name_hash and seat.claim_last_name_hash
 
     with FEATContext("FEAT-IDEN-007", idempotency_key="arc018:claim-hash-delete"):
-        delete_seat_with_profile(seat)
+        remove_student_from_teacher_scope(seat_id, classroom.teacher_user.id, classroom.class_id)
         db.session.flush()
 
     db.session.expire_all()
@@ -90,8 +90,8 @@ def test_seat_deletion_removes_the_claim_verification_hashes(client):
 def test_the_database_cascade_deletes_profile_pii_without_the_orm(client):
     """§VIII.4 is enforced by the schema, not only by the deletion helper.
 
-    `delete_seat_with_profile` removes the profile explicitly. If that were the
-    only protection, any other path that deletes a seat would strand its PII.
+    If an application deletion helper were the only protection, any other path
+    that deletes a seat would strand its PII.
     This deletes the seat row directly in SQL so the `ON DELETE CASCADE` on
     `identity_profiles.seat_id` is what is under test.
     """

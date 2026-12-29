@@ -45,8 +45,8 @@ def test_seat_deletion_deletes_only_its_traces(client):
     deleted_id = _trace(seat, "deleted-seat")
     kept_id = _trace(classroom.teacher_seat, "retained-seat")
     with FEATContext("FEAT-TEST-SETUP", idempotency_key="trace:destroy-seat"):
-        from app.services.classroom_setup import delete_seat_with_profile
-        delete_seat_with_profile(db.session.get(Seat, seat.id))
+        from app.utils.student_deletion import remove_student_from_teacher_scope
+        remove_student_from_teacher_scope(seat.id, classroom.teacher_user.id, classroom.class_id)
         db.session.flush()
     db.session.expire_all()
     assert ActorRequestTrace.query.filter_by(id=deleted_id).count() == 0
@@ -106,7 +106,7 @@ def test_INV_ARC_021__support_holds_seat_public_id_without_foreign_key(client):
 
 def test_deleting_an_unclaimed_seat_removes_its_earlier_tickets_and_traces(client):
     from app.models import Issue
-    from app.services.classroom_setup import delete_seat_with_profile
+    from app.utils.student_deletion import remove_student_from_teacher_scope
     from app.utils.issue_helpers import create_issue
     from tests.helpers.support_domain import seed_support_issue_categories
     classroom = initialize("chemistry_p1", client.application)
@@ -127,7 +127,7 @@ def test_deleting_an_unclaimed_seat_removes_its_earlier_tickets_and_traces(clien
         live = db.session.get(Seat, seat.id)
         live.user_id, live.claimed_at = None, None
         db.session.flush()
-        delete_seat_with_profile(live)
+        remove_student_from_teacher_scope(live.id, classroom.teacher_user.id, classroom.class_id)
         db.session.flush()
     db.session.expire_all()
     assert db.session.get(Issue, issue_id) is None

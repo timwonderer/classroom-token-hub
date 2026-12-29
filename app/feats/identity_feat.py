@@ -24,11 +24,10 @@ from typing import Optional
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
-from app.feats.job_evidence import signed_seat_destruction
 from app.hash_utils import hash_claim_name, hash_roster_fingerprint, normalize_lookup_text
 from app.models import Seat, User, ClassEconomy, IdentityProfile
 from app.services.class_configuration_query_service import get_class_economy
-from app.services.classroom_setup import create_student_seat_with_profile, delete_seat_with_profile
+from app.services.classroom_setup import create_student_seat_with_profile
 from app.services.store.collective_goals import record_goals_met
 from app.services.context_resolver import CanonicalContext
 from app.services.identity_service import interactive_session_is_current, lock_principal
@@ -69,29 +68,6 @@ def _lock_membership(ctx, *, target_id=None, names=(), principal=None):
             or (names and any(row.id not in seats for row in namesakes))):
         return {}
     return seats
-
-
-@requires_feat_context("FEAT-IDEN-006")
-def remove_pending_student_seat(
-    *,
-    canonical_context: CanonicalContext,
-    seat_id: int,
-    correlation_id: str,
-    idempotency_key: str, principal=None,
-) -> str:
-    """Delete an unclaimed roster seat and its class-scoped identity profile."""
-    seat = _lock_membership(canonical_context, target_id=seat_id, principal=principal).get(seat_id)
-    if not seat or seat.class_id != canonical_context.class_id:
-        return "NOT_FOUND"
-    if seat.role != "student" or seat.claimed_at is not None or seat.user_id is not None:
-        return "CLAIMED"
-    from app.services.student_setup import forget_owner
-    forget_owner(f"seat:{seat.id}")
-    with signed_seat_destruction(seat.class_id, seat.id):
-        delete_seat_with_profile(seat)
-    db.session.flush()
-    return "REMOVED"
-
 
 
 # ---------------------------------------------------------------------------

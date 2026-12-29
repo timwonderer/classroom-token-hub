@@ -77,6 +77,14 @@ and this project follows semantic versioning principles.
   results. The time guard now reports a day count made by subtracting dates.
 
 ### Changed
+
+- <!-- notes: internal -->
+
+  **Unused seat removal entry points removed.** Two seat removal functions with no
+  application caller (`execute_remove_student_seat`, `remove_pending_student_seat`)
+  and the service helper only they used (`delete_seat_with_profile`) were removed.
+  Teachers remove students through the roster as before; tests of removal behaviour
+  now exercise that path.
 - <!-- notes: internal -->
 
   **Database backups are written to the encrypted drive only** (SOP-DB-005 1.3, SOP-DEP-002 1.33). Scheduled and
