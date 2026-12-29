@@ -127,6 +127,13 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: fixed -->
 
+  **A page left open after switching class now asks for a reload.** If you switch
+  class in one tab and then save, approve or preview something from a tab still
+  showing the other class, nothing is changed. You are asked to switch back and
+  reload the page.
+
+- <!-- notes: fixed -->
+
   **Decided insurance claims show the amount that was paid.** When you open an approved
   claim, the page shows the recorded payout. It stays the same after later claims or a
   pay rate change. Rejected claims show no payout. Claims awaiting your decision still

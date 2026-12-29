@@ -66,6 +66,7 @@ from app.models import (
     EntitlementEvent, InsuranceClaim, InsurancePolicy,
 )
 from app.auth import (
+    outside_class_scope,
     admin_required,
     end_signed_in_session,
     establish_teacher_session,
@@ -74,6 +75,7 @@ from app.auth import (
     get_current_user,
     security_active_tab,
     teacher_credential_gate_response,
+    _is_background_request,
 )
 from app.services.context_resolver import CanonicalContext
 from app.forms import (
@@ -416,21 +418,6 @@ def _get_requested_admin_class_id() -> str | None:
     return None
 
 
-def _admin_write_has_join_code_conflict(canonical_context=None) -> bool:
-    if canonical_context is None or request.method == 'GET':
-        return False
-
-    requested_class_id = _get_requested_admin_class_id()
-    if not requested_class_id:
-        return False
-
-    session_class_id = (getattr(canonical_context, "class_id", None) or '').strip()
-    if not session_class_id:
-        return True
-
-    return requested_class_id != session_class_id
-
-
 def _admin_request_has_join_code_conflict(canonical_context=None) -> bool:
     """Return True when request-supplied class selector disagrees with active class context."""
     if canonical_context is None:
@@ -526,7 +513,7 @@ def _handle_missing_admin_class_context(canonical_context):
     )
 
     message = "Select a class before making changes."
-    if request.is_json:
+    if _is_background_request():
         return jsonify({'status': 'error', 'message': message}), 400
 
     flash(message, 'error')
@@ -631,10 +618,9 @@ def before_request():
             g.admin_class_context = context
             g.admin_join_code = context['join_code']
 
+        # A selector naming another class is refused here; the intended-class assertion,
+        # a separate requirement, is checked in admin_required.
         if _admin_request_has_join_code_conflict(canonical_context):
-            return _handle_mismatched_admin_class_context(canonical_context)
-
-        if _route_requires_admin_class_context() and _admin_write_has_join_code_conflict(canonical_context):
             return _handle_mismatched_admin_class_context(canonical_context)
 
     if _route_requires_admin_class_context() and g.admin_class_context is None:
@@ -3141,6 +3127,7 @@ def resume_credentials():
 
 @admin_bp.route('/setup-recovery', methods=['GET', 'POST'])
 @admin_required
+@outside_class_scope('account')
 def setup_recovery():
     """v2: recovery setup no longer collects DOB."""
     if request.method == 'POST':
@@ -3342,6 +3329,7 @@ def students():
 
 @admin_bp.route('/current-class', methods=['POST'])
 @admin_required
+@outside_class_scope('class_selection')
 def set_current_class():
     """Set the current class using class_id as the backend session reference."""
     data = request.get_json(silent=True) or {}
@@ -7318,14 +7306,6 @@ def _run_payroll(context):
             flash(error_msg, "admin_error")
             return redirect(url_for('admin.dashboard'))
 
-        # The page names the class it was rendered for; a stale tab must not pay another.
-        if _admin_write_has_join_code_conflict(context):
-            message = "Class scope mismatch. Switch class from the navigation to continue."
-            if is_json:
-                return jsonify(status="error", message=message), 403
-            flash(message, "admin_error")
-            return redirect(url_for('admin.payroll'))
-
         selected_scope = _require_payroll_feature_scope_from_request(context)
         class_id = selected_scope['class_id']
 
@@ -9216,6 +9196,7 @@ def banking_settings_update():
 
 @admin_bp.route('/account-delete', methods=['GET', 'POST'])
 @admin_required
+@outside_class_scope('account')
 def account_delete():
     """
     Teacher-managed account deletion.
@@ -10082,6 +10063,7 @@ def onboarding():
 
 @admin_bp.route('/create-class', methods=['GET', 'POST'])
 @admin_required
+@outside_class_scope('class_creation')
 def create_new_class():
     """Create a new class for an authenticated teacher."""
     if request.method == 'GET':
@@ -10321,7 +10303,7 @@ def api_economy_validate(feature):
         value = _quantize_currency(data.get('value', '0'))
         # INV-ARC-004 §V.1: owning a class is not enough; only the active one answers.
         # One refusal for every other value, so this is no class-existence oracle.
-        if _admin_write_has_join_code_conflict(g.canonical_context):
+        if _admin_request_has_join_code_conflict(g.canonical_context):
             return jsonify({
                 'status': 'error',
                 'message': 'Class scope mismatch. Switch class from the navigation to continue.',
@@ -10464,6 +10446,7 @@ def api_economy_validate(feature):
 
 @admin_bp.route('/passkey/register/start', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def passkey_register_start():
     """FEAT-IDEN-102: authorize with a fresh TOTP code, issue registration options."""
@@ -10479,6 +10462,7 @@ def passkey_register_start():
 
 @admin_bp.route('/passkey/register/finish', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def passkey_register_finish():
     """FEAT-IDEN-102: verify the registration and complete the enrollment."""
@@ -10515,6 +10499,7 @@ def passkey_auth_finish():
 
 @admin_bp.route('/passkey/<int:passkey_id>/delete', methods=['DELETE'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def passkey_delete(passkey_id):
     """FEAT-IDEN-107: revoke one passkey after fresh TOTP."""
@@ -10525,6 +10510,7 @@ def passkey_delete(passkey_id):
 
 @admin_bp.route('/passkey/cancel', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def passkey_cancel():
     """FEAT-IDEN-102: cancel an unfinished passkey enrollment."""
@@ -10545,6 +10531,7 @@ def _teacher_for_totp_replacement(user_id):
 
 @admin_bp.route('/totp/replace/challenge', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def totp_replace_challenge():
     """FEAT-IDEN-106: issue the challenge a fresh passkey assertion must answer."""
@@ -10554,6 +10541,7 @@ def totp_replace_challenge():
 
 @admin_bp.route('/totp/replace/start', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def totp_replace_start():
     """FEAT-IDEN-106: verify the passkey assertion and stage the replacement authenticator."""
@@ -10563,6 +10551,7 @@ def totp_replace_start():
 
 @admin_bp.route('/totp/replace/confirm', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def totp_replace_confirm():
     """FEAT-IDEN-106: activate the replacement authenticator with its first code."""
@@ -10571,6 +10560,7 @@ def totp_replace_confirm():
 
 @admin_bp.route('/totp/replace/cancel', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def totp_replace_cancel():
     """FEAT-IDEN-106: cancel an unfinished replacement."""

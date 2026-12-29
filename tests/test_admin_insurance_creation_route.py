@@ -11,6 +11,7 @@ from uuid import uuid4
 from app.models import InsurancePolicy
 from tests.helpers.canonical_classroom import provision_classroom, login_teacher
 from tests.helpers.class_domain import enable_class_feature
+from tests.helpers.class_request import class_request
 
 
 def test_admin_creates_insurance_policy_via_route(app, client):
@@ -20,7 +21,7 @@ def test_admin_creates_insurance_policy_via_route(app, client):
         class_id = classroom.class_id
         login_teacher(client, classroom)
 
-    resp = client.post("/admin/insurance/new", data={
+    resp = class_request(client, class_id).post("/admin/insurance/new", data={
         "insurance_type": "TRANSACTION", "premium": "5.00", "charge_frequency": "WEEKLY", "bill_preview_days": "3", "nonpayment_mode": "ACCUMULATE",
         "reimbursement_percentage": "80", "payout_multiple": "3",
         "claims_per_week_equivalent": "1", "claim_window_days": "7",
@@ -56,7 +57,7 @@ def test_admin_creates_grouped_tier_via_route(app, client):
         class_id = classroom.class_id
         login_teacher(client, classroom)
 
-    resp = _tier_post(client, "__new__", 1, group_new="Paycheck Protection", title="Basic")
+    resp = _tier_post(class_request(client, class_id), "__new__", 1, group_new="Paycheck Protection", title="Basic")
     assert resp.status_code == 302
 
     with app.app_context():
@@ -73,11 +74,11 @@ def test_admin_duplicate_rank_in_group_rejected_via_route(app, client):
         class_id = classroom.class_id
         login_teacher(client, classroom)
 
-    assert _tier_post(client, "__new__", 1, group_new="Paycheck Protection").status_code == 302
+    assert _tier_post(class_request(client, class_id), "__new__", 1, group_new="Paycheck Protection").status_code == 302
     # Now the group exists; join it and try Basic again.
     with app.app_context():
         group_id = InsurancePolicy.query.filter_by(class_id=class_id).one().tier_group_id
-    resp = _tier_post(client, group_id, 1)
+    resp = _tier_post(class_request(client, class_id), group_id, 1)
     assert resp.status_code == 200  # re-rendered form with error, not a redirect
 
     with app.app_context():
@@ -102,13 +103,13 @@ def test_admin_reactivates_hidden_policy_via_route(app, client):
         class_id = classroom.class_id
         login_teacher(client, classroom)
 
-    _create_policy(client)
+    _create_policy(class_request(client, class_id))
     with app.app_context():
         original = InsurancePolicy.query.filter_by(class_id=class_id).one()
         original_uuid = original.policy_uuid
 
-    assert client.post(f"/admin/insurance/deactivate/{original_uuid}").status_code == 302
-    resp = client.post(f"/admin/insurance/reactivate/{original_uuid}")
+    assert class_request(client, class_id).post(f"/admin/insurance/deactivate/{original_uuid}").status_code == 302
+    resp = class_request(client, class_id).post(f"/admin/insurance/reactivate/{original_uuid}")
     assert resp.status_code == 302
 
     with app.app_context():
@@ -132,10 +133,10 @@ def test_admin_cannot_reactivate_a_policy_that_is_on_sale(app, client):
         class_id = classroom.class_id
         login_teacher(client, classroom)
 
-    _create_policy(client)
+    _create_policy(class_request(client, class_id))
     with app.app_context():
         policy_uuid = InsurancePolicy.query.filter_by(class_id=class_id).one().policy_uuid
 
-    assert client.post(f"/admin/insurance/reactivate/{policy_uuid}").status_code == 404
+    assert class_request(client, class_id).post(f"/admin/insurance/reactivate/{policy_uuid}").status_code == 404
     with app.app_context():
         assert InsurancePolicy.query.filter_by(class_id=class_id).count() == 1

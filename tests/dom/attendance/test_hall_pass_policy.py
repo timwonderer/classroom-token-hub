@@ -22,16 +22,17 @@ from app.feats.base import FEATContext
 from app.models import HallPassSettings
 from app.services.class_configuration_query_service import get_hall_pass_settings
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 _PAYLOAD = [{"pass_name": "Break", "max_queue": 2, "consume_pass": False}]
 
 
 def test_queue_settings_api_preserves_selected_limit_and_rejects_invalid_saves(client, app):
-    initialize_as_teacher("chemistry_p1", client, app)
+    classroom = initialize_as_teacher("chemistry_p1", client, app)
     url = "/api/hall-pass/settings"
     for limit in (7, 1, 50):
-        response = client.post(url, json={"max_queue_limit": limit})
+        response = class_request(client, classroom.class_id).post(url, json={"max_queue_limit": limit})
         assert response.status_code == 200
         assert response.get_json()["settings"]["max_queue_limit"] == limit
         reloaded = client.get(url)
@@ -43,7 +44,7 @@ def test_queue_settings_api_preserves_selected_limit_and_rejects_invalid_saves(c
                     {"max_queue_limit": 1.5}, {"max_queue_limit": 0},
                     {"max_queue_limit": 51}, {"max_queue_limit": "7"}):
         before = HallPassSettings.query.count()
-        assert client.post(url, json=payload).status_code == 400
+        assert class_request(client, classroom.class_id).post(url, json=payload).status_code == 400
         assert HallPassSettings.query.count() == before
         assert client.get(url).get_json()["settings"]["max_queue_limit"] == 50
 

@@ -38,6 +38,7 @@ from tests.helpers.support_domain import (
     initialize_support_student,
     seed_support_issue_categories,
 )
+from tests.helpers.class_request import class_request
 
 BROWSER = "BoundaryProbeBrowser/7.1"
 SUPPORT_LIST_URLS = (
@@ -84,7 +85,7 @@ def _teacher_escalates(client, classroom, issue, **permissions):
     login_teacher(client, classroom)
     data = {"escalation_reason": "Needs developer investigation"}
     data.update({f"share_{name}": "on" for name, granted in permissions.items() if granted})
-    response = client.post(f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate", data=dict(data, transition_id=str(latest_transition_id(issue))))
+    response = class_request(client, classroom.class_id).post(f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate", data=dict(data, transition_id=str(latest_transition_id(issue))))
     assert response.status_code == 302
     db.session.expire_all()
     assert db.session.get(Issue, issue.id).status == Issue.STATUS_ESCALATED_TO_DEV
@@ -93,10 +94,10 @@ def _teacher_escalates(client, classroom, issue, **permissions):
 def _teacher_denies_and_closes(client, classroom, issue):
     login_teacher(client, classroom)
     ref = make_opaque_ref("issue", issue.id)
-    assert client.post(f"/admin/issues/{ref}/resolve", data={"transition_id": str(latest_transition_id(issue)),
+    assert class_request(client, classroom.class_id).post(f"/admin/issues/{ref}/resolve", data={"transition_id": str(latest_transition_id(issue)),
         "action_type": "deny_issue", "denial_reason": "Working as intended.",
     }).status_code == 302
-    assert client.post(f"/admin/issues/{ref}/close", data={"transition_id": str(latest_transition_id(issue)),
+    assert class_request(client, classroom.class_id).post(f"/admin/issues/{ref}/close", data={"transition_id": str(latest_transition_id(issue)),
         "resolution_summary": "Explained to the student.",
     }).status_code == 302
     db.session.expire_all()
@@ -309,8 +310,8 @@ def test_escalated_ticket_without_report_permission_renders_and_withholds_the_re
 def test_teacher_submitted_ticket_reaches_sysadmin_directly(client):
     from tests.helpers.support_domain import initialize_support_teacher
     app = client.application
-    initialize_support_teacher("chemistry_p1", client, app)
-    issue = _teacher_submits(client, title="Boundary teacher report")
+    classroom = initialize_support_teacher("chemistry_p1", client, app)
+    issue = _teacher_submits(class_request(client, classroom.class_id), title="Boundary teacher report")
     assert issue.escalated_at is None
     operator = _operator(app, "boundary_teacher_operator")
     ref = make_opaque_ref("issue", issue.id)

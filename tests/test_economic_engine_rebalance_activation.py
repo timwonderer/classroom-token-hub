@@ -16,11 +16,12 @@ from app.models import RentSettings
 from app.services.class_configuration_query_service import get_rent_settings
 from tests.helpers.class_domain import update_expected_weekly_hours
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _rebalance_page(client, app):
-    initialize_as_teacher("chemistry_p1", client, app)
-    update_expected_weekly_hours(client, "40")
+    classroom = initialize_as_teacher("chemistry_p1", client, app)
+    update_expected_weekly_hours(class_request(client, classroom.class_id), "40")
     response = client.get("/admin/economic-engine?review_rebalance=1")
     assert response.status_code == 200, response.get_data(as_text=True)[:2000]
     return response.get_data(as_text=True)
@@ -52,14 +53,14 @@ def test_submitting_a_rent_change_appends_a_dated_rent_row(client, app):
     rent period (DOM-CLASS-003 §VII).
     """
     classroom = initialize_as_teacher("chemistry_p1", client, app)
-    update_expected_weekly_hours(client, "40")
+    update_expected_weekly_hours(class_request(client, classroom.class_id), "40")
     body = client.get("/admin/economic-engine?review_rebalance=1").get_data(as_text=True)
     offered = re.findall(r'name="selected_changes"[^>]*value="([^"]+)"', body)
     assert offered, "no rebalance change was offered, so the submit path is untested"
     with app.app_context():
         rows_before = RentSettings.query.filter_by(class_id=classroom.class_id).count()
 
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         "/admin/economy-policy/rebalance",
         data={"selected_changes": offered},
     )

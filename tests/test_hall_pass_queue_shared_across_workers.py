@@ -51,6 +51,7 @@ from tests.helpers.classroom_initializer import (
     initialize_as_teacher,
 )
 from tests.helpers.hall_pass_requests import seed_pending_hall_pass_request
+from tests.helpers.class_request import class_request
 
 REPO = Path(__file__).resolve().parents[1]
 REQUESTED_AT = None
@@ -217,7 +218,7 @@ def test_request_from_one_worker_is_listed_and_approved_by_another(app, client, 
     assert page.status_code == 200
     assert request_id.encode() in page.data, "the teacher's page must list the other worker's request"
 
-    response = client.post(f"/api/hall-pass/request/{request_id}/approve")
+    response = class_request(client, classroom.class_id).post(f"/api/hall-pass/request/{request_id}/approve")
     assert response.status_code == 200, response.data
     assert response.get_json()["status"] == "success"
 
@@ -236,7 +237,7 @@ def test_request_from_one_worker_is_rejected_by_another(app, client, second_work
 
     request_id = second_worker.submit(classroom, classroom.students[0])
 
-    response = client.post(f"/api/hall-pass/request/{request_id}/reject")
+    response = class_request(client, classroom.class_id).post(f"/api/hall-pass/request/{request_id}/reject")
     assert response.status_code == 200, response.data
     assert second_worker.list_ids(classroom.class_id) == []
     with app.app_context():
@@ -253,7 +254,7 @@ def test_request_resolved_by_one_worker_is_gone_for_the_other(app, client, secon
     teacher_ctx = _ctx(classroom.teacher_user, classroom.class_id, classroom.teacher_seat, "teacher")
     assert second_worker.call(op="reject", ctx=teacher_ctx, request_id=request_id) == {"ok": True}
 
-    assert client.post(f"/api/hall-pass/request/{request_id}/approve").status_code == 404
+    assert class_request(client, classroom.class_id).post(f"/api/hall-pass/request/{request_id}/approve").status_code == 404
     with app.app_context():
         assert HallPassLog.query.filter_by(class_id=classroom.class_id).count() == 0
         assert list_pending_hall_pass_requests_for_class(classroom.class_id) == []
@@ -295,7 +296,7 @@ def test_pending_request_survives_a_worker_restart(app, client):
         assert restarted.list_ids(classroom.class_id) == [request_id]
     finally:
         restarted.close()
-    assert client.post(f"/api/hall-pass/request/{request_id}/approve").status_code == 200
+    assert class_request(client, classroom.class_id).post(f"/api/hall-pass/request/{request_id}/approve").status_code == 200
 
 
 # --------------------------------------------------------------------------
@@ -316,9 +317,9 @@ def test_requests_are_isolated_by_class(app, client):
         assert get_pending_hall_pass_request(first_id, class_id=second.class_id) is None
 
     # The second class's teacher can neither approve nor reject the first's request.
-    assert client.post(f"/api/hall-pass/request/{first_id}/approve").status_code == 404
-    assert client.post(f"/api/hall-pass/request/{first_id}/reject").status_code == 404
-    assert client.post(f"/api/hall-pass/request/{second_id}/reject").status_code == 200
+    assert class_request(client, second.class_id).post(f"/api/hall-pass/request/{first_id}/approve").status_code == 404
+    assert class_request(client, second.class_id).post(f"/api/hall-pass/request/{first_id}/reject").status_code == 404
+    assert class_request(client, second.class_id).post(f"/api/hall-pass/request/{second_id}/reject").status_code == 200
 
     with app.app_context():
         assert [r.request_id for r in list_pending_hall_pass_requests_for_class(first.class_id)] == [first_id]
@@ -420,8 +421,8 @@ def test_second_approval_after_the_first_is_not_found(app, client):
         _ready_class(classroom, passes=2)
         request_id = _seed(classroom)
 
-    assert client.post(f"/api/hall-pass/request/{request_id}/approve").status_code == 200
-    assert client.post(f"/api/hall-pass/request/{request_id}/approve").status_code == 404
+    assert class_request(client, classroom.class_id).post(f"/api/hall-pass/request/{request_id}/approve").status_code == 200
+    assert class_request(client, classroom.class_id).post(f"/api/hall-pass/request/{request_id}/approve").status_code == 404
     with app.app_context():
         assert HallPassLog.query.filter_by(class_id=classroom.class_id).count() == 1
 
@@ -441,7 +442,7 @@ def test_refused_approval_leaves_the_request_pending(app, client):
         request_id = _seed(classroom)
         submitted_at = _rows(classroom.class_id)[0].submitted_at
 
-    assert client.post(f"/api/hall-pass/request/{request_id}/approve").status_code == 400
+    assert class_request(client, classroom.class_id).post(f"/api/hall-pass/request/{request_id}/approve").status_code == 400
 
     with app.app_context():
         rows = _rows(classroom.class_id)
@@ -449,7 +450,7 @@ def test_refused_approval_leaves_the_request_pending(app, client):
         assert rows[0].submitted_at == submitted_at
         _grant(classroom.students[0], 1, tag="late-grant")
 
-    assert client.post(f"/api/hall-pass/request/{request_id}/approve").status_code == 400
+    assert class_request(client, classroom.class_id).post(f"/api/hall-pass/request/{request_id}/approve").status_code == 400
     with app.app_context():
         assert [row.pending_action_id for row in _rows(classroom.class_id)] == [request_id]
 
@@ -524,7 +525,7 @@ def test_removing_a_student_with_a_pending_request_removes_the_request(app, clie
         request_id = _seed(classroom)
         seat_id = classroom.students[0].seat.id
 
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         "/admin/students/bulk-delete",
         json={"student_ids": [seat_id], **valid_destruction_gate("DELETE STUDENTS")},
     )

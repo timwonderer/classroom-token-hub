@@ -24,13 +24,14 @@ from tests.dom.identity.helpers import (
     student_verify_saved_username,
 )
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 PASSPHRASE = "Surprised!Banana!2!You!"
 MISMATCH = "That doesn&#39;t match your username. Check the copy you saved and try again."
 
 
 def _unclaim(client, seat):
-    return client.post('/admin/student/unclaim', json=dict(
+    return class_request(client, seat.class_id).post('/admin/student/unclaim', json=dict(
         seat_id=seat.id, claim_generation=seat.claim_generation,
         first_name='Fresh', last_name='Claim', confirmation='UNCLAIM'))
 

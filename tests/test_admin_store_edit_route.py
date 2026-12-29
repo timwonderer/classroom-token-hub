@@ -31,6 +31,7 @@ from app.services.store_service import get_current_version
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.store_products import publish_store_product
+from tests.helpers.class_request import class_request
 
 pytestmark = [pytest.mark.regression]
 
@@ -96,7 +97,7 @@ def test_admin_store_edit_post_changes_the_price(app, client):
 
     item = _make_store_item(classroom, name="Repriced Pass")
 
-    response = client.post(
+    response = class_request(client, item.class_id).post(
         f"/admin/store/edit/{item.product_lineage_uuid}",
         data={
             "name": "Repriced Pass",
@@ -217,7 +218,7 @@ def test_edit_to_grant_only_accepts_the_browser_payload(app, client):
             price="25.00",
         )
 
-    response = client.post(
+    response = class_request(client, item.class_id).post(
         f"/admin/store/edit/{item.product_lineage_uuid}",
         data={
             "name": "Soon Grant Only",
@@ -263,7 +264,7 @@ def test_edit_keeps_the_delist_date(app, client):
     body = client.get(f"/admin/store/edit/{item.product_lineage_uuid}").get_data(as_text=True)
     assert 'value="2030-06-30"' in body
 
-    response = client.post(
+    response = class_request(client, item.class_id).post(
         f"/admin/store/edit/{item.product_lineage_uuid}",
         data={
             "name": "Seasonal Pass",
@@ -321,7 +322,7 @@ def test_future_start_date_publishes_in_use_and_gates_at_read_time(app, client):
     classroom = _store_teacher(app, client)
     tomorrow = (datetime.now(timezone.utc) + timedelta(days=2)).date().isoformat()
 
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         "/admin/store",
         data={
             "name": "Next Week Pass",

@@ -27,6 +27,7 @@ from tests.helpers.class_domain import (
 )
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.ledger import create_ledger_idempotent_transaction
+from tests.helpers.class_request import class_request
 
 PURCHASE_COVER = dict(insurance_type="TRANSACTION", premium="10.00", charge_frequency="WEEKLY",
                       bill_preview_days=3, nonpayment_mode="ACCUMULATE",
@@ -95,7 +96,7 @@ def _teacher(client, ids):
 
 def _decide(app, client, ids, claim_id, expected, **data):
     _teacher(client, ids)
-    assert client.post(f"/admin/insurance/claim/{claim_id}", data=data).status_code == 302
+    assert class_request(client, ids["class_id"]).post(f"/admin/insurance/claim/{claim_id}", data=data).status_code == 302
     db.session.expire_all()
     assert insurance_claim_service.get_claim(claim_id, class_id=ids["class_id"]).status == expected
 
@@ -155,7 +156,7 @@ def test_DOM_STORE_001__decided_purchase_claim_shows_the_recorded_payout(app, cl
 
 def _lost_time_claim(app, client, ids, clock):
     # Lost-time cover needs a READY economy: expected weekly hours and a pay rate.
-    assert update_expected_weekly_hours(client, "40").status_code in (200, 302)
+    assert update_expected_weekly_hours(class_request(client, ids["class_id"]), "40").status_code in (200, 302)
     put_payroll_setting_in_force(ids["class_id"], pay_rate=Decimal("0.25"))
     policy = _policy(ids, LOST_TIME)
     entitlement = _buy(app, ids, policy)
@@ -222,9 +223,10 @@ def test_INV_ARC_004__claim_page_refuses_another_class_before_reading_the_claim(
 
     # The same teacher's other class, then another teacher's class (SPEC-TEST-001 §VIII).
     for key in ("ap_csp_p3", "biology_block_a"):
-        login_teacher(client, provision_classroom(key))
+        other = provision_classroom(key)
+        login_teacher(client, other)
         for method, kwargs in (("GET", {}), ("POST", {"data": {"status": "approved"}})):
-            response, reads = _claim_reads(client, method, path, **kwargs)
+            response, reads = _claim_reads(class_request(client, other.class_id), method, path, **kwargs)
             assert response.status_code == 404
             assert reads and all("insurance_claims.class_id = " in sql for sql in reads)
 

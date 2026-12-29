@@ -9,6 +9,7 @@ from app.utils.canonical_temporal_resolver import utc_now
 from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _students(class_id):
@@ -19,15 +20,15 @@ def test_last_students_require_account_warning_then_destroy(client, app):
     classroom = initialize_as_teacher("chemistry_p1", client, app)
     user_id, class_id = classroom.teacher_user.id, classroom.class_id
     ids = _students(class_id)
-    preview = client.post('/admin/students/deletion-preview', json={'student_ids': ids}).get_json()
+    preview = class_request(client, class_id).post('/admin/students/deletion-preview', json={'student_ids': ids}).get_json()
     assert preview['class_deleted'] and preview['account_deleted']
     assert 'teacher account' in preview['warning']
-    blocked = client.post('/admin/students/bulk-delete', json={
+    blocked = class_request(client, classroom.class_id).post('/admin/students/bulk-delete', json={
         'student_ids': ids, **valid_destruction_gate('DELETE STUDENTS')})
     assert blocked.status_code == 400
     assert db.session.get(User, user_id) is not None
-    response = client.post('/admin/students/bulk-delete', json={
-        'student_ids': ids, **manual_proof(client, 'roster', ids), **valid_destruction_gate(preview['expected_phrase'])})
+    response = class_request(client, classroom.class_id).post('/admin/students/bulk-delete', json={
+        'student_ids': ids, **manual_proof(class_request(client, classroom.class_id), 'roster', ids), **valid_destruction_gate(preview['expected_phrase'])})
     assert response.status_code == 200
     assert response.get_json()['account_deleted']
     db.session.expire_all()
@@ -42,9 +43,9 @@ def test_last_students_delete_only_target_class_when_sibling_exists(client, app)
     classroom = initialize_as_teacher('chemistry_p1', client, app)
     user_id, class_id, sibling_id = classroom.teacher_user.id, classroom.class_id, sibling.class_id
     ids = _students(class_id)
-    preview = client.post('/admin/students/deletion-preview', json={'student_ids': ids}).get_json()
+    preview = class_request(client, class_id).post('/admin/students/deletion-preview', json={'student_ids': ids}).get_json()
     assert preview['class_deleted'] and not preview['account_deleted']
-    result = client.post('/admin/students/bulk-delete', json={
+    result = class_request(client, classroom.class_id).post('/admin/students/bulk-delete', json={
         'student_ids': ids, **valid_destruction_gate(preview['expected_phrase'])})
     assert result.status_code == 200
     db.session.expire_all()
@@ -56,7 +57,7 @@ def test_last_students_delete_only_target_class_when_sibling_exists(client, app)
 def test_regular_student_delete_removes_seat_without_destroying_class(client, app):
     classroom = initialize_as_teacher('chemistry_p1', client, app)
     seat_id = _students(classroom.class_id)[0]
-    result = client.post('/admin/students/bulk-delete', json={
+    result = class_request(client, classroom.class_id).post('/admin/students/bulk-delete', json={
         'student_ids': [seat_id], **valid_destruction_gate('DELETE STUDENTS')})
     assert result.status_code == 200
     assert result.get_json()['class_deleted'] is False
@@ -75,7 +76,7 @@ def test_student_delete_keeps_classmates_pending_actions(client, app):
                 correlation_id=f'pending-delete-{seat_id}', authoritative_feat='FEAT-STOR-002',
                 payload={'details': 'queued'},
             ))
-    result = client.post('/admin/students/bulk-delete', json={
+    result = class_request(client, classroom.class_id).post('/admin/students/bulk-delete', json={
         'student_ids': [removed_id], **valid_destruction_gate('DELETE STUDENTS')})
     assert result.status_code == 200
     db.session.expire_all()
@@ -87,7 +88,7 @@ def test_student_delete_rejects_sibling_class_ids(client, app):
     sibling = initialize('ap_csp_p3', app)
     classroom = initialize_as_teacher('chemistry_p1', client, app)
     seat_id = _students(sibling.class_id)[0]
-    result = client.post('/admin/students/bulk-delete', json={
+    result = class_request(client, classroom.class_id).post('/admin/students/bulk-delete', json={
         'student_ids': [seat_id], **valid_destruction_gate('DELETE STUDENTS')})
     assert result.status_code == 404
     assert db.session.get(Seat, seat_id) is not None
@@ -141,16 +142,16 @@ def test_unclaimed_seats_count_against_last_student_deletion(client, app):
     with FEATContext('FEAT-TEST-SETUP', idempotency_key='last:pending'):
         pending = create_student_seat_with_profile(class_id=classroom.class_id,
             first_name='Pending', last_name='Student')
-    preview = client.post('/admin/students/deletion-preview', json={'student_ids': ids}).get_json()
+    preview = class_request(client, classroom.class_id).post('/admin/students/deletion-preview', json={'student_ids': ids}).get_json()
     assert not preview['class_deleted']
-    response = client.post('/admin/students/bulk-delete', json={
+    response = class_request(client, classroom.class_id).post('/admin/students/bulk-delete', json={
         'student_ids': ids, **valid_destruction_gate('DELETE STUDENTS')})
     assert response.status_code == 200
-    preview = client.post('/admin/students/deletion-preview', json={'student_ids': [pending.id]}).get_json()
+    preview = class_request(client, classroom.class_id).post('/admin/students/deletion-preview', json={'student_ids': [pending.id]}).get_json()
     assert preview['account_deleted']
     # Removing the last (unclaimed) seat of the teacher's only class is account
     # destruction, which is gated whatever the caller sends.
-    blocked = client.post('/admin/students/bulk-delete', json={'student_ids': [pending.id]})
+    blocked = class_request(client, classroom.class_id).post('/admin/students/bulk-delete', json={'student_ids': [pending.id]})
     assert blocked.status_code == 400
     db.session.expire_all()
     assert db.session.get(Seat, pending.id) is not None

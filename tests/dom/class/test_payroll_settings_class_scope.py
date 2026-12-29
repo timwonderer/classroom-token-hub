@@ -6,6 +6,7 @@ from app.services.class_configuration_query_service import (
 from app.services.payroll.builders import build_payroll_settings_display
 from tests.helpers.class_domain import update_expected_weekly_hours, update_payroll_settings
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def test_DOM_CLASS_001__payroll_settings_update_persists_class_scoped_row(client):
@@ -21,7 +22,7 @@ def test_DOM_CLASS_001__payroll_settings_update_persists_class_scoped_row(client
     class_row = classroom.economy
 
     response = update_payroll_settings(
-        client,
+        class_request(client, class_row.class_id),
         settings_mode="simple",
         simple_pay_rate="15.0",
         simple_frequency="biweekly",
@@ -46,7 +47,7 @@ def test_DOM_CLASS_001__simple_hourly_rate_round_trips_without_precision_loss(cl
     )
 
     response = update_payroll_settings(
-        client,
+        class_request(client, classroom.class_id),
         settings_mode="simple",
         simple_pay_rate="80.00",
         simple_frequency="biweekly",
@@ -70,7 +71,7 @@ def test_DOM_CLASS_001__expected_weekly_hours_update_writes_to_economic_engine(c
     classroom = initialize_as_teacher("ap_csp_p3", client, client.application)
     class_row = classroom.economy
 
-    response = update_expected_weekly_hours(client, "7.5")
+    response = update_expected_weekly_hours(class_request(client, class_row.class_id), "7.5")
 
     assert response.status_code == 302
     # expected_weekly_hours lives on the Economic Engine (DOM-CLASS-002), so the

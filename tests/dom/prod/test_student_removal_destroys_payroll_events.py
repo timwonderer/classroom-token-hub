@@ -33,6 +33,7 @@ from app.services.payroll.settings import current_payroll_setting
 from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.class_domain import enable_class_feature, manual_payroll
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _teacher_ctx(classroom) -> CanonicalContext:
@@ -76,7 +77,7 @@ def _seed_payroll_history(client, classroom, student, tag):
     ``manual_credit``). ``client`` must be signed in as ``classroom``'s teacher.
     """
     _seed_attendance(classroom, student, tag)
-    response = manual_payroll(client, student_ids=[student.seat.public_id],
+    response = manual_payroll(class_request(client, classroom.class_id), student_ids=[student.seat.public_id],
                               description="Helped clean up", amount="2.00")
     assert response.status_code == 302
     setting = current_payroll_setting(classroom.class_id)
@@ -143,7 +144,7 @@ def test_INV_ARC_013__removing_a_paid_student_destroys_their_payroll_events_with
     removed_seat_id = removed.seat.id
     event_ids = _seed_payroll_history(client, classroom, removed, "e2e")
 
-    response = _bulk_delete(client, [removed_seat_id], "DELETE STUDENTS")
+    response = _bulk_delete(class_request(client, classroom.class_id), [removed_seat_id], "DELETE STUDENTS")
 
     assert response.status_code == 200, response.get_data(as_text=True)
     body = response.get_json()
@@ -252,7 +253,7 @@ def test_DOM_PROD_001_XI_3__live_writers_record_the_teacher_seat_as_actor(client
     ``actor_seat_id``."""
     classroom = initialize_as_teacher("chemistry_p1", client, app)
     student = classroom.students[0]
-    response = manual_payroll(client, student_ids=[student.seat.public_id],
+    response = manual_payroll(class_request(client, classroom.class_id), student_ids=[student.seat.public_id],
                               description="Helped clean up", amount="2.00")
     assert response.status_code == 302
     event = PayrollEvent.query.filter_by(class_id=classroom.class_id, target_seat_id=student.seat.id).one()
@@ -267,7 +268,7 @@ def test_DOM_PROD_001_XI_3__class_teardown_still_destroys_payroll_events_and_set
     _seed_payroll_history(client, classroom, classroom.students[0], "teardown")
 
     seat_ids = [s.id for s in Seat.query.filter_by(class_id=classroom.class_id, role="student")]
-    response = _bulk_delete(client, seat_ids, "DELETE CLASS")
+    response = _bulk_delete(class_request(client, classroom.class_id), seat_ids, "DELETE CLASS")
 
     assert response.status_code == 200, response.get_data(as_text=True)
     assert response.get_json()["class_deleted"] is True
@@ -290,7 +291,7 @@ def test_INV_PROD_001__removing_a_student_leaves_another_classs_payroll_events_u
     removed = classroom.students[0]
     removed_ids = _seed_payroll_history(client, classroom, removed, "removed")
 
-    response = _bulk_delete(client, [removed.seat.id], "DELETE STUDENTS")
+    response = _bulk_delete(class_request(client, classroom.class_id), [removed.seat.id], "DELETE STUDENTS")
     assert response.status_code == 200, response.get_data(as_text=True)
 
     db.session.expire_all()

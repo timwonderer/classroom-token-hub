@@ -25,6 +25,7 @@ from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
 from tests.helpers.canonical_session import set_canonical_context
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 # ---------------------------------------------------------------------------
@@ -212,7 +213,7 @@ def test_class_delete_targets_only_the_canonical_class(client, app):
     classroom = initialize_as_teacher("chemistry_p1", client, app)
     class_id = classroom.class_id
 
-    response = admin_delete_class(client, **manual_proof(client, "class"), **valid_destruction_gate(_class_phrase(class_id)))
+    response = admin_delete_class(class_request(client, class_id), **manual_proof(client, "class"), **valid_destruction_gate(_class_phrase(class_id)))
 
     assert response.status_code == 200, response.get_data(as_text=True)
     db.session.expire_all()
@@ -225,7 +226,7 @@ def test_class_delete_ignores_a_supplied_join_code(client, app):
     other = initialize("biology_block_a", client.application)
 
     response = admin_delete_class(
-        client,
+        class_request(client, active.class_id),
         join_code=other.join_code,
         **manual_proof(client, "class"), **valid_destruction_gate(_class_phrase(active.class_id)),
     )
@@ -242,7 +243,7 @@ def test_class_delete_cannot_reach_another_teachers_class(client, app):
     foreign = initialize("biology_block_a", client.application)
 
     response = admin_delete_class(
-        client,
+        class_request(client, active.class_id),
         join_code=foreign.join_code,
         **valid_destruction_gate(_class_phrase(foreign.class_id)),
     )
@@ -258,7 +259,7 @@ def test_class_delete_confirm_join_code_bypass_is_gone(client, app):
     classroom = initialize_as_teacher("chemistry_p1", client, app)
     class_id = classroom.class_id
 
-    response = admin_delete_class(client, confirm_join_code=classroom.join_code)
+    response = admin_delete_class(class_request(client, class_id), confirm_join_code=classroom.join_code)
 
     assert response.status_code == 400
     assert b"Confirmation failed" in response.data
@@ -277,7 +278,7 @@ def test_class_delete_class_display_name_is_not_an_authority_key(client, app):
         other_row.display_name = active_row.display_name
         db.session.flush()
 
-    response = admin_delete_class(client, **manual_proof(client, "class"), **valid_destruction_gate(_class_phrase(active.class_id)))
+    response = admin_delete_class(class_request(client, active.class_id), **manual_proof(client, "class"), **valid_destruction_gate(_class_phrase(active.class_id)))
 
     assert response.status_code == 200, response.get_data(as_text=True)
     db.session.expire_all()
@@ -305,7 +306,7 @@ def test_class_delete_gate_fails_closed(client, app, overrides):
 
     payload = valid_destruction_gate(_class_phrase(class_id))
     payload.update(overrides)
-    response = admin_delete_class(client, **payload)
+    response = admin_delete_class(class_request(client, class_id), **payload)
 
     assert response.status_code == 400
     db.session.expire_all()
@@ -394,7 +395,7 @@ def test_class_delete_clears_the_destroyed_canonical_pointer(client, app):
     class_id = classroom.class_id
     user_id = classroom.teacher_user.id
 
-    admin_delete_class(client, **valid_destruction_gate(_class_phrase(class_id)))
+    admin_delete_class(class_request(client, class_id), **valid_destruction_gate(_class_phrase(class_id)))
 
     db.session.expire_all()
     teacher = db.session.get(User, user_id)

@@ -14,6 +14,7 @@ from tests.dom.identity.test_teacher_destruction_races import (
 )
 from tests.helpers.classroom_initializer import initialize
 from tests.test_configuration_portability import prepare, setup_transfer
+from tests.helpers.class_request import class_request
 
 
 @both_orders
@@ -123,7 +124,7 @@ def test_replaced_seat_with_unchanged_count_invalidates_account_confirmation(app
     _, submit = _manual(client, room, "account")
     ctx = _ctx(room)
     old = room.students[0].seat_id
-    response = client.post("/admin/students/bulk-delete", json={
+    response = class_request(client, ctx.class_id).post("/admin/students/bulk-delete", json={
         "student_ids": [old], **valid_destruction_gate("DELETE STUDENTS"),
     })
     assert response.status_code == 200
@@ -174,7 +175,7 @@ def test_selected_seat_removal_then_teacher_destruction_preserves_sibling(app, c
     login_student(app.test_client(), student)
     login_teacher(client, room)
     assert db.session.get(User, student.user_id).last_active_seat_id == student.seat_id
-    response = client.post("/admin/students/bulk-delete", json={
+    response = class_request(client, room.class_id).post("/admin/students/bulk-delete", json={
         "student_ids": [student.seat_id], **valid_destruction_gate("DELETE STUDENTS"),
     })
     assert response.status_code == 200 and not response.get_json()["class_deleted"]
@@ -198,12 +199,12 @@ def test_authenticated_teacher_budget_excludes_get_and_spans_terminal_routes(app
         path, body = _submission(client, room, entry)
         body["totp_code"] = "invalid"
         if entry == "account":
-            response = client.post(path, data=body, follow_redirects=True)
+            response = class_request(client, room.class_id).post(path, data=body, follow_redirects=True)
             assert response.status_code == 200
         else:
-            assert client.post(path, json=body).status_code == 400
+            assert class_request(client, room.class_id).post(path, json=body).status_code == 400
     path, body = _submission(client, room, "account")
-    assert client.post(path, data=body).status_code == 429
+    assert class_request(client, room.class_id).post(path, data=body).status_code == 429
     assert db.session.get(ClassEconomy, room.class_id)
     path, body = _submission(colleague, other, "account")
     assert colleague.post(path, data=body).status_code == 302

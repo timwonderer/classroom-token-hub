@@ -54,6 +54,7 @@ from app.services.payroll.settings import (
 )
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 FIRST_PAY = datetime(2027, 1, 4, 8, 0, tzinfo=timezone.utc)  # a class-local midnight
@@ -211,7 +212,7 @@ class TestRecordedPayrollKeepsItsTerms:
             reference_time_utc=now - timedelta(minutes=5),
         )
 
-        response = client.post("/admin/run_payroll")
+        response = class_request(client, ctx.class_id).post("/admin/run_payroll")
         assert response.status_code in (200, 302), response.data
 
         event = PayrollEvent.query.filter_by(

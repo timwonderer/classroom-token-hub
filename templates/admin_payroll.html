@@ -1167,7 +1167,7 @@
           'X-Requested-With': 'XMLHttpRequest',
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({"class_id": {{ active_class_id|tojson }}})
+        body: JSON.stringify({})
       });
       const payload = await resp.json();
       if (!resp.ok) throw new Error(payload.message || 'Payroll failed');
@@ -1216,7 +1216,6 @@
     formData.append('account_type', data.accountType);
     formData.append('save_action', 'apply_only');
     formData.append('payment_type', data.paymentType);
-    formData.append('class_id', {{ active_class_id|tojson }});
 
     // Append selected students (might be empty if save_only)
     if (data.selectedStudents) {

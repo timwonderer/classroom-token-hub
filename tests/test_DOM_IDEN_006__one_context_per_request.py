@@ -6,7 +6,6 @@ request's first context resolution.
 
 from __future__ import annotations
 
-import json
 import re
 import threading
 
@@ -23,9 +22,10 @@ from tests.helpers.canonical_classroom import login_teacher, provision_classroom
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
 from tests.helpers.operation_routes import seed_sysadmin_session
+from tests.helpers.class_request import class_request
 
 XHR = {"X-Requested-With": "XMLHttpRequest"}
-MISMATCH = "Class scope mismatch. Switch class from the navigation to continue."
+MISMATCH = "CLASS_ASSERTION_MISMATCH"
 
 
 def _two_classes(client, app):
@@ -41,7 +41,7 @@ def _two_classes(client, app):
         for hours, url, extra in ((-2, "/admin/tap-in-students", {}), (-1, "/admin/tap-out-students", {"reason": "done"})):
             with temporal.pinned_clock(temporal.shifted(temporal.now(), hours=hours)):
                 login_teacher(client, classroom)
-                response = client.post(url, json={"seat_ids": [seat_id], **extra})
+                response = class_request(client, classroom.class_id).post(url, json={"seat_ids": [seat_id], **extra})
                 assert response.status_code == 200, response.data
     login_teacher(client, a)
     db.session.commit()
@@ -110,14 +110,11 @@ def _engine_versions(class_id):
     ).scalar()
 
 
-def _run_payroll_body(client):
-    """What the Run payroll button on a freshly rendered page posts."""
-    page = client.get("/admin/payroll")
+def _page_class(client, path="/admin/payroll"):
+    """The class a freshly rendered page will assert."""
+    page = client.get(path)
     assert page.status_code == 200
-    match = re.search(
-        r"admin/run_payroll.*?JSON\.stringify\((\{.*?\})\)", page.get_data(as_text=True), re.DOTALL
-    )
-    return json.loads(match.group(1))
+    return re.search(r'name="rendered-class-id" content="([^"]*)"', page.get_data(as_text=True)).group(1)
 
 
 def test_DOM_IDEN_006__race_settings_write_stays_on_one_class(client, app, monkeypatch, tlcp_trace_enabled):
@@ -125,7 +122,7 @@ def test_DOM_IDEN_006__race_settings_write_stays_on_one_class(client, app, monke
     before = _engine_versions(a_id), _engine_versions(b_id)
 
     _switch_after_first_resolution(monkeypatch, client, b_id)
-    response = client.post("/admin/banking/settings", data={
+    response = class_request(client, a_id).post("/admin/banking/settings", data={
         "class_id": a_id, "interest_apy": "7", "interest_payout_frequency": "weekly",
         "interest_calculation_type": "simple",
     })
@@ -140,7 +137,7 @@ def test_DOM_IDEN_006__race_run_payroll_pays_the_traced_class(client, app, monke
     before_a, before_b = _payroll_rows(a_id), _payroll_rows(b_id)
 
     _switch_after_first_resolution(monkeypatch, client, b_id)
-    response = client.post("/admin/run_payroll", json={"class_id": a_id}, headers=XHR)
+    response = class_request(client, a_id).post("/admin/run_payroll", json={}, headers=XHR)
 
     assert response.status_code == 200, response.data
     assert _payroll_rows(b_id) == before_b
@@ -150,31 +147,32 @@ def test_DOM_IDEN_006__race_run_payroll_pays_the_traced_class(client, app, monke
 
 def test_DOM_IDEN_006__stale_tab_run_payroll_is_refused(client, app):
     a_id, b_id, _ = _two_classes(client, app)
-    body = _run_payroll_body(client)  # page rendered for A
+    rendered = _page_class(client)  # page rendered for A
+    assert rendered == a_id
     _switch_from_second_tab(client, b_id)
     before = _payroll_rows(a_id), _payroll_rows(b_id)
 
-    response = client.post("/admin/run_payroll", json=body, headers=XHR)
+    response = class_request(client, rendered).post("/admin/run_payroll", json={}, headers=XHR)
 
-    assert response.status_code == 403, response.data
-    assert response.get_json()["message"] == MISMATCH
+    assert response.status_code == 409, response.data
+    assert response.get_json()["code"] == MISMATCH
     assert (_payroll_rows(a_id), _payroll_rows(b_id)) == before
 
 
 def test_DOM_IDEN_006__stale_tab_manual_payment_is_refused(client, app):
     a_id, b_id, a = _two_classes(client, app)
     page = client.get("/admin/payroll").get_data(as_text=True)
-    assert f'formData.append(\'class_id\', "{a_id}")' in page
+    assert f'name="intended_class_id" value="{a_id}"' in page
     _switch_from_second_tab(client, b_id)
     before = _payroll_rows(a_id), _payroll_rows(b_id)
 
     response = client.post("/admin/payroll/manual-payment", headers=XHR, data={
-        "class_id": a_id, "description": "Bonus", "amount": "5", "account_type": "checking",
+        "intended_class_id": a_id, "description": "Bonus", "amount": "5", "account_type": "checking",
         "payment_type": "deposit", "student_ids": [a.students[0].seat.public_id],
     })
 
-    assert response.status_code == 400
-    assert response.get_json()["status"] == "error"
+    assert response.status_code == 409
+    assert response.get_json()["code"] == MISMATCH
     assert (_payroll_rows(a_id), _payroll_rows(b_id)) == before
 
 
@@ -182,7 +180,7 @@ def test_DOM_IDEN_006__control_run_payroll_on_active_class(client, app):
     a_id, b_id, _ = _two_classes(client, app)
     before_a, before_b = _payroll_rows(a_id), _payroll_rows(b_id)
 
-    response = client.post("/admin/run_payroll", json=_run_payroll_body(client), headers=XHR)
+    response = class_request(client, _page_class(client)).post("/admin/run_payroll", json={}, headers=XHR)
 
     assert response.status_code == 200, response.data
     assert _payroll_rows(a_id)[0] > before_a[0]
@@ -265,7 +263,7 @@ def test_DOM_IDEN_006__each_request_resolves_exactly_once(client, app, monkeypat
 
     assert resolutions(lambda: client.get("/admin/payroll")) == 1
     assert resolutions(lambda: client.get("/admin/students")) == 1
-    assert resolutions(lambda: client.post("/admin/run_payroll", json={"class_id": a.class_id}, headers=XHR)) == 1
+    assert resolutions(lambda: class_request(client, a.class_id).post("/admin/run_payroll", json={}, headers=XHR)) == 1
     assert resolutions(lambda: flask_app.test_client().get("/admin/login")) == 1
 
     student_client = flask_app.test_client()

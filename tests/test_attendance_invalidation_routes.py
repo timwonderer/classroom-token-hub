@@ -21,10 +21,10 @@ def test_preview_and_confirm_routes_preserve_scope_and_original_scans(app,client
     assert result.status_code==200,result.data
     p=result.json
     assert AttendanceIntervalInvalidation.query.count()==0
-    response=client.post(url,json=dict(request,idempotency_key='route:invalidation:1',expected_preview_identity=p['expected_preview_identity']))
+    response=class_request(client, classroom.class_id).post(url,json=dict(request,idempotency_key='route:invalidation:1',expected_preview_identity=p['expected_preview_identity']))
     assert response.status_code==200,response.data
     assert response.json['status']=='accepted'
-    assert client.post(url,json=dict(request,idempotency_key='route:invalidation:1',expected_preview_identity=p['expected_preview_identity'])).json['replayed']
+    assert class_request(client, classroom.class_id).post(url,json=dict(request,idempotency_key='route:invalidation:1',expected_preview_identity=p['expected_preview_identity'])).json['replayed']
     html=client.get(_detail_url(client,classroom.students[0].seat.public_id)).get_data(as_text=True)
     assert 'Ineligible · Invalidated' in html
 
@@ -34,7 +34,7 @@ def test_missing_navigation_and_caller_money_are_denied(app,client):
     url=_url(client,classroom)
     assert client.get(url.split('?')[0]).status_code==404
     request={'opening_event_id':pairs[0][0],'closing_event_id':pairs[0][1],'reason_code':'INVALID_ATTENDANCE','amount':'1.00'}
-    assert client.post(url,json=request).status_code==400
+    assert class_request(client, classroom.class_id).post(url,json=request).status_code==400
     assert AttendanceIntervalInvalidation.query.count()==0
 
 
@@ -43,7 +43,7 @@ def test_old_unchecked_payroll_reverse_cannot_write(app,client):
     classroom=initialize_as_teacher('chemistry_p1',client,app)
     _,ctx,target,pairs,event=_paid_sources(app)
     # The initializer reuses this current class; an unchecked old request is malformed.
-    assert client.post(f'/admin/payroll/event/{event.id}/reverse',data={'reason':'old request'}).status_code==400
+    assert class_request(client, _.class_id).post(f'/admin/payroll/event/{event.id}/reverse',data={'reason':'old request'}).status_code==400
 
 
 def test_mobile_dialog_keyboard_focus_and_uncertain_retry(app,client,wcag_live_server):
@@ -84,6 +84,7 @@ def test_mobile_dialog_keyboard_focus_and_uncertain_retry(app,client,wcag_live_s
             page.context.close()
 
 from tests.helpers.axe_wcag import wcag_live_server  # noqa: F401
+from tests.helpers.class_request import class_request
 
 
 def test_csrf_enabled_correction_requires_valid_token(app,client):
@@ -99,7 +100,7 @@ def test_csrf_enabled_correction_requires_valid_token(app,client):
         token=re.search(r'<meta name="csrf-token" content="([^"]+)"',html).group(1)
         assert client.post(url,json=payload).status_code==400
         assert AttendanceIntervalInvalidation.query.count()==0
-        assert client.post(url,json=payload,headers={'X-CSRFToken':token}).status_code==200
+        assert class_request(client, classroom.class_id).post(url,json=payload,headers={'X-CSRFToken':token}).status_code==200
     finally:app.config['WTF_CSRF_ENABLED']=previous
 
 
@@ -120,7 +121,7 @@ def test_unexpected_atomic_fault_returns_sanitized_500_and_rolls_back(app,client
     import app.feats.attendance_interval_invalidation_feat as feat
     def fail(*args,**kwargs):raise RuntimeError('private internal failure detail')
     monkeypatch.setattr(feat,'audit_protected',fail)
-    response=client.post(url,json={'opening_event_id':pairs[0][0],'closing_event_id':pairs[0][1],
+    response=class_request(client, classroom.class_id).post(url,json={'opening_event_id':pairs[0][0],'closing_event_id':pairs[0][1],
         'reason_code':'INVALID_ATTENDANCE','idempotency_key':'route-fault','expected_preview_identity':p['expected_preview_identity']})
     assert response.status_code==500 and response.json['code']=='INTEGRITY_FAILURE'
     assert 'private internal' not in response.get_data(as_text=True)
@@ -132,7 +133,7 @@ def test_personal_notes_and_context_overrides_are_not_command_inputs(app,client)
     payload={'opening_event_id':pairs[0][0],'closing_event_id':pairs[0][1],'reason_code':'INVALID_ATTENDANCE',
         'idempotency_key':'unsupported-fields','expected_preview_identity':'unused'}
     for field in ('notes','reason','actor_seat_id','class_id','amount'):
-        response=client.post(url,json=dict(payload,**{field:'untrusted'}))
+        response=class_request(client, classroom.class_id).post(url,json=dict(payload,**{field:'untrusted'}))
         assert response.status_code==400 and response.json['code']=='INVALID_REQUEST'
     assert AttendanceIntervalInvalidation.query.count()==0
 

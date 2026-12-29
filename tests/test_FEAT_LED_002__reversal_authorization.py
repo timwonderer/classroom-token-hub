@@ -35,6 +35,7 @@ from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.ledger import record_ledger_fixture
 from tests.helpers.store_products import publish_store_product
+from tests.helpers.class_request import class_request
 
 XHR = {"X-Requested-With": "XMLHttpRequest"}
 
@@ -94,7 +95,7 @@ def _assert_refused_everywhere(client, tx):
     assert _reversible_transactions([tx]) == {}
     page = client.get("/admin/banking").get_data(as_text=True)
     assert f"voidTransaction({tx_id})" not in page
-    response = client.post(f"/admin/void-transaction/{tx_id}", headers=XHR)
+    response = class_request(client, class_id).post(f"/admin/void-transaction/{tx_id}", headers=XHR)
     assert response.status_code == 400, response.get_json()
     db.session.expire_all()
     assert (Transaction.query.count(), EntitlementEvent.query.count(),
@@ -150,7 +151,7 @@ def test_FEAT_LED_002__a_fine_is_reversible_once(client, app, classroom):
     tx = _row(classroom, feat="FEAT-LED-006", type="penalty")
     assert f"voidTransaction({tx.id})" in client.get("/admin/banking").get_data(as_text=True)
 
-    assert client.post(f"/admin/void-transaction/{tx.id}", headers=XHR).status_code == 200
+    assert class_request(client, tx.class_id).post(f"/admin/void-transaction/{tx.id}", headers=XHR).status_code == 200
 
     db.session.expire_all()
     assert get_available_balance(tx.seat_id, tx.class_id, "checking") == Decimal("0.00")
@@ -178,7 +179,7 @@ def test_FEAT_LED_002__removing_the_page_check_still_leaves_the_command_refusing
     monkeypatch.setattr(admin_routes, "_reversible_transactions", lambda rows: {
         row.id: ledger_correction_service.ReversalEligibility(True) for row in rows})
     assert f"voidTransaction({tx.id})" in client.get("/admin/banking").get_data(as_text=True)
-    assert client.post(f"/admin/void-transaction/{tx.id}", headers=XHR).status_code == 400
+    assert class_request(client, tx.class_id).post(f"/admin/void-transaction/{tx.id}", headers=XHR).status_code == 400
     assert not has_exact_reversal(tx)
 
 
@@ -265,7 +266,7 @@ def test_DOM_STORE_001__open_goal_reverses_one_student_but_not_the_class(client,
         _reverse_class(classroom, lineage)
     db.session.rollback()
     assert "Reverse for class" not in client.get("/admin/store").get_data(as_text=True)
-    assert client.post(f"/admin/void-transaction/{purchase.id}", headers=XHR).status_code == 200
+    assert class_request(client, purchase.class_id).post(f"/admin/void-transaction/{purchase.id}", headers=XHR).status_code == 200
 
 
 def test_DOM_STORE_001__met_goal_reverses_only_for_the_whole_class(client, app, classroom):
@@ -278,7 +279,7 @@ def test_DOM_STORE_001__met_goal_reverses_only_for_the_whole_class(client, app, 
     assert "Reverse for class" in client.get("/admin/store").get_data(as_text=True)
 
     url = f"/admin/store/goal/{lineage}/reverse"
-    page = client.post(url, follow_redirects=True).get_data(as_text=True)
+    page = class_request(client, purchase.class_id).post(url, follow_redirects=True).get_data(as_text=True)
 
     assert "2 student(s) refunded" in page and "Reverse for class" not in page
     db.session.expire_all()
@@ -286,7 +287,7 @@ def test_DOM_STORE_001__met_goal_reverses_only_for_the_whole_class(client, app, 
     assert EntitlementEvent.query.filter_by(
         class_id=classroom.class_id, product_id=lineage, event_type="REVOKED").count() == 2
     rows = Transaction.query.count()
-    client.post(url)
+    class_request(client, purchase.class_id).post(url)
     assert Transaction.query.count() == rows, "a repeat refunds nobody twice"
 
 
@@ -295,7 +296,7 @@ def test_DOM_STORE_001__redeemed_goal_is_final_for_everyone(client, app, classro
     buyers = classroom.students[:2]
     lineage, purchases = _goal(classroom, buyers)
     assert "Mark as redeemed" in client.get("/admin/store").get_data(as_text=True)
-    page = client.post(f"/admin/store/goal/{lineage}/redeem", follow_redirects=True)
+    page = class_request(client, classroom.class_id).post(f"/admin/store/goal/{lineage}/redeem", follow_redirects=True)
     assert "marked as redeemed" in page.get_data(as_text=True)
     assert {e.target_seat_id for e in EntitlementEvent.query.filter_by(
         class_id=classroom.class_id, product_id=lineage, event_type="CONSUMED")} == {
@@ -307,7 +308,7 @@ def test_DOM_STORE_001__redeemed_goal_is_final_for_everyone(client, app, classro
     with pytest.raises(TransactionNotReversible, match="redeemed"):
         _reverse_class(classroom, lineage)
     db.session.rollback()
-    client.post(f"/admin/store/goal/{lineage}/reverse")
+    class_request(client, classroom.class_id).post(f"/admin/store/goal/{lineage}/reverse")
     assert _balances(classroom, buyers) == [Decimal("95.00")] * 2
     assert "Reverse for class" not in client.get("/admin/store").get_data(as_text=True)
 
@@ -376,7 +377,7 @@ def test_DOM_STORE_001__class_reversal_stays_in_the_active_class(client, app, cl
     other = initialize_as_teacher("biology_block_a", client, app)
     enable_class_feature(class_id=other.class_id, feature="store")
 
-    assert client.post(f"/admin/store/goal/{lineage}/reverse").status_code == 404
+    assert class_request(client, other.class_id).post(f"/admin/store/goal/{lineage}/reverse").status_code == 404
 
     assert [get_available_balance(s, class_id, "checking") for s in seat_ids] == [Decimal("95.00")] * 2
 
@@ -390,7 +391,7 @@ def test_DOM_STORE_001__only_a_met_goal_can_be_redeemed_and_only_once(client, ap
             class_id=classroom.class_id, event_type="CONSUMED").count()
 
     assert "Mark as redeemed" not in client.get("/admin/store").get_data(as_text=True)
-    client.post(url)
+    class_request(client, classroom.class_id).post(url)
     assert redeemed() == 0
 
     student = classroom.students[1]
@@ -398,8 +399,8 @@ def test_DOM_STORE_001__only_a_met_goal_can_be_redeemed_and_only_once(client, ap
     product = StoreProduct.query.filter_by(
         class_id=classroom.class_id, product_lineage_uuid=lineage).one()
     _buy(classroom, student, product)
-    client.post(url)
-    client.post(url)
+    class_request(client, classroom.class_id).post(url)
+    class_request(client, classroom.class_id).post(url)
     assert redeemed() == 2
 
     late = classroom.students[2]
@@ -432,7 +433,7 @@ def _goal_events(room, lineage, event_type):
 
 def _unclaim(client, student):
     seat = db.session.get(Seat, student.seat_id)
-    response = client.post("/admin/student/unclaim", json=dict(
+    response = class_request(client, seat.class_id).post("/admin/student/unclaim", json=dict(
         seat_id=seat.id, claim_generation=seat.claim_generation,
         first_name="Former", last_name="Holder", confirmation="UNCLAIM"))
     assert response.status_code == 200, response.get_data(as_text=True)
@@ -499,7 +500,7 @@ def test_DOM_STORE_001__deleting_contributors_never_reopens_a_redeemed_goal(
         _delete(classroom, student)
 
     assert not resolve_goal_class_reversal(classroom.class_id, lineage).eligible
-    client.post(f"/admin/store/goal/{lineage}/reverse")
+    class_request(client, classroom.class_id).post(f"/admin/store/goal/{lineage}/reverse")
     assert _goal_events(classroom, lineage, "REVOKED") == 0
     survivors = [tx for tx in (db.session.get(Transaction, i) for i in ids) if tx is not None]
     assert len(survivors) == len(buyers) - len(leaving)

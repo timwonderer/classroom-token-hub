@@ -32,6 +32,7 @@ from app.utils.canonical_temporal_resolver import utc_now
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize, initialize_as_student, initialize_as_teacher
 from tests.helpers.hall_pass_requests import seed_pending_hall_pass_request
+from tests.helpers.class_request import class_request
 
 
 _PAYLOAD = [{"pass_name": "Bathroom", "max_queue": 10, "consume_pass": True}]
@@ -69,7 +70,7 @@ def test_approval_is_refused_without_settings_and_writes_nothing(client, app):
         student, request_id = _class_without_settings(classroom)
         balance_before = get_hall_pass_balance(student.seat.id, classroom.class_id)
 
-    response = client.post(f"/api/hall-pass/request/{request_id}/approve")
+    response = class_request(client, classroom.class_id).post(f"/api/hall-pass/request/{request_id}/approve")
 
     assert response.status_code == 409
     body = response.get_json()
@@ -115,7 +116,7 @@ def test_approval_succeeds_once_the_teacher_saves_settings(client, app):
     with app.app_context():
         student, request_id = _class_without_settings(classroom)
 
-    assert client.post(f"/api/hall-pass/request/{request_id}/approve").status_code == 409
+    assert class_request(client, classroom.class_id).post(f"/api/hall-pass/request/{request_id}/approve").status_code == 409
 
     with app.app_context():
         saved = save_hall_pass_setup_config(
@@ -129,7 +130,7 @@ def test_approval_succeeds_once_the_teacher_saves_settings(client, app):
         )
         saved_uuid = saved.policy_uuid
 
-    response = client.post(f"/api/hall-pass/request/{request_id}/approve")
+    response = class_request(client, classroom.class_id).post(f"/api/hall-pass/request/{request_id}/approve")
 
     assert response.status_code == 200, response.data
     with app.app_context():
@@ -147,7 +148,7 @@ def test_another_class_settings_do_not_unlock_this_class(client, app):
     with app.app_context():
         _student, request_id = _class_without_settings(classroom)
 
-    response = client.post(f"/api/hall-pass/request/{request_id}/approve")
+    response = class_request(client, classroom.class_id).post(f"/api/hall-pass/request/{request_id}/approve")
 
     assert response.status_code == 409
     with app.app_context():
@@ -263,7 +264,7 @@ def test_queue_limit_alone_does_not_create_settings(client, app):
         enable_class_feature(class_id=classroom.class_id, feature="hall_pass")
         _remove_hall_pass_settings(classroom.class_id)
 
-    response = client.post("/api/hall-pass/settings", json={"max_queue_limit": 5})
+    response = class_request(client, classroom.class_id).post("/api/hall-pass/settings", json={"max_queue_limit": 5})
 
     assert response.status_code == 409
     assert "not set up" in response.get_json()["message"]

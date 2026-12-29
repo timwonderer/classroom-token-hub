@@ -42,6 +42,7 @@ from tests.helpers.hall_pass_requests import seed_pending_hall_pass_request
 from tests.helpers.canonical_classroom import login_student, login_teacher
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _seed_hall_pass_policy(class_id: str) -> None:
@@ -102,7 +103,7 @@ def _put_student_out_on_a_pass(app, client, classroom, student):
     )
 
     # client is logged in as the teacher on entry (initialize_as_teacher).
-    response = client.post("/api/hall-pass/request/req-1/approve")
+    response = class_request(client, ctx.class_id).post("/api/hall-pass/request/req-1/approve")
     assert response.status_code == 200, response.data
 
     log = HallPassLog.query.filter_by(class_id=classroom.class_id).one()
@@ -191,7 +192,7 @@ def test_teacher_return_action_still_works(app, client):
         log_id = log.id
 
     login_teacher(client, classroom)
-    response = client.post(f"/api/hall-pass/{log_id}/return")
+    response = class_request(client, ctx.class_id).post(f"/api/hall-pass/{log_id}/return")
     assert response.status_code == 200, response.data
     assert response.get_json()["status"] == "success"
 
@@ -271,7 +272,7 @@ def test_bulk_tap_in_reports_the_reason_instead_of_aborting_the_whole_batch(app,
         other_seat_id = other_student.seat.id
 
     login_teacher(client, classroom)
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         "/admin/tap-in-students",
         json={"seat_ids": [out_seat_id, other_seat_id]},
     )

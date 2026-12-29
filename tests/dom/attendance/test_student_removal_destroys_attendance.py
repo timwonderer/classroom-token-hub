@@ -34,6 +34,7 @@ from app.services.context_resolver import CanonicalContext
 from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _teacher_ctx(classroom) -> CanonicalContext:
@@ -124,7 +125,7 @@ def test_INV_CORE_000_III_6__removing_a_student_with_attendance_destroys_it_with
     attendance_ids = _seed_attendance_history(classroom, removed, "e2e")
     hall_pass_id = _seed_hall_pass(classroom, removed, "e2e")
 
-    response = _bulk_delete(client, [removed_seat_id], "DELETE STUDENTS")
+    response = _bulk_delete(class_request(client, classroom.class_id), [removed_seat_id], "DELETE STUDENTS")
 
     assert response.status_code == 200, response.get_data(as_text=True)
     body = response.get_json()
@@ -200,7 +201,7 @@ def test_DOM_PROD_001_VII_1a__class_teardown_still_destroys_attendance(client, a
         _seed_attendance_history(classroom, student, f"teardown-{index}")
 
     seat_ids = [s.id for s in Seat.query.filter_by(class_id=classroom.class_id, role="student")]
-    response = _bulk_delete(client, seat_ids, "DELETE CLASS")
+    response = _bulk_delete(class_request(client, classroom.class_id), seat_ids, "DELETE CLASS")
 
     assert response.status_code == 200, response.get_data(as_text=True)
     assert response.get_json()["class_deleted"] is True
@@ -222,7 +223,7 @@ def test_INV_PROD_001__removing_a_student_leaves_another_classs_attendance_untou
     removed = classroom.students[0]
     _seed_attendance_history(classroom, removed, "removed")
 
-    response = _bulk_delete(client, [removed.seat.id], "DELETE STUDENTS")
+    response = _bulk_delete(class_request(client, classroom.class_id), [removed.seat.id], "DELETE STUDENTS")
     assert response.status_code == 200, response.get_data(as_text=True)
 
     db.session.expire_all()

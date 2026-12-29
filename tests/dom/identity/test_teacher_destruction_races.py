@@ -40,6 +40,7 @@ from tests.helpers.classroom_initializer import initialize, initialize_as_teache
 from tests.helpers.passkey import (
     finish_sign_in, give_totp_seed, record_passkey, start_sign_in, totp_code,
 )
+from tests.helpers.class_request import class_request
 
 
 @pytest.fixture(autouse=True)
@@ -234,7 +235,7 @@ def _clone(client):
 def _manual(client, room, entry, *, proof=None):
     from tests.helpers.destruction import manual_proof
     ids = [student.seat_id for student in room.students]
-    proof = proof or manual_proof(client, entry, ids)
+    proof = proof or manual_proof(class_request(client, room.class_id), entry, ids)
     if entry == "account":
         payload = dict(request_type="account", **valid_destruction_gate("DELETE MY ACCOUNT"), **proof)
 
@@ -252,7 +253,7 @@ def _manual(client, room, entry, *, proof=None):
             payload = dict(student_ids=ids, **valid_destruction_gate("DELETE TEACHER ACCOUNT"), **proof)
 
         def execute():
-            response = client.post(path, json=payload)
+            response = class_request(client, room.class_id).post(path, json=payload)
             assert response.status_code in (200, 400, 403, 409)
             return response.status_code == 200 and response.get_json()["account_deleted"]
 

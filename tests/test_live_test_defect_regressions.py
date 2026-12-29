@@ -37,6 +37,7 @@ from app.hash_utils import hash_password
 from tests.helpers.canonical_classroom import provision_classroom
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 from tests.helpers.store_products import publish_store_product
+from tests.helpers.class_request import class_request
 
 
 @pytest.fixture
@@ -383,7 +384,7 @@ class TestTeacherEnteredDatesResolveInTheClassTimezone:
                 "would silently depend on the host's timezone"
             )
 
-        response = client.post(
+        response = class_request(client, class_row.class_id).post(
             "/admin/payroll/settings",
             data={
                 "settings_mode": "simple",

@@ -6,6 +6,7 @@ from app.models import PayrollSettings
 from tests.helpers.canonical_classroom import login_teacher, provision_classroom
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.class_domain import put_payroll_setting_in_force, update_expected_weekly_hours
+from tests.helpers.class_request import class_request
 
 VALIDATE = "/admin/api/economy/validate/rent"
 ANALYZE = "/admin/api/economy/analyze"
@@ -32,36 +33,37 @@ def _classes(client, app):
         else:
             classroom = initialize_as_teacher(key, client, app)
         put_payroll_setting_in_force(classroom.class_id, pay_rate=rate)
-        assert update_expected_weekly_hours(client, hours).status_code in (200, 302)
+        assert update_expected_weekly_hours(class_request(client, classroom.class_id), hours).status_code in (200, 302)
         rows.append(classroom)
     login_teacher(client, rows[0])
     return rows
 
 
-def _assert_refused(client, path, class_id):
-    response = client.post(path, json={"value": "100", "class_id": class_id})
+def _assert_refused(client, active, path, class_id):
+    """Signed in on ``active`` and saying so, naming ``class_id`` as the target."""
+    response = class_request(client, active.class_id).post(path, json={"value": "100", "class_id": class_id})
     assert (response.status_code, response.get_json()) == (403, MISMATCH)
 
 
 def test_INV_ARC_004__validate_refuses_another_teachers_class(client, app):
-    _, _, brian = _classes(client, app)
-    _assert_refused(client, VALIDATE, brian.class_id)
+    active, _, brian = _classes(client, app)
+    _assert_refused(client, active, VALIDATE, brian.class_id)
 
 
 def test_INV_ARC_004__validate_refuses_same_teachers_other_class(client, app):
-    _, other, _ = _classes(client, app)
-    _assert_refused(client, VALIDATE, other.class_id)
+    active, other, _ = _classes(client, app)
+    _assert_refused(client, active, VALIDATE, other.class_id)
 
 
 def test_INV_ARC_004__validate_refuses_unknown_class_identically(client, app):
-    _classes(client, app)
-    _assert_refused(client, VALIDATE, str(uuid.uuid4()))
+    active, _, _ = _classes(client, app)
+    _assert_refused(client, active, VALIDATE, str(uuid.uuid4()))
 
 
 def test_INV_ARC_004__validate_answers_for_the_active_class(client, app):
     active, _, _ = _classes(client, app)
-    omitted = client.post(VALIDATE, json={"value": "100"})
-    named = client.post(VALIDATE, json={"value": "100", "class_id": active.class_id})
+    omitted = class_request(client, active.class_id).post(VALIDATE, json={"value": "100"})
+    named = class_request(client, active.class_id).post(VALIDATE, json={"value": "100", "class_id": active.class_id})
     assert omitted.status_code == named.status_code == 200
     assert omitted.get_json() == named.get_json()
     breakdown = omitted.get_json()["cwi_breakdown"]
@@ -70,6 +72,6 @@ def test_INV_ARC_004__validate_answers_for_the_active_class(client, app):
 
 
 def test_INV_ARC_004__analyze_refuses_any_non_active_class(client, app):
-    _, other, brian = _classes(client, app)
+    active, other, brian = _classes(client, app)
     for class_id in (other.class_id, brian.class_id, str(uuid.uuid4())):
-        _assert_refused(client, ANALYZE, class_id)
+        _assert_refused(client, active, ANALYZE, class_id)

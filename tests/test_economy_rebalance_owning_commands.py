@@ -26,6 +26,7 @@ from app.services.store_service import get_current_version
 from tests.helpers.class_domain import customize_rent_settings, update_expected_weekly_hours
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.store_products import publish_store_product
+from tests.helpers.class_request import class_request
 
 
 def _offered(client):
@@ -35,7 +36,7 @@ def _offered(client):
 
 def _teacher_class(client, app):
     classroom = initialize_as_teacher("chemistry_p1", client, app)
-    update_expected_weekly_hours(client, "40")
+    update_expected_weekly_hours(class_request(client, classroom.class_id), "40")
     return classroom
 
 
@@ -58,7 +59,7 @@ def test_a_store_price_takes_effect_at_once_whatever_mode_a_stale_form_posts(cli
     key = f"store:{product.product_lineage_uuid}"
     assert key in _offered(client)
 
-    response = client.post(
+    response = class_request(client, product.class_id).post(
         "/admin/economy-policy/rebalance",
         data={"activation_mode": "next_renewal", "selected_changes": [key]},
     )
@@ -74,7 +75,7 @@ def test_immediate_store_price_supersedes_the_product(client, app):
     key = f"store:{product.product_lineage_uuid}"
     assert key in _offered(client)
 
-    response = client.post(
+    response = class_request(client, product.class_id).post(
         "/admin/economy-policy/rebalance",
         data={"selected_changes": [key]},
     )
@@ -106,7 +107,7 @@ def test_scheduled_rent_and_late_penalty_become_one_dated_rent_row(client, app):
     with app.app_context():
         rows_before = RentSettings.query.filter_by(class_id=classroom.class_id).count()
 
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         "/admin/economy-policy/rebalance",
         data={"selected_changes": sorted(rent_keys)},
     )
@@ -157,7 +158,7 @@ def test_a_selection_past_an_advisory_insurance_row_is_applied(client, app):
     assert "Insurance: Overpriced Cover" in page.get_data(as_text=True)
     key = f"store:{product.product_lineage_uuid}"
 
-    response = client.post(
+    response = class_request(client, product.class_id).post(
         "/admin/economy-policy/rebalance",
         data={"selected_changes": [key]},
     )
@@ -265,7 +266,7 @@ def test_an_opted_out_store_price_stays_in_the_review_but_cannot_be_applied(clie
     assert "Review only" in row and "$8888.00" in row and "–$" in row
 
     # A form left open from before the opt-out still names the row.
-    client.post("/admin/economy-policy/rebalance", data={"selected_changes": [key]})
+    class_request(client, classroom.class_id).post("/admin/economy-policy/rebalance", data={"selected_changes": [key]})
     with app.app_context():
         assert get_current_version(classroom.class_id, ignored.product_lineage_uuid).price == Decimal("8888.00")
 
@@ -284,7 +285,7 @@ def test_opted_out_rent_covers_the_late_penalty_and_cannot_be_applied(client, ap
     rows = _review_rows(client)
     assert "Review only" in rows["Rent"] and "Review only" in rows["Rent: Late penalty"]
 
-    client.post("/admin/economy-policy/rebalance", data={"selected_changes": ["rent", "rent-late-penalty"]})
+    class_request(client, classroom.class_id).post("/admin/economy-policy/rebalance", data={"selected_changes": ["rent", "rent-late-penalty"]})
     with app.app_context():
         assert get_rent_settings(classroom.class_id).rent_amount == Decimal("1.00")
         assert get_rent_settings(classroom.class_id).late_penalty_amount == Decimal("0.01")

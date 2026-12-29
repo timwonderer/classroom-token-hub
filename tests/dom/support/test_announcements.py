@@ -1,4 +1,5 @@
 from tests.helpers.support_domain import initialize_support_teacher
+from tests.helpers.class_request import class_request
 
 
 def test_DOM_SUP_001__announcement_create_uses_class_id_scope(client):
@@ -61,22 +62,22 @@ def test_FEAT_SUP_002__announcement_writes_persist_through_the_feat(client):
 
     fields = {"class_id": classroom.class_id, "title": "Field trip", "message": "Bring lunch",
               "priority": "normal", "is_active": "y"}
-    assert client.post("/admin/announcements/create", data=fields).status_code == 302
+    assert class_request(client, classroom.class_id).post("/admin/announcements/create", data=fields).status_code == 302
     created = Announcement.query.filter_by(class_id=classroom.class_id, title="Field trip").one()
     own = created.id
     assert created.created_by_seat_id == classroom.teacher_seat.id
 
     fields["title"] = "Field trip moved"
-    assert client.post(f"/admin/announcements/edit/{own}", data=fields).status_code == 302
+    assert class_request(client, classroom.class_id).post(f"/admin/announcements/edit/{own}", data=fields).status_code == 302
     assert _stored(own).title == "Field trip moved"
 
-    toggled = client.post(f"/admin/announcements/toggle/{own}")
+    toggled = class_request(client, classroom.class_id).post(f"/admin/announcements/toggle/{own}")
     assert toggled.status_code == 200 and toggled.get_json()["is_active"] is False
     assert _stored(own).is_active is False
 
-    assert client.post(f"/admin/announcements/toggle/{foreign}").status_code == 404
-    assert client.post(f"/admin/announcements/delete/{foreign}").status_code == 302
+    assert class_request(client, classroom.class_id).post(f"/admin/announcements/toggle/{foreign}").status_code == 404
+    assert class_request(client, classroom.class_id).post(f"/admin/announcements/delete/{foreign}").status_code == 302
     assert _stored(foreign) is not None and _stored(foreign).is_active is True
 
-    assert client.post(f"/admin/announcements/delete/{own}").status_code == 302
+    assert class_request(client, classroom.class_id).post(f"/admin/announcements/delete/{own}").status_code == 302
     assert _stored(own) is None

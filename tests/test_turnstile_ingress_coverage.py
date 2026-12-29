@@ -42,12 +42,13 @@ from app.models import Seat, TeacherSignupAttempt, User
 from tests.dom.identity.helpers import admin_generate_recovery_code, student_lookup_recovery_code
 from tests.helpers.canonical_session import set_canonical_context
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def test_student_claim_blocked_without_turnstile(client, monkeypatch):
     """/student/claim-account must not bind a seat when Turnstile fails."""
     classroom = initialize_as_teacher('chemistry_p1', client, client.application)
-    upload = client.post('/admin/upload-students', json={'students': [
+    upload = class_request(client, classroom.class_id).post('/admin/upload-students', json={'students': [
         {'first_name': 'New', 'last_name': 'Student'},
     ]})
     assert upload.status_code == 200 and upload.json['created'] == 1
@@ -175,7 +176,7 @@ def test_student_recovery_lookup_blocked_without_turnstile(client, monkeypatch):
             sess, user_id=teacher.id, class_id=classroom.class_id,
             seat_id=teacher_seat.id, role="admin",
         )
-    admin_generate_recovery_code(client, student_seat.id)
+    admin_generate_recovery_code(class_request(client, classroom.class_id), student_seat.id)
     db.session.refresh(student_seat)
     linked_user = db.session.get(User, student_seat.user_id)
     reset_code = linked_user.reset_code

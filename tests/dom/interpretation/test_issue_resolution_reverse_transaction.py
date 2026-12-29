@@ -15,6 +15,7 @@ from tests.dom.interpretation.helpers import (
 )
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.ledger import create_ledger_idempotent_transaction
+from tests.helpers.class_request import class_request
 from app.utils.opaque_refs import make_opaque_ref
 
 
@@ -53,7 +54,7 @@ def test_DOM_SUP_001__issue_reverse_transaction_creates_reversal_for_unused_purc
     assert 'value="reverse_transaction"' in page
     assert 'value="refund_transaction"' not in page
 
-    response = client.post(
+    response = class_request(client, tx.class_id).post(
         f"/admin/issues/{issue_ref}/resolve",
         data={"transition_id": str(latest_transition_id(issue)), "action_type": "reverse_transaction", "teacher_notes": "Valid request"},
         follow_redirects=False,
@@ -84,7 +85,7 @@ def test_SPEC_OPS_001__issue_reversal_matches_the_banking_reverse(client, app):
     row, and the item removal is booked as a $0 row."""
     classroom, student, issue, tx = issue_reverse_success_state(client, app)
 
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         f"/admin/issues/{make_opaque_ref('issue', issue.id)}/resolve",
         data={"transition_id": str(latest_transition_id(issue)), "action_type": "reverse_transaction"},
         follow_redirects=False,
@@ -109,7 +110,7 @@ def test_DOM_SUP_001__refund_and_keep_the_item_is_refused(client, app):
     classroom, student, issue, tx = issue_reverse_success_state(client, app)
     before = Transaction.query.count()
 
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         f"/admin/issues/{make_opaque_ref('issue', issue.id)}/resolve",
         data={"transition_id": str(latest_transition_id(issue)), "action_type": "refund_transaction"},
         follow_redirects=True,
@@ -145,7 +146,7 @@ def test_DOM_SUP_001__issue_reverse_transaction_rejects_scope_mismatch(client, a
     view_response = client.get(f"/admin/issues/{issue_ref}")
     assert view_response.status_code == 200
 
-    response = client.post(
+    response = class_request(client, tx.class_id).post(
         f"/admin/issues/{issue_ref}/resolve",
         data={"transition_id": str(latest_transition_id(issue)), "action_type": "reverse_transaction", "teacher_notes": "Attempt mismatch"},
         follow_redirects=False,
@@ -187,7 +188,7 @@ def test_SPEC_OPS_001__payroll_cannot_be_reversed_or_refunded_from_an_issue(clie
     assert 'value="manual_adjustment"' in page
 
     for action in ("refund_transaction", "reverse_transaction"):
-        response = client.post(
+        response = class_request(client, payroll.class_id).post(
             f"/admin/issues/{issue_ref}/resolve",
             data={"transition_id": str(latest_transition_id(issue)), "action_type": action},
             follow_redirects=False,
@@ -222,7 +223,7 @@ def test_DOM_SUP_001__used_item_cannot_be_reversed_or_refunded(client, app):
 
     assert 'value="reverse_transaction"' not in client.get(f"/admin/issues/{issue_ref}").get_data(as_text=True)
     for action in ("reverse_transaction", "refund_transaction"):
-        response = client.post(
+        response = class_request(client, tx.class_id).post(
             f"/admin/issues/{issue_ref}/resolve",
             data={"transition_id": str(latest_transition_id(issue)), "action_type": action},
             follow_redirects=False,
@@ -241,7 +242,7 @@ def test_DOM_STORE_001__banking_reverse_credits_the_teacher(client, app):
     classroom = initialize_as_teacher("chemistry_p1", client, app)
     tx = unused_store_purchase(classroom, classroom.students[0], key="banking-reverse-actor")
 
-    response = client.post(
+    response = class_request(client, tx.class_id).post(
         f"/admin/void-transaction/{tx.id}",
         headers={"X-Requested-With": "XMLHttpRequest"},
     )
