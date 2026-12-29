@@ -35,7 +35,9 @@ from app.models import (
     InsuranceClaim,
     InsuranceClaimProductivityDate,
     Seat,
+    Transaction,
 )
+from app.services.insurance_coverage_service import ClaimAllocation, class_local_date
 from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
 
 
@@ -83,7 +85,8 @@ class ProductivityAdjudicationError(InsuranceClaimServiceError):
 
 
 def _validate_active_insurance_entitlement(
-    *, class_id: str, entitlement_id: str, target_seat_id: int
+    *, class_id: str, entitlement_id: str, target_seat_id: int,
+    covered_at: Optional[datetime] = None,
 ) -> EntitlementEvent:
     """Validate the entitlement lineage through the owning Store domain.
 
@@ -110,15 +113,14 @@ def _validate_active_insurance_entitlement(
             f"Entitlement {entitlement_id} is {granted_event.entitlement_type}, not INSURANCE"
         )
 
-    terminal_event = (
-        db.session.query(EntitlementEvent)
-        .filter(
-            EntitlementEvent.entitlement_id == entitlement_id,
-            EntitlementEvent.class_id == class_id,
-            EntitlementEvent.event_type.in_(_TERMINAL_ENTITLEMENT_EVENTS),
-        )
-        .first()
+    terminal = db.session.query(EntitlementEvent).filter(
+        EntitlementEvent.entitlement_id == entitlement_id,
+        EntitlementEvent.class_id == class_id,
+        EntitlementEvent.event_type.in_(_TERMINAL_ENTITLEMENT_EVENTS),
     )
+    if covered_at is not None:  # a billing-affected claim: only an end in force then refuses
+        terminal = terminal.filter(EntitlementEvent.timestamp <= covered_at)
+    terminal_event = terminal.first()
     if terminal_event is not None:
         raise ClaimEntitlementInvalid(
             f"Entitlement {entitlement_id} already terminal: {terminal_event.event_type}"
@@ -126,13 +128,51 @@ def _validate_active_insurance_entitlement(
     return granted_event
 
 
-def _filter_filed_in_period(query, submitted_from, submitted_before):
-    """Narrow a claim query to claims filed in the half-open period ``[from, before)``."""
+def _filter_filed_in_period(
+    query, submitted_from, submitted_before, allocation: Optional[ClaimAllocation] = None
+):
+    """Narrow a claim query to claims allocated to the half-open period ``[from, before)``.
+
+    A claim allocates at its filing time, or at its covered event when it is
+    billing-affected (DOM-STORE-001 §VIII.E.1).
+    """
+    if allocation is not None and allocation.ranges and submitted_from is not None:
+        return _filter_allocated(query, submitted_from, submitted_before, allocation)
     if submitted_from is not None:
         query = query.filter(InsuranceClaim.submitted_at >= submitted_from)
     if submitted_before is not None:
         query = query.filter(InsuranceClaim.submitted_at < submitted_before)
     return query
+
+
+def _filter_allocated(query, window_from, window_before, allocation: ClaimAllocation):
+    filed = InsuranceClaim.submitted_at
+    if allocation.insurance_type == "TRANSACTION":
+        event = Transaction.timestamp
+        affected = db.or_(*(
+            db.and_(event >= r.from_utc, event < r.end_utc, filed >= r.end_utc)
+            for r in allocation.ranges
+        ))
+        instant = db.case((affected, event), else_=filed)
+        return query.outerjoin(Transaction, db.and_(
+            Transaction.class_id == InsuranceClaim.class_id,
+            Transaction.id == InsuranceClaim.claim_basis["transaction_id"].as_integer(),
+        )).filter(instant >= window_from, instant < window_before)
+
+    dated = db.aliased(InsuranceClaimProductivityDate)
+    one_of = lambda *conditions: db.exists().where(dated.claim_id == InsuranceClaim.claim_id, *conditions)
+    affected = one_of(db.or_(*(
+        db.and_(dated.claim_date >= r.from_date, dated.claim_date < r.end_date, filed >= r.end_utc)
+        for r in allocation.ranges
+    )))
+    in_window = one_of(
+        dated.claim_date >= class_local_date(allocation.class_id, window_from),
+        dated.claim_date < class_local_date(allocation.class_id, window_before),
+    )
+    return query.filter(db.or_(
+        db.and_(affected, in_window),
+        db.and_(~affected, filed >= window_from, filed < window_before),
+    ))
 
 
 def create_claim(
@@ -144,6 +184,7 @@ def create_claim(
     correlation_id: str,
     claim_basis: dict,
     submitted_at: Optional[datetime] = None,
+    covered_at: Optional[datetime] = None,
 ) -> InsuranceClaim:
     """Create a SUBMITTED insurance claim against an active entitlement lineage.
 
@@ -179,6 +220,7 @@ def create_claim(
         class_id=class_id,
         entitlement_id=entitlement_id,
         target_seat_id=target_seat_id,
+        covered_at=covered_at,
     )
 
     claim = InsuranceClaim(
@@ -245,6 +287,7 @@ def list_claims_for_entitlement(
     statuses: Optional[Iterable[str]] = None,
     submitted_from: Optional[datetime] = None,
     submitted_before: Optional[datetime] = None,
+    allocation: Optional[ClaimAllocation] = None,
 ) -> list[InsuranceClaim]:
     """List claims for one entitlement lineage, newest first.
 
@@ -260,7 +303,7 @@ def list_claims_for_entitlement(
         InsuranceClaim.class_id == class_id,
         InsuranceClaim.entitlement_id == entitlement_id,
     )
-    query = _filter_filed_in_period(query, submitted_from, submitted_before)
+    query = _filter_filed_in_period(query, submitted_from, submitted_before, allocation)
     if target_seat_id is not None:
         query = query.filter(InsuranceClaim.target_seat_id == target_seat_id)
     if statuses is not None:
@@ -436,6 +479,7 @@ def list_productivity_dates_for_entitlement(
     entitlement_id: str,
     submitted_from: Optional[datetime] = None,
     submitted_before: Optional[datetime] = None,
+    allocation: Optional[ClaimAllocation] = None,
 ) -> list[InsuranceClaimProductivityDate]:
     """All asserted date rows across every claim under one entitlement lineage.
 
@@ -456,6 +500,7 @@ def list_productivity_dates_for_entitlement(
             ),
             submitted_from,
             submitted_before,
+            allocation,
         )
     return query.order_by(InsuranceClaimProductivityDate.claim_date.asc()).all()
 
@@ -514,13 +559,16 @@ def list_productivity_dates_with_status_for_entitlement(
     ]
 
 
-def count_productivity_date_filings(*, class_id, entitlement_id, submitted_from, submitted_before):
+def count_productivity_date_filings(
+    *, class_id, entitlement_id, submitted_from, submitted_before, allocation=None
+):
     """Count submitted date assertions, including rejected and incomplete claims."""
     return sum(
         len((claim.claim_basis or {}).get("claimed_dates") or [])
         for claim in list_claims_for_entitlement(
             class_id=class_id, entitlement_id=entitlement_id,
             submitted_from=submitted_from, submitted_before=submitted_before,
+            allocation=allocation,
         )
     )
 
@@ -531,6 +579,7 @@ def sum_recognized_payout_for_entitlement(
     entitlement_id: str,
     submitted_from: Optional[datetime] = None,
     submitted_before: Optional[datetime] = None,
+    allocation: Optional[ClaimAllocation] = None,
 ) -> Decimal:
     """Σ of persisted ``recognized_payout`` across the entitlement's date history.
 
@@ -544,6 +593,7 @@ def sum_recognized_payout_for_entitlement(
         entitlement_id=entitlement_id,
         submitted_from=submitted_from,
         submitted_before=submitted_before,
+        allocation=allocation,
     ):
         if row.recognized_payout is not None:
             total += row.recognized_payout

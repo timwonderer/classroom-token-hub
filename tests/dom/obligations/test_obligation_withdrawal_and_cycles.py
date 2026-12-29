@@ -14,9 +14,9 @@ Holds the ratified rules:
   satisfied, not payable, never required; nothing may satisfy it afterwards;
 - §VIII "required obligations satisfied" and the oldest-outstanding default.
 
-Events are stamped with the real clock while these tests inject January 2026
-reference times, so a read evaluated as of a January reference does not see
-facts recorded "today". Each test states which it relies on.
+The fixture stamps its assessments at January 2026 instants; later events are
+stamped with the real clock, so a read evaluated as of a January reference does
+not see payments recorded "today". Each test states which it relies on.
 """
 
 from __future__ import annotations
@@ -42,6 +42,7 @@ from app.feats.withdraw_obligation_feat import (
 from app.models import BillCycle
 from app.services import obligations_service
 from app.services.obligations_service import SuccessionEligibility
+from tests.helpers import temporal
 from tests.helpers.class_domain import customize_rent_settings
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.ledger import create_ledger_idempotent_transaction
@@ -139,10 +140,14 @@ def advance(app):
     with app.app_context():
         policy = _policy(classroom, 7, incremental=True)
         cycle1 = _cycle(classroom, policy, JAN_1, FEB_1, JAN_1)
-        first = _assess(classroom, student, cycle1, policy)
+        # An assessment counts only from when it was recorded, so stamp each in time.
+        with temporal.pinned_clock(JAN_1):
+            first = _assess(classroom, student, cycle1, policy)
+            db.session.commit()
         cycle2 = _cycle(classroom, policy, FEB_1, MAR_1, IN_PREVIEW)
-        second = _assess(classroom, student, cycle2, policy)
-        db.session.commit()
+        with temporal.pinned_clock(IN_PREVIEW):
+            second = _assess(classroom, student, cycle2, policy)
+            db.session.commit()
         yield classroom, student, policy, cycle1.id, cycle2.id, first, second
 
 

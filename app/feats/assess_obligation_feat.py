@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from app.extensions import db
 from app.models import ObligationAssessment
 from app.services import obligations_service
-from app.feats.base import requires_feat_context, FEATContext
+from app.feats.base import requires_feat_context, require_recordable_instant, FEATContext
 
 
 @dataclass
@@ -34,6 +34,7 @@ class AssessmentRequest:
     policy_uuid: str | None = None  # Canonical upstream policy identity (rent amount resolves via this)
     bill_cycle_id: int | None = None  # Link to the recurring reminder cycle this assessment belongs to
     source_correlation_id: str | None = None  # Lawful lineage: the obligation this one AROSE FROM (e.g. LATE_FEE → its RENT)
+    recorded_at: datetime | None = None  # One decision instant; never earlier than the command
 
 
 def assess_obligation(
@@ -84,6 +85,8 @@ def assess_obligation(
         existing = obligations_service.get_assessment_for_correlation(request.correlation_id)
         return existing
 
+    require_recordable_instant(request.recorded_at)
+
     # Phase 2: Mutation (atomic transaction)
 
     assessment = ObligationAssessment(
@@ -96,7 +99,7 @@ def assess_obligation(
         policy_uuid=request.policy_uuid,
         bill_cycle_id=request.bill_cycle_id,
         source_correlation_id=request.source_correlation_id,
-        # timestamp is set automatically by default=utc_now
+        timestamp=request.recorded_at,  # None: the column default records now
         # ledger_transaction_id is NULL for ASSESSMENT (only filled for PAYMENT)
     )
 

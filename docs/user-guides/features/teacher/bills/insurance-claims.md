@@ -68,7 +68,11 @@ You never type an amount. A purchase claim pays the policy's share of the lost a
 > [!IMPORTANT]
 > **The contract is frozen at purchase.** Waiting periods, caps, and limits shown here are the ones in force when that student bought the policy. Editing the policy afterwards does not change their terms. If a student's numbers look different from your current settings, that is why.
 
-**A claim is judged as of when it was filed.** Students cannot file while their coverage is paused for an unpaid premium, so any claim that reaches you was filed while they were covered. It stays reviewable even if their coverage pauses or ends afterwards. Filing allowances count by class-local week. Payout caps apply to the coverage period in which the claim was filed.
+**A claim is judged as of when it was filed.** Students cannot file while their coverage is paused for an unpaid premium, so an ordinary claim that reaches you was filed while they were covered (claims about a missed billing period are described below). It stays reviewable even if their coverage pauses or ends afterwards. Filing allowances count by class-local week. Payout caps apply to the coverage period in which the claim was filed.
+
+**Claims about a missed billing period.** When a premium was not billed before its period ended, a claim filed afterwards for a loss in that time (or within the filing window before it) is judged by the coverage in force when the loss happened. It counts against that week's allowance and that period's payout cap, even if the coverage has since ended.
+
+**Filing was interrupted.** On a late purchase claim, the review screen may state when billing records show the student could not file. The deadline does not move: approving a late claim still needs your reason.
 
 **Check the waiting period first.** A student complaining they cannot claim has usually not reached their coverage start date. The screen tells you outright.
 

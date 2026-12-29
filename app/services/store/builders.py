@@ -18,6 +18,8 @@ from types import SimpleNamespace
 from typing import Any
 from app.extensions import db
 from app.models import StoreProduct, EntitlementEvent, RentSettings, ClassEconomy
+from app.services import obligations_service
+from app.services.insurance_coverage_service import premium_lineage_ref
 from app.utils.temporal_display import format_date, format_local_date, format_timestamp
 from app.utils.canonical_temporal_resolver import CLASS_LEVEL_EVALUATION, SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
 
@@ -581,6 +583,110 @@ def build_coverage_card_dates_display(
             f"{change.bill_on:%B} {change.bill_on.day}" if getattr(change, "bill_on", None) else None
         ),
     }
+
+
+def build_missed_offering_views(ctx, blocks, *, versions) -> list[SimpleNamespace]:
+    """The teacher's undecided missed periods as text: one block per offering.
+
+    ``blocks`` come from ``list_missed_premiums``; ``versions`` maps a policy
+    UUID of the class to its immutable version.
+    """
+    views = []
+    for block in blocks:
+        rows: dict = {}
+        for period in block.periods:
+            rows.setdefault(
+                (period.start_utc, period.end_utc, period.policy_uuid, period.premium), []
+            ).append(period.seat_id)
+        views.append(SimpleNamespace(
+            offering_id=block.offering_id,
+            title=block.title or "Insurance policy",
+            cycle_ids=block.cycle_ids,
+            student_count=block.student_count,
+            total=sum((period.premium for period in block.periods), Decimal("0.00")),
+            periods=[
+                SimpleNamespace(
+                    start=format_timestamp(ctx, start),
+                    end=format_timestamp(ctx, end),
+                    version=versions[policy_uuid].title or "Insurance policy",
+                    version_saved=format_date(ctx, versions[policy_uuid].created_at),
+                    premium=premium,
+                    students=len(set(seats)),
+                )
+                for (start, end, policy_uuid, premium), seats in rows.items()
+            ],
+        ))
+    return views
+
+
+def build_filing_interruption_facts(ctx, *, grant, chain, event_at, filed_at, window_days) -> list[str]:
+    """What the billing rows prove about filing during a late claim's window.
+
+    Review page only, TRANSACTION claims filed late. States what the rows prove
+    and nothing else; no window is extended.
+    """
+    def local_day(instant):
+        return canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION, canonical_execution_context=ctx,
+            primitive="localize_timestamp", timestamp=instant,
+        ).evaluation_date
+
+    def shifted(days):
+        return canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION, canonical_execution_context=ctx,
+            primitive="shift_calendar_days", date=local_day(event_at), days=days,
+        )
+
+    def later(candidate, reference):
+        return canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=candidate, reference=reference,
+        ).is_later
+
+    last_day = _medium_day(shifted(int(window_days)).shifted_date)
+    rows = obligations_service.list_cycles_with_first_assessment(
+        ctx.class_id, [premium_lineage_ref(e) for e in chain],
+        window_start=event_at, window_end=shifted(int(window_days) + 1).boundary_start_utc,
+    )
+    purchased_ref = (
+        None if (grant.payload or {}).get("continues_entitlement_id")
+        else premium_lineage_ref(grant.entitlement_id)
+    )
+    facts, previous_missed = [], False
+    for cycle, assessed_at in sorted(rows, key=lambda row: row[0].cycle_boundary_at):
+        start, end = cycle.cycle_boundary_at, cycle.next_assessment_at
+        missed = not later(end, filed_at) and (assessed_at is None or not later(end, assessed_at))
+        after_missed, previous_missed = previous_missed, missed
+        if after_missed or not later(end, event_at):
+            continue
+        if cycle.internal_ref == purchased_ref and cycle.cycle_number == 1:
+            continue  # billed at purchase
+        if missed:
+            fact = (
+                f"No coverage period was recorded from {format_timestamp(ctx, start)} until at least "
+                f"{format_timestamp(ctx, end)}, so this claim could not be filed during that time. "
+                f"The filing window ran through {last_day}. When filing became possible again: not recorded."
+            )
+            if assessed_at is not None:
+                fact += f" The premium for that period was billed on {format_timestamp(ctx, assessed_at)}."
+            facts.append(fact)
+        elif assessed_at is not None and later(assessed_at, start) and later(end, assessed_at):
+            facts.append(
+                f"Renewal was processed late: this claim could not be filed from "
+                f"{format_timestamp(ctx, start)} to {format_timestamp(ctx, assessed_at)}. "
+                f"The filing window ran through {last_day}."
+            )
+    return facts
+
+
+def build_waived_periods(ctx, entitlement_id: str) -> list[str]:
+    """'Jan 17, 2027 to Jan 23, 2027' for each coverage period whose premium was skipped."""
+    return [
+        f"{format_date(ctx, cycle.cycle_boundary_at)} to "
+        f"{_medium_day(obligations_service.last_class_day_before(ctx.class_id, cycle.next_assessment_at))}"
+        for cycle in obligations_service.list_waived_cycles(
+            ctx.class_id, premium_lineage_ref(entitlement_id)
+        )
+    ]
 
 
 def claim_day_label(day) -> str:

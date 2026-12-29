@@ -11,6 +11,24 @@ and this project follows semantic versioning principles.
 ### Added
 - <!-- notes: new -->
 
+  **Decide on insurance premiums that were not billed.** When a premium was not
+  billed before its coverage period ended, the teacher dashboard lists each
+  affected plan with its periods, prices and student count, and the teacher
+  chooses to retry billing or to skip those periods. Skipped periods read as
+  "Nothing owed (waived)". Students can file claims for losses during such
+  periods, including on coverage that has since ended, and see when renewal
+  processing is still pending.
+
+- <!-- notes: internal -->
+
+  **Governing documents for missed insurance billing periods.** `DOM-STORE-001` v5.14
+  keeps coverage through a missed period and judges affected claims at the covered event.
+  `FEAT-STOR-007` v1.3 records missed periods without assessing them until the teacher
+  chooses Retry or Skip. `FEAT-STOR-003` v1.8 defines filing and allocation for
+  billing-affected claims.
+
+- <!-- notes: new -->
+
   **Read and close support tickets.** Teachers and students can open their
   retained tickets, including closed ones. Teachers can accept a developer
   proposal or return it for review, and choose what explanation to share when
@@ -113,6 +131,27 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: fixed -->
 
+  **Insurance periods missed by billing are no longer charged automatically.** When a
+  premium period ends without having been billed, coverage continues and that period,
+  and any after it, is recorded without a charge until the teacher decides whether to
+  collect or waive it. Hiding a policy now only stops new purchases; students already
+  covered keep renewing. A late billing run uses the policy as it stood when each period
+  was due, and cancelling while billing is behind keeps the periods already started.
+
+- <!-- notes: fixed -->
+
+  **A retired insurance policy stays retired.** It can no longer be edited, hidden or put
+  back on sale, and retiring it again keeps the date it was first retired.
+
+- <!-- notes: fixed -->
+
+  **A late insurance bill now comes with the full time to pay it.**
+  For policies that cancel after unpaid days, the days are counted from the due date or from
+  when the premium was billed, whichever is later. A premium that has not been billed yet is
+  never counted as unpaid. Premiums billed by their due date are unchanged.
+
+- <!-- notes: fixed -->
+
   **One class per request.** Each request now checks, acts and records
   against a single selected class, even if the class is changed in another tab
   while it runs. Run Payroll and manual payments name the class shown on the page,
@@ -141,6 +180,11 @@ and this project follows semantic versioning principles.
   **INV-ARC-019 v1.11 §X.** Several student profiles matching a hall pass verification name
   never select a student, and the response is the same as not found. The clause previously
   called this case ambiguous.
+
+- <!-- notes: fixed -->
+
+  **Insurance claims stay within the coverage limit.** Approving two claims at the same
+  moment can no longer pay more than the coverage limit, and a claim is decided only once.
 
 - <!-- notes: fixed -->
 

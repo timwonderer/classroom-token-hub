@@ -7,8 +7,8 @@ DOM-STORE-001 §VIII.E.1 *Continuation after a policy edit* / *Withdrawn offerin
   latest successor on sale begins there, its lineage anchored at the boundary,
   its first premium assessed and auto-paid at the assessment point, with no
   waiting period;
-- a version hidden or retired with no successor on sale stops renewing: coverage
-  ends at the boundary and nothing new is granted;
+- a retired version with no successor to continue under stops renewing: coverage
+  ends at the boundary and nothing new is granted; hiding changes nothing;
 - a student who stops renewal before the assessment point is not continued.
 
 Reuses the controlled-clock harness of test_insurance_coverage_renewal_feat.
@@ -31,12 +31,16 @@ from app.services import insurance_definition_service as defs
 from app.services import obligations_service
 from app.services.insurance_coverage_service import is_insurance_usable, premium_lineage_ref
 from tests.test_insurance_coverage_renewal_feat import (  # noqa: F401  (world fixture)
-    B1, PREMIUM, PREVIEW_2, PURCHASE, US,
+    B1, PREMIUM, PREVIEW_2, PREVIEW_3, PURCHASE, US,
     _cancel, _clock, _expiry_job, local, world,
 )
 
 
-def _edit(w, **changes):
+# The teacher's changes happen before the first assessment point (PREVIEW_2).
+CHANGED = local(1, 11)
+
+
+def _edit(w, at=CHANGED, **changes):
     """Teacher edits the current policy: a new version superseding it."""
     submission = dict(
         insurance_type="TRANSACTION", premium=str(PREMIUM), charge_frequency="WEEKLY",
@@ -45,23 +49,25 @@ def _edit(w, **changes):
         bill_preview_days=3, nonpayment_mode="ACCUMULATE", title="Cover v2",
     )
     submission.update(changes)
-    row = configure_insurance_definition(
-        class_id=w.class_id, submission=submission, canonical_context=w.teacher_ctx,
-        supersedes_policy_uuid=w.policy_uuid,
-        correlation_id=f"corr_{uuid4().hex}",
-        idempotency_key=f"FEAT-CLASS-003:edit:{uuid4().hex}",
-    )
-    db.session.commit()
+    with _clock(at):
+        row = configure_insurance_definition(
+            class_id=w.class_id, submission=submission, canonical_context=w.teacher_ctx,
+            supersedes_policy_uuid=w.policy_uuid,
+            correlation_id=f"corr_{uuid4().hex}",
+            idempotency_key=f"FEAT-CLASS-003:edit:{uuid4().hex}",
+        )
+        db.session.commit()
     return row.policy_uuid
 
 
 def _set_state(w, policy_uuid, state):
-    set_insurance_definition_availability(
-        class_id=w.class_id, policy_uuid=policy_uuid, availability_state=state,
-        canonical_context=w.teacher_ctx,
-        correlation_id=f"corr_{uuid4().hex}", idempotency_key=f"avail:{uuid4().hex}",
-    )
-    db.session.commit()
+    with _clock(CHANGED):
+        set_insurance_definition_availability(
+            class_id=w.class_id, policy_uuid=policy_uuid, availability_state=state,
+            canonical_context=w.teacher_ctx,
+            correlation_id=f"corr_{uuid4().hex}", idempotency_key=f"avail:{uuid4().hex}",
+        )
+        db.session.commit()
 
 
 def _grants(w):
@@ -163,11 +169,23 @@ def test_edits_in_a_row_continue_onto_the_latest_version(world):
     assert _grants(w)[1].payload["policy_uuid"] == latest
 
 
-def test_hidden_version_without_successor_stops_renewing(world):
+def test_hidden_version_keeps_renewing_its_holders(world):
     w = world()
     w.fund(PURCHASE - timedelta(hours=1), Decimal("40.00"))
     w.buy()
     _set_state(w, w.policy_uuid, defs.HIDDEN)
+
+    result = w.renew(PREVIEW_2)
+    assert result.renewal_stopped_at is None
+    assert result.cycles_scheduled == [2] and len(result.premiums_autopaid) == 1
+    assert w.usable(B1 + timedelta(days=1))
+
+
+def test_retirement_stops_renewal_at_the_boundary(world):
+    w = world()
+    w.fund(PURCHASE - timedelta(hours=1), Decimal("40.00"))
+    w.buy()
+    _set_state(w, w.policy_uuid, defs.RETIRED)
 
     result = w.renew(PREVIEW_2)
     assert result.renewal_stopped_at == B1
@@ -192,7 +210,7 @@ def test_successor_withdrawn_before_the_boundary_ends_coverage(world):
     w.fund(PURCHASE - timedelta(hours=1), Decimal("40.00"))
     w.buy()
     successor = _edit(w)
-    _set_state(w, successor, defs.HIDDEN)
+    _set_state(w, successor, defs.RETIRED)
     assert w.renew(PREVIEW_2).renewal_stopped_at == B1
     assert len(_grants(w)) == 1
 
@@ -202,10 +220,21 @@ def test_reactivated_offering_continues_its_holders(world):
     w.fund(PURCHASE - timedelta(hours=1), Decimal("40.00"))
     w.buy()
     _set_state(w, w.policy_uuid, defs.HIDDEN)
+    assert w.renew(PREVIEW_2).cycles_scheduled == [2]  # hiding stops nothing
     # Putting it back on sale mints an identical successor (admin reactivate route).
-    reactivated = _edit(w, title="Cover")
-    w.renew(PREVIEW_2)
+    reactivated = _edit(w, at=local(1, 18), title="Cover")
+    w.renew(PREVIEW_3)
     assert _grants(w)[1].payload["policy_uuid"] == reactivated
+
+
+def test_hidden_successor_is_still_continued_onto(world):
+    w = world()
+    w.fund(PURCHASE - timedelta(hours=1), Decimal("40.00"))
+    w.buy()
+    successor = _edit(w, premium="15.00")
+    _set_state(w, successor, defs.HIDDEN)
+    w.renew(PREVIEW_2)
+    assert _grants(w)[1].payload["policy_uuid"] == successor
 
 
 def test_student_who_stops_renewal_first_is_not_continued(world):
@@ -284,7 +313,7 @@ def test_after_the_move_the_old_card_says_moving_not_cancelled(world, client):
 
 def test_withdrawn_plan_says_ending(world, client):
     w = _logged_in(world, client)
-    _set_state(w, w.policy_uuid, defs.HIDDEN)
+    _set_state(w, w.policy_uuid, defs.RETIRED)
     assert "This plan is ending" in _my_coverage(client, w.student, local(1, 12))
     w.renew(PREVIEW_2)
     html = _my_coverage(client, w.student, local(1, 15))

@@ -71,9 +71,18 @@ Grouped policies edit exactly the same way. The original vacates its rank as the
 
 ## Withdrawing a policy
 
-Each row carries **Hide** and **Retire**. Both stop new purchases, and current holders' coverage stops renewing: it ends when their current period does. [Insurance Coverage and Enrollment](insurance-enrollment.md) covers what those states mean for policyholders.
+Each row carries **Hide** and **Retire**. Both stop new purchases. **Hide** leaves current holders' coverage renewing; **Retire** is permanent and their coverage ends when their current period does. [Insurance Coverage and Enrollment](insurance-enrollment.md) covers what those states mean for policyholders.
 
 A hidden policy also carries **Put back on sale**. Hiding is not reversible in the literal sense — a policy row never changes back — so this writes a new policy carrying the hidden one's exact terms and retires the hidden one. The result is the product back on the shelf on the terms you hid it with. Retired policies have no such control; retiring is final.
+
+## If billing was missed
+
+If CTH did not bill a premium before its coverage period ended, nothing is charged on its own and coverage continues. Your dashboard shows **Missed insurance billing** for each plan, with every period, the price it had, the plan version and the number of students, until you decide. Make one choice per plan:
+
+- **Retry billing** bills those premiums now, at the price each period had, and charges checking where the student can cover it. What is left stays owed.
+- **Skip these periods** records that nothing is owed for them. It cannot be undone. Students see **Nothing owed (waived)** on their policy page.
+
+If the page says renewal has not finished recording every missed period, or that the list changed since you loaded it, nothing was saved: reload and decide again. If renewal for a plan stopped because its history has a data error, the dashboard says so; nothing has been billed, ended or changed.
 
 ## Before you save
 

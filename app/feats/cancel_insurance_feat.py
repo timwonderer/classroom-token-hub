@@ -34,8 +34,11 @@ The seat↔lineage binding lives on the `assessment_events` the bill cycle drive
 invariant guarantees at most one concurrently-active entitlement per
 (seat, policy_uuid), so the active lineage resolves unambiguously.
 
-Execution model: one FEAT context composing the OBL domain command
-``terminate_bill_cycle`` — never another FEAT executor (FEAT-CORE-000 §V.1).
+A request made while renewal is behind first records every period begun by the
+request instant (FEAT-STOR-007 §VII), then terminates.
+
+Execution model: one FEAT context composing domain commands — never another FEAT
+executor (FEAT-CORE-000 §V.1).
 """
 
 from __future__ import annotations
@@ -48,6 +51,8 @@ from app.services.context_resolver import CanonicalContext
 from app.services.entitlement_read_service import get_active_insurance_grant
 from app.services.insurance_coverage_service import premium_lineage_ref
 from app.feats.base import requires_feat_context
+from app.feats.insurance_coverage_renewal_feat import VERSION_UNRESOLVED, renew_insurance_coverage
+from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
 from app.feats.terminate_bill_cycle_feat import (
     terminate_bill_cycle,
     TerminateBillCycleRequest,
@@ -117,6 +122,32 @@ def execute_cancel_insurance(
     grant = get_active_insurance_grant(seat_id, class_id, policy_uuid)
     active_ref = premium_lineage_ref(grant.entitlement_id) if grant is not None else None
     latest = obligations_service.get_latest_bill_cycle(active_ref) if active_ref else None
+
+    reference = canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="current_time", reference_time_utc=reference_time_utc,
+    ).canonical_now_utc
+    if latest is not None and latest.next_assessment_at is not None and not canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+        candidate=latest.next_assessment_at, reference=reference,
+    ).is_later:
+        caught_up = renew_insurance_coverage(
+            class_id=class_id, entitlement_id=grant.entitlement_id,
+            reference_time_utc=reference, begun_only=True,
+        )
+        if caught_up.skipped_reason == VERSION_UNRESOLVED:
+            return InsuranceCancellationResult(
+                success=False, correlation_id=correlation_id,
+                error_code="RENEWAL_RECONCILIATION_PENDING",
+                error_message=(
+                    "Insurance renewal reconciliation is pending for this coverage, so it "
+                    "cannot be cancelled yet. Nothing has been changed. Please try again "
+                    "once renewal has been processed."
+                ),
+            )
+        while caught_up.continued_as is not None:
+            caught_up = caught_up.continued_as
+        active_ref = premium_lineage_ref(caught_up.entitlement_id)
+        latest = obligations_service.get_latest_bill_cycle(active_ref)
 
     if latest is None or latest.next_assessment_at is None:
         refs = [active_ref] if latest is not None else _resolve_premium_lineages(

@@ -71,6 +71,12 @@
                             <span class="badge bg-danger">Premium overdue &mdash; coverage paused</span>
                             {% endif %}
                         </p>
+                        {% if waived_periods %}
+                        <p class="mb-1"><strong>Skipped premiums</strong></p>
+                        <ul>
+                            {% for period in waived_periods %}<li>{{ period }}: Nothing owed (waived)</li>{% endfor %}
+                        </ul>
+                        {% endif %}
                         {% if not enrollment.premiums_current %}
                         <form action="{{ url_for('student.pay_insurance_premium', policy_uuid=enrollment.id) }}" method="POST" class="mt-2">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

@@ -43,6 +43,7 @@ from app.services import insurance_coverage_service as insurance_coverage
 from app.services import insurance_eligibility_contract as eligibility
 from app.services import insurance_definition_service as insurance_defs
 from app.services import obligations_service
+from app.services.ledger_recovery_service import lock_ledger_seats
 
 
 class InsuranceClaimPolicyError(Exception):
@@ -136,24 +137,113 @@ class _CoverageTerms:
     maximum_policy_payout: Decimal
 
 
-def _coverage_period_at(class_id: str, entitlement_id: str, filed_at: datetime):
-    """The coverage period containing a filing time, or ``None``."""
-    return insurance_coverage.get_coverage_period(
-        class_id, entitlement_id, reference_time_utc=filed_at
+def _covered_instants(
+    canonical_context: CanonicalContext, policy_terms, granted_event, claim_basis: dict
+) -> list[datetime]:
+    """When the claimed loss happened: the transaction, or each claimed date.
+
+    A claimed date is covered from the start of that class-local date, or from
+    the start of coverage if later (DOM-STORE-001 §VIII.E.1).
+    """
+    if policy_terms.insurance_type == _TRANSACTION_INSURANCE_TYPE:
+        transaction_id = (claim_basis or {}).get("transaction_id")
+        transaction = db.session.get(Transaction, transaction_id) if transaction_id is not None else None
+        if (
+            transaction is None
+            or transaction.class_id != granted_event.class_id
+            or transaction.seat_id != granted_event.target_seat_id
+        ):
+            return []
+        return [transaction.timestamp]
+    try:
+        days = sorted(date.fromisoformat(str(e["date"])) for e in (claim_basis or {})["claimed_dates"])
+    except (KeyError, TypeError, ValueError):
+        return []
+    start = covered_from_utc(canonical_context, policy_terms, granted_event)
+    instants = []
+    for day in days:
+        day_start = canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION,
+            canonical_execution_context=canonical_context,
+            primitive="evaluation_day_boundaries",
+            evaluation_date=day,
+        ).boundary_start_utc
+        starts_later = canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION,
+            canonical_execution_context=canonical_context,
+            primitive="later_than",
+            candidate=start,
+            reference=day_start,
+        ).is_later
+        instants.append(start if starts_later else day_start)
+    return instants
+
+
+def _affected_instants(
+    canonical_context: CanonicalContext,
+    allocation: "insurance_coverage.ClaimAllocation",
+    policy_terms,
+    granted_event,
+    claim_basis: dict,
+    *,
+    filed_at: datetime,
+) -> list[datetime]:
+    """The covered instants of a billing-affected claim; empty for any other."""
+    if not allocation.ranges:
+        return []
+    instants = _covered_instants(canonical_context, policy_terms, granted_event, claim_basis)
+    for missed in allocation.ranges:
+        if canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION,
+            canonical_execution_context=canonical_context,
+            primitive="earlier_than",
+            candidate=filed_at,
+            reference=missed.end_utc,
+        ).is_earlier:
+            continue  # the period had not ended when the claim was filed
+        for instant in instants:
+            if canonical_temporal_resolver(
+                CLASS_LEVEL_EVALUATION,
+                canonical_execution_context=canonical_context,
+                primitive="between_boundaries",
+                reference_time_utc=instant,
+                candidate=instant,
+                start_boundary=missed.from_utc,
+                end_boundary=missed.end_utc,
+            ).is_between:
+                return instants
+    return []
+
+
+def _allocated(
+    claim, *, canonical_context: CanonicalContext, policy_terms, granted_event
+) -> tuple["insurance_coverage.ClaimAllocation", datetime]:
+    """A filed claim's allocation: what places claims in time, and this claim's instant."""
+    allocation = insurance_coverage.get_claim_allocation(
+        claim.class_id,
+        insurance_coverage.continuation_chain(claim.class_id, granted_event),
+        policy_terms,
     )
+    affected = _affected_instants(
+        canonical_context, allocation, policy_terms, granted_event, claim.claim_basis,
+        filed_at=claim.submitted_at,
+    )
+    return allocation, affected[0] if affected else claim.submitted_at
 
 
-def _period_for_claim(claim) -> "insurance_coverage.CoveragePeriod":
-    """The coverage period a filed claim draws on: the one containing its filing time.
+def _period_for_claim(claim, instant: datetime) -> "insurance_coverage.CoveragePeriod":
+    """The coverage period a filed claim draws on: the one containing its allocation instant.
 
     Fixed at filing (FEAT-STOR-003 §IV): a later lapse, expiry, or termination
-    does not move it. Fails closed when the claim's filing time lies in no
-    period of the entitlement's lineage.
+    does not move it. Fails closed when the instant lies in no period of the
+    entitlement's lineage.
     """
-    period = _coverage_period_at(claim.class_id, claim.entitlement_id, claim.submitted_at)
+    period = insurance_coverage.get_coverage_period(
+        claim.class_id, claim.entitlement_id, reference_time_utc=instant
+    )
     if period is None:
         raise InsuranceClaimPolicyError(
-            f"Claim {claim.claim_id} was not filed inside a coverage period of "
+            f"Claim {claim.claim_id} does not fall inside a coverage period of "
             f"entitlement {claim.entitlement_id}"
         )
     return period
@@ -242,13 +332,15 @@ def _period_bounds(period: "insurance_coverage.CoveragePeriod") -> dict:
 
 
 def _sum_approved_payouts(
-    class_id: str, entitlement_id: str, period: "insurance_coverage.CoveragePeriod"
+    class_id: str, entitlement_id: str, period: "insurance_coverage.CoveragePeriod",
+    allocation: "insurance_coverage.ClaimAllocation",
 ) -> Decimal:
-    """Σ of APPROVED result_amounts of the claims filed in one coverage period."""
+    """Σ of APPROVED result_amounts of the claims allocated to one coverage period."""
     approved = insurance_claim_service.list_claims_for_entitlement(
         class_id=class_id,
         entitlement_id=entitlement_id,
         statuses=[insurance_claim_service.APPROVED],
+        allocation=allocation,
         **_period_bounds(period),
     )
     total = Decimal("0.00")
@@ -362,7 +454,10 @@ def describe_claim_contract(claim, *, canonical_context: CanonicalContext) -> Cl
     effective_date, _ = coverage_effective_start_utc(
         canonical_context, coverage_start_utc, waiting_period_days(policy, grant)
     )
-    period = _period_for_claim(claim)
+    allocation, instant = _allocated(
+        claim, canonical_context=canonical_context, policy_terms=policy, granted_event=grant
+    )
+    period = _period_for_claim(claim, instant)
     maximum_payout = _maximum_policy_payout(policy)
 
     filed_within_window: Optional[bool] = None
@@ -375,12 +470,13 @@ def describe_claim_contract(claim, *, canonical_context: CanonicalContext) -> Cl
                 class_id=class_id,
                 entitlement_id=claim.entitlement_id,
                 target_seat_id=seat_id,
-                **_filing_week_bounds(canonical_context, claim.submitted_at),
+                allocation=allocation,
+                **_filing_week_bounds(canonical_context, instant),
             )
         )
         claim_window_days = policy.claim_window_days
         remaining = maximum_payout - _sum_approved_payouts(
-            class_id, claim.entitlement_id, period
+            class_id, claim.entitlement_id, period, allocation
         )
 
         source_transaction_id = (claim.claim_basis or {}).get("transaction_id")
@@ -405,12 +501,14 @@ def describe_claim_contract(claim, *, canonical_context: CanonicalContext) -> Cl
         weekly_allowance = int(math.ceil(per_week))
         weekly_consumed = insurance_claim_service.count_productivity_date_filings(
             class_id=class_id, entitlement_id=claim.entitlement_id,
-            **_filing_week_bounds(canonical_context, claim.submitted_at),
+            allocation=allocation,
+            **_filing_week_bounds(canonical_context, instant),
         )
         claim_window_days = None
         remaining = maximum_payout - insurance_claim_service.sum_recognized_payout_for_entitlement(
             class_id=class_id,
             entitlement_id=claim.entitlement_id,
+            allocation=allocation,
             **_period_bounds(period),
         )
     else:
@@ -519,7 +617,8 @@ def _enforce_transaction_submission(
     claim_subject: dict,
     replay_key: str,
     period: "insurance_coverage.CoveragePeriod",
-    submitted_at: datetime,
+    allocation: "insurance_coverage.ClaimAllocation",
+    allocated_at: datetime,
 ) -> Optional["InsuranceClaimSubmissionResult"]:
     """Gate a TRANSACTION claim at submission.
 
@@ -590,7 +689,8 @@ def _enforce_transaction_submission(
         class_id=class_id,
         entitlement_id=entitlement_id,
         target_seat_id=seat_id,
-        **_filing_week_bounds(canonical_context, submitted_at),
+        allocation=allocation,
+        **_filing_week_bounds(canonical_context, allocated_at),
     )
     # A same-correlation replay is the same lifecycle, not an additional draw.
     consumed = sum(1 for claim in existing if claim.correlation_id != replay_key)
@@ -606,7 +706,7 @@ def _enforce_transaction_submission(
 
     # (d) Period payout capacity — only APPROVED payouts consume it.
     remaining = coverage_terms.maximum_policy_payout - _sum_approved_payouts(
-        class_id, entitlement_id, period
+        class_id, entitlement_id, period, allocation
     )
     if remaining <= Decimal("0.00"):
         return InsuranceClaimSubmissionResult(
@@ -781,7 +881,8 @@ def _enforce_productivity_submission(
     granted_event: EntitlementEvent,
     parsed_dates: list["_ProductivityClaimedDate"],
     period: "insurance_coverage.CoveragePeriod",
-    submitted_at: datetime,
+    allocation: "insurance_coverage.ClaimAllocation",
+    allocated_at: datetime,
 ) -> tuple[Optional["InsuranceClaimSubmissionResult"], dict]:
     """Enforce weekly date filings and coverage-period payout capacity.
 
@@ -813,7 +914,8 @@ def _enforce_productivity_submission(
     date_allowance = int(math.ceil(policy_terms.claimable_dates_per_week_equivalent or Decimal("0")))
     consumed = insurance_claim_service.count_productivity_date_filings(
         class_id=class_id, entitlement_id=entitlement_id,
-        **_filing_week_bounds(canonical_context, submitted_at),
+        allocation=allocation,
+        **_filing_week_bounds(canonical_context, allocated_at),
     )
     prospective = consumed + len(parsed_dates)
     if prospective > date_allowance:
@@ -826,7 +928,8 @@ def _enforce_productivity_submission(
 
     remaining = _maximum_policy_payout(policy_terms) - (
         insurance_claim_service.sum_recognized_payout_for_entitlement(
-            class_id=class_id, entitlement_id=entitlement_id, **_period_bounds(period)
+            class_id=class_id, entitlement_id=entitlement_id,
+            allocation=allocation, **_period_bounds(period)
         )
     )
     if remaining <= Decimal("0.00"):
@@ -1059,6 +1162,47 @@ class InsuranceClaimResolutionResult:
     error_message: Optional[str] = None
 
 
+RECONCILIATION_PENDING_MESSAGE = (
+    "Insurance renewal reconciliation is pending for this coverage. Your claim has not "
+    "been rejected and nothing has been decided. Please file it once renewal has been processed."
+)
+
+
+def _coverage_at_events(
+    canonical_context: CanonicalContext, entitlement_id: str, instants: list[datetime]
+):
+    """``(period, None)`` when coverage was lawful at every instant, else ``(None, refusal)``.
+
+    One claim draws on one coverage period and one filing week (FEAT-STOR-003 §IV).
+    """
+    refusals = {
+        "TERMINATED": ("ENTITLEMENT_TERMINAL", "Coverage had already ended when this happened"),
+        "PREMIUM_UNPAID": ("COVERAGE_GATED", "Coverage was paused for an unpaid premium when this happened"),
+    }
+    drawn = {}
+    for instant in instants:
+        usability = insurance_coverage.evaluate_insurance_usability(
+            canonical_context.class_id, entitlement_id, reference_time_utc=instant
+        )
+        if not usability.usable:
+            code, message = refusals.get(
+                usability.reason, ("NO_COVERAGE_PERIOD", "This was not inside a coverage period")
+            )
+            return None, InsuranceClaimSubmissionResult(success=False, error_code=code, error_message=message)
+        week = _filing_week_bounds(canonical_context, instant)["submitted_from"]
+        drawn[(usability.period.bill_cycle_id, week)] = usability.period
+    if len(drawn) > 1:
+        return None, InsuranceClaimSubmissionResult(
+            success=False,
+            error_code="INVALID_CLAIM_BASIS",
+            error_message=(
+                "These dates belong to different coverage periods or weeks. "
+                "File each group as a separate claim."
+            ),
+        )
+    return next(iter(drawn.values())), None
+
+
 def submit_insurance_claim(
     *,
     canonical_context: CanonicalContext,
@@ -1184,44 +1328,70 @@ def _submit_insurance_claim_impl(
             )
         now = temporal_context.canonical_now_utc
 
-        # The entitlement must be usable at the filing time (DOM-STORE-001
-        # §VIII.E.1): not expired/revoked, inside a coverage period, and every
-        # required premium of its lineage satisfied by then.
-        usability = insurance_coverage.evaluate_insurance_usability(
-            canonical_context.class_id, entitlement_id, reference_time_utc=now
-        )
-        if not usability.usable:
-            if usability.reason == "TERMINATED":
-                return InsuranceClaimSubmissionResult(
-                    success=False,
-                    error_code="ENTITLEMENT_TERMINAL",
-                    error_message=(
-                        f"Entitlement already has terminal event: "
-                        f"{usability.terminal_event.event_type}"
-                    ),
-                )
-            if usability.reason == "PREMIUM_UNPAID":
-                return InsuranceClaimSubmissionResult(
-                    success=False,
-                    error_code="COVERAGE_GATED",
-                    error_message=(
-                        "Coverage is paused until every premium due so far is paid"
-                    ),
-                )
-            return InsuranceClaimSubmissionResult(
-                success=False,
-                error_code="NO_COVERAGE_PERIOD",
-                error_message="The entitlement has no coverage period in force at filing",
-            )
-        period = usability.period
-
-        # 4. Validate claim subject structure
         if not isinstance(claim_subject, dict):
             return InsuranceClaimSubmissionResult(
                 success=False,
                 error_code="INVALID_CLAIM_SUBJECT",
                 error_message="Claim subject must be a dictionary",
             )
+
+        # The seat renewal locks, before periods are read and the claim classified.
+        lock_ledger_seats(canonical_context.class_id, {canonical_context.seat_id})
+        chain = insurance_coverage.continuation_chain(canonical_context.class_id, granted_event)
+        if insurance_coverage.is_reconciliation_pending(
+            canonical_context.class_id, chain, reference_time_utc=now
+        ):
+            return InsuranceClaimSubmissionResult(
+                success=False,
+                error_code="RENEWAL_RECONCILIATION_PENDING",
+                error_message=RECONCILIATION_PENDING_MESSAGE,
+            )
+        allocation = insurance_coverage.get_claim_allocation(
+            canonical_context.class_id, chain, policy_terms, reference_time_utc=now
+        )
+        affected = _affected_instants(
+            canonical_context, allocation, policy_terms, granted_event, claim_subject, filed_at=now
+        )
+
+        if affected:
+            # Billing-affected: eligibility is coverage lawful when the loss
+            # happened, whatever the entitlement's state at filing.
+            period, failure = _coverage_at_events(canonical_context, entitlement_id, affected)
+            if failure is not None:
+                return failure
+            allocated_at = affected[0]
+        else:
+            # The entitlement must be usable at the filing time (DOM-STORE-001
+            # §VIII.E.1): not expired/revoked, inside a coverage period, and every
+            # required premium of its lineage satisfied by then.
+            usability = insurance_coverage.evaluate_insurance_usability(
+                canonical_context.class_id, entitlement_id, reference_time_utc=now
+            )
+            if not usability.usable:
+                if usability.reason == "TERMINATED":
+                    return InsuranceClaimSubmissionResult(
+                        success=False,
+                        error_code="ENTITLEMENT_TERMINAL",
+                        error_message=(
+                            f"Entitlement already has terminal event: "
+                            f"{usability.terminal_event.event_type}"
+                        ),
+                    )
+                if usability.reason == "PREMIUM_UNPAID":
+                    return InsuranceClaimSubmissionResult(
+                        success=False,
+                        error_code="COVERAGE_GATED",
+                        error_message=(
+                            "Coverage is paused until every premium due so far is paid"
+                        ),
+                    )
+                return InsuranceClaimSubmissionResult(
+                    success=False,
+                    error_code="NO_COVERAGE_PERIOD",
+                    error_message="The entitlement has no coverage period in force at filing",
+                )
+            period = usability.period
+            allocated_at = now
 
         replay_key = correlation_id or idempotency_key or f"corr_{uuid.uuid4().hex}"
 
@@ -1281,7 +1451,7 @@ def _submit_insurance_claim_impl(
             canonical_context=canonical_context,
             policy_terms=policy_terms,
             granted_event=granted_event,
-            submitted_at=now,
+            submitted_at=allocated_at,
         )
         if enforcement is not None:
             return enforcement
@@ -1294,7 +1464,8 @@ def _submit_insurance_claim_impl(
                 claim_subject=claim_subject,
                 replay_key=replay_key,
                 period=period,
-                submitted_at=now,
+                allocation=allocation,
+                allocated_at=allocated_at,
             )
             if enforcement is not None:
                 return enforcement
@@ -1316,7 +1487,8 @@ def _submit_insurance_claim_impl(
                 granted_event=granted_event,
                 parsed_dates=parsed_productivity_dates,
                 period=period,
-                submitted_at=now,
+                allocation=allocation,
+                allocated_at=allocated_at,
             )
             if enforcement is not None:
                 return enforcement
@@ -1335,6 +1507,7 @@ def _submit_insurance_claim_impl(
                     correlation_id=replay_key,
                     claim_basis=claim_subject,
                     submitted_at=now,
+                    covered_at=affected[0] if affected else None,
                 )
                 if policy_terms.insurance_type == _PRODUCTIVITY_INSURANCE_TYPE:
                     insurance_claim_service.add_productivity_claim_dates(
@@ -1591,12 +1764,17 @@ def _approve_productivity_claim(
     hourly_rate = _resolve_hourly_pay_rate(class_id)
     adjustments = date_adjustments or {}
 
-    # Remaining payout capacity of the period this claim was FILED in, before
+    # Remaining payout capacity of the period this claim is allocated to, before
     # its dates are recognized (FEAT-STOR-003 §XII).
-    period = _period_for_claim(claim)
+    allocation, instant = _allocated(
+        claim, canonical_context=canonical_context, policy_terms=policy_terms,
+        granted_event=_resolve_claim_grant(entitlement_id, class_id=class_id, seat_id=claim.target_seat_id),
+    )
+    period = _period_for_claim(claim, instant)
     remaining = _maximum_policy_payout(policy_terms) - (
         insurance_claim_service.sum_recognized_payout_for_entitlement(
-            class_id=class_id, entitlement_id=entitlement_id, **_period_bounds(period)
+            class_id=class_id, entitlement_id=entitlement_id,
+            allocation=allocation, **_period_bounds(period)
         )
     )
     if remaining <= Decimal("0.00"):
@@ -2007,9 +2185,16 @@ def _resolve_insurance_claim_impl(
                 # policy pays only its remaining capacity. Zero capacity fails as
                 # CLAIM_ALLOWANCE_EXHAUSTED rather than a zero-dollar approval. Later
                 # submissions never retroactively deny an earlier claim.
-                # The period is the one containing the claim's FILING time, fixed at
-                # filing — not the period in force at approval.
-                period = _period_for_claim(claim)
+                # The period is the one containing the claim's allocation instant,
+                # fixed at filing — not the period in force at approval.
+                allocation, instant = _allocated(
+                    claim, canonical_context=canonical_context, policy_terms=policy_terms,
+                    granted_event=_resolve_claim_grant(
+                        entitlement_id, class_id=canonical_context.class_id,
+                        seat_id=claim.target_seat_id,
+                    ),
+                )
+                period = _period_for_claim(claim, instant)
                 coverage_terms = _derive_coverage_terms(
                     policy_terms=policy_terms,
                     period=period,
@@ -2017,7 +2202,9 @@ def _resolve_insurance_claim_impl(
                 )
                 remaining_period_payout = (
                     coverage_terms.maximum_policy_payout
-                    - _sum_approved_payouts(canonical_context.class_id, entitlement_id, period)
+                    - _sum_approved_payouts(
+                        canonical_context.class_id, entitlement_id, period, allocation
+                    )
                 )
                 if remaining_period_payout <= Decimal("0.00"):
                     return InsuranceClaimResolutionResult(

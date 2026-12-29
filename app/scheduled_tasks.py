@@ -570,9 +570,11 @@ def run_insurance_renewal_job():
     """
     from app.extensions import db
     from app.feats.insurance_coverage_renewal_feat import (
+        VERSION_UNRESOLVED,
         execute_insurance_coverage_renewal,
         list_renewable_insurance_entitlements,
     )
+    from app.services import operational_event_service
 
     logger = logging.getLogger(__name__)
     logger.info("Starting scheduled insurance coverage-renewal job")
@@ -594,6 +596,18 @@ def run_insurance_renewal_job():
                 entitlement_id=entitlement_id,
                 idempotency_key=f"FEAT-STOR-007:renew:{entitlement_id}",
             )
+            if result.skipped_reason == VERSION_UNRESOLVED:
+                operational_event_service.record(
+                    event_type="insurance_renewal_version_unresolved",
+                    severity="error",
+                    domain="insurance",
+                    class_id=class_id,
+                    correlation_id=f"insurance-integrity:{entitlement_id}",
+                    details={
+                        "entitlement_id": entitlement_id,
+                        "policy_uuids": result.unresolved_policy_uuids,
+                    },
+                )
             if result.cycles_scheduled:
                 renewed += 1
             if result.terminated_for_nonpayment:

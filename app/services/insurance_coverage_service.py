@@ -25,8 +25,9 @@ from types import SimpleNamespace
 
 from app.extensions import db
 from app.models import BillCycle, EntitlementEvent
-from app.services import obligations_service
+from app.services import insurance_definition_service, obligations_service
 from app.services.policy_reference_service import (
+    CANCEL_AFTER_X_DAYS,
     INSURANCE_MONTHLY_OVERFLOW,
     insurance_cadence,
 )
@@ -185,6 +186,102 @@ def get_terminal_event(class_id: str, entitlement_id: str) -> EntitlementEvent |
     )
 
 
+def _missed_grace_days(class_id: str, grant: EntitlementEvent | None) -> int | None:
+    """Days a premium billed after its period ended does not gate (CANCEL versions only)."""
+    policy_uuid = (grant.payload or {}).get("policy_uuid") if grant is not None else None
+    version = policy_uuid and insurance_definition_service.get_insurance_definition(
+        policy_uuid, class_id=class_id
+    )
+    if not version or version.nonpayment_mode != CANCEL_AFTER_X_DAYS:
+        return None
+    return version.cancel_after_days
+
+
+def continuation_chain(class_id: str, grant: EntitlementEvent) -> list[str]:
+    """``grant``'s entitlement and every entitlement that continues it, in order."""
+    children = {
+        (row.payload or {}).get("continues_entitlement_id"): row.entitlement_id
+        for row in EntitlementEvent.query.filter_by(
+            class_id=class_id, target_seat_id=grant.target_seat_id,
+            entitlement_type="INSURANCE", event_type="GRANTED",
+        )
+    }
+    chain = [grant.entitlement_id]
+    while chain[-1] in children and children[chain[-1]] not in chain:
+        chain.append(children[chain[-1]])
+    return chain
+
+
+def is_reconciliation_pending(
+    class_id: str, chain: list[str], *, reference_time_utc: datetime
+) -> bool:
+    """Whether a period of ``chain`` begun by the reference time is not yet recorded."""
+    for entitlement_id in chain:
+        latest = obligations_service.get_latest_bill_cycle(premium_lineage_ref(entitlement_id))
+        if latest is not None and latest.next_assessment_at is not None and not canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION,
+            canonical_execution_context=_ctx(class_id),
+            primitive="later_than",
+            candidate=latest.next_assessment_at,
+            reference=reference_time_utc,
+        ).is_later:
+            return True
+    return False
+
+
+@dataclass(frozen=True)
+class MissedRange:
+    """One missed period, widened back by the filing window.
+
+    A covered event in ``[from, end)`` makes a claim filed at or after ``end``
+    billing-affected. The dates are the same boundaries for dated claims.
+    """
+    from_utc: datetime
+    end_utc: datetime
+    from_date: date
+    end_date: date
+
+
+@dataclass(frozen=True)
+class ClaimAllocation:
+    """What places one entitlement's claims in time (DOM-STORE-001 §VIII.E.1)."""
+    class_id: str
+    insurance_type: str
+    ranges: tuple[MissedRange, ...] = ()  # empty: every claim allocates when filed
+
+
+def get_claim_allocation(
+    class_id: str, chain: list[str], version, *, reference_time_utc: datetime | None = None
+) -> ClaimAllocation:
+    """The missed periods of ``chain`` that move a claim's allocation to the covered event.
+
+    ``version`` is the frozen policy of the claim's entitlement. A non-monetary
+    claim has no covered event and is never billing-affected.
+    """
+    if version.insurance_type not in ("TRANSACTION", "PRODUCTIVITY"):
+        return ClaimAllocation(class_id, version.insurance_type)
+    window = version.claim_window_days if version.insurance_type == "TRANSACTION" else None
+    ranges = []
+    for cycle in obligations_service.list_missed_cycles(
+        class_id, [premium_lineage_ref(e) for e in chain], reference_time_utc=reference_time_utc
+    ):
+        from_utc, from_date = cycle.cycle_boundary_at, class_local_date(class_id, cycle.cycle_boundary_at)
+        if window is not None:
+            shifted = canonical_temporal_resolver(
+                CLASS_LEVEL_EVALUATION,
+                canonical_execution_context=_ctx(class_id),
+                primitive="shift_calendar_days",
+                date=from_date,
+                days=-int(window),
+            )
+            from_utc, from_date = shifted.boundary_start_utc, shifted.shifted_date
+        ranges.append(MissedRange(
+            from_utc=from_utc, end_utc=cycle.next_assessment_at,
+            from_date=from_date, end_date=class_local_date(class_id, cycle.next_assessment_at),
+        ))
+    return ClaimAllocation(class_id, version.insurance_type, tuple(ranges))
+
+
 @dataclass(frozen=True)
 class InsuranceUsability:
     """Why an insurance entitlement is or is not usable at a reference time."""
@@ -240,7 +337,8 @@ def evaluate_insurance_usability(
         return InsuranceUsability(usable=False, reason="NO_COVERAGE_PERIOD")
 
     if not obligations_service.are_required_obligations_satisfied(
-        class_id, premium_lineage_ref(entitlement_id), reference_time_utc=reference
+        class_id, premium_lineage_ref(entitlement_id), reference_time_utc=reference,
+        missed_grace_days=_missed_grace_days(class_id, grant),
     ):
         return InsuranceUsability(usable=False, reason="PREMIUM_UNPAID", period=period)
     return InsuranceUsability(usable=True, period=period)
@@ -273,4 +371,5 @@ def are_premiums_current(
         class_id,
         premium_lineage_ref(entitlement_id),
         reference_time_utc=reference_time_utc,
+        missed_grace_days=_missed_grace_days(class_id, get_insurance_grant(class_id, entitlement_id)),
     )

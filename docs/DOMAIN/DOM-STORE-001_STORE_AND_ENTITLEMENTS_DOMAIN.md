@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-STORE-001 | 5.13 | 2026-12-24 | 5.12 | Constitutional |
+| DOM-STORE-001 | 5.14 | 2026-12-28 | 5.13 | Constitutional |
 
 ## I. Purpose
 
@@ -355,7 +355,7 @@ Multiple claims MAY reference the same entitlement while its coverage is lawful,
 
 The insurance entitlement terminates only through its coverage lifecycle: `EXPIRED` at a lawful coverage-end boundary (§VIII.C; FEAT-STOR-002). Claim activity never produces a terminal entitlement event.
 
-**Coverage periods.** The entitlement's premium lineage (`DOM-OBL-001` §II.B, one lineage per entitlement) defines its coverage periods: each bill cycle's half-open period `[cycle_boundary_at, next_assessment_at)`. The first period begins at the purchase instant and is never backdated to midnight; the purchase's class-local calendar date anchors the cadence, and every later boundary is class-local midnight on an anchored date (`SPEC-TIME-001` §IX.12, cadence and overflow per `DOM-POL-001A` §V.E). At a boundary the previous period ends unconditionally and can no longer authorize a claim.
+**Coverage periods.** The entitlement's premium lineage (`DOM-OBL-001` §II.B, one lineage per entitlement) defines its coverage periods: each bill cycle's half-open period `[cycle_boundary_at, next_assessment_at)`. The first period begins at the purchase instant and is never backdated to midnight; the purchase's class-local calendar date anchors the cadence, and every later boundary is class-local midnight on an anchored date (`SPEC-TIME-001` §IX.12, cadence and overflow per `DOM-POL-001A` §V.E). At a boundary the previous period ends unconditionally and can no longer authorize an ordinary claim.
 
 **Usability.** An insurance entitlement is usable at a reference time only when all of the following hold:
 
@@ -364,14 +364,20 @@ The insurance entitlement terminates only through its coverage lifecycle: `EXPIR
 
 Store consumes that answer as a boolean. It does not inspect obligation tables, reconstruct payment status, or persist a cached `SUSPENDED`, `payment_current`, or similar authorization state. Because the answer covers every required obligation on the lineage, paying only the newest premium does not restore usability while an older one is outstanding.
 
-**Advance premium and rollover.** Each period's premium is assessed at the bill preview point before the period begins (`DOM-OBL-001` §V.7), and the coordinating FEAT attempts automatic satisfaction from available funds when it is assessed. A failed attempt leaves the premium outstanding; the student may satisfy it manually before or after the boundary. At the boundary, a satisfied premium makes the new period usable immediately, giving continuous coverage; an unsatisfied premium leaves the new period gated.
+**Advance premium and rollover.** Each period's premium is assessed at the bill preview point before the period begins (`DOM-OBL-001` §V.7), and the coordinating FEAT attempts automatic satisfaction from available funds when it is assessed. A failed attempt leaves the premium outstanding; the student may satisfy it manually before or after the boundary. At the boundary, a satisfied premium makes the new period usable immediately, giving continuous coverage; an unsatisfied premium leaves the new period gated. Where a whole period was missed, its premium is not assessed until the teacher decides (`FEAT-STOR-007` §V.B, §V.C). The period is covered under the entitlement's ordinary conditions whichever the choice.
 
-**Prospective restoration.** Usability is evaluated from facts recorded at or before the reference time. Satisfying a premium late restores usability from the moment of satisfaction forward; it never retroactively restores the gated interval. A claim's eligibility is fixed at filing (§IX, `FEAT-STOR-003`), so a claim filed while gated is not validated by a later payment, and a claim filed while usable is not invalidated by a later lapse, expiry, or termination.
+**Prospective restoration.** Usability is evaluated from facts recorded at or before the reference time. Satisfying a premium late restores usability from the moment of satisfaction forward; it never retroactively restores the gated interval. A claim's eligibility is fixed at filing (§IX, `FEAT-STOR-003`), so an ordinary claim filed while gated is not validated by a later payment, and a claim filed while eligible is not invalidated by a later lapse, expiry, or termination.
+
+**Billing-affected claims.** At filing, a period of the entitlement's continuation chain is missed for this purpose if it had ended and no premium assessment for it was recorded before its end. A claim is billing-affected when such a period contains the covered event, or, for a claim with a filing window, ends after the event and began before that window closed. A non-monetary claim has no covered event and is never billing-affected. The classification uses only facts that existed at filing and never changes. Its eligibility is coverage lawful **at the instant of the covered event**, judged from facts recorded at or before that instant: a premium not then assessed does not gate, a premium then assessed, due and unsatisfied gates (subject to the deferral of a retried missed premium below), and neither a later payment nor a later assessment changes the answer. Usability at filing is not required. Filing does not alter or revive the entitlement. The covered instant of a claimed date is the start of that class-local date, or the start of coverage if later.
+
+**Allocation instant.** A claim's allocation instant selects its coverage period and filing week. It is the covered event for a billing-affected claim and `submitted_at` for every other claim. It is derived, never stored.
+
+**Reconciliation pending.** While a period of the entitlement or its continuation that has begun by the filing time is not yet recorded, no claim can be filed. This is not a refusal.
 
 **Nonpayment.** The policy version's frozen `nonpayment_mode` (`DOM-POL-001A` §V.E) governs an unsatisfied premium:
 
-- `ACCUMULATE` — Premiums continue to be assessed on cadence and may accumulate as outstanding obligations. The entitlement stays gated until every required premium is satisfied, and then becomes usable again for the then-current period, provided it has not otherwise terminated. Nonpayment alone never terminates it.
-- `CANCEL_AFTER_X_DAYS` — The nonpayment deadline is the coverage boundary at which the earliest outstanding required premium lapsed, plus `cancel_after_days` class-local calendar days. Later assessments do not reset it. `cancel_after_days` may exceed one period, so further premiums may lawfully be assessed before the deadline. If that premium is still unsatisfied at the deadline, the entitlement records `EXPIRED` with a nonpayment cause, effective at the deadline, and its premium lineage is terminated with the deadline as its termination instant (`DOM-OBL-001` §V.7). No premium is assessed for any period after termination. The interval before the deadline is not free coverage: the entitlement is gated throughout.
+- `ACCUMULATE` — Premiums continue to be assessed on cadence (missed periods excepted, above) and may accumulate as outstanding obligations. The entitlement stays gated until every required premium is satisfied, and then becomes usable again for the then-current period, provided it has not otherwise terminated. Nonpayment alone never terminates it.
+- `CANCEL_AFTER_X_DAYS` — A premium's nonpayment deadline is the later of its coverage boundary and the instant it was assessed, plus `cancel_after_days` class-local calendar days; the governing deadline is that of the earliest outstanding premium, and later assessments do not reset it. A premium not yet assessed is never delinquent. `cancel_after_days` may exceed one period, so further premiums may lawfully be assessed before the deadline. If the premium that governs the deadline is still unsatisfied at it, the entitlement records `EXPIRED` with a nonpayment cause, effective at the deadline, and its premium lineage is terminated with the deadline as its termination instant (`DOM-OBL-001` §V.7). No premium is assessed for any period after termination. The interval before the deadline is not free coverage: the entitlement is gated throughout, except that a premium assessed after its period ended does not gate before its own deadline.
 
 **Stopping renewal.** Stopping renewal ends coverage at the end of the last committed period (`DOM-OBL-001` §V.7), and the entitlement records `EXPIRED` then:
 
@@ -381,18 +387,18 @@ Store consumes that answer as a boolean. It does not inspect obligation tables, 
 **Continuation after a policy edit.** When the teacher supersedes the policy version an entitlement was granted under (`FEAT-CLASS-003` records the successor link, `DOM-POL-001A` §D), the entitlement does not take the new terms. At the assessment point of its current period, instead of succeeding its own lineage, the coordinating FEAT (`FEAT-STOR-007` §V.A):
 
 - stops the entitlement's renewal, so it ends at the end of the current period (the boundary) and records `EXPIRED` there, by the rule above;
-- grants a new `INSURANCE` entitlement under the latest version that supersedes it and is on sale, effective at that boundary, with its own premium lineage anchored at the boundary's class-local date;
+- grants a new `INSURANCE` entitlement under the latest version that supersedes it and has not been retired, effective at that boundary, with its own premium lineage anchored at the boundary's class-local date;
 - assesses the new entitlement's first premium at once, as an advance premium due at the boundary, and attempts automatic satisfaction.
 
 The student does not purchase the new entitlement; it continues coverage they already hold, so coverage is continuous: no waiting period applies to it (`FEAT-STOR-003`), and the tier-group exclusion (`FEAT-CLASS-003` §VIII.3) does not block it, because the old entitlement ends at the instant the new one begins. Its first premium follows the advance-premium rules above (an unpaid premium gates the new period under the successor's own nonpayment mode). Before the assessment point the student can see the change ahead (`SPEC-ECON-003` §4.4.2) and may stop renewal, in which case no continuation occurs. A version superseded after its holder's next period was already assessed moves the holder at the following assessment point.
 
-**Withdrawn offering.** When the version an entitlement was granted under is no longer on sale (hidden or retired) and no version superseding it is on sale, the coordinating FEAT stops renewal at the current period's assessment point: coverage ends at the boundary by the rule above (`FEAT-STOR-002` §IX.C).
+**Withdrawn offering.** When the version an entitlement was granted under has been retired and no version superseding it is available, the coordinating FEAT stops renewal at the current period's assessment point: coverage ends at the boundary by the rule above (`FEAT-STOR-002` §IX.C). Hiding a version ends new enrollment in it and does not affect coverage already held. A retirement or edit takes effect from the instant it was made, also where renewal is processed late.
 
 "Cancel" means stop renewal after the coverage already purchased. It never undoes a completed purchase; a refund would be its own explicit contract.
 
 **Debt survives termination.** Termination, whether by nonpayment or by stopping renewal, does not erase, forgive, reverse, or void a premium for any period that began before the termination instant (`DOM-OBL-001` §IX.14). The only premiums that do not survive are unpaid advance premiums for periods beginning at or after it, which are withdrawn because they never became owed (`DOM-OBL-001` §V.8). Satisfying one after termination settles that obligation only and does not resurrect the entitlement. Coverage after termination requires a new purchase, which creates a new entitlement and a new premium lineage; the only exception is a continuation after a policy edit, above.
 
-**Claim periods.** Filing allowance is scoped to the class-local Monday–Sunday week containing submission, independent of premium billing cadence. Transaction claims use one slot per filing; productivity claims use one slot per submitted date. Every filing counts, including rejected claims and repeated dates filed again after rejection. Submitted date assertions on the claim basis remain evidence of filing even if an incomplete historical claim has no relational date rows. Payout capacity remains scoped to the coverage period containing filing (`FEAT-STOR-003` §XII).
+**Claim periods.** Filing allowance is scoped to the class-local Monday–Sunday week containing the claim's allocation instant, independent of premium billing cadence. Transaction claims use one slot per filing; productivity claims use one slot per submitted date. Every filing counts, including rejected claims and repeated dates filed again after rejection. Submitted date assertions on the claim basis remain evidence of filing even if an incomplete historical claim has no relational date rows. Payout capacity is scoped to the coverage period containing the allocation instant (`FEAT-STOR-003` §XII).
 
 Within an entitlement, a transaction or productivity date is reserved by SUBMITTED and APPROVED claims. Rejection releases only that reservation. Submission serializes checks and writes under the GRANTED entitlement row lock and atomically persists the claim and all required evidence; a failed submission leaves neither. Teachers may reject an incomplete historical claim with a claim-level reason, without fabricating evidence or deleting history.
 
@@ -522,7 +528,7 @@ The `submitted_at` timestamp is authoritative for any rule that depends on submi
 
 Examples:
 
-- an insurance claim submitted while coverage is valid remains eligible even if coverage expires before review (the claim's own `submitted_at` governs; §VII.C);
+- an insurance claim submitted while coverage is valid remains eligible even if coverage expires before review (eligibility fixed at filing governs; §VIII.E.1);
 - a delayed-use redemption submitted before expiration remains governed by the submission timestamp where the policy requires that boundary;
 - a hall-pass request remains pending until the authoritative FEAT resolves it (see below).
 
@@ -648,6 +654,8 @@ This domain guarantees:
 ---
 
 ## XIII. Amendment
+
+> **v5.14 (2026-12-28), missed insurance billing periods (owner ruling 2026-12-28).** §VIII.E.1 keeps coverage through missed periods; adds billing-affected claims, a derived allocation instant and reconciliation pending; counts the nonpayment deadline from the later of the coverage boundary and the assessment; and amends v5.7 so that hiding a version no longer withdraws an offering from its holders.
 
 > **v5.13 (2026-12-24), class-owned collective-goal outcomes (owner ruling 2026-12-24).** §VII.E adds `collective_goal_events`. §VIII.E.5 replaces the derived states of v5.12 with recorded outcomes, lets a change of terms or roster complete a goal before its deadline, makes the deadline and not the scheduled process decide an unmet goal, and replaces the rule that one unclaimed contributor blocked the class with settlement after the seat is claimed again.
 

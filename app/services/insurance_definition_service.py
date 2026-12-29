@@ -92,6 +92,22 @@ class UnknownDefinitionField(InsuranceDefinitionServiceError):
     """The definition payload carried a key outside the writable column set."""
 
 
+class InsuranceContractViolation(Exception):
+    """A submission is not a lawful insurance contract (hard/structural failure).
+
+    Raised BEFORE any delegation to FEAT-POL-001, so an unlawful submission never
+    reaches the definition store. Recommendation-range overrides are NOT
+    violations — only hard bounds, per-type structure and permanent retirement
+    are enforced.
+    """
+
+
+RETIRED_REFUSAL = (
+    "This insurance policy has been retired and can no longer be edited, "
+    "hidden or put back on sale."
+)
+
+
 def create_insurance_definition(
     *,
     class_id: str,
@@ -155,24 +171,27 @@ def get_insurance_definition(
     )
 
 
-def get_latest_successor(policy_uuid: str, *, class_id: str) -> Optional[InsurancePolicy]:
+def get_latest_successor(
+    policy_uuid: str, *, class_id: str, as_of: Optional[datetime] = None
+) -> Optional[InsurancePolicy]:
     """The last version reached by following successor links from ``policy_uuid``.
 
     ``None`` when nothing supersedes it. Class-scoped like every read here. A
     version superseded more than once (edited again after it was retired)
     follows its newest successor. The walk is bounded: it stops at a version it
-    has already visited rather than loop on corrupt links.
+    has already visited rather than loop on corrupt links. ``as_of`` follows only
+    the links that existed then (successors created at or before it).
     """
     seen = {policy_uuid}
     latest = None
     current = policy_uuid
     while True:
+        links = [InsurancePolicy.supersedes_policy_uuid == current]
+        if as_of is not None:
+            links.append(db.and_(InsurancePolicy.created_at <= as_of))
         successor = (
             db.session.query(InsurancePolicy)
-            .filter(
-                InsurancePolicy.class_id == class_id,
-                InsurancePolicy.supersedes_policy_uuid == current,
-            )
+            .filter(InsurancePolicy.class_id == class_id, *links)
             .order_by(InsurancePolicy.created_at.desc())
             .first()
         )
@@ -181,6 +200,48 @@ def get_latest_successor(policy_uuid: str, *, class_id: str) -> Optional[Insuran
         seen.add(successor.policy_uuid)
         latest = successor
         current = successor.policy_uuid
+
+
+def _with_descendants(rows: list[InsurancePolicy], start: str) -> list[InsurancePolicy]:
+    """``start`` and every version that supersedes it, on all branches."""
+    by_uuid = {row.policy_uuid: row for row in rows}
+    found, pending = {}, [start]
+    while pending:
+        current = pending.pop()
+        if current in found or current not in by_uuid:
+            continue
+        found[current] = by_uuid[current]
+        pending.extend(r.policy_uuid for r in rows if r.supersedes_policy_uuid == current)
+    return list(found.values())
+
+
+def list_offering_versions(policy_uuid: str, *, class_id: str) -> list[InsurancePolicy]:
+    """Every version of the offering holding ``policy_uuid``: its root and all descendants."""
+    rows = list_insurance_definitions(class_id=class_id)
+    by_uuid = {row.policy_uuid: row for row in rows}
+    root, seen = policy_uuid, set()
+    while root in by_uuid and root not in seen and by_uuid[root].supersedes_policy_uuid in by_uuid:
+        seen.add(root)
+        root = by_uuid[root].supersedes_policy_uuid
+    return _with_descendants(rows, root)
+
+
+def find_unresolved_versions(policy_uuid: str, *, class_id: str) -> list[InsurancePolicy]:
+    """Versions linked to ``policy_uuid``, on any branch, whose retirement cannot be placed in time.
+
+    Retired with no instant, not retired but carrying one, or retired before it
+    existed. Empty means the history is resolved. Pure read; nothing is inferred.
+    """
+
+    def unresolved(row):
+        if (row.availability_state == RETIRED) != (row.retired_at is not None):
+            return True
+        return row.retired_at is not None and canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+            candidate=row.created_at, reference=row.retired_at,
+        ).is_later
+
+    return [row for row in list_offering_versions(policy_uuid, class_id=class_id) if unresolved(row)]
 
 
 def list_insurance_definitions(
@@ -220,9 +281,10 @@ def set_availability(
     """Change ONLY the availability projection (and retirement metadata).
 
     Economic/identity fields are never touched. Transitioning to ``RETIRED``
-    stamps ``retired_at`` (defaulting to now); other transitions leave the
-    economic contract and prior retirement metadata untouched. Class-scoped and
-    fail-closed: a mismatched class raises :class:`InsuranceDefinitionNotFound`.
+    stamps ``retired_at`` (defaulting to now). Retirement is permanent: retiring
+    again changes nothing, and any other transition raises
+    :class:`InsuranceContractViolation`. Class-scoped and fail-closed: a
+    mismatched class raises :class:`InsuranceDefinitionNotFound`.
     """
     if availability_state not in AVAILABILITY_STATES:
         raise InvalidAvailabilityState(
@@ -235,8 +297,13 @@ def set_availability(
             f"Insurance definition {policy_uuid} not found in class {class_id}"
         )
 
+    if row.availability_state == RETIRED:
+        if availability_state != RETIRED:
+            raise InsuranceContractViolation(RETIRED_REFUSAL)
+        return row
+
     row.availability_state = availability_state
-    if availability_state == RETIRED:
+    if availability_state == RETIRED and row.retired_at is None:
         row.retired_at = retired_at or canonical_temporal_resolver(
             SYSTEM_LEVEL_EVALUATION, primitive="current_time"
         ).canonical_now_utc

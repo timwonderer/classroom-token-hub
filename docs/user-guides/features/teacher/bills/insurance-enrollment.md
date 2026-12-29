@@ -28,7 +28,7 @@ Open **Bills > Insurance** and find the policy under **Existing Policies**.
 - **Hide** stops new purchases. Select **Put back on sale** to offer the same terms again.
 - **Retire** stops sales permanently. Confirm only if you won’t need to offer that version again.
 
-If no replacement is on sale when the app checks renewal, coverage ends at the period boundary. Hiding or retiring a policy leaves the current period intact.
+Hiding a policy does not stop renewal for current holders. If a retired policy has no replacement, coverage ends at the period boundary. Hiding or retiring leaves the current period intact.
 
 ## If a premium goes unpaid
 
