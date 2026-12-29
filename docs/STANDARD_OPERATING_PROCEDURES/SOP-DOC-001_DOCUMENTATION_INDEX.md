@@ -295,7 +295,7 @@ Their surviving content lives at:
 ## VIII. Change Notes
 
 **Version 3.98 (2026-12-29):**
-- Register owner rulings 2026-12-29 (product versioning authority; documentation readiness): SOP-DEP-002 v1.34 (§VII.D, sole authority for product release classification, semantic versioning and tagging, with PATCH, MINOR and MAJOR decided by the release approver from what users must newly understand; §VII.E, verified user guides as a release requirement) and SOP-DB-004 v1.6 (retitled Live-v2 Migration Contract and renamed; §X no longer assigns a version; classification, evidence and recovery rules unchanged). SOP-DB-001 v1.10, SOP-DB-003 v1.5, SOP-DEP-001 v2.18 and SOP-TEST-004 v1.2 follow the reference.
+- Register owner rulings 2026-12-29 (product versioning authority; documentation readiness): SOP-DEP-002 v1.34 (§VII.D, sole authority for product release classification, semantic versioning and tagging, with PATCH, MINOR and MAJOR decided by the release approver from what users must newly understand; §VII.E, verified user guides as a release requirement) and SOP-DB-004 v1.6 (retitled Live-v2 Migration Contract and renamed; §X no longer assigns a version; §VIII.3 clarified as governing contraction only; classification, evidence and recovery rules unchanged). SOP-DB-001 v1.10, SOP-DB-003 v1.5, SOP-DEP-001 v2.18 and SOP-TEST-004 v1.2 follow the reference.
 
 **Version 3.97 (2026-12-27):**
 - Register SOP-DB-005 v1.3 and SOP-DEP-002 v1.33: backups are written to the encrypted drive only; the scheduled point is the main backup and a pre-release point is kept only until the next one. Owner ruling 2026-12-26.

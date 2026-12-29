@@ -183,7 +183,10 @@ required for any value other than the row's minimum.
    against the new schema (code-only rollback) must prove it per §IX.4, and is `M1` at most.
 3. **Contract in two releases at most.** A removal follows the `M3` release by one `M4` release,
    unless an artifact is exempt under §VII.5. The `M4` release contains no unrelated code
-   (`SOP-DB-003` §VII.1).
+   (`SOP-DB-003` §VII.1). This rule governs contraction: a change that removes or narrows
+   structure or data. A change that is `M4` only because it contains a forward-only revision, and
+   removes or narrows nothing, is not a contraction, and this rule does not restrict what else its
+   release carries. Its class, risk, evidence and recovery under §VI and §IX are unchanged.
 
 ## IX. Rollback and Cutover Evidence
 
@@ -284,7 +287,9 @@ the operational-risk statement are recorded under `SOP-DEP-002` §VII.D.
 > from migration classes, is withdrawn. The file was renamed from
 > `SOP-DB-004_Live_V2_Migration_And_Versioning_Contract.md`. No classification, historical-state,
 > risk, compatibility, evidence or recovery rule changes. Releases already shipped keep their
-> numbers, and records that cite the former §X stand as written.
+> numbers, and records that cite the former §X stand as written. §VIII.3 states that its
+> no-unrelated-code rule governs contraction (a removal or narrowing), not a change that is `M4`
+> only by being forward-only (owner ruling 2026-12-29).
 
 > v1.5 (2026-11-29): §XII refers release compatibility evidence to `SOP-TEST-004`. No classification
 > or versioning rule changes. Owner approval 2026-11-29.
