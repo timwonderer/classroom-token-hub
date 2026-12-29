@@ -98,7 +98,8 @@ def test_csrf_enabled_correction_requires_valid_token(app,client):
     try:
         html=client.get(_detail_url(client,classroom.students[0].seat.public_id)).get_data(as_text=True)
         token=re.search(r'<meta name="csrf-token" content="([^"]+)"',html).group(1)
-        assert client.post(url,json=payload).status_code==400
+        # States its class, so the only reason left to refuse is the missing CSRF token.
+        assert class_request(client, classroom.class_id).post(url,json=payload).status_code==400
         assert AttendanceIntervalInvalidation.query.count()==0
         assert class_request(client, classroom.class_id).post(url,json=payload,headers={'X-CSRFToken':token}).status_code==200
     finally:app.config['WTF_CSRF_ENABLED']=previous

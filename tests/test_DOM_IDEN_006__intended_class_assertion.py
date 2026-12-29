@@ -298,11 +298,11 @@ def test_DOM_IDEN_006__safe_methods_are_untouched(client, app):
 
 def test_DOM_IDEN_006__account_operations_need_no_assertion(client, app):
     _two_classes(client, app)
-    for path in ("/admin/passkey/register/cancel", "/admin/totp/replace/cancel", "/admin/setup-recovery",
+    for path in ("/admin/passkey/cancel", "/admin/totp/replace/cancel", "/admin/setup-recovery",
                  "/api/hall-pass/verify-token/rotate", "/admin/account-delete"):
         response = client.post(path, json={})
         assert "CLASS_ASSERTION" not in response.get_data(as_text=True), path
-        assert response.status_code != 303, path
+        assert response.status_code not in (303, 404, 405), path  # the handler answered
 
 
 def test_DOM_IDEN_006__session_and_class_selection_need_no_assertion(client, app):

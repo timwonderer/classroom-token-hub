@@ -122,14 +122,14 @@ def _app_with_new_blueprint():
     return synthetic
 
 
-def test_guard_reports_ungated_and_ungated_order_routes_in_any_blueprint():
+def test_DOM_IDEN_006__guard_reports_ungated_and_ungated_order_routes_in_any_blueprint():
     synthetic = _app_with_new_blueprint()
     assert route_violations(synthetic.url_map, synthetic.view_functions, set()) == [
         "bare", "newthing.reversed", "newthing.ungated",
     ]
 
 
-def test_guard_reports_an_added_declaration(app):
+def test_DOM_IDEN_006__guard_reports_an_added_declaration(app):
     extra = outside_class_scope("account")(admin_required(lambda: ""))
     assert declarations({**app.view_functions, "admin.new_thing": extra}) != DECLARED
 
@@ -149,11 +149,11 @@ FIELD = "{{ intended_class_input }}"
     ('<form method="post" data-x="{% if a > 1 %}y{% endif %}">' + FIELD + "</form>", []),
     ('<form method="get"></form>', []),
 ])
-def test_guard_reports_a_form_without_the_field(source, lines):
+def test_DOM_IDEN_006__guard_reports_a_form_without_the_field(source, lines):
     assert form_violations(source, {"admin.logout"}) == lines
 
 
-def test_guard_follows_extends_and_include():
+def test_DOM_IDEN_006__guard_follows_extends_and_include():
     sources = {
         "layout_admin.html": "", "mid.html": '{% extends "layout_admin.html" %}',
         "page.html": "{% extends 'mid.html' %}{% include 'part.html' %}", "part.html": "", "student.html": "",
@@ -172,10 +172,13 @@ def test_guard_follows_extends_and_include():
     ("navigator.sendBeacon('/a', body)", [1]),
     ("window.AppCore.csrfFetch('/a', {method: 'POST'})", []),
     ("fetch(`/a?${p.toString()}`)", []),
+    ("fetch('/a', {headers: {method: 'GET'}, method: 'POST'})", [1]),
+    ("fetch('/a', {method: 'GET', method: 'POST'})", [1]),
+    ("fetch('/a', {headers: {method: 'GET'}})", [1]),
     ("fetch('/a', {method: 'GET', headers: {}})", []),
     ("fetch('/a', {headers: {'X-Requested-With': 'XMLHttpRequest'}})", []),
 ])
-def test_guard_reports_a_request_around_csrfFetch(source, lines):
+def test_DOM_IDEN_006__guard_reports_a_request_around_csrfFetch(source, lines):
     assert fetch_violations(source) == lines
 
 

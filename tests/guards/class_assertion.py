@@ -106,10 +106,13 @@ def _surely_safe(args):
         return True
     if not options.startswith("{") or "..." in options:
         return False
-    method = re.search(r"""\bmethod\b\s*(?::\s*(?:['"](\w+)['"])?)?""", options)
-    if method is None:
+    methods = list(re.finditer(r"""\bmethod\b\s*(?::\s*(?:['"](\w+)['"])?)?""", options))
+    if not methods:
         return True
-    return (method.group(1) or "").upper() in SAFE_METHODS
+    # One `method`, at the top level of the options: a nested or repeated one is ambiguous.
+    method = methods[0]
+    top_level = options.count("{", 0, method.start()) - options.count("}", 0, method.start()) == 1
+    return len(methods) == 1 and top_level and (method.group(1) or "").upper() in SAFE_METHODS
 
 
 def _second_argument(args):

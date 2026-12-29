@@ -160,6 +160,15 @@ class EconomyBalanceChecker {
             this.showResult(input, result);
         } catch (error) {
             console.error('Validation error:', error);
+            // The earlier result was for another value: do not leave it on screen.
+            this.lastResult = null;
+            this.showResult(input, {
+                warnings: [{
+                    level: 'warning',
+                    title: 'This value was not checked',
+                    message: 'Reload the page and try again. Nothing was changed.',
+                }],
+            });
         }
     }
 
