@@ -12,17 +12,15 @@ from uuid import uuid4
 
 import pytest
 import sqlalchemy as sa
-from cryptography.fernet import InvalidToken
 
 from app.extensions import db
 from app.feats.base import FEATContext, InvariantViolation
 from app.feats.job_evidence import (
-    check_contract_evidence, get_contract_effects, signed_seat_destruction, verify_scope_records,
+    get_contract_effects, signed_seat_destruction, verify_scope_records,
 )
-from app.models import AuditEvent, JobContract, JobContractEvent, JobPosting, JobPostingRelease
+from app.models import AuditEvent, JobContract, JobPosting, JobPostingRelease
 from app.services import job_evidence, teacher_destruction
 from app.services.audit_service import emit_audit_event
-from app.services.job_evidence import ContractRecords
 from app.services.ledger_command_service import create_reserved_effects
 from app.utils import audit_verifier as verifier
 from tests.helpers.classroom_initializer import initialize
@@ -112,20 +110,6 @@ def nightly(class_id):
     return outcome.state, outcome.failure_type
 
 
-def before_command(class_id, contract_id, **budget):
-    """What a command asks after its locks, from current rows."""
-    db.session.expire_all()
-    contract = db.session.get(JobContract, contract_id)
-    evidence = check_contract_evidence(class_id, ContractRecords(
-        contract=contract,
-        events=JobContractEvent.query.filter_by(class_id=class_id, contract_id=contract_id).all(),
-        posting=JobPosting.query.filter_by(class_id=class_id, policy_uuid=contract.policy_uuid).one_or_none(),
-        release=JobPostingRelease.query.filter_by(
-            class_id=class_id, posting_family_id=contract.posting_family_id).one_or_none(),
-        effects=get_contract_effects(class_id, [contract])), **budget)
-    return evidence.status, evidence.reason
-
-
 def tamper(*statements, **params):
     """Write as a database user who bypasses every trigger and foreign key."""
     assert "test" in db.engine.url.database
@@ -139,8 +123,6 @@ def tamper(*statements, **params):
 def test_lawful_history_is_complete(app, jobs):
     other = history(initialize("ap_csp_p3", app))
     for world in (jobs, other):
-        assert before_command(world.class_id, world.done) == ("COMPLETE", None)
-        assert before_command(world.class_id, world.open) == ("COMPLETE", None)
         assert nightly(world.class_id) == ("VERIFIED", None)
 
     db.session.execute(sa.text("UPDATE job_postings SET availability_state = 'RETIRED'"))
@@ -194,24 +176,17 @@ def test_lawful_history_is_complete(app, jobs):
         "inserted-event", "deleted-middle-event", "deleted-final-event", "reordered-events", "deleted-release",
         "deleted-posting", "return-link", "ledger-seat", "savings-leg-seat", "checking-leg-seat",
         "ledger-amount", "deleted-return", "deleted-funding"])
-def test_tampering_is_seen_by_the_command_and_the_nightly_check(app, jobs, statements, reason):
+def test_tampering_is_seen_by_the_nightly_check(app, jobs, statements, reason):
     other = history(initialize("ap_csp_p3", app))
     tamper(*statements, c=jobs.class_id, **{n: getattr(jobs, n) for n in ("done", "spare", "posting", "other")})
 
-    command_result, nightly_result = before_command(jobs.class_id, jobs.done), nightly(jobs.class_id)
-    assert command_result[0] == nightly_result[0] == "INVALID"
-    # A missing event is named differently by the two checks: only the nightly one looks for its row.
-    assert (command_result[1], nightly_result[1]) == (
-        (reason, reason) if reason else ("RECORD_SET_MISMATCH", "UNEXPLAINED_DELETION"))
+    assert nightly(jobs.class_id) == ("INVALID", reason or "UNEXPLAINED_DELETION")
     assert nightly(other.class_id) == ("VERIFIED", None)
-    assert before_command(other.class_id, other.done) == ("COMPLETE", None)
 
 
 def test_unreadable_text_is_invalid_not_a_failed_check(jobs):
     tamper("UPDATE job_contract_events SET body = 'x'::bytea WHERE contract_id = :c AND event_number = 1", c=jobs.done)
     assert nightly(jobs.class_id) == ("INVALID", "TEXT_UNREADABLE")
-    with pytest.raises(InvalidToken):
-        before_command(jobs.class_id, jobs.done)
 
 
 # A signed command can still break the money rule. Its signatures are valid; its provenance is not.
@@ -222,14 +197,13 @@ def test_unreadable_text_is_invalid_not_a_failed_check(jobs):
     ("job_payout", "job-payout:{c}", 1000, {}, "PAYOUT_MISMATCH"),
     ("job_deposit", "job-deposit:{c}:again", -200, {}, "DEPOSIT_MISMATCH"),
 ], ids=["over-amount", "wrong-key", "wrong-account", "payout-without-acceptance", "second-deposit"])
-def test_unlawful_money_is_refused(jobs, kind, key, cents, extra, reason):
+def test_nightly_detects_unlawful_money(jobs, kind, key, cents, extra, reason):
     contract = db.session.get(JobContract, jobs.open)
     deposit = get_contract_effects(jobs.class_id, [contract])[0]
     if kind == "job_deposit_return":
         extra = {**extra, "original_transaction_id": deposit.id}
     with command(contract.correlation_id):
         post(contract, key.format(c=contract.id, d=deposit.id), (kind, cents, extra))
-    assert before_command(jobs.class_id, jobs.open) == ("INVALID", reason)
     assert nightly(jobs.class_id) == ("INVALID", reason)
 
 
@@ -255,7 +229,6 @@ def test_INV_LED_017__every_jobs_effect_is_against_checking(app, savings):
         post(contract, f"job-payout:{contract.id}", effect("job_payout", posting.payout_cents))
         post(contract, f"job-return:{contract.id}:{deposit.id}", effect(
             "job_deposit_return", posting.deposit_cents, original_transaction_id=deposit.id))
-    assert before_command(room.class_id, contract.id) == ("INVALID", "LEDGER_ACCOUNT_MISMATCH")
     assert nightly(room.class_id) == ("INVALID", "LEDGER_ACCOUNT_MISMATCH")
 
 
@@ -264,24 +237,10 @@ def test_a_free_posting_has_no_deposit(app):
     with command():
         posting = record_job_row(job_posting(room.class_id, deposit_cents=0))
     contract = accept(posting, room.students[0].seat.id)
-    assert before_command(room.class_id, contract.id) == ("COMPLETE", None)
+    assert nightly(room.class_id) == ("VERIFIED", None)
     with command(contract.correlation_id):
         post(contract, f"job-deposit:{contract.id}", ("job_deposit", -200, {}))
-    assert before_command(room.class_id, contract.id) == ("INVALID", "DEPOSIT_MISMATCH")
-
-
-def test_records_of_another_contract_are_not_evidence(jobs):
-    db.session.expire_all()
-    done, still_open = (db.session.get(JobContract, key) for key in (jobs.done, jobs.open))
-    spare = db.session.get(JobPosting, jobs.spare)
-    release = JobPostingRelease.query.filter_by(class_id=jobs.class_id).one()
-    effects = get_contract_effects(jobs.class_id, [still_open])
-    given = dict(contract=still_open, events=[], posting=spare, release=release, effects=effects)
-    assert check_contract_evidence(jobs.class_id, ContractRecords(**given)).reason == "RECORD_BINDING_MISMATCH"
-    given["posting"] = db.session.get(JobPosting, jobs.posting)
-    assert check_contract_evidence(jobs.class_id, ContractRecords(**given)).status == "COMPLETE"
-    given["events"] = JobContractEvent.query.filter_by(contract_id=done.id, class_id=jobs.class_id).all()
-    assert check_contract_evidence(jobs.class_id, ContractRecords(**given)).status == "INVALID"
+    assert nightly(room.class_id) == ("INVALID", "DEPOSIT_MISMATCH")
 
 
 def test_the_scheduled_job_checks_jobs_records(app, jobs, monkeypatch):
@@ -297,15 +256,25 @@ def test_the_scheduled_job_checks_jobs_records(app, jobs, monkeypatch):
 
 # --- the chain -------------------------------------------------------------------------
 
-def test_a_break_anywhere_in_the_class_chain_stops_a_command(jobs):
+def test_nightly_detects_a_break_anywhere_in_the_class_chain(jobs):
     tamper("UPDATE audit_events SET payload_digest = repeat('0', 64) WHERE class_id = :c AND table_name = 'job_postings'"
            " AND row_pk = :p", c=jobs.class_id, p=jobs.spare)
-    assert before_command(jobs.class_id, jobs.done) == ("INVALID", "ENVELOPE_HMAC_MISMATCH")
     assert nightly(jobs.class_id) == ("INVALID", "BAD_HMAC")
 
 
-def test_a_chain_over_budget_stops_a_command(jobs):
-    assert before_command(jobs.class_id, jobs.done, max_chain_events=3) == ("UNAVAILABLE", "EVIDENCE_LIMIT_EXCEEDED")
+def test_jobs_writes_emit_lineage_without_using_creation_proof_budget(app, jobs, monkeypatch):
+    """Exercise the existing audited write path while the proof budget is below the class chain length."""
+    monkeypatch.setattr(verifier, "CREATION_PROOF_MAX_CHAIN_EVENTS", 1)
+
+    def unexpected_walk(*args, **kwargs):
+        pytest.fail("Jobs write invoked the historical creation verifier")
+
+    monkeypatch.setattr(verifier, "authenticate_class_chain", unexpected_walk)
+    with command():
+        _post_from_another_connection(app, jobs.class_id)
+        posting = record_job_row(job_posting(jobs.class_id))
+    assert posting.lineage_event_id is not None
+    assert nightly(jobs.class_id) == ("VERIFIED", None)
 
 
 def _post_from_another_connection(app, class_id):
@@ -353,8 +322,6 @@ def test_a_whole_contract_deleted_with_its_audit_seat_rewritten_is_found_nightly
         "UPDATE audit_events SET seat_id = :other WHERE table_name = 'job_contracts' AND row_pk = CAST(:done AS text)",
         done=jobs.done, seat=jobs.student, other=jobs.other)
     assert nightly(jobs.class_id) == ("INVALID", "UNEXPLAINED_DELETION")
-    # The documented limit: a command on another contract cannot see it.
-    assert before_command(jobs.class_id, jobs.open) == ("COMPLETE", None)
 
 
 def test_removing_the_newest_records_and_rewriting_the_head_is_a_known_limit(jobs):
@@ -376,7 +343,6 @@ def test_evidence_for_a_surviving_row_is_reported(jobs, table):
     with command():
         emit_audit_event(table, jobs.done if table == "job_contracts" else jobs.class_id, "DELETE", {},
                          class_id=jobs.class_id)
-    assert before_command(jobs.class_id, jobs.done) == ("INVALID", "DESTROYED_ROW_EXISTS")
     assert nightly(jobs.class_id) == ("INVALID", "DESTROYED_ROW_EXISTS")
 
 

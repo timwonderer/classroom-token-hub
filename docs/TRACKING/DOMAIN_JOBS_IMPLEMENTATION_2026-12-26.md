@@ -73,7 +73,7 @@ it on. Release steps 1–10 together, apart from the PostgreSQL, Python and serv
 | Economic Engine | CWI in force at an instant, guidance | — |
 | Payroll schedule | Paydays that bound allowance periods | — |
 | Identity | Seat, claim state, `claimed_at` | — |
-| Operations | Contract evidence | Audit emission |
+| Operations | | Audit emission |
 
 Jobs exposes three things to others: income provenance for Interpretation, posting definitions for
 portability (through Policies), and protected rows for Operations. No other domain reads Jobs text.
@@ -182,5 +182,5 @@ When a surface is finished, its row moves to `MAP-UI-001`, which describes what 
 
 | Point | Needed by |
 |---|---|
-| Time the evidence check on a long class chain while its locks are held. It walks the whole chain, and a chain over 100,000 events refuses every Jobs command. Also measure how often another change in the class during the walk refuses a command | Step 2 |
+| Verify valid Jobs commands can proceed regardless of unrelated audit-chain length or lawful concurrent audit activity. Keep nightly completeness and tampering coverage | Contract commands |
 | Who performs the independent audit | Step 10 |

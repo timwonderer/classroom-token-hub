@@ -68,6 +68,13 @@ and this project follows semantic versioning principles.
   results. The time guard now reports a day count made by subtracting dates.
 
 ### Changed
+
+- <!-- notes: internal -->
+
+  **Jobs command integrity.** Jobs admission follows domain and Ledger rules.
+  Scheduled Operations verification retains the full audit-chain walk and Jobs
+  completeness checks.
+
 - <!-- notes: internal -->
 
   **Database backups are written to the encrypted drive only** (SOP-DB-005 1.3, SOP-DEP-002 1.33). Scheduled and

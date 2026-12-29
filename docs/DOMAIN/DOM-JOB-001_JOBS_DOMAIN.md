@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-JOB-001 | 1.0 | 2026-12-23 | None | Constitutional |
+| DOM-JOB-001 | 1.1 | 2026-12-27 | 1.0 | Constitutional |
 
 ---
 
@@ -359,11 +359,21 @@ The system does not try to recognise a returning student. It stores no claim gen
 
 `job_contracts`, `job_contract_events` and `job_posting_releases` are registered in `DOM-OPS-002` §5.4, together with the Policies table `job_postings`. Creation lineage is mandatory: the database refuses to commit a row without it, refuses UPDATE (except a posting's `availability_state`), and refuses DELETE outside Seat or class destruction.
 
-### XII.2 Check before acting
+### XII.2 Transaction-time validation
 
-Before a command changes or settles a contract, and after it holds its locks, it requires a clean result from the Operations contract-evidence query (`DOM-OPS-002` §6.2D) for the contract, its events, the exact posting version and the family's release decision. It also requires the contract's Ledger effects to satisfy §XII.4. On any mismatch or unavailable evidence the command refuses, writes nothing and moves no money.
+After authority and locking, the FEAT validates class and Seat scope, lifecycle
+eligibility, the exact accepted policy version, and correlation-based consistency
+of the participating records, as applicable to the command. Jobs validates
+contract obligations. Ledger validates monetary provenance, reconciles balances
+and enforces applicable funding constraints through its canonical path. Commands
+enforce idempotency and commit domain writes, Ledger effects and audit emission
+atomically. A business or monetary mismatch refuses the write.
 
-The scheduled check covers contracts nobody opens (`DOM-OPS-002` §6.3).
+The December 27 owner ruling supersedes the Jobs admission rule added in
+PR #2014. Operations verifies historical lineage and completeness in the
+scheduled check (DOM-OPS-002 §6.2D and §6.3). Jobs admission requires neither a
+full-chain nor a contract-scoped historical cryptographic check. Detected
+integrity violations follow existing Operations incident handling.
 
 ### XII.3 Digest protection
 
@@ -408,7 +418,7 @@ Audit events remain, as they do for payroll and the Ledger. They hold no student
 - **INV-JOB-006:** Accepted terms never change.
 - **INV-JOB-007:** No Jobs money moves for an unclaimed Seat.
 - **INV-JOB-008:** No student surface exposes text recorded before the current claim.
-- **INV-JOB-009:** A contract with missing or mismatched evidence cannot move money.
+- **INV-JOB-009:** A Jobs command moves money only when the participating records and Ledger effects satisfy §§XII.2 and XII.4.
 
 ---
 
@@ -419,3 +429,5 @@ Revisions to this document must increment the version number, update the effecti
 ### Change Notes
 
 **1.0 (2026-12-23)** establishes the Jobs domain under the owner rulings of 2026-12-23 and 2026-12-26.
+
+**1.1 (2026-12-27)** applies the owner ruling separating Jobs transaction-time validation from scheduled historical integrity verification.

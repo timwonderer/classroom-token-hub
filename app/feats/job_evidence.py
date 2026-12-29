@@ -16,7 +16,7 @@ from app.feats.base import InvariantViolation
 from app.models import ClassEconomy, JobContract, JobContractEvent, JobPosting, JobPostingRelease, Transaction
 from app.services.audit_service import emit_audit_event
 from app.services.job_evidence import (
-    ClassRecords, ContractRecords, JobEvidence, class_records_failure, verify_against_chain, verify_contract_evidence,
+    ClassRecords, ContractRecords, JobEvidence, class_records_failure, verify_against_chain,
 )
 from app.services.jobs.contract_money import deposit_key, provenance_failure
 from app.services.ledger_provenance_query_service import job_account_failure
@@ -38,18 +38,6 @@ def get_contract_effects(class_id, contracts) -> list[Transaction]:
 def _money_failure(records: ContractRecords) -> str | None:
     return job_account_failure(records.effects) or provenance_failure(
         records.contract, records.events, records.posting, records.effects)
-
-
-def check_contract_evidence(class_id, records: ContractRecords, **budget) -> JobEvidence:
-    """Check one contract before a command changes or settles it (DOM-JOB-001 §XII.2).
-
-    The command supplies rows it read after its locks.
-    """
-    evidence = verify_contract_evidence(class_id, records, **budget)
-    if evidence.status != "COMPLETE":
-        return evidence
-    failure = _money_failure(records)
-    return JobEvidence("INVALID", failure) if failure else evidence
 
 
 def _class_records(class_id) -> ClassRecords:
