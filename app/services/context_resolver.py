@@ -123,7 +123,7 @@ def _resolve(require_class: bool = False) -> CanonicalContext | BoundaryContext:
     Raises:
         ContextForbidden: If the actor is a system administrator and require_class=True.
         ContextNotEstablished: If no valid class_id or seat_id is found (when require_class=True).
-        ContextMismatch: If the seat does not belong to the class, or the user does not own the seat.
+        ContextMismatch: If the user does not own the seat.
     """
     raw_user_id = session.get("user_id")
     if not raw_user_id:
@@ -160,13 +160,12 @@ def _resolve(require_class: bool = False) -> CanonicalContext | BoundaryContext:
         except (ValueError, TypeError):
             logger.warning("Invalid canonical seat pointer")
             raise ContextInvariantViolation("Invalid canonical seat pointer.")
-        seat = db.session.get(Seat, seat_id)
+        # DOM-IDEN-006 §VIII.5: the seat is read inside the candidate class, so a
+        # pointer into another class is indistinguishable from one to no seat.
+        seat = db.session.query(Seat).filter(Seat.id == seat_id, Seat.class_id == class_id).first()
         if not seat:
-            logger.warning("Canonical seat pointer resolves to no seat")
+            logger.warning("Canonical seat pointer names no seat in the active class")
             raise ContextInvariantViolation("Missing or deleted last_active_seat_id.")
-        if seat.class_id != class_id:
-            logger.warning("Canonical seat pointer crosses class boundary: seat=%s", seat.public_id)
-            raise ContextMismatch("last_active_seat_id does not belong to last_active_class_id.")
         if seat.user_id != user_id:
             logger.warning("Canonical seat pointer belongs to another user: seat=%s", seat.public_id)
             raise ContextMismatch("last_active_seat_id does not belong to authenticated user.")

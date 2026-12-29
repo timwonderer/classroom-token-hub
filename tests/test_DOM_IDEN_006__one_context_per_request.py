@@ -187,42 +187,50 @@ def test_DOM_IDEN_006__control_run_payroll_on_active_class(client, app):
     assert _payroll_rows(b_id) == before_b
 
 
-def test_DOM_IDEN_006__control_classless_switch_and_sign_out(client, app):
+def test_DOM_IDEN_006__control_class_selection_succeeds(client, app):
     a = initialize_as_teacher("chemistry_p1", client, app)
-    teacher_id, class_id = a.teacher_user_id, a.class_id
 
-    switched = client.post("/admin/current-class", json={"class_id": class_id})
-    assert switched.status_code == 200
+    assert client.post("/admin/current-class", json={"class_id": a.class_id}).status_code == 200
 
+
+def test_DOM_IDEN_006__control_classless_teacher_is_sent_to_onboarding(client, app):
+    a = initialize_as_teacher("chemistry_p1", client, app)
     with FEATContext("FEAT-TEST-SETUP", idempotency_key="one-context:classless"):
-        user = db.session.get(User, teacher_id)
+        user = db.session.get(User, a.teacher_user_id)
         user.last_active_class_id = None
         user.last_active_seat_id = None
         db.session.flush()
     db.session.commit()
+
     assert client.get("/admin/onboarding/status").status_code == 200
     gated = client.get("/admin/payroll")
     assert gated.status_code == 302 and "/admin/onboarding" in gated.headers["Location"]
 
+
+def test_DOM_IDEN_006__control_sign_out_ends_the_session(client, app):
+    initialize_as_teacher("chemistry_p1", client, app)
+
     assert client.post("/admin/logout").status_code == 302
-    after = client.get("/admin/onboarding/status", headers=XHR)
-    assert after.status_code == 401
+    assert client.get("/admin/onboarding/status", headers=XHR).status_code == 401
     assert client.get("/admin/login").status_code == 200
 
 
-def test_DOM_IDEN_006__control_student_and_sysadmin_requests(client, app):
-    _, student = initialize_as_student("chemistry_p1", client, app)
+def test_DOM_IDEN_006__control_student_reaches_own_dashboard_only(client, app):
+    initialize_as_student("chemistry_p1", client, app)
     db.session.commit()
-    assert client.get("/student/dashboard").status_code == 200
 
+    assert client.get("/student/dashboard").status_code == 200
+    assert client.get("/sysadmin/dashboard").status_code == 302
+
+
+def test_DOM_IDEN_006__control_sysadmin_reaches_own_dashboard_only(client, app):
     sysadmin, _ = _create_sysadmin_via_cli("one_context")
     console = flask_app.test_client()
     seed_sysadmin_session(console, user_id=sysadmin.id, username="one_context")
     db.session.commit()
+
     assert console.get("/sysadmin/dashboard").status_code == 200
-    # Neither principal is admitted to the other's surface.
     assert console.get("/admin/payroll").status_code == 302
-    assert client.get("/sysadmin/dashboard").status_code == 302
 
 
 def test_DOM_IDEN_006__request_without_established_context_fails_closed(client, app):
@@ -271,3 +279,34 @@ def test_DOM_IDEN_006__each_request_resolves_exactly_once(client, app, monkeypat
     login_student(student_client, a.students[0])
     db.session.commit()
     assert resolutions(lambda: student_client.get("/student/dashboard")) == 1
+
+
+def test_INV_ARC_004__current_seat_is_read_inside_the_context_class(client, app):
+    from app.auth import get_current_seat
+    from app.services.context_resolver import CanonicalContext
+
+    a = initialize_as_teacher("chemistry_p1", client, app)
+    b = provision_classroom("ap_csp_p3")
+    db.session.commit()
+    own = CanonicalContext(user_id=a.teacher_user.id, class_id=a.class_id,
+                           seat_id=a.teacher_seat.id, actor_role="teacher")
+    crossed = CanonicalContext(user_id=a.teacher_user.id, class_id=a.class_id,
+                               seat_id=b.teacher_seat.id, actor_role="teacher")
+
+    assert get_current_seat(own).id == a.teacher_seat.id
+    assert get_current_seat(crossed) is None
+
+
+def test_DOM_IDEN_006__seat_pointer_into_another_class_is_refused(client, app):
+    a = initialize_as_teacher("chemistry_p1", client, app)
+    b = provision_classroom("ap_csp_p3")  # the same teacher's other class
+    login_teacher(client, a)  # provisioning made the new class active; return to the first
+    with FEATContext("FEAT-TEST-SETUP", idempotency_key="one-context:foreign-seat"):
+        db.session.get(User, a.teacher_user.id).last_active_seat_id = b.teacher_seat.id
+        db.session.flush()
+    db.session.commit()
+
+    response = client.get("/admin/students")
+
+    assert response.status_code in (302, 401)
+    assert "/admin/students" not in response.headers.get("Location", "")
