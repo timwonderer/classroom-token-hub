@@ -159,7 +159,7 @@ System execution holds no principal and no teacher authority. It MUST NOT constr
 
 Class-scoped system execution MUST carry its `class_id` explicitly, without a principal. Missing required scope fails closed, and every execution re-evaluates current domain authority (`INV-ARC-001` §V, *Principal and system execution scopes*).
 
-A domain whose class-scoped operations run under system execution, or post to a counterparty, MUST designate in its own DOM document the legitimate actor or counterparty for each such operation, and which Seat, if any, the record names. Absent a designation, the operation is not lawful system execution.
+A domain whose class-scoped operations run under system execution, or post to a counterparty, MUST designate in its own DOM document the legitimate actor or counterparty for each such operation, and which Seat, if any, the record names.
 
 ## XIII. Relationship to Identity Lifecycle
 
