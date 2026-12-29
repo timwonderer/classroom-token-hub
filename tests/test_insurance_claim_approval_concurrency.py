@@ -23,6 +23,7 @@ from app.models import EntitlementEvent, Transaction
 from app.services import insurance_claim_service
 from app.services.context_resolver import CanonicalContext
 from tests.helpers.class_domain import enable_class_feature
+from tests.helpers.class_request import class_request
 from tests.helpers.canonical_classroom import login_teacher
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.ledger import create_ledger_idempotent_transaction
@@ -182,7 +183,8 @@ def test_DOM_STORE_001__review_page_decision_counts_a_payout_made_while_it_waite
     db.session.commit()
 
     def decide_on_the_page():
-        return page.post(f"/admin/insurance/claim/{two}", data={"status": "approved"})
+        return class_request(page, ids["class_id"]).post(
+            f"/admin/insurance/claim/{two}", data={"status": "approved"})
 
     _, waited = _race(app, monkeypatch, lambda: _approve(ids, one), decide_on_the_page)
 
