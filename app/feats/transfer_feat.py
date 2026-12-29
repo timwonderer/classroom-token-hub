@@ -5,6 +5,8 @@ from decimal import Decimal
 
 from app.extensions import db
 from app.models import Seat
+from app.services.context_resolver import CanonicalContext
+from app.services.identity_service import require_student_seat_continuity
 from app.services.ledger_balance_query_service import get_available_balance
 from app.services.ledger_transfer_service import create_transfer_pair
 
@@ -53,6 +55,8 @@ def execute_account_transfer(
     )
     if seat is None:
         raise ValueError("FATAL: Transfer seat is outside the transaction class scope.")
+    require_student_seat_continuity(CanonicalContext(
+        user_id=user_id, class_id=class_id, seat_id=seat_id, actor_role="student"))
 
     if get_available_balance(seat_id, class_id, from_account) < amount:
         raise InsufficientFunds(from_account)

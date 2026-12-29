@@ -46,6 +46,7 @@ from datetime import datetime
 from app.services import obligations_service
 from app.services.context_resolver import CanonicalContext
 from app.services.entitlement_read_service import get_active_insurance_grant
+from app.services.identity_service import require_student_seat_continuity
 from app.services.insurance_coverage_service import premium_lineage_ref
 from app.feats.base import requires_feat_context
 from app.feats.terminate_bill_cycle_feat import (
@@ -111,6 +112,8 @@ def execute_cancel_insurance(
             error_code="NO_CONTEXT",
             error_message="cancellation requires a resolved seat and class",
         )
+
+    require_student_seat_continuity(canonical_context, seat_id=seat_id)
 
     # The seat's active coverage for the policy is one entitlement, and its
     # premium lineage derives from that entitlement alone.

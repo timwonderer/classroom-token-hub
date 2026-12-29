@@ -104,6 +104,10 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: fixed -->
 
+  **Student actions check the current seat.** A student action now confirms, at the moment it is saved, that the seat still belongs to the signed-in student.
+
+- <!-- notes: fixed -->
+
   **Decided insurance claims show the amount that was paid.** When you open an approved
   claim, the page shows the recorded payout. It stays the same after later claims or a
   pay rate change. Rejected claims show no payout. Claims awaiting your decision still

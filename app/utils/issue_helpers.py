@@ -23,6 +23,8 @@ from app.models import (
 )
 from app.utils.ip_handler import get_real_ip
 from app.services.issue_service import attach_correlation_pack
+from app.services.context_resolver import CanonicalContext
+from app.services.identity_service import require_student_seat_continuity
 from app.services.ledger_balance_query_service import get_available_balances
 from app.feats.base import requires_feat_context
 
@@ -161,6 +163,9 @@ def create_issue(actor, user_id, class_id, category_id, explanation, expected_ou
     # Share-lock the live seat so a concurrent seat deletion cannot miss this ticket.
     if not Seat.query.filter_by(id=canonical_seat.id, class_id=class_id).with_for_update(read=True).first():
         raise ValueError("create_issue requires a live seat in the specified class.")
+    require_student_seat_continuity(CanonicalContext(
+        user_id=user_id, class_id=class_id, seat_id=canonical_seat.id,
+        actor_role=canonical_seat.role), read=True)
 
     # v2 public support identity is the deidentified class-scoped seat UUID.
     actor_public_id = canonical_seat.public_id

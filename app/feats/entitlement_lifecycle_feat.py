@@ -7,11 +7,14 @@ import sqlalchemy as sa
 from app.extensions import db
 from app.feats.base import requires_feat_context
 from app.models import PendingAction
+from app.services.context_resolver import CanonicalContext
+from app.services.identity_service import require_student_seat_continuity
 
 
 @requires_feat_context("FEAT-STOR-002")
 def execute_use_item_immediate(
     *,
+    canonical_context: CanonicalContext,
     entitlement_id: str,
     class_id: str,
     target_seat_id: int,
@@ -26,6 +29,7 @@ def execute_use_item_immediate(
     """Execute immediate item consumption."""
     from app.services.entitlement_service import consume_entitlement
 
+    require_student_seat_continuity(canonical_context, seat_id=target_seat_id, class_id=class_id)
     consume_entitlement(
         entitlement_id=entitlement_id,
         class_id=class_id,
@@ -47,6 +51,7 @@ def execute_use_item_immediate(
 @requires_feat_context("FEAT-STOR-002")
 def execute_use_item_request(
     *,
+    canonical_context: CanonicalContext,
     class_id: str,
     seat_id: int,
     entitlement_id: str,
@@ -66,6 +71,7 @@ def execute_use_item_request(
     from app.services.entitlement_service import lock_hall_pass_holder
 
     lock_hall_pass_holder(seat_id, class_id)
+    require_student_seat_continuity(canonical_context, seat_id=seat_id, class_id=class_id)
     if not is_entitlement_exercisable(entitlement_id, class_id):
         raise ValueError("This item has expired or has already been used.")
     if entitlements_with_pending_action(class_id, [entitlement_id]):

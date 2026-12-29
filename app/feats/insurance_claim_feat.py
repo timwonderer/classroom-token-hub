@@ -37,6 +37,7 @@ from app.extensions import db
 from app.feats.base import requires_feat_context, get_correlation_id
 from app.models import Seat, EntitlementEvent, Transaction
 from app.services.context_resolver import CanonicalContext
+from app.services.identity_service import require_student_seat_continuity
 from app.services.ledger_posting_service import create_pending_transaction_idempotent
 from app.services import insurance_claim_service
 from app.services import insurance_coverage_service as insurance_coverage
@@ -1104,6 +1105,8 @@ def _submit_insurance_claim_impl(
     reference_time_utc: datetime | None = None,
 ) -> InsuranceClaimSubmissionResult:
     """Implementation of insurance claim submission."""
+    if canonical_context:  # outside the try, whose catch-all would absorb the refusal
+        require_student_seat_continuity(canonical_context)
     try:
         # 1. Validate canonical context
         if not canonical_context or not canonical_context.user_id:

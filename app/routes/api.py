@@ -410,6 +410,7 @@ def use_item():
             return jsonify({"status": "error", "message": "This item is not available for redemption."}), 400
         from app.feats.entitlement_lifecycle_feat import execute_use_item_immediate
         execute_use_item_immediate(
+            canonical_context=context,
             entitlement_id=entitlement.entitlement_id,
             class_id=entitlement.class_id,
             target_seat_id=entitlement.target_seat_id,
@@ -468,6 +469,7 @@ def use_item():
     from app.feats.entitlement_lifecycle_feat import execute_use_item_request
     try:
         execute_use_item_request(
+            canonical_context=context,
             class_id=entitlement.class_id,
             seat_id=student.id,
             entitlement_id=entitlement.entitlement_id,

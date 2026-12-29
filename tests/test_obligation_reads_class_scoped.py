@@ -43,6 +43,7 @@ from tests.dom.obligations.test_rent_disablement_surviving_state import (
 )
 from tests.helpers.canonical_classroom import login_student, login_teacher
 from tests.helpers.classroom_initializer import initialize
+from tests.helpers.canonical_session import student_context
 
 KEYS = ("A", "B", "C")
 CLASSROOMS = {"A": "chemistry_p1", "B": "ap_csp_p3", "C": "biology_block_a"}
@@ -283,7 +284,7 @@ def test_bill_payment_feat_refuses_a_foreign_bill(world, other):
     before = get_available_balance(me.open_seat, me.class_id, "checking")
     try:
         result = execute_rent_bill_payment(
-            me.class_id, me.open_seat, target, idempotency_key=f"iso:xpay:{uuid4().hex}",
+            me.class_id, me.open_seat, target, canonical_context=student_context(me.open_seat), idempotency_key=f"iso:xpay:{uuid4().hex}",
         )
         assert not result.success
     except ValueError:

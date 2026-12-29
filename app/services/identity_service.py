@@ -239,6 +239,27 @@ def lock_session_target(user_id, *, class_id, seat_id, role):
     return lock_principal(user_id, role) if seat.claimed_at is not None else None
 
 
+def require_student_seat_continuity(context, *, seat_id=None, class_id=None, read=False):
+    """Refuse a student command whose Seat is no longer the requester's.
+
+    DOM-IDEN-002 §VIII.1. Call under the command's Seat lock: the context was
+    resolved before any wait, and Unclaim may have committed since. ``seat_id``
+    and ``class_id`` name what the command is about to act on. Teacher and
+    system actors are not bound by the Seat's holder and pass untouched.
+    """
+    from app.services.context_resolver import ContextNotEstablished
+
+    if context.actor_role != "student":
+        return
+    seat = (Seat.query.filter_by(id=context.seat_id, class_id=context.class_id,
+                                 user_id=context.user_id, role="student")
+            .filter(Seat.claimed_at.isnot(None))
+            .populate_existing().with_for_update(read=read).one_or_none())
+    if (seat is None or (seat_id is not None and seat_id != context.seat_id)
+            or (class_id is not None and class_id != context.class_id)):
+        raise ContextNotEstablished("The acting seat is no longer held by this student.")
+
+
 def establish_teacher_session_fields(user: User, *, started_at, expires_at) -> str:
     """Write the teacher's fixed session window and a fresh nonce (DOM-IDEN-003).
 

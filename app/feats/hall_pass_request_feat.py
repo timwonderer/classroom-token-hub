@@ -33,6 +33,7 @@ from app.extensions import db
 from app.feats.base import requires_feat_context
 from app.models import Seat
 from app.services.hall_pass_status_service import before_current_class_day
+from app.services.identity_service import require_student_seat_continuity
 from app.services.hall_pass_request_queue import (
     HallPassRequestNotFound,
     PendingHallPassRequest,
@@ -76,6 +77,7 @@ def submit_hall_pass_request(
     )
     if seat is None:
         raise ValueError("FATAL: Hall pass request seat is outside the transaction class scope.")
+    require_student_seat_continuity(ctx)
 
     # Approval (FEAT-PROD-002 §III) is refused without settings, so a request
     # made without them could never be granted.
@@ -174,6 +176,7 @@ def cancel_hall_pass_request(
     idempotency_key: str | None = None,
 ) -> PendingHallPassRequest:
     """The student withdraws their own request: delete the row."""
+    require_student_seat_continuity(ctx)  # locks the seat before the request row
     request = pop_pending_hall_pass_request(request_id, class_id=ctx.class_id, seat_id=ctx.seat_id)
     if request is None:
         raise HallPassRequestNotFound(request_id)

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from app.extensions import db
 from app.models import AttendanceSession, AttendanceReasonCode, Seat
 from app.services.context_resolver import CanonicalContext
+from app.services.identity_service import require_student_seat_continuity
 from app.services.attendance_service import (
     invalidate_canonical_seat_rows_cache,
     is_done_for_day,
@@ -236,6 +237,7 @@ def record_attendance_session_command(
             savepoint.commit()
     else:
         locked_seats = _lock_seats_ascending()
+    require_student_seat_continuity(ctx)
     target_seat = locked_seats[resolved_target_seat_id]
     # Attendance is paid time, so recording it against an unclaimed seat is what
     # made that seat payroll-eligible. An unclaimed seat has no activated runtime

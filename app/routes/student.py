@@ -2070,6 +2070,7 @@ def pay_insurance_premium(policy_uuid):
         return redirect(url_for('student.view_policy', policy_uuid=policy_uuid))
 
     result = execute_insurance_premium_payment(
+        canonical_context=context,
         class_id=context.class_id,
         seat_id=context.seat_id,
         entitlement_id=entitlement_id,
@@ -3014,6 +3015,7 @@ def rent_pay(period):
         class_id,
         seat_id,
         correlation_id,
+        canonical_context=context,
         idempotency_key=idempotency_key,
         payment_amount=payment_amount,
     )
@@ -3442,6 +3444,8 @@ def submit_general_issue():
             flash("Your issue has been submitted. Your teacher will review it soon.", "success")
             return redirect(url_for('student.help_support'))
 
+        except ContextResolutionError:
+            raise
         except Exception as e:
             db.session.rollback()
             # Class only: a DB error's DETAIL echoes the row's free text (INV-ARC-005 §V).
@@ -3507,6 +3511,8 @@ def report_transaction_issue(transaction_id):
             flash("Your transaction issue has been submitted. Your teacher will review it soon.", "success")
             return redirect(url_for('student.help_support'))
 
+        except ContextResolutionError:
+            raise
         except Exception as e:
             db.session.rollback()
             # Class only: a DB error's DETAIL echoes the row's free text (INV-ARC-005 §V).
@@ -3576,6 +3582,8 @@ def report_attendance_session_issue(attendance_session_id):
             flash("Your attendance issue has been submitted. Your teacher will review it soon.", "success")
             return redirect(url_for('student.help_support'))
 
+        except ContextResolutionError:
+            raise
         except Exception as e:
             db.session.rollback()
             # Class only: a DB error's DETAIL echoes the row's free text (INV-ARC-005 §V).
