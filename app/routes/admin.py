@@ -337,10 +337,6 @@ def list_insurance_claims(*, class_id: str) -> list[InsuranceClaim]:
     )
 
 
-def get_insurance_claim(*, claim_id: str) -> InsuranceClaim | None:
-    """Resolve one canonical insurance claim by its UUID."""
-    return InsuranceClaim.query.filter(InsuranceClaim.claim_id == claim_id).first()
-
 _BANKING_REDIRECT_QUERY_KEYS = {
     "student",
     "account",
@@ -6238,8 +6234,9 @@ def process_claim(claim_id):
     )
     from app.services.insurance_policy_service import normalize_insurance_type
 
-    claim = get_insurance_claim(claim_id=str(claim_id))
-    if claim is None or claim.class_id != g.canonical_context.class_id:
+    # INV-ARC-004 §V.1: class scope is part of the read, not a check after it.
+    claim = insurance_claim_service.get_claim(str(claim_id), class_id=g.canonical_context.class_id)
+    if claim is None:
         abort(404)
     form = AdminClaimProcessForm()
     claim_basis = claim.claim_basis or {}
@@ -6256,12 +6253,15 @@ def process_claim(claim_id):
 
     productivity = None
     hourly_rate = None
+    # A decided claim shows what was recorded, never today's rate or cap.
+    awaiting_decision = status == "SUBMITTED"
     if claim_type == "PRODUCTIVITY":
         productivity = build_productivity_review_context(claim, canonical_context=g.canonical_context)
-        try:
-            hourly_rate = productivity_hourly_rate(claim.class_id)
-        except Exception:  # payroll not configured: show hours without money
-            hourly_rate = None
+        if awaiting_decision:
+            try:
+                hourly_rate = productivity_hourly_rate(claim.class_id)
+            except Exception:  # payroll not configured: show hours without money
+                hourly_rate = None
 
     source_transaction = None
     source_id = claim_basis.get("transaction_id")
@@ -6276,7 +6276,7 @@ def process_claim(claim_id):
             (row.student_claimed_hours * hourly_rate * reimbursement for row in productivity.dates),
             Decimal("0"),
         ).quantize(Decimal("0.01"))
-    elif source_transaction is not None:
+    elif awaiting_decision and source_transaction is not None:
         estimated_payout = (abs(source_transaction.amount) * reimbursement).quantize(Decimal("0.01"))
     if estimated_payout is not None and contract.remaining_period_cap is not None:
         estimated_payout = min(estimated_payout, contract.remaining_period_cap)
@@ -6286,7 +6286,9 @@ def process_claim(claim_id):
         entitlement_id=claim.entitlement_id,
         target_seat_id=claim.target_seat_id,
     )
-    student_profile = IdentityProfile.query.filter_by(seat_id=claim.target_seat_id).first()
+    student_profile = IdentityProfile.query.filter_by(
+        seat_id=claim.target_seat_id, class_id=claim.class_id
+    ).first()
     student_name = (
         student_profile.full_name if student_profile
         else getattr(claim.target_seat, "public_id", "")
@@ -6402,6 +6404,7 @@ def process_claim(claim_id):
         reimbursement_percentage=policy.reimbursement_percentage,
         source_transaction=source_transaction,
         estimated_payout=estimated_payout,
+        recorded_payout=claim.result_amount if status == "APPROVED" else None,
         waiting_period_days=policy.waiting_period_days or 0,
         filing_window_exceeded=filing_window_exceeded,
         claims_stats=SimpleNamespace(
@@ -10339,7 +10342,13 @@ def api_economy_validate(feature):
         data = request.get_json()
 
         value = _quantize_currency(data.get('value', '0'))
-        explicit_class_id = (data.get('class_id') or '').strip() or None
+        # INV-ARC-004 §V.1: owning a class is not enough; only the active one answers.
+        # One refusal for every other value, so this is no class-existence oracle.
+        if _admin_write_has_join_code_conflict(g.canonical_context):
+            return jsonify({
+                'status': 'error',
+                'message': 'Class scope mismatch. Switch class from the navigation to continue.',
+            }), 403
         feature = feature.lower()
         # NOTE (SPEC-ECON-003 migration): insurance validation is retired from this
         # generic endpoint. Insurance recommendations/consequences are owned by the
@@ -10355,7 +10364,7 @@ def api_economy_validate(feature):
         try:
             payroll_settings = _resolve_admin_payroll_settings_for_class_id(
                 g.canonical_context,
-                explicit_class_id,
+                g.canonical_context.class_id,
             )
         except NotFound:
             from app.feats.base import get_correlation_id

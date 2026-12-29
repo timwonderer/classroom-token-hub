@@ -2,30 +2,20 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+import re
+from datetime import datetime, timezone
 
 import pytest
+from sqlalchemy import event
 
 from app.extensions import db
 from app.feats.base import FEATContext
+from app.feats.direct_entitlement_grant_feat import execute_hall_pass_adjustment
 from app.feats.prod import record_attendance_session, record_hall_pass_log
 from app.models import AttendanceReasonCode, HallPassSettings, User
 from app.services.context_resolver import CanonicalContext
-from app.services.entitlement_service import grant_hall_passes
-from app.utils.canonical_temporal_resolver import (
-    CLASS_LEVEL_EVALUATION,
-    SYSTEM_LEVEL_EVALUATION,
-    canonical_temporal_resolver,
-)
 from tests.helpers import temporal
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
-
-
-def _current_utc():
-    return canonical_temporal_resolver(
-        SYSTEM_LEVEL_EVALUATION,
-        primitive="current_time",
-    ).canonical_now_utc
 
 
 @pytest.fixture(autouse=True)
@@ -76,7 +66,7 @@ def _seed_hall_pass_settings(classroom) -> None:
             # Tests issue passes as far back as yesterday. A pass is only issued
             # under settings already in effect (FEAT-PROD-002 §III), so these must
             # predate every issue time rather than take effect at insert.
-            effective_date=_current_utc() - timedelta(days=2),
+            effective_date=temporal.calendar_days_later(temporal.now(), -2, class_id=classroom.class_id),
             max_queue_limit=50,
             pass_type_payload=[
                 {"pass_name": "Bathroom", "max_queue": 50, "consume_pass": True},
@@ -103,13 +93,14 @@ def _issue_hall_pass(
     issued_at=None,
 ):
     student = classroom.students[student_index]
-    correlation_id = f"corr-{hall_pass_id.lower()}"
-    with FEATContext("FEAT-BYPASS-LEGACY", correlation_id=f"bypass:{correlation_id}"):
-        grant_hall_passes(
-            student.seat,
-            1,
-            correlation_id=correlation_id,
-        )
+    # The teacher's own grant command (FEAT-STOR-004), not a bypass.
+    execute_hall_pass_adjustment(
+        canonical_context=_teacher_ctx(classroom),
+        target_seat_id=student.seat.id,
+        quantity=1,
+        operation="add",
+        idempotency_key=f"hall-pass-verify:grant:{hall_pass_id}",
+    )
 
     return record_hall_pass_log(
         ctx=_teacher_ctx(classroom),
@@ -117,7 +108,7 @@ def _issue_hall_pass(
         destination=destination,
         reason="teacher_approved",
         idempotency_key=f"hall-pass-verify:{hall_pass_id}",
-        reference_time_utc=issued_at or _current_utc(),
+        reference_time_utc=issued_at or temporal.now(),
     ).hall_pass_log
 
 
@@ -139,7 +130,7 @@ def _mark_left(classroom, log, *, student_index: int = 0, at_time=None):
         reason_code=AttendanceReasonCode.HALL_PASS,
         hall_pass_id=log.hall_pass_id,
         idempotency_key=f"hall-pass-verify:left:{log.hall_pass_id}",
-        reference_time_utc=at_time or _current_utc(),
+        reference_time_utc=at_time or temporal.now(),
     ).session
 
 
@@ -153,7 +144,7 @@ def _mark_returned(classroom, log, *, student_index: int = 0, at_time=None):
         reason="Return from hall pass",
         hall_pass_id=log.hall_pass_id,
         idempotency_key=f"hall-pass-verify:return:{log.hall_pass_id}",
-        reference_time_utc=at_time or _current_utc(),
+        reference_time_utc=at_time or temporal.now(),
     ).session
 
 
@@ -179,6 +170,10 @@ def _post_verify(client, token: str, classroom, *, first_name: str = "Ava", last
             "last_name": last_name,
         },
     )
+
+
+def _without_csrf(html: str) -> str:
+    return re.sub(r'name="csrf_token" value="[^"]*"', "", html)
 
 
 def test_DOM_PROD_002__get_verify_page_valid_token(client, verification_context):
@@ -233,13 +228,13 @@ def test_DOM_PROD_002__post_verify_no_match(client, verification_context):
 def test_DOM_PROD_002__post_verify_match_left(client, verification_context):
     """POST with a matching student who is currently out returns match with status."""
     classroom = verification_context["classroom"]
-    now = _current_utc()
+    now = temporal.now()
     log = _issue_hall_pass(
         classroom,
         hall_pass_id="HP-VERIFY-LEFT",
-        issued_at=now - timedelta(minutes=15),
+        issued_at=temporal.shifted(now, minutes=-15),
     )
-    _mark_left(classroom, log, at_time=now - timedelta(minutes=9))
+    _mark_left(classroom, log, at_time=temporal.shifted(now, minutes=-9))
 
     response = _post_verify(client, verification_context["token"], classroom)
 
@@ -255,15 +250,15 @@ def test_DOM_PROD_002__post_verify_match_left(client, verification_context):
 def test_DOM_PROD_002__post_verify_match_returned(client, verification_context):
     """POST matching a student who has returned shows returned status."""
     classroom = verification_context["classroom"]
-    now = _current_utc()
+    now = temporal.now()
     log = _issue_hall_pass(
         classroom,
         hall_pass_id="HP-VERIFY-RETURNED",
         destination="Office",
-        issued_at=now - timedelta(minutes=30),
+        issued_at=temporal.shifted(now, minutes=-30),
     )
-    _mark_left(classroom, log, at_time=now - timedelta(minutes=25))
-    _mark_returned(classroom, log, at_time=now - timedelta(minutes=10))
+    _mark_left(classroom, log, at_time=temporal.shifted(now, minutes=-25))
+    _mark_returned(classroom, log, at_time=temporal.shifted(now, minutes=-10))
 
     response = _post_verify(client, verification_context["token"], classroom)
 
@@ -271,37 +266,6 @@ def test_DOM_PROD_002__post_verify_match_returned(client, verification_context):
     html = response.data.decode()
     assert "Ava Chen" in html
     assert "Returned" in html
-
-
-def test_DOM_PROD_002__post_verify_ambiguous(client):
-    """POST matching multiple students returns ambiguous response."""
-    classroom = initialize("duplicate_names", client.application)
-    with FEATContext("FEAT-IDEN-001", idempotency_key="hall-pass-verify:ambiguous-settings"):
-        _seed_hall_pass_settings(classroom)
-    token = _set_verify_token(classroom)
-    now = _current_utc()
-
-    first_log = _issue_hall_pass(
-        classroom,
-        student_index=0,
-        hall_pass_id="HP-VERIFY-AMBIGUOUS-1",
-        issued_at=now - timedelta(minutes=10),
-    )
-    second_log = _issue_hall_pass(
-        classroom,
-        student_index=1,
-        hall_pass_id="HP-VERIFY-AMBIGUOUS-2",
-        issued_at=now - timedelta(minutes=9),
-    )
-    _mark_left(classroom, first_log, student_index=0, at_time=now - timedelta(minutes=5))
-    _mark_left(classroom, second_log, student_index=1, at_time=now - timedelta(minutes=4))
-
-    response = _post_verify(client, token, classroom, first_name="Alex", last_name="Lee")
-
-    assert response.status_code == 200
-    html = response.data.decode()
-    assert "Unable to uniquely verify" in html
-    assert "Bathroom" not in html
 
 
 def test_DOM_PROD_002__post_verify_no_history_shown(client, verification_context):
@@ -330,13 +294,13 @@ def test_DOM_PROD_002__post_verify_wrong_class_rejected(client, verification_con
 def test_DOM_PROD_002__post_verify_old_pass_not_shown(client, verification_context):
     """Passes outside today's class-local window are not returned."""
     classroom = verification_context["classroom"]
-    yesterday = _current_utc() - timedelta(days=1)
+    yesterday = temporal.calendar_days_later(temporal.now(), -1, class_id=classroom.class_id)
     log = _issue_hall_pass(
         classroom,
         hall_pass_id="HP-VERIFY-OLD",
         issued_at=yesterday,
     )
-    _mark_left(classroom, log, at_time=yesterday + timedelta(minutes=5))
+    _mark_left(classroom, log, at_time=temporal.shifted(yesterday, minutes=5))
 
     response = _post_verify(client, verification_context["token"], classroom)
 
@@ -361,20 +325,14 @@ def test_DOM_PROD_002__post_verify_finds_match_beyond_first_20_records(client, v
     """
     classroom = verification_context["classroom"]
 
-    # Anchor every record to today's canonical class-local day so the fixture
-    # is deterministic regardless of wall-clock time. Using the same
-    # CLASS_LEVEL_EVALUATION authority the verifier uses guarantees these
-    # timestamps land inside the window the lookup scans, and it introduces no
-    # default/hardcoded timezone.
-    day_bounds = canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION,
-        canonical_execution_context=_teacher_ctx(classroom),
-        primitive="evaluation_day_boundaries",
+    # Anchor every record to today's class-local day, from the same resolver the
+    # verifier uses, so the timestamps land inside the window the lookup scans.
+    day_start, _ = temporal.class_day_bounds(
+        classroom.class_id, temporal.class_date_of(temporal.now(), classroom.class_id),
     )
-    day_start = day_bounds.boundary_start_utc
 
     # Target is the OLDEST record in today's window (day_start + 1 minute).
-    target_at = day_start + timedelta(minutes=1)
+    target_at = temporal.shifted(day_start, minutes=1)
     target_log = _issue_hall_pass(
         classroom,
         student_index=0,
@@ -391,7 +349,7 @@ def test_DOM_PROD_002__post_verify_finds_match_beyond_first_20_records(client, v
             student_index=1,
             hall_pass_id=f"HP-VERIFY-WINDOW-{i}",
             destination="Office",
-            issued_at=day_start + timedelta(minutes=2 + i),
+            issued_at=temporal.shifted(day_start, minutes=2 + i),
         )
 
     response = _post_verify(client, verification_context["token"], classroom)
@@ -489,14 +447,6 @@ def test_profile_edit_changes_verification_without_claim_material(client, verifi
     assert student.seat.claim_first_name_hash is None
 
 
-def test_duplicate_profiles_are_ambiguous_even_with_one_pass(client):
-    classroom = initialize('duplicate_names', client.application)
-    token = _set_verify_token(classroom)
-    _issue_hall_pass(classroom, hall_pass_id='HP-ONE-DUPLICATE')
-    response = _post_verify(client, token, classroom, first_name='Alex', last_name='Lee')
-    assert 'Unable to uniquely verify' in response.text
-
-
 def test_foreign_capability_rejected_before_profile_read(client, verification_context, monkeypatch):
     from app.services import identity_service
     other = initialize('duplicate_names', client.application)
@@ -513,3 +463,102 @@ def test_verification_form_accessibility(client, verification_context):
     _audit_html_accessibility(response.text)
     assert 'name="join_code"' in response.text
     assert 'name="class_id"' not in response.text
+
+
+def test_INV_ARC_019__newest_pass_of_the_day_is_shown(client, verification_context):
+    classroom = verification_context["classroom"]
+    now = temporal.now()
+    older = _issue_hall_pass(
+        classroom, hall_pass_id="HP-OLDER", destination="Bathroom",
+        issued_at=temporal.shifted(now, minutes=-30),
+    )
+    _mark_left(classroom, older, at_time=temporal.shifted(now, minutes=-25))
+    _mark_returned(classroom, older, at_time=temporal.shifted(now, minutes=-20))
+    newer = _issue_hall_pass(
+        classroom, hall_pass_id="HP-NEWER", destination="Office",
+        issued_at=temporal.shifted(now, minutes=-10),
+    )
+    _mark_left(classroom, newer, at_time=temporal.shifted(now, minutes=-5))
+
+    response = _post_verify(client, verification_context["token"], classroom)
+
+    assert "Office" in response.text
+    assert "Currently Out" in response.text
+    assert "Bathroom" not in response.text
+    assert "Returned" not in response.text
+
+
+@pytest.mark.parametrize("students_with_pass", [1, 2])
+def test_INV_ARC_019__shared_name_answers_exactly_as_not_found(client, students_with_pass):
+    classroom = initialize("duplicate_names", client.application)
+    with FEATContext("FEAT-IDEN-001", idempotency_key="hall-pass-verify:dupe-settings"):
+        _seed_hall_pass_settings(classroom)
+    token = _set_verify_token(classroom)
+    for index in range(students_with_pass):
+        _issue_hall_pass(classroom, student_index=index, hall_pass_id=f"HP-DUPE-{index}")
+
+    shared = _post_verify(client, token, classroom, first_name="Alex", last_name="Lee")
+    unknown = _post_verify(client, token, classroom, first_name="Nobody", last_name="Zimmer")
+
+    assert shared.status_code == unknown.status_code == 200
+    assert _without_csrf(shared.text) == _without_csrf(unknown.text)
+    assert "No hall pass record found for today" in shared.text
+
+
+def test_INV_ARC_019__no_response_says_ambiguous(client):
+    classroom = initialize("duplicate_names", client.application)
+    with FEATContext("FEAT-IDEN-001", idempotency_key="hall-pass-verify:word-settings"):
+        _seed_hall_pass_settings(classroom)
+    token = _set_verify_token(classroom)
+    url = f"/verify/hallpass/{token}"
+    responses = [client.get(url), client.get("/verify/hallpass/not-a-token")]
+    for first, last in [("Alex", "Lee"), ("Nobody", "Zimmer"), ("", "")]:
+        responses.append(_post_verify(client, token, classroom, first_name=first, last_name=last))
+    _issue_hall_pass(classroom, hall_pass_id="HP-WORD-1")
+    responses.append(_post_verify(client, token, classroom, first_name="Alex", last_name="Lee"))
+
+    for response in responses:
+        assert "ambiguous" not in response.text.lower()
+        assert "uniquely" not in response.text.lower()
+
+
+@pytest.mark.parametrize("other_class_key", ["ap_csp_p3", "biology_block_a"])
+def test_INV_ARC_004__pass_from_another_class_is_not_returned(
+    client, verification_context, other_class_key,
+):
+    classroom = verification_context["classroom"]
+    other = initialize(other_class_key, client.application)
+    with FEATContext("FEAT-IDEN-001", idempotency_key="hall-pass-verify:other-settings"):
+        _seed_hall_pass_settings(other)
+    _issue_hall_pass(other, hall_pass_id="HP-OTHER-CLASS", destination="Office")
+    student = other.students[0].profile
+
+    response = _post_verify(
+        client, verification_context["token"], classroom,
+        first_name=student.first_name, last_name=student.last_name,
+    )
+
+    assert "No hall pass record found" in response.text
+
+
+def test_INV_ARC_007__verification_get_and_post_write_nothing(client, verification_context):
+    classroom = verification_context["classroom"]
+    token = verification_context["token"]
+    log = _issue_hall_pass(classroom, hall_pass_id="HP-NO-WRITE-1")
+    _mark_left(classroom, log)
+    _issue_hall_pass(classroom, hall_pass_id="HP-NO-WRITE-2", destination="Office")
+    db.session.commit()
+    writes = []
+
+    def record(conn, cursor, statement, *args):
+        if re.match(r"\s*(insert|update|delete)\b", statement, re.I):
+            writes.append(statement)
+
+    event.listen(db.engine, "before_cursor_execute", record)
+    try:
+        assert client.get(f"/verify/hallpass/{token}").status_code == 200
+        assert "Ava Chen" in _post_verify(client, token, classroom).text
+    finally:
+        event.remove(db.engine, "before_cursor_execute", record)
+
+    assert writes == []
