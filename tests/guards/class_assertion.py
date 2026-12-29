@@ -42,7 +42,7 @@ def declarations(view_functions):
 
 # Jinja and HTML comments, so a commented-out field does not count.
 _COMMENTS = re.compile(r"\{#.*?#\}|<!--.*?-->", re.DOTALL)
-_FORM_TAG = re.compile(r"<form\b(?:\{\{.*?\}\}|\{%.*?%\}|[^>{]|\{(?![{%]))*>", re.DOTALL)
+_FORM_OPEN = re.compile(r"<form\b")
 _POST = re.compile(r"""\bmethod\s*=\s*['"]?(post|put|patch|delete)\b""", re.IGNORECASE)
 _ACTION = re.compile(r"""\baction\s*=\s*"([^"]*)\"""")
 _URL_FOR = re.compile(r"""url_for\(\s*['"]([\w.]+)['"]""")
@@ -71,17 +71,33 @@ def form_violations(source, exempt_endpoints):
     """Line numbers of POST forms without the field. A form is exempt only by where it posts."""
     text = _COMMENTS.sub(lambda m: "\n" * m.group(0).count("\n"), source)
     found = []
-    for tag in _FORM_TAG.finditer(text):
-        if not _POST.search(tag.group(0)):
+    for start, tag_end in _form_tags(text):
+        tag = text[start:tag_end]
+        if not _POST.search(tag):
             continue
-        action = _ACTION.search(tag.group(0))
+        action = _ACTION.search(tag)
         targets = _URL_FOR.findall(action.group(1)) if action else []
         if targets and all(target in exempt_endpoints for target in targets):
             continue
-        end = text.find("</form>", tag.end())
-        if not _FIELD.search(text[tag.end(): end if end >= 0 else len(text)]):
-            found.append(text.count("\n", 0, tag.start()) + 1)
+        end = text.find("</form>", tag_end)
+        if not _FIELD.search(text[tag_end: end if end >= 0 else len(text)]):
+            found.append(text.count("\n", 0, start) + 1)
     return found
+
+
+def _form_tags(text):
+    """(start, end) of each `<form ...>` tag; a `>` inside a Jinja expression or statement does not end it."""
+    for opening in _FORM_OPEN.finditer(text):
+        i = opening.end()
+        while i < len(text) and text[i] != ">":
+            closer = {"{{": "}}", "{%": "%}"}.get(text[i:i + 2])
+            if closer:
+                close = text.find(closer, i + 2)
+                i = len(text) if close < 0 else close + 2
+            else:
+                i += 1
+        if i < len(text):
+            yield opening.start(), i + 1
 
 
 _OTHER_SENDERS = re.compile(r"\bnew\s+XMLHttpRequest\b|\bsendBeacon\b|\$\.(?:ajax|post)\b|\bhx-(?:post|put|patch|delete)\b")

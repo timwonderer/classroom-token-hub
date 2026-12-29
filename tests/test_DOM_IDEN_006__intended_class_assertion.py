@@ -303,6 +303,9 @@ def test_DOM_IDEN_006__account_operations_need_no_assertion(client, app):
         response = client.post(path, json={})
         assert "CLASS_ASSERTION" not in response.get_data(as_text=True), path
         assert response.status_code not in (303, 404, 405), path  # the handler answered
+    # With no enrollment open, cancelling is the handler's own plain success.
+    cancelled = client.post("/admin/passkey/cancel", json={})
+    assert (cancelled.status_code, cancelled.get_json()) == (200, {"success": True})
 
 
 def test_DOM_IDEN_006__session_and_class_selection_need_no_assertion(client, app):
