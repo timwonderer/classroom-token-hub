@@ -87,6 +87,10 @@ What happens if you never pay depends on the policy. Your teacher chose one of t
 - **Keep billing** — the policy keeps billing you each period, and coverage stays paused until **every** unpaid premium is paid. Paying only the newest one does not bring it back.
 - **Cancel after a number of days** — if the premium is still unpaid that many days after your coverage paused, your coverage ends. You still owe the premiums for periods that had already started, and paying them later does not bring the coverage back. To be covered again you buy a new policy.
 
+## If billing was missed
+
+Sometimes a premium is not billed before its period ends. Your coverage continues. Your teacher then decides for the whole plan: **bill** those premiums, or **skip** them. A skipped period shows **Nothing owed (waived)** on your policy page. Until then you are not charged for it.
+
 ## Cancelling
 
 **Cancel coverage** sits on the card in **My coverage**. It opens a window that spells out what cancelling does — including the exact date you stay covered through — and asks for your **passphrase**. Press **Cancel coverage** to go ahead, or **Keep my coverage** to back out.

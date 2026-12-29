@@ -18,11 +18,19 @@ Which form you get depends on the policy's type, and the two are quite different
 
 ## Getting to the form
 
-Open **Bills → Insurance**, find the policy on the **My coverage** tab, and press **File a claim**. While the waiting period runs, the button reads *Claims open [date]* instead. You can only claim against coverage you currently hold — if you cancelled it and your coverage has ended, the button is gone and going to the page directly says *You don't hold active coverage for that policy.*
+Open **Bills → Insurance**, find the policy on the **My coverage** tab, and press **File a claim**. While the waiting period runs, the button reads *Claims open [date]* instead. You can only claim against coverage you currently hold (except as described under **Losses during missed billing**) — if you cancelled it and your coverage has ended, the button is gone and going to the page directly says *You don't hold active coverage for that policy.*
 
-Your premiums must be paid when you file. If the card shows **Premium overdue**, your coverage is paused and the claim is refused — pay the premium from **View policy** first. Paying brings coverage back from that moment on, so it does not cover anything that happened while it was paused. See [Insurance Coverage](insurance-coverage.md#paying-premiums).
+Your premiums must be paid when you file, except for a loss during missed billing. If the card shows **Premium overdue**, your coverage is paused and the claim is refused — pay the premium from **View policy** first. Paying brings coverage back from that moment on, so it does not cover anything that happened while it was paused. See [Insurance Coverage](insurance-coverage.md#paying-premiums).
 
 The top of the form restates the policy's terms so you can check them before filing: what percentage it reimburses, the *up to N× premium* period ceiling, and how many days you have to file.
+
+## While renewal is catching up
+
+If the app has not yet recorded your latest coverage period, the form is replaced by *Insurance renewal reconciliation is pending for this coverage.* Your claim has not been rejected and nothing has been decided, and it does not use your weekly allowance. File it once renewal has been processed.
+
+## Losses during missed billing
+
+If a premium was not billed before its period ended, you can still claim for a loss from that time, even if the coverage has since ended. Look under **Ended coverage you can still claim on** on the **My coverage** tab. The claim is judged by your coverage on the day of the loss and counts against that week's allowance and that period's payout limit. Claiming several days of lost time: days from different periods or weeks must be filed as separate claims. The filing window does not get longer; a late claim goes to your teacher to decide.
 
 ## Claiming against a purchase (Transaction policies)
 
