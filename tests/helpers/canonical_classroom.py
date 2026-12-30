@@ -88,6 +88,7 @@ class ProvisionedClassroom:
     teacher_user_id: int
     teacher_seat_id: int
     students: list[ProvisionedStudent] = field(default_factory=list)
+    teacher_username: str = ""  # plaintext; stored here for test login use
 
     @property
     def join_code(self) -> str:
@@ -148,7 +149,7 @@ _PRESET: dict = {}
 
 
 def start_test(preset: dict | None = None) -> None:
-    """Called by the ``app`` fixture for every test: forget the last test's browsers and preset."""
+    """Called by the ``app`` fixture for every test: forget the last test's browser and preset."""
     _TEACHER_BROWSERS.clear()
     _PRESET.clear()
     _PRESET.update(preset or {})
@@ -166,7 +167,8 @@ def provision_preset_classrooms(classroom_keys) -> dict:
     for key in classroom_keys:
         classroom = provision_classroom(key)
         class_id = classroom.class_id
-        browser = _signed_in_browser(db.session.get(User, classroom.teacher_user_id))
+        browser = current_app.test_client()
+        _sign_in_teacher(browser, classroom.teacher_username, db.session.get(User, classroom.teacher_user_id))
         response = _post(browser, "/admin/economy/update-expected-hours",
                          data={"expected_weekly_hours": PRESET_EXPECTED_WEEKLY_HOURS})
         _expect(response.status_code in (200, 302), "expected weekly hours", response)
@@ -191,7 +193,7 @@ def provision_preset_classrooms(classroom_keys) -> dict:
         db.session.rollback()
         preset[key] = {
             "key": key, "class_id": class_id, "teacher_user_id": classroom.teacher_user_id,
-            "teacher_seat_id": classroom.teacher_seat_id, "browser": browser,
+            "teacher_seat_id": classroom.teacher_seat_id,
             "students": [
                 {"user_id": s.user_id, "seat_id": s.seat_id, "first_name": s.first_name, "last_name": s.last_name,
                  "chosen_word": s.chosen_word, "username": s.username, "pin": s.pin, "passphrase": s.passphrase}
@@ -201,21 +203,15 @@ def provision_preset_classrooms(classroom_keys) -> dict:
 
 
 def _preset_classroom(record: dict) -> ProvisionedClassroom:
-    """The classroom a preset database already holds, with its teacher still signed in."""
+    """The classroom a preset database already holds. Its data is reused; no session is."""
     from app.utils.encryption import decrypt_totp
     from tests.helpers.passkey import hold_seed
     teacher_user = db.session.get(User, record["teacher_user_id"])
     hold_seed(decrypt_totp(teacher_user.totp_secret_encrypted))
-    if teacher_user.id not in _TEACHER_BROWSERS:
-        # A browser of this test's own, carrying the session the teacher had when the template was made.
-        name = current_app.config.get("SESSION_COOKIE_NAME", "session")
-        browser = current_app.test_client()
-        browser.set_cookie(name, record["browser"].get_cookie(name).value)
-        _TEACHER_BROWSERS[teacher_user.id] = browser
     if teacher_user.last_active_class_id != record["class_id"]:
         # A teacher who has just made a class is in it; one with several presets picks this one.
         browser = _signed_in_browser(teacher_user)
-        if browser is None:  # the template's session has ended, or the test's clock is past it
+        if browser is None:
             browser = current_app.test_client()
             _sign_in_teacher(browser, TEACHERS[CLASSROOMS[record["key"]]["teacher"]]["username"], teacher_user)
         response = _post(browser, "/admin/current-class", json={"class_id": record["class_id"]})
@@ -229,6 +225,7 @@ def _preset_classroom(record: dict) -> ProvisionedClassroom:
         teacher_seat=_seat_in(record["class_id"], record["teacher_seat_id"]),
         teacher_user_id=teacher_user.id,
         teacher_seat_id=record["teacher_seat_id"],
+        teacher_username=TEACHERS[CLASSROOMS[record["key"]]["teacher"]]["username"],
         students=[ProvisionedStudent(
             user=db.session.get(User, s["user_id"]), seat=_seat_in(record["class_id"], s["seat_id"]),
             profile=_profile_in(record["class_id"], s["seat_id"]), **s)
@@ -289,6 +286,7 @@ def _provision(classroom_def: dict, teacher_def: dict, with_payroll_settings: bo
         teacher_user_id=teacher_user.id,
         teacher_seat_id=teacher_seat.id,
         students=provisioned_students,
+        teacher_username=teacher_def["username"],
     )
 
 
@@ -301,16 +299,12 @@ def login_teacher(client, classroom: ProvisionedClassroom) -> None:
 
     POST /admin/login with the username and a current authenticator code, then, if the
     teacher's selected class is another one, POST /admin/current-class as the class
-    picker does.
+    picker does. Always a sign-in of this client's own, unless it is already signed in:
+    no session from provisioning or from another browser is carried over.
     """
     user = db.session.get(User, classroom.teacher_user_id)
-    browser = _signed_in_browser(user)
-    if browser is None:
-        _sign_in_teacher(client, TEACHERS[_teacher_key_for(classroom)]["username"], user)
-    elif browser is not client:
-        # The teacher is still signed in from provisioning: the test continues in that browser.
-        name = current_app.config.get("SESSION_COOKIE_NAME", "session")
-        client.set_cookie(name, browser.get_cookie(name).value)
+    if _signed_in_browser(user) is not client:
+        _sign_in_teacher(client, classroom.teacher_username, user)
         _TEACHER_BROWSERS[user.id] = client
     db.session.expire_all()
     if db.session.get(User, classroom.teacher_user_id).last_active_class_id != classroom.class_id:
@@ -418,9 +412,10 @@ def _expect(condition: bool, step: str, response) -> None:
             f"{response.headers.get('Location', '')}): {response.get_data(as_text=True)[:600]}")
 
 
-# A canonical teacher's signed-in browser. A given authenticator code signs in once
-# (the sign-in page refuses a repeated code), so provisioning and the test share the
-# session a real teacher would simply still have.
+# The client the current test signed each teacher in on with login_teacher(). A helper that
+# acts as that teacher later in the test (a second class, more roster rows) uses it while the
+# session is live, as the teacher would; a new sign-in elsewhere would end the test's session.
+# Provisioning's own browsers are never kept here.
 _TEACHER_BROWSERS: dict = {}
 
 
@@ -449,7 +444,6 @@ def _sign_in_teacher(client, username: str, user: User) -> None:
     _expect(response.status_code == 302 and "/admin/login" not in response.headers["Location"],
             "teacher sign-in", response)
     _land(client, response)
-    _TEACHER_BROWSERS[user.id] = client
     _let_throttles_lapse()
 
 
@@ -491,8 +485,11 @@ def _provision_teacher_and_class(classroom_def: dict, teacher_def: dict):
         secret = (read_signup(nonce) or {}).get("totp_secret")
         db.session.rollback()
         _expect(bool(secret), "signup authenticator step", response)
-        response = _post(client, "/admin/signup", data={
-            "username": username, "totp_code": totp_code(secret), "tos_agreed": "true"})
+        for _ in range(2):  # a code that expires as it is typed is refused; the person types the next one
+            response = _post(client, "/admin/signup", data={
+                "username": username, "totp_code": totp_code(secret), "tos_agreed": "true"})
+            if not response.headers.get("Location", "").endswith("/admin/signup"):
+                break
         _expect(response.status_code == 302, "signup completion", response)
         db.session.expire_all()
         teacher_user = User.query.filter_by(username_lookup_hash=lookup, user_role="teacher").first()
@@ -502,9 +499,11 @@ def _provision_teacher_and_class(classroom_def: dict, teacher_def: dict):
         db.session.commit()
         _sign_in_teacher(client, username, teacher_user)
     else:
-        client = _signed_in_browser(teacher_user) or client
-        if _TEACHER_BROWSERS.get(teacher_user.id) is not client:
+        live = _signed_in_browser(teacher_user)
+        if live is None:
             _sign_in_teacher(client, username, teacher_user)
+        else:
+            client = live
         response = _post(client, "/admin/create-class", data=class_form)
         _expect(response.status_code == 302 and "/admin/login" not in response.headers["Location"],
                 "class creation", response)
@@ -538,7 +537,7 @@ def add_roster_seats(classroom: ProvisionedClassroom, rows: list[dict]) -> list[
     browser = _signed_in_browser(user)
     if browser is None:
         browser = current_app.test_client()
-        _sign_in_teacher(browser, TEACHERS[_teacher_key_for(classroom)]["username"], user)
+        _sign_in_teacher(browser, classroom.teacher_username, user)
     db.session.expire_all()
     if db.session.get(User, classroom.teacher_user_id).last_active_class_id != classroom.class_id:
         response = _post(browser, "/admin/current-class", json={"class_id": classroom.class_id})
@@ -628,13 +627,3 @@ def claim_roster_seat(join_code: str, seat_id: int, row: dict) -> ProvisionedStu
         first_name=row["first_name"], last_name=row["last_name"], chosen_word=row["chosen_word"],
         username=username, pin=row["pin"], passphrase=row["passphrase"],
     )
-
-
-def _teacher_key_for(classroom: ProvisionedClassroom) -> str:
-    """Resolve the TEACHERS key for a provisioned classroom by matching username_lookup_hash."""
-    from app.utils.auth_username import build_hashed_username_fields
-    for key, teacher_def in TEACHERS.items():
-        _, _, lookup_hash = build_hashed_username_fields(teacher_def["username"])
-        if classroom.teacher_user.username_lookup_hash == lookup_hash:
-            return key
-    raise ValueError(f"Could not resolve teacher key for user_id={classroom.teacher_user.id}")

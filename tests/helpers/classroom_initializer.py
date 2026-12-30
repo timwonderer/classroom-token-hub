@@ -68,8 +68,11 @@ def initialize(classroom_key: str, app: Flask, *, with_payroll_settings: bool = 
 
 
 def initialize_custom(app: Flask, *, teacher_username: str, display_name: str, roster: list[dict],
-                      section: str | None = None) -> ProvisionedClassroom:
-    """Provision a one-off classroom for a teacher of its own and run the DB self-test.
+                      section: str | None = None, client=None) -> ProvisionedClassroom:
+    """Provision a one-off classroom for a teacher of its own, under the canonical self-tests.
+
+    The DB self-test always runs, as in initialize(). Pass ``client`` to sign the teacher in on
+    it and run the session and context self-tests, as initialize_as_teacher() does.
 
     For the simulated-world tests, whose database persists between runs: they need a teacher
     who owns exactly one class on every run, which no canonical teacher can be there.
@@ -78,6 +81,8 @@ def initialize_custom(app: Flask, *, teacher_username: str, display_name: str, r
     classroom = _provision_custom_classroom(
         teacher_username=teacher_username, display_name=display_name, roster=roster, section=section)
     _assert_db_invariants(classroom)
+    if client is not None:
+        _establish_teacher(app, client, classroom)
     return classroom
 
 
@@ -91,6 +96,12 @@ def initialize_as_teacher(
     """Provision, DB self-test, establish teacher session, context self-test."""
     classroom = provision_classroom(classroom_key, with_payroll_settings=with_payroll_settings)
     _assert_db_invariants(classroom)
+    _establish_teacher(app, client, classroom)
+    return classroom
+
+
+def _establish_teacher(app: Flask, client, classroom: ProvisionedClassroom) -> None:
+    """Sign the teacher in on ``client`` and run the session and context self-tests."""
     login_teacher(client, classroom)
     _assert_nonce_integrity(client, classroom.teacher_user)
     _assert_canonical_context(
@@ -101,7 +112,6 @@ def initialize_as_teacher(
         expected_seat_id=classroom.teacher_seat.id,
         expected_role="teacher",
     )
-    return classroom
 
 
 def initialize_as_student(

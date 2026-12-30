@@ -33,7 +33,6 @@ from app.utils.auth_username import build_hashed_username_fields
 from tests.dom.identity.test_teacher_recovery_completion import finish, recovery, setup  # noqa: F401
 from tests.dom.identity.test_totp_replacement_routes import _confirm, _start
 from tests.helpers import temporal
-from tests.helpers.canonical_classroom import TEACHERS, _teacher_key_for
 from tests.helpers.canonical_session import set_canonical_context
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
 from tests.helpers.operation_routes import seed_sysadmin_session
@@ -541,7 +540,7 @@ def _sign_in(client, role, monkeypatch, username, seed):
 def _principal_with_username(role, client, app):
     if role == "teacher":
         classroom, user_id = _teacher(client, app)
-        return user_id, TEACHERS[_teacher_key_for(classroom)]["username"]
+        return user_id, classroom.teacher_username
     return _sysadmin(client)
 
 
