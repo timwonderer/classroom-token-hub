@@ -95,7 +95,9 @@ and this project follows semantic versioning principles.
   migrated and preset template databases work, and that custom scenarios go through helpers and never add rows
   by hand. New §XI says what a test may put around the application: it may control conditions (time,
   synchronization and pauses, compliant snapshots, observation) but must not substitute its own implementation of
-  application behavior. Deliberately invalid input needs owner authorization. Registered in SOP-DOC-001 3.98.
+  application behavior. Deliberately invalid input needs owner authorization. SPEC-TEST-002 2.3 is brought into line: a test no longer
+  adds seat rows by hand, and its list of superseded helpers names the one that still exists. Registered in
+  SOP-DOC-001 3.98.
 
 - <!-- notes: internal -->
 
