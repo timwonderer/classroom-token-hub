@@ -189,7 +189,7 @@ def test_deleting_a_class_executes_under_feat_class_006(client, app, captured_cl
     assert sibling.teacher_user.id == teacher_user_id
 
     response = admin_delete_class(
-        client, **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
+        client, **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
     )
     assert response.status_code == 200, response.get_data(as_text=True)
 
@@ -226,7 +226,7 @@ def test_audit_lineage_names_the_destruction_feat_not_the_creation_feat(client, 
     classroom = initialize_as_teacher("chemistry_p1", client, app)
 
     response = admin_delete_class(
-        client, **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
+        client, **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
     )
     assert response.status_code == 200, response.get_data(as_text=True)
 
@@ -266,10 +266,11 @@ def test_a_class_that_became_the_last_one_is_refused_not_destroyed(
         # By the time the FEAT holds its locks, this is the last class.
         return False if calls["n"] == 1 else True
 
+    proof = manual_proof(client, "class")
     monkeypatch.setattr(admin_module, "_class_deletion_destroys_principal", survives_then_does_not)
 
     response = admin_delete_class(
-        client, **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
+        client, **proof, **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
     )
     assert response.status_code == 409, response.get_data(as_text=True)
     assert "nothing was deleted" in response.get_json()["message"].lower()
@@ -317,7 +318,7 @@ def test_a_failure_during_teardown_leaves_the_class_whole(client, app, monkeypat
     # path is covered separately and reaches the command by another binding.
 
     response = admin_delete_class(
-        client, **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
+        client, **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
     )
     assert response.status_code == 500
 
@@ -340,7 +341,7 @@ def test_destruction_leaves_no_row_scoped_to_the_destroyed_class(client, app):
     sibling_item = _add_store_item(sibling.class_id, "Widget B")
 
     response = admin_delete_class(
-        client, **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
+        client, **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
     )
     assert response.status_code == 200, response.get_data(as_text=True)
 

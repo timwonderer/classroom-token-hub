@@ -13,10 +13,10 @@ label matched two classes) risked reaching across classes.
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import ClassEconomy, Seat, StoreProduct
-from app.services.context_resolver import CanonicalContext
-from tests.helpers.classroom_initializer import initialize
+from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
+from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.store_products import publish_store_product
-from tests.helpers.canonical_session import request_principal
+from tests.helpers.destruction import manual_proof
 
 
 def _add_store_item(class_id: str, user_id: int, name: str) -> str:
@@ -41,11 +41,7 @@ def _product_exists(policy_uuid: str) -> bool:
 def test_DOM_CLASS_001__hard_delete_class_scope_spares_sibling_class(client):
     """Destroying class A leaves class B (same teacher) fully intact."""
     class_b = initialize("ap_csp_p3", client.application)
-    class_a = initialize("chemistry_p1", client.application)
-    from flask import session
-    from tests.helpers.canonical_session import set_canonical_context
-    set_canonical_context(session, user_id=class_a.teacher_user_id, class_id=class_a.class_id,
-                          seat_id=class_a.teacher_seat_id, role="admin")
+    class_a = initialize_as_teacher("chemistry_p1", client, client.application)
     assert class_a.teacher_user.id == class_b.teacher_user.id
     assert class_a.class_id != class_b.class_id
 
@@ -53,25 +49,11 @@ def test_DOM_CLASS_001__hard_delete_class_scope_spares_sibling_class(client):
     item_a = _add_store_item(class_a.class_id, teacher_id, "Widget A")
     item_b = _add_store_item(class_b.class_id, teacher_id, "Widget B")
 
-    ctx = CanonicalContext(
-        user_id=teacher_id,
-        class_id=class_a.class_id,
-        seat_id=class_a.teacher_seat.id,
-        actor_role="teacher",
+    response = admin_delete_class(
+        client, **manual_proof(client, "class"),
+        **valid_destruction_gate(f"DELETE {class_a.economy.display_name}".upper()),
     )
-
-    # _hard_delete_class_scope is decorated with @requires_feat_context, so it
-    # opens its own FEAT-CLASS-006 context; call it directly (no outer wrapper).
-    from app.feats.base import generate_correlation_id
-    from app.routes.admin import _hard_delete_class_scope
-
-    _hard_delete_class_scope(
-        class_id=class_a.class_id,
-        canonical_context=ctx,
-        correlation_id=generate_correlation_id(),
-        idempotency_key=f"class:destroy:{class_a.class_id}", principal=request_principal(),
-    )
-
+    assert response.status_code == 200
     db.session.expire_all()
 
     # Class A is destroyed.
