@@ -25,6 +25,7 @@ from tests.helpers.classroom_initializer import initialize
 from tests.helpers.destruction import manual_proof
 from tests.helpers.jobs_domain import job_posting, record_job_row
 from tests.helpers.canonical_session import request_principal
+from tests.helpers.destruction import account_gate_phrase
 
 
 def _bulk(client, seat_ids, phrase, **proof):
@@ -195,7 +196,7 @@ def test_destroying_a_teacher_leaves_evidence_and_nothing_else(client, app, capl
     with caplog.at_level(logging.DEBUG):
         if entry == "account":
             response = client.post("/admin/account-delete", data=dict(
-                request_type="account", **valid_destruction_gate("DELETE MY ACCOUNT"),
+                request_type="account", **valid_destruction_gate(account_gate_phrase(client)),
                 **manual_proof(client, "account")))
             assert response.location.endswith("/admin/login")
         elif entry == "class":

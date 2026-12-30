@@ -36,6 +36,9 @@ from app.models import Seat
 from app.services.context_resolver import CanonicalContext
 from tests.helpers.classroom_initializer import initialize
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
+
 
 def _teacher_ctx(classroom) -> CanonicalContext:
     return CanonicalContext(

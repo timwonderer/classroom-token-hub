@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.98 | 2026-12-29 | 3.97 | Normative |
+| SOP-DOC-001 | 3.99 | 2026-12-30 | 3.98 | Normative |
 
 ---
 
@@ -294,9 +294,12 @@ Their surviving content lives at:
 
 ## VIII. Change Notes
 
-**Version 3.98 (2026-12-29)**
-
+**Version 3.99 (2026-12-30):**
 - Register DOM-IDEN-003 v2.19 and FEAT-CLASS-006 v1.3. The owner requires fresh authenticator proof for class destruction even when the teacher account survives.
+
+**Version 3.98 (2026-12-30):**
+- Register SPEC-TEST-001 v1.3: aligned with the test initializer that provisions through the application's real pages (source files, `initialize_custom`, the migrated and preset template databases, custom scenarios without hand-added rows), and §XI, test instrumentation: tests may control the conditions under which the application operates but must not substitute their own implementation of application behavior; deliberately invalid input is a separate, owner-authorized category. Owner rulings 2026-12-30.
+- Register SPEC-TEST-002 v2.3: aligned with SPEC-TEST-001 v1.3. Provisioning and sign-in happen on real pages; the exception that let a test add `Seat` rows by hand is removed; deliberately invalid state is governed by SPEC-TEST-001 §XI.C. Owner ruling 2026-12-30.
 
 **Version 3.97 (2026-12-27):**
 - Register SOP-DB-005 v1.3 and SOP-DEP-002 v1.33: backups are written to the encrypted drive only; the scheduled point is the main backup and a pre-release point is kept only until the next one. Owner ruling 2026-12-26.

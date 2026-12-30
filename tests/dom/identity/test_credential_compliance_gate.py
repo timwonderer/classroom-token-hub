@@ -33,12 +33,12 @@ from app.utils.auth_username import build_hashed_username_fields
 from tests.dom.identity.test_teacher_recovery_completion import finish, recovery, setup  # noqa: F401
 from tests.dom.identity.test_totp_replacement_routes import _confirm, _start
 from tests.helpers import temporal
-from tests.helpers.canonical_classroom import TEACHERS, _teacher_key_for
 from tests.helpers.canonical_session import set_canonical_context
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
 from tests.helpers.operation_routes import seed_sysadmin_session
 from tests.helpers.passkey import (
     HELD_SEED,
+    held_seed,
     SHORT_SEED,
     ensure_credential_compliance,
     TestAuthenticator,
@@ -540,7 +540,7 @@ def _sign_in(client, role, monkeypatch, username, seed):
 def _principal_with_username(role, client, app):
     if role == "teacher":
         classroom, user_id = _teacher(client, app)
-        return user_id, TEACHERS[_teacher_key_for(classroom)]["username"]
+        return user_id, classroom.teacher_username
     return _sysadmin(client)
 
 
@@ -593,14 +593,14 @@ def test_DOM_IDEN_003__a_principal_with_no_passkey_remediates_end_to_end(client,
 
     with temporal.pinned_clock(start):
         assert client.get(_home(role)).location.endswith(_security_location(role, "passkey_missing"))
-        started = start_registration(client, prefix=prefix, code=pyotp.TOTP(HELD_SEED).at(start))
+        started = start_registration(client, prefix=prefix, code=pyotp.TOTP(held_seed()).at(start))
         assert started.status_code == 200, started.get_json()
         finished = finish_registration(client, TestAuthenticator(user_id), started, prefix=prefix, name="First key")
         assert finished.status_code == 200, finished.get_json()
         # enrolment ends the sign-in
         assert client.get(_home(role)).location.split("?")[0].endswith(f"{prefix}/login")
 
-    _sign_in(client, role, monkeypatch, username, HELD_SEED)
+    _sign_in(client, role, monkeypatch, username, held_seed())
     assert credential_compliance(db.session.get(User, user_id)) is CredentialCompliance.COMPLIANT
     home = client.get(_home(role))
     assert home.status_code == 200, home.location

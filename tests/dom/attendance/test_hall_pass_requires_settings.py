@@ -33,6 +33,9 @@ from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize, initialize_as_student, initialize_as_teacher
 from tests.helpers.hall_pass_requests import seed_pending_hall_pass_request
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3")
+
 
 _PAYLOAD = [{"pass_name": "Bathroom", "max_queue": 10, "consume_pass": True}]
 
