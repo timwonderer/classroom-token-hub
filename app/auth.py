@@ -371,7 +371,8 @@ def _class_assertion_refusal(ctx):
         reason, status = "missing", 400
     elif len(set(asserted)) != 1 or not _is_class_id(asserted[0]):
         reason, status = "invalid", 400
-    elif _class_id_for_public_id(asserted[0]) != active:
+    elif (resolved := _class_id_for_public_id(asserted[0])) is None or resolved != active:
+        # An id that names no class agrees with nothing, a missing active class included.
         reason, status = "mismatch", 409
     else:
         return None

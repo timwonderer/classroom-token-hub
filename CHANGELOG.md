@@ -19,7 +19,9 @@ and this project follows semantic versioning principles.
   it is no longer looked at, and the economy check endpoints answer for the
   active class whatever a body names. Pages carry the class's public id for
   this, and the server resolves it to the internal id before comparing; the
-  class selector and sign-out are declared outside the requirement.
+  class selector and sign-out are declared outside the requirement. An id that
+  names no class is refused as a mismatch, also when the teacher has no active
+  class.
 
   **Tests provision classrooms through the real pages.** The canonical test initializer
   signs the teacher up, creates the class, uploads the roster, claims each seat and signs
