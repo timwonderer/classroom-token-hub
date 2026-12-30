@@ -39,6 +39,9 @@ from app.feats.base import FEATContext, is_discardable_read_autobegin, is_nested
 from app.models import RentSettings
 from tests.helpers.classroom_initializer import initialize
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
+
 BASE_LOGGER = "app.feats.base"
 
 # Arbitrary deterministic instant used as an observable bookkeeping write.

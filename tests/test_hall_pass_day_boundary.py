@@ -34,6 +34,9 @@ from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.hall_pass_requests import seed_pending_hall_pass_request
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3")
+
 DAY_1 = date(2027, 3, 2)
 DAY_2 = date(2027, 3, 3)
 DAY_3 = date(2027, 3, 4)

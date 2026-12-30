@@ -28,7 +28,7 @@ from tests.helpers.axe_wcag import (
     student_session as _build_student_session,
     wcag_live_server,  # noqa: F401 -- fixture, used via pytest injection
 )
-from tests.helpers.canonical_classroom import _provision_roster_seat
+from tests.helpers.classroom_initializer import initialize_custom
 from tests.helpers.canonical_identities import CLASSROOMS
 from tests.helpers.browser import launch_chromium
 
@@ -43,31 +43,19 @@ def _provision_recovery_classroom_and_select(app):
     from app.extensions import db
     from app.feats.base import FEATContext
     from app.feats.teacher_recovery_feat import begin_attempt, select_class_recipients
-    from app.services.classroom_setup import create_class, create_student_user_for_seat, create_teacher
-    from app.utils.username_generation import build_username
-    from app.utils.join_code import generate_join_code
-
-    roster = CLASSROOMS["chemistry_p1"]["roster"]
-    teacher_username = f"teacher.axe-group-l.{secrets.token_hex(6)}"
 
     with app.app_context():
-        join_code = generate_join_code()
-        with FEATContext("FEAT-IDEN-001", idempotency_key=f"axe-sweep:group-l:{teacher_username}"):
-            teacher_user = create_teacher(teacher_username)
-            economy = create_class(
-                teacher_user.id, join_code=join_code,
-                display_name="Group L Accessibility Fixture", section="Recovery",
-                class_timezone="America/Los_Angeles",
-            )
-            students = []
-            for row in roster:
-                seat = _provision_roster_seat(economy.class_id, row)
-                username = build_username(row["chosen_word"], seat.roster_fingerprint or "")
-                student_user = create_student_user_for_seat(
-                    seat, username=username, pin=row["pin"], passphrase=row["passphrase"],
-                )
-                students.append({"seat_id": seat.id, "user_id": student_user.id, "username": username})
+        classroom = initialize_custom(
+            app,
+            teacher_username=f"teacher.axe-group-l.{secrets.token_hex(6)}",
+            display_name="Group L Accessibility Fixture", section="Recovery",
+            roster=CLASSROOMS["chemistry_p1"]["roster"],
+        )
         db.session.commit()
+        join_code = classroom.join_code
+        economy = classroom.economy
+        students = [{"seat_id": s.seat_id, "user_id": s.user_id, "username": s.username}
+                    for s in classroom.students]
 
         result = begin_attempt(
             pairs=[(join_code, s["username"]) for s in students],

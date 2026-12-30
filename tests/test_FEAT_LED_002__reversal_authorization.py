@@ -30,7 +30,7 @@ from app.services.ledger_provenance_query_service import has_exact_reversal
 from app.services.store.collective_goals import count_class_size, goal_reversal_state
 from app.utils.username_generation import build_username
 from tests.helpers import temporal
-from tests.helpers.canonical_classroom import _provision_roster_seat
+from tests.helpers.canonical_classroom import add_roster_seats, claim_roster_seat
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.ledger import record_ledger_fixture
@@ -243,14 +243,8 @@ def _reverse_class(room, lineage, key="auth:class-goal"):
 def _join(room):
     row = {"first_name": "Late", "last_name": "Joiner", "chosen_word": "comet",
            "pin": "4821", "passphrase": "late joiner phrase"}
-    with FEATContext("FEAT-IDEN-001", idempotency_key="auth:late-joiner"):
-        seat = _provision_roster_seat(room.class_id, row)
-        create_student_user_for_seat(
-            seat, username=build_username(row["chosen_word"], seat.roster_fingerprint or ""),
-            pin=row["pin"], passphrase=row["passphrase"],
-        )
-    db.session.commit()
-    return seat
+    seat = add_roster_seats(room, [row])[0]
+    return claim_roster_seat(room.join_code, seat.id, row).seat
 
 
 def _balances(room, students):

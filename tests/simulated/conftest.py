@@ -53,7 +53,7 @@ import pytest
 from dotenv import dotenv_values
 from pathlib import Path
 
-from app import create_app
+from app import app as shared_app, create_app
 from app.extensions import db
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -94,6 +94,9 @@ def app():
         WTF_CSRF_ENABLED=False,
         SESSION_COOKIE_SECURE=False,
         RATELIMIT_ENABLED=False,
+        # The page-driven initializer claims seats through the real setup store; the root
+        # conftest's isolated instance is configured on the shared app only.
+        STUDENT_SETUP_REDIS_URL=shared_app.config.get("STUDENT_SETUP_REDIS_URL"),
     )
 
     with simulated_app.app_context():

@@ -352,6 +352,12 @@ def admin_required(f):
 
         if isinstance(ctx, BoundaryContext):
             if request.endpoint not in _CLASSLESS_ADMIN_ENDPOINTS:
+                if _is_background_request():
+                    return jsonify(
+                        status="error",
+                        code="CLASS_SELECTION_REQUIRED",
+                        message="Select a class to continue.",
+                    ), 403
                 return redirect(url_for('admin.onboarding'))
 
         g.canonical_context = ctx
