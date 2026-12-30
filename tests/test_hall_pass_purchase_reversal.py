@@ -35,6 +35,9 @@ from tests.helpers.ledger import record_ledger_fixture
 from tests.helpers.store_products import publish_store_product
 from tests.helpers.canonical_session import student_context
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
+
 
 @pytest.fixture
 def shop(app):
