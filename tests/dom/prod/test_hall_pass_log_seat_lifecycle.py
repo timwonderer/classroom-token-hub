@@ -193,7 +193,8 @@ def test_INV_PROD_007__class_destruction_destroys_every_log_and_spares_other_cla
     seat_ids = [s.id for s in Seat.query.filter_by(class_id=classroom.class_id, role="student")]
 
     response = client.post("/admin/students/bulk-delete",
-                           json={"student_ids": seat_ids, **valid_destruction_gate("DELETE CLASS")})
+                           json={"student_ids": seat_ids, **manual_proof(client, "roster", seat_ids),
+                                 **valid_destruction_gate("DELETE CLASS")})
     assert response.status_code == 200, response.get_data(as_text=True)
     assert response.get_json()["class_deleted"] is True
 

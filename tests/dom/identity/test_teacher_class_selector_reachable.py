@@ -10,7 +10,6 @@ from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.passkey import (
     finish_sign_in, give_totp_seed, make_passkey_missing, record_passkey, start_sign_in, totp_code,
 )
-from tests.test_login_hardening_s5 import _create_teacher
 
 
 def _teacher_of_two_classes_with_none_selected(client, app):
@@ -215,18 +214,6 @@ def test_DOM_IDEN_003__unusable_selection_does_not_keep_a_finished_sign_in(clien
 
     assert response.status_code == 302 and "/admin/login" in response.location
     assert _signed_in(client) is None
-
-
-def test_DOM_IDEN_006__teacher_with_no_class_at_all_reaches_create_class(client, app, monkeypatch):
-    teacher, secret = _create_teacher("no_classes_yet")
-    monkeypatch.setattr("app.routes.admin.verify_turnstile_token", lambda *a, **k: True)
-    client.post("/admin/login", data={"username": "no_classes_yet", "totp_code": totp_code(secret)})
-
-    response = client.get("/admin/select-class-context", follow_redirects=True)
-
-    assert response.status_code == 200
-    assert response.request.path == "/admin/create-class"
-    assert len(response.history) == 2  # selector, onboarding, form: no loop
 
 
 def _sole_class_teacher(client, app, *, selected):

@@ -1,47 +1,23 @@
-"""Teacher display-name resolution outside class context (audit S10).
+"""The teacher's decrypted name never sits in the session cookie (audit S10).
 
-Before this change: ``set_admin_display_name_cache`` wrote the teacher's
-decrypted name into the Flask session, and ``get_admin_display_name_cache``
-read it back from there. The session is a signed-but-unencrypted cookie, so
-that name sat in plaintext at rest on the user's own browser -- in conflict
-with INV-CORE-000 section 2 and INV-ARC-018 section VII.1. Tim's ruling
-(2026-10-12): resolve it fresh from the database on every call instead.
+``set_admin_display_name_cache`` once wrote the teacher's decrypted name into
+the Flask session, a signed-but-unencrypted cookie, in conflict with
+INV-CORE-000 section 2 and INV-ARC-018 section VII.1 (Tim's ruling, 2026-10-12).
+The name is now resolved only from the seat in the canonical class context;
+see ``tests/test_teacher_display_name_class_scope.py``.
 """
 
 from __future__ import annotations
 
 from flask import session
 
-from app.models import IdentityProfile
 from app.utils.display_name_session import (
     ADMIN_DISPLAY_NAME_ID_KEY,
     ADMIN_DISPLAY_NAME_KEY,
     clear_admin_display_name_cache,
-    get_admin_display_name_cache,
     set_admin_display_name_cache,
 )
 from tests.helpers.classroom_initializer import initialize_as_teacher
-
-
-def _recorded_name(classroom) -> str:
-    """The name the teacher gave at signup, read from their profile inside the class."""
-    profile = IdentityProfile.query.filter_by(
-        seat_id=classroom.teacher_seat_id, class_id=classroom.class_id).one()
-    return f"{profile.first_name} {profile.last_name}"
-
-
-def test_admin_display_name_resolves_from_the_database_without_priming(app, client):
-    """No prior ``set_admin_display_name_cache`` call is needed: the name
-    comes straight from the profile on the teacher's last active seat, which
-    signup always records. (The ``user_<id>`` placeholder for a teacher with
-    no profile is not reachable through signup, so it is not arranged here.)
-    """
-    classroom = initialize_as_teacher("chemistry_p1", client, app)
-
-    with app.test_request_context():
-        name = get_admin_display_name_cache(user_id=classroom.teacher_user.id)
-
-    assert name == _recorded_name(classroom) == "Alice Teacher"
 
 
 def test_set_admin_display_name_cache_does_not_touch_the_session(app, client):
@@ -63,23 +39,6 @@ def test_set_admin_display_name_cache_purges_a_legacy_session_cookie(app, client
 
         set_admin_display_name_cache(user_id=1, display_name="Someone Decrypted")
 
-        assert ADMIN_DISPLAY_NAME_KEY not in session
-        assert ADMIN_DISPLAY_NAME_ID_KEY not in session
-
-
-def test_get_admin_display_name_cache_purges_a_legacy_session_cookie(app, client):
-    """A browser that still carries a pre-fix cookie gets it scrubbed on the
-    very next read, rather than it sitting there indefinitely.
-    """
-    classroom = initialize_as_teacher("chemistry_p1", client, app)
-
-    with app.test_request_context():
-        session[ADMIN_DISPLAY_NAME_ID_KEY] = classroom.teacher_user.id
-        session[ADMIN_DISPLAY_NAME_KEY] = "Stale Plaintext Name"
-
-        name = get_admin_display_name_cache(user_id=classroom.teacher_user.id)
-
-        assert name == _recorded_name(classroom)
         assert ADMIN_DISPLAY_NAME_KEY not in session
         assert ADMIN_DISPLAY_NAME_ID_KEY not in session
 
@@ -107,3 +66,18 @@ def test_admin_dashboard_never_carries_the_teacher_name_in_the_cookie(app, clien
     with client.session_transaction() as sess:
         assert ADMIN_DISPLAY_NAME_KEY not in sess
         assert ADMIN_DISPLAY_NAME_ID_KEY not in sess
+
+
+def test_INV_ARC_018__dashboard_scrubs_legacy_teacher_name_from_session(app, client):
+    classroom = initialize_as_teacher("chemistry_p1", client, app)
+    with client.session_transaction() as sess:
+        sess[ADMIN_DISPLAY_NAME_KEY] = "Stale Plaintext Name"
+        sess[ADMIN_DISPLAY_NAME_ID_KEY] = classroom.teacher_user_id
+
+    response = client.get("/admin/")
+    assert response.status_code == 200
+    assert b"Stale Plaintext Name" not in response.data
+    with client.session_transaction() as sess:
+        assert ADMIN_DISPLAY_NAME_KEY not in sess
+        assert ADMIN_DISPLAY_NAME_ID_KEY not in sess
+        assert sess["user_id"] == classroom.teacher_user_id

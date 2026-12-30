@@ -91,6 +91,21 @@ and this project follows semantic versioning principles.
   results. The time guard now reports a day count made by subtracting dates.
 
 ### Changed
+- **The class pickers are one plain card.** The teacher and student pages that ask which class to open now use
+  their sign-in page's layout: the wordmark, "Select a class to continue", the class list and **Continue**. The
+  teacher page also has **Create a new class**, and both have **Log out**. The text saying the last active class
+  could not be located is gone; for a teacher it was untrue after deleting a class.
+
+- <!-- notes: internal -->
+
+  **A teacher's name is read only from the class in context.** The admin layout
+  takes the name from the teacher's seat in the request's class context, scoped by
+  `class_id`, and shows no name when there is no class context. The lookup keyed
+  by user alone (`get_admin_display_name_cache`) is removed, along with name
+  fetches at sign-in, class selection and the class picker whose result was never
+  shown. No page showed a wrong name before this change; pages without a class
+  were nameless only because the layout swallowed a resolver error.
+
 - <!-- notes: internal -->
 
   **The test initializer's specification describes the initializer that exists** (SPEC-TEST-001 1.3). It now states
@@ -144,6 +159,12 @@ and this project follows semantic versioning principles.
   All of these checks now use the time authority (`SPEC-TIME-001`). Nothing changes
   for teachers; tests that set the clock can now sign a teacher up and in through the
   real pages.
+
+- <!-- notes: internal -->
+
+  **A signed-in teacher with no class is sent to sign in.** A teacher account does not outlive its last class
+  (DOM-IDEN-005 §VI), so the class picker and the create-class page now redirect such a request to the teacher
+  sign-in page; they answered 403 before.
 
 - <!-- notes: fixed -->
 
@@ -212,6 +233,14 @@ and this project follows semantic versioning principles.
   tickets and remove the obsolete student bug-reward promise.
 
 ### Security
+- <!-- notes: security-reliability -->
+
+  **Deleting a class requires an authenticator code.** After the countdown,
+  enter the confirmation phrase and a fresh six-digit code, then hold the
+  button for 10 seconds. This also applies when removing the last students
+  deletes the class. The prompt announces the code requirement when the
+  countdown ends.
+
 - <!-- notes: security-reliability -->
 
   **The economy checker answers only for the active class.** The validation endpoint (`/admin/api/economy/validate/<feature>`) now refuses any

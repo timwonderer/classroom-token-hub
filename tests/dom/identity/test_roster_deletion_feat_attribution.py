@@ -39,7 +39,7 @@ from tests.helpers.classroom_initializer import initialize, initialize_as_teache
 
 
 def _bulk_delete(client, seat_ids, phrase):
-    proof = manual_proof(client, "roster", seat_ids) if phrase == "DELETE TEACHER ACCOUNT" else {}
+    proof = manual_proof(client, "roster", seat_ids) if phrase in {"DELETE CLASS", "DELETE TEACHER ACCOUNT"} else {}
     return client.post(
         "/admin/students/bulk-delete",
         json={"student_ids": list(seat_ids), **valid_destruction_gate(phrase), **proof},

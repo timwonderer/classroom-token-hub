@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-IDEN-003 | 2.19 | 2026-12-28 | 2.18 | Constitutional |
+| DOM-IDEN-003 | 2.20 | 2026-12-30 | 2.19 | Constitutional |
 
 ---
 
@@ -216,6 +216,7 @@ action, not authority inferred from an existing session.
 
 The following actions SHALL require step-up authentication:
 
+- Every manual class destruction under FEAT-CLASS-006, including an empty classroom and deletion of the entire student roster. Require fresh local TOTP and independent deliberate confirmation even when the teacher survives.
 - Every manual teacher destruction under FEAT-IDEN-007, including final classroom and terminal roster deletion. Require fresh local TOTP from the currently activated teacher credential and independent deliberate confirmation. Scheduled retention has no interactive proof requirement.
 - Disabling or replacing the enrolled TOTP secret
 - Registering or removing passkey credentials
@@ -564,7 +565,7 @@ removes this state. SPEC-CLASS-001 is incorporated for artifact and execution bi
 
 ## XII. Amendment
 
-**2.19 (2026-12-28).** §IX.A records that scheduled destruction is system execution naming no actor Seat (owner ruling 2026-12-28, `DOM-IDEN-006` §XII.A).
+**2.20 (2026-12-30).** §IX.A records that scheduled destruction is system execution naming no actor Seat (owner ruling 2026-12-28, `DOM-IDEN-006` §XII.A).
 
 
 **2026-12-22 amendment (owner-approved local WebAuthn cutover):** Use CTH-owned WebAuthn operations and atomic retirement with existing TOTP, SATAR and enrollment requirements.

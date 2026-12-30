@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.99 | 2026-12-30 | 3.98 | Normative |
+| SOP-DOC-001 | 3.100 | 2026-12-30 | 3.99 | Normative |
 
 ---
 
@@ -294,8 +294,11 @@ Their surviving content lives at:
 
 ## VIII. Change Notes
 
+**Version 3.100 (2026-12-30):**
+- Register DOM-IDEN-006 v1.6, DOM-OBL-001 v3.7, DOM-STORE-001 v5.14, DOM-PROD-001 v1.20 and DOM-IDEN-003 v2.20: authority to execute is distinct from attribution, and each domain designates the actor or counterparty of its system operations. Owner ruling 2026-12-28.
+
 **Version 3.99 (2026-12-30):**
-- Register DOM-IDEN-006 v1.6, DOM-OBL-001 v3.7, DOM-STORE-001 v5.14, DOM-PROD-001 v1.20 and DOM-IDEN-003 v2.19: authority to execute is distinct from attribution, and each domain designates the actor or counterparty of its system operations. Owner ruling 2026-12-28.
+- Register DOM-IDEN-003 v2.19 and FEAT-CLASS-006 v1.3. The owner requires fresh authenticator proof for class destruction even when the teacher account survives.
 
 **Version 3.98 (2026-12-30):**
 - Register SPEC-TEST-001 v1.3: aligned with the test initializer that provisions through the application's real pages (source files, `initialize_custom`, the migrated and preset template databases, custom scenarios without hand-added rows), and §XI, test instrumentation: tests may control the conditions under which the application operates but must not substitute their own implementation of application behavior; deliberately invalid input is a separate, owner-authorized category. Owner rulings 2026-12-30.
