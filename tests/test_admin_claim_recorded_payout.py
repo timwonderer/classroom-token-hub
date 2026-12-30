@@ -22,6 +22,7 @@ from tests.helpers.class_domain import (
     manual_payroll, update_expected_weekly_hours, update_payroll_settings,
 )
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 from tests.helpers.insurance_domain import buy_policy, file_claim, publish_policy
 from tests.helpers.store_products import publish_and_buy
 
@@ -54,7 +55,7 @@ def _policy(client, ids, submission):
 def _buy(client, ids, policy_uuid):
     """The teacher pays the student, who then buys the policy."""
     _teacher(client, ids)
-    assert manual_payroll(client, student_ids=[ids["student"].seat.public_id],
+    assert manual_payroll(class_request(client, ids["class_id"]), student_ids=[ids["student"].seat.public_id],
                           description=FUNDING, amount="500.00").status_code == 302
     login_student(ids["browser"], ids["student"])
     return buy_policy(ids["browser"], ids["student"], policy_uuid)
@@ -77,7 +78,7 @@ def _teacher(client, ids):
 
 def _decide(app, client, ids, claim_id, expected, **data):
     _teacher(client, ids)
-    assert client.post(f"/admin/insurance/claim/{claim_id}", data=data).status_code == 302
+    assert class_request(client, ids["class_id"]).post(f"/admin/insurance/claim/{claim_id}", data=data).status_code == 302
     db.session.expire_all()
     assert insurance_claim_service.get_claim(claim_id, class_id=ids["class_id"]).status == expected
 
@@ -143,7 +144,7 @@ def _set_pay_rate(client, ids, per_minute):
     first_payday = temporal.class_date_of(
         temporal.calendar_days_later(temporal.now(), 14, class_id=ids["class_id"]), ids["class_id"])
     assert update_payroll_settings(
-        client, settings_mode="advanced", adv_pay_amount=per_minute, adv_time_unit="minutes",
+        class_request(client, ids["class_id"]), settings_mode="advanced", adv_pay_amount=per_minute, adv_time_unit="minutes",
         adv_pay_schedule="biweekly", adv_first_pay_date=first_payday.isoformat()).status_code == 302
 
 
@@ -152,9 +153,9 @@ def _lost_time_ids(app, client):
     ids = _ids(app, client, "ap_csp_p3", with_payroll_settings=False)
     # Lost-time cover needs a READY economy: a pay rate and expected weekly hours.
     _set_pay_rate(client, ids, "0.25")
-    assert update_expected_weekly_hours(client, "40").status_code in (200, 302)
+    assert update_expected_weekly_hours(class_request(client, ids["class_id"]), "40").status_code in (200, 302)
     for feature in {"payroll", "store", "insurance"} - ClassFeature.enabled_names_for_class(ids["class_id"]):
-        response = client.post("/admin/feature-settings/update", json={"feature": feature, "enabled": True})
+        response = class_request(client, ids["class_id"]).post("/admin/feature-settings/update", json={"feature": feature, "enabled": True})
         assert response.status_code == 200, response.get_data(as_text=True)
     return ids
 
@@ -228,9 +229,10 @@ def test_INV_ARC_004__claim_page_refuses_another_class_before_reading_the_claim(
 
     # The same teacher's other class, then another teacher's class (SPEC-TEST-001 §VIII).
     for key in ("ap_csp_p3", "biology_block_a"):
-        login_teacher(client, provision_classroom(key))
+        other = provision_classroom(key)
+        login_teacher(client, other)
         for method, kwargs in (("GET", {}), ("POST", {"data": {"status": "approved"}})):
-            response, reads = _claim_reads(client, method, path, **kwargs)
+            response, reads = _claim_reads(class_request(client, other.class_id), method, path, **kwargs)
             assert response.status_code == 404
             assert reads and all("insurance_claims.class_id = " in sql for sql in reads)
 

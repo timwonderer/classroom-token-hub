@@ -13,6 +13,7 @@ from app.models import ClassEconomy, User
 from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.destruction import manual_proof
+from tests.helpers.class_request import class_request
 
 CLASSLESS_ADMIN_LAYOUT_PAGE = "/admin/passkey/settings"
 
@@ -28,7 +29,8 @@ def _delete_active_class(client, class_id: str) -> None:
     class_row = db.session.get(ClassEconomy, class_id)
     label = (class_row.display_name or "").strip() or class_row.join_code
     response = admin_delete_class(
-        client, **manual_proof(client, "class"), **valid_destruction_gate(f"DELETE {label}".upper()),
+        class_request(client, class_id), **manual_proof(client, "class"),
+        **valid_destruction_gate(f"DELETE {label}".upper()),
     )
     assert response.status_code == 200, response.get_data(as_text=True)
 
@@ -39,7 +41,7 @@ def test_teacher_with_no_class_context_sees_nothing_personal(client, app, caplog
     initialize("ap_csp_p3", app)
     classroom = initialize_as_teacher("chemistry_p1", client, app)
     user_id = classroom.teacher_user.id
-    _set_teacher_name(client, "Ms.", "Rivera")
+    _set_teacher_name(class_request(client, classroom.class_id), "Ms.", "Rivera")
 
     _delete_active_class(client, classroom.class_id)
     db.session.expire_all()
@@ -68,7 +70,7 @@ def test_teacher_name_follows_the_class_in_context(client, app):
     """Each class shows its own seat's name, never the other class's."""
     other = initialize("ap_csp_p3", app)
     classroom = initialize_as_teacher("chemistry_p1", client, app)
-    _set_teacher_name(client, "Ms.", "Rivera")
+    _set_teacher_name(class_request(client, classroom.class_id), "Ms.", "Rivera")
 
     assert "MS. RIVERA" in client.get("/admin/").get_data(as_text=True)
 

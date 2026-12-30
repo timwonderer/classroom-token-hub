@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-IDEN-006 | 1.6 | 2026-12-28 | 1.4 | Constitutional |
+| DOM-IDEN-006 | 1.6 | 2026-12-28 | 1.5 | Constitutional |
 
 ## I. Purpose
 This document defines the **Canonical Context Resolution** within Classroom Token Hub. It governs how the system determines the active class context for a given user, ensuring that all actions are performed within the correct classroom boundaries. It also defines how missing or malformed context is handled.
@@ -117,6 +117,29 @@ A function below the request boundary that needs class context MUST receive one 
 
 No function below the request boundary may perform independent session reads to determine class, seat, user, or role authority.
 
+## X.A Intended-Class Assertion
+
+Every class-scoped interactive teacher request that uses a non-safe HTTP method MUST carry an assertion of its intended class. The requirement concerns intended scope. It applies whether or not the request writes domain state, and includes previews, reviews, exports and reads made by such a method. Requests using a safe method are outside this section.
+
+The **intended-class assertion** names the class that the initiating page or interaction was rendered for. A page carries it as that class's `class_public_id`, never its `class_id`; the request boundary resolves it to a `class_id` before comparing, and a value that resolves to no class contradicts canonical context. It SHALL be rendered from the canonical context established for the request that produced that page. It SHALL NOT be re-resolved, and the active class SHALL NOT be substituted for it at submission time.
+
+The assertion is not an authority source. It does not establish canonical context and SHALL NOT override or modify canonical context. It is distinct from any command target and SHALL NOT select one.
+
+The request boundary resolves canonical context exactly once (§IX). Before a request subject to this section executes:
+
+- a missing assertion MUST be rejected;
+- a malformed or ambiguous assertion MUST be rejected. Where the assertion is carried in more than one place, every carrier present MUST agree; no value is preferred over another;
+- an assertion that contradicts canonical context MUST be rejected;
+- an assertion that agrees with canonical context proceeds to the remaining authorization and domain checks.
+
+Rejection prohibits the requested operation and any domain mutation. Telemetry, security logging and authentication housekeeping remain governed by their own contracts. A background request SHALL receive an explicit failure response, never a redirect.
+
+The requirement SHALL be enforced centrally at the authenticated request boundary. Handlers SHALL NOT be relied on to enforce it. A teacher request using a non-safe method is subject to it unless the operation is declared to be outside it.
+
+Account-level operations, session operations, class selection and class creation are outside this requirement by definition. A declaration SHALL name which of these applies. No other exemption is permitted, including for an operation that only reads class-scoped data.
+
+This section governs interactive teacher requests only. Scheduled, system and operator execution are not interactive requests.
+
 ## XI. Failure Semantics
 
 Canonical context resolution MUST fail closed.
@@ -180,5 +203,7 @@ Revisions to this document must:
 5. Preserve the rule that `canonicalContext` is resolved exactly once at the authenticated request boundary and consumed downstream without re-resolution.
 
 **2026-11-23 amendment:** Records the owner-approved credential lifecycle scope, activation, reconciliation and retention boundaries. Class isolation and foundational lifecycle requirements remain unchanged.
+
+**1.5 (2026-12-28).** Adds §X.A, Intended-Class Assertion (owner ruling 2026-12-28). Canonical context resolution is unchanged.
 
 **1.6 (2026-12-28).** Adds §XII.A, System Execution and Attribution (owner ruling 2026-12-28). Canonical context resolution for requests is unchanged.

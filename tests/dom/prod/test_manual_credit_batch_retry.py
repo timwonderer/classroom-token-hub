@@ -18,6 +18,7 @@ from app.models import PayrollEvent, Transaction
 from app.services.ledger_balance_query_service import get_available_balance
 from tests.helpers.canonical_classroom import login_teacher, provision_classroom
 from tests.helpers.class_domain import manual_payroll
+from tests.helpers.class_request import class_request
 
 
 def test_retrying_the_same_batch_does_not_double_pay(client, app):
@@ -29,7 +30,7 @@ def test_retrying_the_same_batch_does_not_double_pay(client, app):
         student_ids=[s.public_id for s in seats],
         description="Weekly participation bonus", amount="5.00",
     )
-    first = manual_payroll(client, **args)
+    first = manual_payroll(class_request(client, classroom.class_id), **args)
     assert first.status_code == 302
 
     with app.app_context():
@@ -38,7 +39,7 @@ def test_retrying_the_same_batch_does_not_double_pay(client, app):
 
     # Simulate the exact retry a teacher performs after "Please try again":
     # the same form, submitted again, immediately.
-    second = manual_payroll(client, **args)
+    second = manual_payroll(class_request(client, classroom.class_id), **args)
     assert second.status_code == 302
 
     with app.app_context():
@@ -60,9 +61,9 @@ def test_a_different_batch_is_not_treated_as_a_replay(client, app):
     login_teacher(client, classroom)
     seat = classroom.students[0].seat
 
-    first = manual_payroll(client, student_ids=[seat.public_id], description="Bonus", amount="5.00")
+    first = manual_payroll(class_request(client, seat.class_id), student_ids=[seat.public_id], description="Bonus", amount="5.00")
     assert first.status_code == 302
-    second = manual_payroll(client, student_ids=[seat.public_id], description="Bonus", amount="7.00")
+    second = manual_payroll(class_request(client, classroom.class_id), student_ids=[seat.public_id], description="Bonus", amount="7.00")
     assert second.status_code == 302
 
     with app.app_context():
@@ -85,13 +86,13 @@ def test_a_batch_retry_beyond_the_replay_window_pays_again(client, app, monkeypa
 
     base = utc_now()
     monkeypatch.setattr("app.utils.canonical_temporal_resolver.utc_now", lambda: base)
-    assert manual_payroll(client, **args).status_code == 302
+    assert manual_payroll(class_request(client, seat.class_id), **args).status_code == 302
 
     from datetime import timedelta
     monkeypatch.setattr("app.utils.canonical_temporal_resolver.utc_now", lambda: base + timedelta(days=7))
     # A week later the teacher's session has expired, as it would in use: sign in again.
     login_teacher(client, classroom)
-    assert manual_payroll(client, **args).status_code == 302
+    assert manual_payroll(class_request(client, classroom.class_id), **args).status_code == 302
 
     with app.app_context():
         assert get_available_balance(seat.id, classroom.class_id, "checking") == Decimal("10.00")
@@ -138,14 +139,14 @@ def test_a_boundary_crossing_retry_does_not_double_pay(client, app, monkeypatch)
 
     monkeypatch.setattr("app.utils.canonical_temporal_resolver.utc_now", lambda: just_before_boundary)
     monkeypatch.setattr(admin_module, "record_payroll_event", _flaky_record_payroll_event)
-    first = manual_payroll(client, **args)
+    first = manual_payroll(class_request(client, classroom.class_id), **args)
     assert first.status_code == 302  # the route's except-block still redirects
 
     # The retry: the identical full batch, submitted a few seconds later —
     # now past the bucket boundary — with the failure no longer reproducing.
     monkeypatch.setattr(admin_module, "record_payroll_event", real_record_payroll_event)
     monkeypatch.setattr("app.utils.canonical_temporal_resolver.utc_now", lambda: just_after_boundary)
-    second = manual_payroll(client, **args)
+    second = manual_payroll(class_request(client, classroom.class_id), **args)
     assert second.status_code == 302
 
     with app.app_context():

@@ -13,6 +13,7 @@ from app.services.ledger_posting_service import create_pending_transaction
 from app.services.payroll.settings import current_payroll_setting
 from app.utils.student_deletion import delete_user_if_orphaned
 from tests.helpers.classroom_initializer import initialize
+from tests.helpers.class_request import class_request
 
 ALLOWED = {('seats', 'user_id'), ('classes', 'teacher_user_id'),
            ('passkey_credentials', 'user_id'), ('recovery_requests', 'user_id'),
@@ -100,7 +101,7 @@ def test_class_destroy_removes_seat_authored_announcements_and_policy_definition
                 'bill_preview_days': 3, 'nonpayment_mode': 'ACCUMULATE'})
         announcement_id, policy_uuid = announcement.id, policy.policy_uuid
     from app.routes.admin import _class_delete_confirmation_phrase
-    response = admin_delete_class(client, **manual_proof(client, "class"), **valid_destruction_gate(
+    response = admin_delete_class(class_request(client, classroom.class_id), **manual_proof(client, "class"), **valid_destruction_gate(
         _class_delete_confirmation_phrase(db.session.get(ClassEconomy, classroom.class_id))))
     assert response.status_code == 200, response.get_data(as_text=True)
     db.session.expire_all()

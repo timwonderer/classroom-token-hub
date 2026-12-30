@@ -14,6 +14,18 @@ and this project follows semantic versioning principles.
 ### Added
 - <!-- notes: internal -->
 
+  **Intended-class assertion, governing text.** `DOM-IDEN-006` v1.5 adds §X.A: a
+  teacher request using a non-safe HTTP method states the class its page was
+  rendered for, and is refused when that is missing, malformed or different from
+  the active class. It never establishes or changes context. The older check on
+  a `class_id` field in a teacher request is removed: nothing read that field, so
+  it is no longer looked at, and the economy check endpoints answer for the
+  active class whatever a body names. Pages carry the class's public id for
+  this, and the server resolves it to the internal id before comparing; the
+  class selector and sign-out are declared outside the requirement. An id that
+  names no class is refused as a mismatch, also when the teacher has no active
+  class.
+
   **Tests provision classrooms through the real pages.** The canonical test initializer
   signs the teacher up, creates the class, uploads the roster, claims each seat and signs
   in by sending the requests a browser sends; it writes no identity or settings row itself.
@@ -188,10 +200,10 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: fixed -->
 
-  **One class per request.** Each request now checks, acts and records
-  against a single selected class, even if the class is changed in another tab
-  while it runs. Run Payroll and manual payments name the class shown on the page,
-  and are refused if the selected class has since changed.
+  **A page left open after switching class now asks for a reload.** If you switch
+  class in one tab and then save, approve or preview something from a tab still
+  showing the other class, nothing is changed. You are asked to switch back and
+  reload the page.
 
 - <!-- notes: fixed -->
 

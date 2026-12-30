@@ -555,7 +555,7 @@
       markTask(taskName, 'skipped');
       updateProgress();
 
-      fetch('/admin/onboarding/skip-task', {
+      window.AppCore.csrfFetch('/admin/onboarding/skip-task', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

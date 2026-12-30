@@ -59,12 +59,13 @@ from tests.dom.prod.test_payroll_change_governs_next_cycle import (
 from tests.helpers.canonical_classroom import provision_classroom
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _teacher_run(client, classroom, monkeypatch, instant, token):
     with _clock(monkeypatch, instant):
         _login(client, classroom, instant)
-        response = client.post("/admin/run_payroll", data={"idempotency_token": token})
+        response = class_request(client, classroom.class_id).post("/admin/run_payroll", data={"idempotency_token": token})
         assert response.status_code == 302, response.get_data(as_text=True)
 
 
@@ -78,7 +79,7 @@ def _configured_class(client, app, monkeypatch):
     with _clock(monkeypatch, MON):
         enable_class_feature(class_id=classroom.class_id, feature="payroll")
         _login(client, classroom, MON)
-        _save_rate(client, "60.00")
+        _save_rate(class_request(client, classroom.class_id), "60.00")
     return classroom
 
 
@@ -101,7 +102,7 @@ def test_first_ever_payroll_setting_is_in_force_immediately(client, app, monkeyp
 
     with _clock(monkeypatch, MON):
         _login(client, classroom, MON)
-        _save_rate(client, "60.00")
+        _save_rate(class_request(client, classroom.class_id), "60.00")
 
     (row,) = payroll_setting_history(classroom.class_id)
     assert row.effective_date == row.created_at == MON
@@ -116,7 +117,7 @@ def test_a_save_during_an_open_cycle_takes_effect_on_the_next_payroll_date(clien
     later = MON + timedelta(hours=1)
     with _clock(monkeypatch, later):
         _login(client, classroom, later)
-        _save_rate(client, "600.00")
+        _save_rate(class_request(client, classroom.class_id), "600.00")
 
     pending = pending_payroll_settings(classroom.class_id, as_of=later)
     assert [row.effective_date for row in pending] == [FIRST_PAY]
@@ -130,7 +131,7 @@ def test_two_saves_before_the_same_boundary_the_last_one_wins(client, app, monke
         instant = MON + timedelta(minutes=minutes)
         with _clock(monkeypatch, instant):
             _login(client, classroom, instant)
-            _save_rate(client, rate)
+            _save_rate(class_request(client, classroom.class_id), rate)
 
     history = payroll_setting_history(classroom.class_id)
     # Both saves are kept, both dated to the boundary; neither was rewritten.
@@ -145,7 +146,7 @@ def test_payroll_page_discloses_the_setting_in_force_and_the_pending_one(client,
     later = MON + timedelta(hours=1)
     with _clock(monkeypatch, later):
         _login(client, classroom, later)
-        _save_rate(client, "600.00")
+        _save_rate(class_request(client, classroom.class_id), "600.00")
         page = client.get("/admin/payroll").get_data(as_text=True)
 
     assert "In effect now:" in page and "$1.00/minute ($60.00/hour)" in page
@@ -244,12 +245,12 @@ def test_a_run_spanning_two_settings_is_reproducible_from_recorded_inputs(client
     _work(classroom, seat_id, MON + timedelta(minutes=5), 15)          # under $1/min
     with _clock(monkeypatch, MON + timedelta(minutes=30)):
         _login(client, classroom, MON + timedelta(minutes=30))
-        _save_rate(client, "600.00")                                   # $10/min from Oct 9
+        _save_rate(class_request(client, classroom.class_id), "600.00")                                   # $10/min from Oct 9
     _work(classroom, seat_id, AFTER, 15)                               # under $10/min
     # No run happens over the boundary, so one teacher run settles both.
     with _clock(monkeypatch, AFTER + timedelta(minutes=30)):
         _login(client, classroom, AFTER + timedelta(minutes=30))
-        response = client.post("/admin/run_payroll", data={"idempotency_token": "span"})
+        response = class_request(client, classroom.class_id).post("/admin/run_payroll", data={"idempotency_token": "span"})
         assert response.status_code == 302
 
     (event,) = _events(classroom, payroll_event_type="payroll")

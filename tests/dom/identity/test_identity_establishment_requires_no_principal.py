@@ -40,6 +40,7 @@ from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.operation_routes import seed_sysadmin_session
 # Imported at collection: it loads wsgi, which must happen before the app serves a request.
 from tests.dom.operation.test_sysadmin_grafana_auth import _create_sysadmin_via_cli
+from tests.helpers.class_request import class_request
 
 SIGNED_IN = "We are having trouble determining who you are right now."
 CANCELLED = "For your protection, this request was cancelled."
@@ -144,7 +145,7 @@ def shared_chromebook(client, app, monkeypatch):
     """Maria is signed in; Francisco's seat in the same class is waiting to be claimed."""
     classroom = initialize_as_teacher('chemistry_p1', client, app)
     maria, francisco_seat = classroom.students[0], classroom.students[1].seat
-    unclaimed = client.post('/admin/student/unclaim', json=dict(
+    unclaimed = class_request(client, classroom.class_id).post('/admin/student/unclaim', json=dict(
         seat_id=francisco_seat.id, claim_generation=francisco_seat.claim_generation,
         first_name='Francisco', last_name='Reyes', confirmation='UNCLAIM'))
     assert unclaimed.status_code == 200
@@ -311,7 +312,7 @@ def test_OPS_DB_001__signed_in_recovery_does_not_consume_the_code(client, shared
     mia = classroom.students[2]
     _sign_out_browser(client)
     login_teacher(client, classroom)
-    admin_generate_recovery_code(client, mia.seat.id)
+    admin_generate_recovery_code(class_request(client, classroom.class_id), mia.seat.id)
     db.session.expire_all()
     code = db.session.get(User, mia.user.id).reset_code
     assert code
@@ -435,7 +436,7 @@ def test_OPS_DB_001__signed_out_recovery_still_works(client, shared_chromebook):
     mia = classroom.students[2]
     _sign_out_browser(client)
     login_teacher(client, classroom)
-    admin_generate_recovery_code(client, mia.seat.id)
+    admin_generate_recovery_code(class_request(client, classroom.class_id), mia.seat.id)
     db.session.expire_all()
     code = db.session.get(User, mia.user.id).reset_code
     _sign_out_browser(client)

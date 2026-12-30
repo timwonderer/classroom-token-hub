@@ -27,6 +27,7 @@ from app.services.payroll.settings import class_has_payroll_settings, current_pa
 from tests.helpers.canonical_classroom import login_teacher, provision_classroom
 from tests.helpers.class_domain import manual_payroll
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _ctx(classroom):
@@ -40,7 +41,7 @@ def test_manual_payment_works_in_a_class_without_payroll_setup(client, app):
     assert not class_has_payroll_settings(classroom.class_id)
     seat = classroom.students[0].seat
 
-    response = manual_payroll(client, student_ids=[seat.public_id], description="Helped clean up", amount="12.50")
+    response = manual_payroll(class_request(client, seat.class_id), student_ids=[seat.public_id], description="Helped clean up", amount="12.50")
 
     assert response.status_code == 302
     event = PayrollEvent.query.filter_by(class_id=classroom.class_id, target_seat_id=seat.id,
