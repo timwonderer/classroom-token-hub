@@ -6,7 +6,6 @@ request's first context resolution.
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import re
 import threading
@@ -290,13 +289,12 @@ def test_DOM_IDEN_006__each_request_resolves_exactly_once(client, app, monkeypat
     assert resolutions(lambda: student_client.get("/student/dashboard")) == 1
 
 
-def test_INV_ARC_004__current_seat_is_read_inside_the_context_class(client, app):
+def test_DOM_IDEN_006__current_seat_is_the_seat_the_context_names(client, app):
     from app.auth import get_current_seat
     from app.services.context_resolver import CanonicalContext
 
     from flask import session
 
-    b = provision_classroom("ap_csp_p3")
     a = initialize_as_teacher("chemistry_p1", client, app)
     with client.session_transaction() as sess:
         snapshot = dict(sess)
@@ -305,14 +303,20 @@ def test_INV_ARC_004__current_seat_is_read_inside_the_context_class(client, app)
         context_resolver.establish_request_context()
         own = context_resolver.resolve_canonical_context()
     assert isinstance(own, CanonicalContext)
-    # No request can produce this one: the active class with another class's seat.
-    crossed = dataclasses.replace(own, seat_id=b.teacher_seat.id)
 
     assert get_current_seat(own).id == a.teacher_seat.id
-    assert get_current_seat(crossed) is None
 
 
 def test_DOM_IDEN_006__seat_pointer_into_another_class_is_refused(client, app):
+    """Deliberately invalid input (SPEC-TEST-001 §XI.C), owner-authorized 2026-12-30.
+
+    Obligation: DOM-IDEN-006 §VIII step 12, "If the referenced seat is outside the
+    candidate `class_id`, fail closed."
+    Why no workflow gives the evidence: the application always sets or clears
+    `last_active_class_id` and `last_active_seat_id` together, so no page produces a
+    seat pointer outside the active class. The one pointer write below is the only
+    manufactured state.
+    """
     a = initialize_as_teacher("chemistry_p1", client, app)
     b = provision_classroom("ap_csp_p3")  # the same teacher's other class
     login_teacher(client, a)  # provisioning made the new class active; return to the first
