@@ -502,18 +502,17 @@ def create_app():
             g.canonical_context = None
             g.correlation_context = None
             return None
-        from app.services.context_resolver import resolve_canonical_context, ContextResolutionError
+        from app.services.context_resolver import establish_request_context
         from app.services.tlcp import resolve_actor_context
 
         from app.services.tlcp import observe_request
 
-        try:
-            g.canonical_context = resolve_canonical_context()
-        except ContextResolutionError:
-            g.canonical_context = None
+        # The one resolution: the auth decorators consume it, so authority checks,
+        # the handler and the request trace act on the same class.
+        establish_request_context()  # attaches g.canonical_context and g.principal_context
         # Both dimensions, once: the surface the URL asked for and the
         # principal the session authenticated (INV-ARC-019 §V, §XIII).
-        g.tlcp_observation = observe_request(g.canonical_context)
+        g.tlcp_observation = observe_request(g.canonical_context, g.principal_context)
         g.correlation_context = resolve_actor_context(
             g.canonical_context, observation=g.tlcp_observation,
         )
@@ -527,6 +526,7 @@ def create_app():
 
             record_surface_principal_mismatch(
                 getattr(g, "tlcp_observation", None), response.status_code,
+                principal_after=getattr(g, "session_established_as", None),
             )
         except Exception:
             app.logger.warning("Failed to record TLCP surface/principal observation", exc_info=True)
@@ -610,8 +610,8 @@ def create_app():
             from app.models import ClassEconomy
 
             # Canonical path for student-scoped requests: class_id -> owning user.
-            current_seat = get_current_seat()
-            current_class_id = get_current_class_id()
+            current_seat = get_current_seat(getattr(g, "canonical_context", None))
+            current_class_id = get_current_class_id(getattr(g, "canonical_context", None))
             if current_seat and current_class_id:
                 class_row = ClassEconomy.query.filter_by(class_id=current_class_id).first()
                 if class_row and class_row.teacher_user_id:
@@ -742,16 +742,12 @@ def create_app():
             # Imports are here to avoid circular dependencies
             from app.models import FeatureSettings
             from app.routes.student import get_feature_settings_for_student
-            from app.services.context_resolver import ContextResolutionError
-            try:
-                return {'feature_settings': get_feature_settings_for_student()}
-            except ContextResolutionError:
-                # No class context is the normal state of a signed-out page,
-                # a sysadmin page, or a teacher who has not picked a class;
-                # the defaults are the right answer there, not a fallback.
-                # The resolver logs the one anomalous cell itself.
-                from app.models import ClassFeature
-                return {'feature_settings': ClassFeature.defaults_dict()}
+            # No class context is the normal state of a signed-out page, a sysadmin
+            # page, or a teacher who has not picked a class: defaults, not a fallback.
+            from app.services.context_resolver import CanonicalContext
+            ctx = getattr(g, "canonical_context", None)
+            return {'feature_settings': get_feature_settings_for_student(
+                ctx if isinstance(ctx, CanonicalContext) else None)}
         except Exception as e:
             # This can happen during `flask db` commands before the table exists.
             # Fallback to defaults to avoid breaking CLI commands.
@@ -767,8 +763,8 @@ def create_app():
             from app.models import ClassFeature
             from app.routes.admin import get_admin_feature_settings_for_class_id
 
-            current_user = get_current_user()
-            current_class_id = get_current_class_id()
+            current_user = get_current_user(getattr(g, "principal_context", None))
+            current_class_id = get_current_class_id(getattr(g, "canonical_context", None))
             if not current_user or not current_class_id:
                 return {'admin_feature_settings': ClassFeature.defaults_dict()}
 
@@ -797,8 +793,8 @@ def create_app():
             from app.utils.display_metadata import get_or_resolve_display_metadata
 
 
-            current_seat_ctx = get_current_seat()
-            current_user = get_current_user()
+            current_seat_ctx = get_current_seat(getattr(g, "canonical_context", None))
+            current_user = get_current_user(getattr(g, "principal_context", None))
             if not current_seat_ctx or not current_user:
                 return {
                     'student_layout_view': build_student_layout_context_view(
@@ -879,7 +875,7 @@ def create_app():
             from app.utils.display_metadata import get_or_resolve_display_metadata
             from app.utils.display_name_session import get_admin_display_name_cache
 
-            current_user = get_current_user()
+            current_user = get_current_user(getattr(g, "principal_context", None))
             if not current_user or getattr(current_user.user_role, "value", current_user.user_role) != "teacher":
                 return {
                     'admin_layout_view': build_admin_layout_context_view(None, None),
@@ -962,7 +958,7 @@ def create_app():
             from app.auth import get_current_user
             from app.models import UserRole
 
-            user = get_current_user()
+            user = get_current_user(getattr(g, "principal_context", None))
             if user and getattr(user.user_role, "value", user.user_role) == UserRole.SYSADMIN.value:
                 return {'current_sysadmin_display_name': user.get_display_username()}
             return {'current_sysadmin_display_name': None}

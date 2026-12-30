@@ -24,7 +24,7 @@ in, and the sign-in returns them there. It reads no establishment state.
 """
 from __future__ import annotations
 
-from flask import jsonify, render_template, request, session, url_for
+from flask import g, jsonify, render_template, request, url_for
 
 IDENTITY_ESTABLISHMENT_ENDPOINTS = frozenset({
     'student.claim_account',
@@ -49,24 +49,20 @@ _SIGN_OUT_ENDPOINTS = {
 }
 
 
-def _signed_in_user():
-    """The principal this request's session names, as the boundary validated it.
+def _signed_in_user(principal):
+    """The User this request's principal context names, or None.
 
     ``validate_canonical_session_nonce`` runs earlier in the same request and
     clears any session whose user is gone or whose nonce was rotated, so a
     revoked session reaches here naming nobody. Principal existence is step 1
     of DOM-IDEN-006 §VIII (the authenticated ``user_id``), not a full class
     context: a sysadmin, a classless teacher, or a student still choosing a
-    class has no ``g.canonical_context`` yet is signed in all the same. No
-    resolver call is added; the User row is already in the session identity
-    map from the nonce check.
+    class has no canonical context yet is signed in all the same.
     """
     from app import db
     from app.models import User
-    from app.utils.user_ids import session_user_id
 
-    user_id = session_user_id(session)
-    return db.session.get(User, user_id) if user_id is not None else None
+    return db.session.get(User, principal.user_id) if principal is not None else None
 
 
 def refuse_authenticated_identity_establishment():
@@ -79,7 +75,7 @@ def refuse_authenticated_identity_establishment():
     """
     if request.endpoint not in IDENTITY_ESTABLISHMENT_ENDPOINTS:
         return None
-    user = _signed_in_user()
+    user = _signed_in_user(getattr(g, "principal_context", None))
     if user is None:
         return None
 

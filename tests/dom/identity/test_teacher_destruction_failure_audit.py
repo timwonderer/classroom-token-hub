@@ -9,6 +9,7 @@ from app.models import ClassEconomy, User
 from app.services.teacher_lifecycle import destroy_stale_teacher
 from app.utils.canonical_temporal_resolver import utc_now
 from tests.dom.identity.helpers import valid_destruction_gate
+from tests.helpers.destruction import account_gate_phrase
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.destruction import destruction_outcomes, manual_proof
 
@@ -27,7 +28,7 @@ def _fail_after_authorization(monkeypatch, error):
 
 
 def _delete_account(client, **overrides):
-    payload = dict(request_type="account", **valid_destruction_gate("DELETE MY ACCOUNT"),
+    payload = dict(request_type="account", **valid_destruction_gate(account_gate_phrase(client)),
                    **manual_proof(client))
     payload.update(overrides)
     return client.post("/admin/account-delete", data=payload, follow_redirects=True)

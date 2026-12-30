@@ -14,6 +14,7 @@ from tests.dom.identity.test_teacher_destruction_races import (
 )
 from tests.helpers.classroom_initializer import initialize
 from tests.test_configuration_portability import prepare, setup_transfer
+from tests.helpers.destruction import account_gate_phrase
 
 
 @both_orders
@@ -106,7 +107,7 @@ def test_csrf_denies_complete_manual_submission_without_token(app, client, monke
     proof = manual_proof(client)
     monkeypatch.setitem(app.config, "WTF_CSRF_ENABLED", True)
     result = client.post("/admin/account-delete", data={
-        "request_type": "account", **valid_destruction_gate("DELETE MY ACCOUNT"), **proof,
+        "request_type": "account", **valid_destruction_gate(account_gate_phrase(client)), **proof,
     })
     assert result.status_code == 400
     assert db.session.get(ClassEconomy, room.class_id)

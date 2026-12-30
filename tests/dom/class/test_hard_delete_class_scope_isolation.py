@@ -16,6 +16,7 @@ from app.models import ClassEconomy, Seat, StoreProduct
 from app.services.context_resolver import CanonicalContext
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.store_products import publish_store_product
+from tests.helpers.canonical_session import request_principal
 
 
 def _add_store_item(class_id: str, user_id: int, name: str) -> str:
@@ -68,7 +69,7 @@ def test_DOM_CLASS_001__hard_delete_class_scope_spares_sibling_class(client):
         class_id=class_a.class_id,
         canonical_context=ctx,
         correlation_id=generate_correlation_id(),
-        idempotency_key=f"class:destroy:{class_a.class_id}",
+        idempotency_key=f"class:destroy:{class_a.class_id}", principal=request_principal(),
     )
 
     db.session.expire_all()

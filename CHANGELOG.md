@@ -9,6 +9,17 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Added
+- <!-- notes: internal -->
+
+  **Tests provision classrooms through the real pages.** The canonical test initializer
+  signs the teacher up, creates the class, uploads the roster, claims each seat and signs
+  in by sending the requests a browser sends; it writes no identity or settings row itself.
+  The test harness keeps two database templates, each built once per run and copied for
+  every test: migrated only, and migrated with canonical classrooms whose features, rent
+  and hall pass settings a teacher has already saved. Tests that need those prerequisites
+  carry the `preset_classroom` marker. The canonical fixture PIN is now `2580`, since the
+  application refuses sequential PINs.
+
 - <!-- notes: new -->
 
   **Read and close support tickets.** Teachers and students can open their
@@ -18,6 +29,15 @@ and this project follows semantic versioning principles.
   need teacher attention in the selected class. Ticket links, labeled decision
   controls, and requester status text make the workflow available without
   relying on badge color.
+
+- <!-- notes: internal -->
+
+  **Request context is handed down, not looked up.** Context is resolved once at the
+  request boundary; route handlers and hooks read it and pass it to every helper,
+  service and command as an argument (`DOM-IDEN-006` §IX–§X). Helpers no longer read
+  the session or `g` for class, seat or user. A principal context carries the
+  signed-in user for requests without a class, and the request trace records only what
+  the boundary established. `tests/guards/context_acquisition.py` holds the rule.
 
 - <!-- notes: internal -->
 
@@ -70,9 +90,14 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
-  **Agent guidance no longer tells agents to run the full test suite before every commit.** It now
-  matches `INV-ARC-017` §V.4 and `SOP-TEST-001`: run the narrowest tests that prove the change.
-  Guidance only; no rule or test changes.
+  **The test initializer's specification describes the initializer that exists** (SPEC-TEST-001 1.3). It now states
+  that a classroom is provisioned through the application's real pages, that every test signs in afresh, how the
+  migrated and preset template databases work, and that custom scenarios go through helpers and never add rows
+  by hand. New §XI says what a test may put around the application: it may control conditions (time,
+  synchronization and pauses, compliant snapshots, observation) but must not substitute its own implementation of
+  application behavior. Deliberately invalid input needs owner authorization. SPEC-TEST-002 2.3 is brought into line: a test no longer
+  adds seat rows by hand, and its list of superseded helpers names the one that still exists. Registered in
+  SOP-DOC-001 3.98.
 
 - <!-- notes: internal -->
 
@@ -107,7 +132,53 @@ and this project follows semantic versioning principles.
   debits, and the class weekly income can be read as of any instant. Existing debits,
   retries and stored fingerprints are unchanged, and nothing uses the new paths yet.
 
+- <!-- notes: internal -->
+
+  **Agent guidance no longer tells agents to run the full test suite before every commit.** It now
+  matches `INV-ARC-017` §V.4 and `SOP-TEST-001`: run the narrowest tests that prove the change.
+  Guidance only; no rule or test changes.
+
 ### Fixed
+- <!-- notes: internal -->
+
+  **Teacher sign-in and signup check authenticator codes on one clock.** The sign-in
+  page judged a code twice, once against the server's wall clock and once against the
+  application's time authority, and signup judged its code against the wall clock.
+  All of these checks now use the time authority (`SPEC-TIME-001`). Nothing changes
+  for teachers; tests that set the clock can now sign a teacher up and in through the
+  real pages.
+
+- <!-- notes: fixed -->
+
+  **One class per request.** Each request now checks, acts and records
+  against a single selected class, even if the class is changed in another tab
+  while it runs. Run Payroll and manual payments name the class shown on the page,
+  and are refused if the selected class has since changed.
+
+- <!-- notes: fixed -->
+
+  **Insurance claims stay within the coverage limit.** Approving two claims at the same
+  moment can no longer pay more than the coverage limit, and a claim is decided only once.
+
+- <!-- notes: fixed -->
+
+  **Decided insurance claims show the amount that was paid.** When you open an approved
+  claim, the page shows the recorded payout. It stays the same after later claims or a
+  pay rate change. Rejected claims show no payout. Claims awaiting your decision still
+  show an estimate. Benefits remaining are shown only while a claim awaits your decision.
+
+- <!-- notes: fixed -->
+
+  **Office hall pass verification shows the latest pass.** When a student has had more than
+  one pass today, the page now shows the most recent one. If it cannot find a result for a
+  name, it says no record was found and asks staff to contact the teacher.
+
+- <!-- notes: internal -->
+
+  **INV-ARC-019 v1.11 §X.** Several student profiles matching a hall pass verification name
+  never select a student, and the response is the same as not found. The clause previously
+  called this case ambiguous.
+
 - <!-- notes: fixed -->
 
   **"Bypass CWI Warnings" now works everywhere it applies.** The live warning on the rent
@@ -122,6 +193,13 @@ and this project follows semantic versioning principles.
 
   Enforce the Store-only reversal rule at the Ledger boundary for Support
   tickets and remove the obsolete student bug-reward promise.
+
+### Security
+- <!-- notes: security-reliability -->
+
+  **The economy checker answers only for the active class.** The validation endpoint (`/admin/api/economy/validate/<feature>`) now refuses any
+  `class_id` other than the teacher's active class (`INV-ARC-004` §V.1), with the same response
+  `/admin/api/economy/analyze` gives.
 
 ## [2.9.1] - 2026-12-26 — Reversal rules and class goals
 

@@ -24,7 +24,7 @@ from tests.dom.identity.helpers import prepared_credential_attempt
 from tests.dom.jobs.conftest import OPENED
 from tests.helpers import temporal
 from tests.helpers.canonical_classroom import login_teacher
-from tests.helpers.canonical_session import set_canonical_context
+from tests.helpers.canonical_session import set_canonical_context, request_principal
 
 
 def _unclaim(client, room, seat_id):
@@ -52,7 +52,7 @@ def _claim_as_the_same_person(room, user_id):
         session, user_id=user_id, class_id=other_seat.class_id, seat_id=other_seat.id, role="student")
     return bind_authenticated_student_to_class(
         user_id=user_id, join_code=room.room.join_code, first_name="Fresh", last_name="Claim",
-        correlation_id="corr_jobs_bind", idempotency_key="jobs:bind")
+        correlation_id="corr_jobs_bind", idempotency_key="jobs:bind", principal=request_principal())
 
 
 @pytest.mark.parametrize("claim", [_claim_as_someone_new, _claim_as_the_same_person])

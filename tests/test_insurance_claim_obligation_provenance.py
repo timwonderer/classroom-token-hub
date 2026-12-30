@@ -29,6 +29,10 @@ from tests.helpers.class_domain import customize_rent_settings, enable_class_fea
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 from tests.test_insurance_claim_feat import _add_granted_event
+import pytest
+
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3")
 
 _FIRST_DUE = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
 _T_INITIAL = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)

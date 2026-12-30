@@ -76,17 +76,6 @@ def render_template_with_fallback(template_name, **context):
     return render_template(template_name, **context)
 
 
-def has_internal_docs_session():
-    """Return True when docs should stay inside the Flask app shell."""
-    from app.auth import get_current_seat, get_current_user
-
-    return bool(
-        get_current_seat() is not None
-        or get_current_user() is not None
-        or getattr(getattr(g, 'canonical_context', None), 'actor_role', None) == 'sysadmin'
-    )
-
-
 def get_external_docs_base_url():
     """Return a normalized external docs origin/path or None if unset/invalid."""
     base_url = (current_app.config.get("EXTERNAL_DOCS_BASE_URL") or "").strip()

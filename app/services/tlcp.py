@@ -265,70 +265,42 @@ def classify_outcome(
     return OUTCOME_SUCCESS
 
 
-def _principal_user(context):
-    """The ``User`` the request authenticated as, or None.
-
-    A ``CanonicalContext`` carries the authenticated ``users.id`` (DOM-IDEN-006
-    §VII). Without one -- signed out, a sysadmin (who is refused class context),
-    or a context that failed to resolve -- the principal is the one the session
-    names, as ``resolve_canonical_context`` reads it.
-    """
-    from flask import session
-
-    from app.models import User
-    from app.utils.user_ids import parse_user_id, session_user_id
-
-    if isinstance(context, CanonicalContext):
-        user_id = parse_user_id(context.user_id)
-    else:
-        user_id = session_user_id(session)
-    if user_id is None:
-        return None
-    return db.session.get(User, user_id)
-
-
-def _principal_role(user) -> str:
-    if user is None:
-        return PRINCIPAL_ANONYMOUS
-    role = getattr(user.user_role, "value", user.user_role)
+def _principal_role(principal) -> str:
+    role = getattr(principal, "actor_role", None)
     if role in (PRINCIPAL_STUDENT, PRINCIPAL_TEACHER, PRINCIPAL_SYSADMIN):
         return role
     return PRINCIPAL_ANONYMOUS
 
 
-def _carried_class_context(context, user) -> tuple[bool, str | None]:
-    """Whether this request carries class context, and the class id if known.
+def _carried_class_context(context, principal) -> tuple[bool, str | None]:
+    """Whether this request executes with class context, and under which class.
 
-    Any carrier counts: a resolved ``CanonicalContext``; the ``class_id`` the
-    session holds; or the principal's persisted ``last_active_class_id`` /
-    ``last_active_seat_id``, from which canonical context is resolved
-    (DOM-IDEN-006 §VIII). For a sysadmin the resolver refuses class context
-    outright, so only the raw carriers can show that one is attached.
+    Only what the request boundary established counts (DOM-IDEN-006 §VII): the
+    ``CanonicalContext`` the request runs under. A request whose context did not
+    resolve ran under no class, whatever the session or the principal's row holds.
+    The one exception is diagnostic: a system administrator is refused class context
+    outright, so a class or seat pointer on that principal -- which the boundary
+    records on the principal context -- is the only evidence one is attached.
     """
-    from flask import session
-
     if isinstance(context, CanonicalContext):
         return True, context.class_id
-    session_class_id = session.get("class_id")
-    if session_class_id:
-        return True, str(session_class_id)
-    if user is not None:
-        if getattr(user, "last_active_class_id", None):
-            return True, str(user.last_active_class_id)
-        if getattr(user, "last_active_seat_id", None):
-            return True, None
+    if getattr(principal, "actor_role", None) == PRINCIPAL_SYSADMIN and principal.class_pointer_present:
+        return True, principal.class_pointer
     return False, None
 
 
-def observe_request(context) -> dict | None:
-    """Record both dimensions of the current request, once, at the boundary."""
+def observe_request(context, principal) -> dict | None:
+    """Record both dimensions of the current request, once, at the boundary.
+
+    ``context`` and ``principal`` are what the boundary established; nothing here
+    reads the session or resolves for itself.
+    """
     if not has_request_context():
         return None
     view_function = current_app.view_functions.get(request.endpoint) if request.endpoint else None
     surface = classify_surface(request.blueprint, view_function)
-    user = _principal_user(context)
-    principal = _principal_role(user)
-    class_context_present, class_id = _carried_class_context(context, user)
+    class_context_present, class_id = _carried_class_context(context, principal)
+    principal = _principal_role(principal)
     return {
         "surface": surface,
         "principal": principal,
@@ -344,7 +316,9 @@ def observe_request(context) -> dict | None:
     }
 
 
-def record_surface_principal_mismatch(observation: dict | None, status_code: int | None = None) -> None:
+def record_surface_principal_mismatch(
+    observation: dict | None, status_code: int | None = None, *, principal_after: str | None = None,
+) -> None:
     """Log a non-sysadmin principal's request to a sysadmin surface, at INFO.
 
     Called after the response, so the outcome is read rather than guessed. It
@@ -352,13 +326,14 @@ def record_surface_principal_mismatch(observation: dict | None, status_code: int
     admission there keys off the principal (``system_admin_required``). A
     refused sign-in is an ``EXPECTED_DENIAL``, which is evidence that the rule
     was enforced (SPEC-OPS-003 §VI), so it is recorded at INFO, not WARNING or
-    ERROR. ``principal_after`` shows a sign-in that changed who the session
-    names. No username or name is recorded; the actor fields carry the seat's
+    ERROR. ``principal_after`` is the principal a sign-in or sign-out in this
+    request established, as the caller observed it; absent one, the principal
+    the request arrived with. No username or name is recorded; the actor fields carry the seat's
     ``public_id`` and ``class_id`` as every TLCP line does.
     """
     if not observation or observation.get("verdict") != VERDICT_SURFACE_PRINCIPAL_MISMATCH:
         return
-    principal_after = _principal_role(_principal_user(None))
+    principal_after = principal_after or observation["principal"]
     outcome = classify_outcome(
         surface=observation["surface"],
         endpoint=observation.get("endpoint"),
@@ -422,9 +397,6 @@ def resolve_actor_context(context: CanonicalContext | None, *, observation: dict
     """
     if not has_request_context():
         return None
-
-    if observation is None:
-        observation = observe_request(context)
 
     if observation and observation["verdict"] == VERDICT_INVARIANT_VIOLATION:
         _log_invariant_violation(
