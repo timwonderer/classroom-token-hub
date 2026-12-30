@@ -103,6 +103,25 @@ HELD_SEED = "KRSXG5CTMVRXEZLUKN2XAZLSMRSXGZLT"
 _AUTHENTICATOR = {"seed": HELD_SEED}
 
 
+#: user id -> the key in that principal's authenticator, for the life of the pytest process.
+_ENROLLED: dict = {}
+
+
+def remember_seed(user_id, seed):
+    """Record the key in ``user_id``'s authenticator. One per principal.
+
+    Canonical teachers' keys are read from the enrollment page and carried in the preset record,
+    never read back from the database. A test that changes a teacher's key by any other means than
+    give_totp_seed() must call this before the teacher signs in again.
+    """
+    _ENROLLED[user_id] = seed
+
+
+def enrolled_seed(user_id):
+    """The key in ``user_id``'s authenticator; KeyError if none was ever enrolled."""
+    return _ENROLLED[user_id]
+
+
 def hold_seed(seed):
     """Put ``seed`` in the test's authenticator app, so ``totp_code()`` reads from it."""
     _AUTHENTICATOR["seed"] = seed
@@ -127,6 +146,7 @@ def give_totp_seed(user_id, seed=HELD_SEED):
     from app.utils.encryption import encrypt_totp
     with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"test:seed:{uuid.uuid4().hex}"):
         db.session.get(User, user_id).totp_secret_encrypted = encrypt_totp(seed)
+    remember_seed(user_id, seed)
     hold_seed(seed)
 
 
@@ -151,7 +171,9 @@ def ensure_credential_compliance(user_id):
     user = db.session.get(User, user_id)
     if user.totp_secret_encrypted is None:
         give_totp_seed(user_id)
-    else:
+    elif user_id in _ENROLLED:
+        hold_seed(_ENROLLED[user_id])
+    else:  # a principal the test built some other way: only the database has its key
         from app.utils.encryption import decrypt_totp
         hold_seed(decrypt_totp(user.totp_secret_encrypted))
     if not has_activated_passkey(user):
