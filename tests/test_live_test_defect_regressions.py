@@ -277,6 +277,7 @@ class TestHallPassRequestRequiresThePin:
         started = client.post("/api/tap", json={"action": "start_work", "pin": pin})
         assert started.status_code == 200, started.data
 
+    @pytest.mark.preset_classroom
     def test_a_correct_pin_is_accepted(self, app, client, buyer):
         """The positive case, which is what makes the refusals meaningful."""
         self._ready_to_leave(app, client, buyer)

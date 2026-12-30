@@ -321,10 +321,11 @@ def test_OPS_DB_001__signed_in_recovery_does_not_consume_the_code(client, shared
     db.session.commit()
     records_before = _setup_records()
 
+    checks_before = calls["turnstile"]  # the sign-ins above each passed the bot check
     response = client.post('/recovery/lookup', data={'reset_code': code})
     db.session.rollback()
 
-    assert calls["turnstile"] == 0
+    assert calls["turnstile"] == checks_before
     db.session.expire_all()
     mia_user = db.session.get(User, mia.user.id)
     assert mia_user.reset_code == code, "the code was consumed"

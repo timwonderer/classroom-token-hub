@@ -7,6 +7,13 @@ from app.utils.encryption import decrypt_totp
 from tests.helpers.passkey import totp_code
 
 
+def account_gate_phrase(client):
+    """The confirmation phrase the account deletion page asks the signed-in teacher to type."""
+    import html
+    page = client.get('/admin/account-delete').get_data(as_text=True)
+    return html.unescape(re.search(r'data-confirmation-phrase="([^"]*)"', page)[1])
+
+
 def manual_proof(client, entry='account', seat_ids=()):
     if entry == 'roster':
         preview = client.post('/admin/students/deletion-preview', json={'student_ids': list(seat_ids)})

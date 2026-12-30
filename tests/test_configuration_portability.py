@@ -16,6 +16,9 @@ from tests.helpers.classroom_initializer import initialize
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.class_request import class_request
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3")
+
 
 def setup_transfer(app):
     classroom = initialize("chemistry_p1", app)
@@ -234,9 +237,9 @@ def test_waiting_retry_revalidates_after_reference_lock(app, monkeypatch, change
 
 
 def test_class_file_has_no_source_identity_and_imports_into_owned_class(app):
+    other = initialize("ap_csp_p3", app)  # before setup_transfer replaces the teacher's session
     context, nonce = setup_transfer(app)
     raw, _ = prepare(context, nonce)
-    other = initialize("ap_csp_p3", app)
     enable_class_feature(class_id=other.class_id, feature="store")
     destination = CanonicalContext(user_id=other.teacher_user.id, class_id=other.class_id,
         seat_id=other.teacher_seat.id, actor_role="teacher")

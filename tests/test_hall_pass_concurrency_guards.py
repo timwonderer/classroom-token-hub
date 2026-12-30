@@ -70,6 +70,9 @@ from app.services.context_resolver import CanonicalContext
 from app.services.entitlement_service import grant_hall_passes
 from tests.helpers.canonical_classroom import provision_classroom
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
+
 
 @pytest.fixture
 def seat(app):

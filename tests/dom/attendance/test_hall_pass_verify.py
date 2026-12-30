@@ -17,6 +17,9 @@ from app.services.context_resolver import CanonicalContext
 from tests.helpers import temporal
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3", "biology_block_a", "duplicate_names")
+
 
 @pytest.fixture(autouse=True)
 def _class_midday():

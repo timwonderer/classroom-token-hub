@@ -22,6 +22,9 @@ from app.services.entitlement_service import (
 from app.utils.canonical_temporal_resolver import utc_now
 from tests.helpers.canonical_classroom import provision_classroom
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
+
 
 @pytest.fixture
 def seat(app):

@@ -7,7 +7,7 @@ URL = "postgresql://postgres:pw@localhost:5432/classroom_economy_v2_test"
 PID = 4242
 
 
-@pytest.mark.parametrize("name", ["classroom_economy_v2_test", "classroom_economy_v2_test_tmpl_4242"])
+@pytest.mark.parametrize("name", ["classroom_economy_v2_test", "classroom_economy_v2_test_tmpl_4242", "classroom_economy_v2_test_tmpl_4242_preset0"])
 def test_drop_guard_allows_the_configured_test_database_and_this_process_template(name):
     assert droppable_test_database_refusal(URL, name, PID) is None
 
@@ -30,6 +30,8 @@ def test_drop_guard_allows_the_configured_test_database_and_this_process_templat
         (URL, "other_suite_test", "neither the configured test database"),
         # Another process's template.
         (URL, "classroom_economy_v2_test_tmpl_9999", "neither the configured test database"),
+        (URL, "classroom_economy_v2_test_tmpl_9999_preset0", "neither the configured test database"),
+        (URL, "classroom_economy_v2_test_tmpl_4242_preset", "neither the configured test database"),
         ("not a url", "x_test", "does not parse"),
     ],
 )

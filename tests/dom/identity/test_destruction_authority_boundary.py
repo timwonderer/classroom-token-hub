@@ -64,18 +64,10 @@ def _account_form(phrase: str) -> dict:
     }
 
 
-def _give_teacher_profile(classroom, first_name="Dana", last_name="Okonkwo"):
-    seat = _teacher_seat(classroom)
-    with FEATContext("FEAT-IDEN-001", idempotency_key=f"destruction-boundary:profile:{seat.id}"):
-        db.session.add(IdentityProfile(
-            seat_id=seat.id,
-            class_id=classroom.class_id,
-            profile_type="teacher",
-            first_name=first_name,
-            last_name=last_name,
-        ))
-        db.session.flush()
-    return f"DELETE {first_name} {last_name}'S ACCOUNT".upper()
+def _give_teacher_profile(classroom):
+    """The deletion phrase for the display name the teacher gave at signup."""
+    profile = IdentityProfile.query.filter_by(seat_id=_teacher_seat(classroom).id).one()
+    return f"DELETE {profile.first_name} {profile.last_name}'S ACCOUNT".upper()
 
 
 # ---------------------------------------------------------------------------
@@ -141,12 +133,12 @@ def test_account_delete_display_name_is_not_an_authority_key(client, app):
     """Submitting someone else's display name deletes nothing."""
     victim = initialize("chemistry_p1", client.application)
     attacker = initialize("biology_block_a", client.application)
-    _give_teacher_profile(victim, "Victim", "Teacher")
+    victim_phrase = _give_teacher_profile(victim)
     _login(client, attacker)
 
     response = client.post(
         "/admin/account-delete",
-        data=_account_form("DELETE VICTIM TEACHER'S ACCOUNT"),
+        data=_account_form(victim_phrase),
         follow_redirects=True,
     )
 

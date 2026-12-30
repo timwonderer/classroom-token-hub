@@ -16,6 +16,9 @@ from decimal import Decimal
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.class_domain import customize_rent_settings
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
+
 
 @pytest.fixture
 def obligations_test_context(app, client):

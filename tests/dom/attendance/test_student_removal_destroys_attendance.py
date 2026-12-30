@@ -36,6 +36,9 @@ from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.class_request import class_request
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3")
+
 
 def _teacher_ctx(classroom) -> CanonicalContext:
     return CanonicalContext(

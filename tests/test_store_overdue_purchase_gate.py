@@ -26,7 +26,7 @@ from tests.helpers.class_domain import customize_rent_settings, enable_class_fea
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 from tests.helpers.store_products import publish_store_product
 
-pytestmark = [pytest.mark.regression]
+pytestmark = [pytest.mark.regression, pytest.mark.preset_classroom]
 
 _FIRST_DUE = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
 

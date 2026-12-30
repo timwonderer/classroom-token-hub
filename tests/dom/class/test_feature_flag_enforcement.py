@@ -21,9 +21,6 @@ from decimal import Decimal
 
 from app.services.ledger_balance_query_service import get_available_balances
 
-# tests/helpers/canonical_identities.py provisions every student with this PIN.
-CANONICAL_STUDENT_PIN = "1234"
-
 pytestmark = [pytest.mark.critical, pytest.mark.regression]
 
 
@@ -85,6 +82,7 @@ def setup_student_with_enabled_banking(client):
         'class_id': classroom.class_id,
         'seat_id': student_seat.id,
         'user_id': user.id,
+        'pin': student.pin,
         'period': 'Period1',
     }
 
@@ -113,7 +111,7 @@ def test_DOM_CLASS_001__transfer_allowed_when_banking_enabled(client, setup_stud
         'from_account': 'checking',
         'to_account': 'savings',
         'amount': '50.00',
-        'pin': CANONICAL_STUDENT_PIN,
+        'pin': data['pin'],
         'transfer_token': transfer_token,
     }, follow_redirects=True)
 

@@ -33,7 +33,7 @@ from tests.helpers.classroom_initializer import initialize, initialize_as_teache
 from tests.helpers.store_products import publish_store_product
 from tests.helpers.class_request import class_request
 
-pytestmark = [pytest.mark.regression]
+pytestmark = [pytest.mark.regression, pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3")]
 
 
 def _make_store_item(classroom, name="Homework Pass"):

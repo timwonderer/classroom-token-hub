@@ -41,6 +41,7 @@ from tests.helpers.passkey import (
     finish_sign_in, give_totp_seed, record_passkey, start_sign_in, totp_code,
 )
 from tests.helpers.class_request import class_request
+from tests.helpers.destruction import account_gate_phrase
 
 
 @pytest.fixture(autouse=True)
@@ -237,7 +238,7 @@ def _manual(client, room, entry, *, proof=None):
     ids = [student.seat_id for student in room.students]
     proof = proof or manual_proof(class_request(client, room.class_id), entry, ids)
     if entry == "account":
-        payload = dict(request_type="account", **valid_destruction_gate("DELETE MY ACCOUNT"), **proof)
+        payload = dict(request_type="account", **valid_destruction_gate(account_gate_phrase(client)), **proof)
 
         def execute():
             response = client.post("/admin/account-delete", data=payload)

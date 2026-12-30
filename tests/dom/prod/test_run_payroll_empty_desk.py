@@ -28,7 +28,7 @@ from app.feats.base import FEATContext
 from app.feats.prod import record_attendance_session
 from app.models import AttendanceReasonCode, PayrollEvent, Seat
 from app.services.context_resolver import CanonicalContext
-from tests.helpers.canonical_classroom import _provision_roster_seat
+from tests.helpers.canonical_classroom import add_roster_seats
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.class_request import class_request
@@ -59,17 +59,9 @@ def _record_done_for_day_interval(ctx: CanonicalContext, *, start, end) -> None:
     )
 
 
-def _seed_empty_desk(class_id: str) -> Seat:
-    """Create one unclaimed roster seat (role='student', user_id IS NULL)."""
-    with FEATContext(
-        "FEAT-BYPASS-LEGACY",
-        correlation_id=f"test_empty_desk:{class_id}",
-    ):
-        seat = _provision_roster_seat(
-            class_id,
-            {"first_name": "Empty", "last_name": "Desk", "dedupe_code": None},
-        )
-    return seat
+def _seed_empty_desk(classroom) -> Seat:
+    """The teacher adds one roster row nobody claims (role='student', user_id IS NULL)."""
+    return add_roster_seats(classroom, [{"first_name": "Empty", "last_name": "Desk"}])[0]
 
 
 def test_DOM_PROD_003__run_payroll_pays_attended_seat_and_skips_empty_desk(client):
@@ -88,7 +80,7 @@ def test_DOM_PROD_003__run_payroll_pays_attended_seat_and_skips_empty_desk(clien
     )
 
     # The poison: an empty desk (unclaimed roster seat, user_id IS NULL).
-    empty_desk = _seed_empty_desk(classroom.class_id)
+    empty_desk = _seed_empty_desk(classroom)
     assert empty_desk.user_id is None
     assert empty_desk.role == "student"
 

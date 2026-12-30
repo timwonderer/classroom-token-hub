@@ -17,6 +17,10 @@ from app.services.class_configuration_query_service import get_rent_settings
 from tests.helpers.class_domain import update_expected_weekly_hours
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.class_request import class_request
+import pytest
+
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
 
 
 def _rebalance_page(client, app):

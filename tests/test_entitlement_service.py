@@ -23,6 +23,9 @@ from app.services.entitlement_service import (
 )
 from tests.helpers.canonical_classroom import provision_classroom
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
+
 
 @pytest.fixture
 def classroom(app):
