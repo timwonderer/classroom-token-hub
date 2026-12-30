@@ -127,6 +127,14 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
+  **User guides match v2.9.2.** The teacher guides now cover deleting a class and the
+  authenticator code it asks for, the refusal of a page left open after switching
+  class, the recorded payout on decided insurance claims, and hall pass verification
+  of shared names. Run Payroll no longer describes a confirmation step, and the
+  Student Issues help lists the three statuses students see.
+
+- <!-- notes: internal -->
+
   **The test initializer's specification describes the initializer that exists** (SPEC-TEST-001 1.3). It now states
   that a classroom is provisioned through the application's real pages, that every test signs in afresh, how the
   migrated and preset template databases work, and that custom scenarios go through helpers and never add rows
