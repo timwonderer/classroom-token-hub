@@ -32,3 +32,16 @@ def droppable_test_database_refusal(test_db_url, name, pid):
     if name != test_db and not re.fullmatch(re.escape(f"{test_db}_tmpl_{pid}") + r"(_preset\d+)?", name):
         return f"{name!r} is neither the configured test database nor one of this process's templates"
     return None
+
+
+def schema_reset_refusal(bound_url):
+    """Why the database the app is actually bound to must not have its schema dropped, or None.
+
+    conftest points DATABASE_URL at the test database, but an app imported before conftest
+    (a pytest -p plugin, say) is bound to whatever DATABASE_URL said then: the dev database.
+    """
+    try:
+        name = sa.engine.make_url(bound_url).database or ""
+    except Exception:
+        return "bound database URL does not parse"
+    return droppable_test_database_refusal(bound_url, name, 0)

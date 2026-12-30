@@ -1,7 +1,7 @@
 """The test harness may DROP only its own local test database or its own template (tests/conftest.py)."""
 import pytest
 
-from tests.helpers.db_drop_guard import droppable_test_database_refusal
+from tests.helpers.db_drop_guard import droppable_test_database_refusal, schema_reset_refusal
 
 URL = "postgresql://postgres:pw@localhost:5432/classroom_economy_v2_test"
 PID = 4242
@@ -38,3 +38,17 @@ def test_drop_guard_allows_the_configured_test_database_and_this_process_templat
 def test_drop_guard_refuses(url, name, reason):
     refusal = droppable_test_database_refusal(url, name, PID)
     assert refusal is not None and reason in refusal
+
+
+def test_schema_reset_allows_the_test_database():
+    assert schema_reset_refusal(URL) is None
+
+
+@pytest.mark.parametrize("bound, reason", [
+    # An app imported before conftest repointed DATABASE_URL is bound to the dev database.
+    ("postgresql://postgres:pw@localhost:5432/classroom_economy", "not named as a test"),
+    ("postgresql://postgres:pw@db.example.com:5432/classroom_economy_v2_test", "is not local"),
+    ("not a url", "does not parse"),
+])
+def test_schema_reset_refuses_a_database_that_is_not_the_local_test_database(bound, reason):
+    assert reason in schema_reset_refusal(bound)
