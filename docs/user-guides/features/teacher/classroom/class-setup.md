@@ -61,11 +61,11 @@ The choice sticks. It is saved to your account, not to the browser tab, so closi
 
 If the switch fails, a yellow warning appears directly beneath the dropdown reading *Unable to switch classes right now* or *Network error while switching classes*, and you stay where you are. Nothing is half-applied; try again.
 
-## The "Select Your Class" screen
+## The "Select a class to continue" screen
 
-Occasionally you sign in and get a page headed **Select Your Class** instead of your dashboard, explaining that your last active class could not be located.
+When you are signed in but no class is selected, for example right after you delete the class you were in, you get a page headed **Select a class to continue** instead of your dashboard.
 
-This is a fallback, not an error. Choose a class from the dropdown — each is listed as its name followed by its join code — and select **Continue to Dashboard**. Nothing in any class economy is affected. There is also a **Create another class** link if you landed here because you have no class yet.
+Choose a class from the dropdown — each is listed as its name followed by its join code — and select **Continue**. Nothing in any class economy is affected. The page also has **Create a new class** and **Log out**.
 
 ## Renaming a class
 

@@ -77,8 +77,10 @@ and this project follows semantic versioning principles.
   results. The time guard now reports a day count made by subtracting dates.
 
 ### Changed
-- **The class picker asks plainly.** It now says "Please select a class to continue." in place of a sentence about
-  having trouble locating the last active class, which was untrue after a teacher deleted a class.
+- **The class pickers are one plain card.** The teacher and student pages that ask which class to open now use
+  their sign-in page's layout: the wordmark, "Select a class to continue", the class list and **Continue**. The
+  teacher page also has **Create a new class**, and both have **Log out**. The text saying the last active class
+  could not be located is gone; for a teacher it was untrue after deleting a class.
 
 - <!-- notes: internal -->
 
