@@ -28,7 +28,14 @@ from app.services.insurance_coverage_service import (
     coverage_boundary,
     premium_lineage_ref,
 )
-from app.services.insurance_definition_service import get_insurance_definition
+from app.services.insurance_definition_service import (
+    get_insurance_definition,
+    list_insurance_definitions,
+)
+from app.extensions import db
+from app.models import EntitlementEvent
+from app.services.insurance_claim_service import list_claims_for_entitlement
+from tests.helpers.canonical_classroom import ProvisionedStudent, _expect, _land, _post
 from tests.helpers import temporal
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 
@@ -114,3 +121,44 @@ def provision_tier_group(class_id, key):
         if db.session.get(InsuranceTierGroup, (class_id, group_id)) is None:
             db.session.add(InsuranceTierGroup(class_id=class_id, group_id=group_id, name=key))
     return group_id
+
+
+def publish_policy(teacher_client, class_id: str, submission: dict) -> str:
+    """The teacher creates a policy on /admin/insurance/new. Returns its policy_uuid."""
+    before = {d.policy_uuid for d in list_insurance_definitions(class_id=class_id)}
+    response = _post(teacher_client, "/admin/insurance/new", data=submission)
+    db.session.expire_all()
+    created = [d.policy_uuid for d in list_insurance_definitions(class_id=class_id)
+               if d.policy_uuid not in before]
+    _expect(response.status_code == 302 and len(created) == 1, "insurance policy", response)
+    _land(teacher_client, response)
+    return created[0]
+
+
+def buy_policy(student_client, student: ProvisionedStudent, policy_uuid: str) -> str:
+    """The signed-in student buys the policy on the insurance page. Returns the entitlement_id."""
+    response = _post(student_client, f"/student/insurance/purchase/{policy_uuid}",
+                     data={"passphrase": student.passphrase})
+    db.session.expire_all()
+    grant = EntitlementEvent.query.filter_by(
+        class_id=student.seat.class_id, target_seat_id=student.seat_id,
+        entitlement_type="INSURANCE", event_type="GRANTED").one_or_none()
+    _expect(grant is not None, "insurance purchase", response)
+    _land(student_client, response)
+    return grant.entitlement_id
+
+
+def file_claim(student_client, class_id: str, policy_uuid: str, entitlement_id: str, data: dict) -> str:
+    """The signed-in student files a claim on the claim page. Returns the claim_id."""
+    def claim_ids():
+        return {c.claim_id for c in list_claims_for_entitlement(
+            class_id=class_id, entitlement_id=entitlement_id)}
+
+    before = claim_ids()
+    response = _post(student_client, f"/student/insurance/claim/{policy_uuid}", data=data)
+    db.session.expire_all()
+    created = claim_ids() - before
+    _expect(response.status_code == 302 and len(created) == 1, "claim filing", response)
+    _land(student_client, response)
+    [claim_id] = created
+    return claim_id

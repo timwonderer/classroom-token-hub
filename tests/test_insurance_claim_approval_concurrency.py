@@ -17,15 +17,16 @@ from sqlalchemy import text
 from app.extensions import db
 from app.feats import insurance_claim_feat as claims
 from app.feats.base import FEATContext
-from app.feats.class_configuration import configure_insurance_definition
-from app.feats.purchase_insurance_feat import execute_purchase_insurance
-from app.models import EntitlementEvent, Transaction
+from app.models import Transaction
 from app.services import insurance_claim_service
 from app.services.context_resolver import CanonicalContext
-from tests.helpers.class_domain import enable_class_feature
-from tests.helpers.canonical_classroom import login_teacher
+from tests.helpers.class_domain import manual_payroll
+from tests.helpers.canonical_classroom import login_student, login_teacher
 from tests.helpers.classroom_initializer import initialize
-from tests.helpers.ledger import create_ledger_idempotent_transaction
+from tests.helpers.insurance_domain import buy_policy, file_claim, publish_policy
+from tests.helpers.store_products import publish_and_buy
+
+pytestmark = pytest.mark.preset_classroom
 
 
 def _setup(app, filed):
@@ -37,39 +38,22 @@ def _setup(app, filed):
                                       seat_id=c.teacher_seat_id, actor_role="teacher")
     ids["student"] = CanonicalContext(user_id=s.user_id, class_id=c.class_id,
                                       seat_id=s.seat_id, actor_role="student")
-    enable_class_feature(class_id=c.class_id, feature="insurance")
-    policy_uuid = configure_insurance_definition(
-        class_id=c.class_id, canonical_context=ids["teacher"],
-        submission=dict(insurance_type="TRANSACTION", premium="10.00", charge_frequency="WEEKLY",
-                        bill_preview_days=3, nonpayment_mode="ACCUMULATE",
-                        reimbursement_percentage="80", payout_multiple="3",
-                        claims_per_week_equivalent="5", claim_window_days="7", title="Cover"),
-        correlation_id=f"corr_{uuid4().hex}", idempotency_key=f"cfg:{uuid4().hex}").policy_uuid
-    db.session.commit()
-    _post(ids, "500.00", "payroll")
-    execute_purchase_insurance(canonical_context=ids["student"], policy_uuid=policy_uuid,
-                               idempotency_key=f"ins:{uuid4().hex}")
-    db.session.commit()
-    ids["entitlement"] = EntitlementEvent.query.filter_by(
-        class_id=c.class_id, target_seat_id=s.seat_id,
-        entitlement_type="INSURANCE", event_type="GRANTED").one().entitlement_id
-    ids["losses"] = [_post(ids, "-25.00", "purchase") for _ in range(filed + 1)]
-    ids["claims"] = []
-    for txn in ids["losses"][:filed]:
-        result = _submit(ids, txn)
-        assert result.success, (result.error_code, result.error_message)
-        ids["claims"].append(result.claim_id)
-        db.session.commit()
+    teacher, student = app.test_client(), app.test_client()
+    login_teacher(teacher, c)
+    policy_uuid = publish_policy(teacher, c.class_id, dict(
+        insurance_type="TRANSACTION", premium="10.00", charge_frequency="WEEKLY",
+        bill_preview_days=3, nonpayment_mode="ACCUMULATE",
+        reimbursement_percentage="80", payout_multiple="3",
+        claims_per_week_equivalent="5", claim_window_days="7", title="Cover"))
+    assert manual_payroll(teacher, student_ids=[s.seat.public_id], description="test funding",
+                          amount="500.00").status_code == 302
+    login_student(student, s)
+    ids["entitlement"] = buy_policy(student, s, policy_uuid)
+    ids["losses"] = [publish_and_buy(teacher, student, s, name=f"Lost item {n}", price="25.00").transaction_id
+                     for n in range(filed + 1)]
+    ids["claims"] = [file_claim(student, c.class_id, policy_uuid, ids["entitlement"], {"transaction_id": txn})
+                     for txn in ids["losses"][:filed]]
     return ids
-
-
-def _post(ids, amount, type_):
-    with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"seed:{uuid4().hex}"):
-        txn, _ = create_ledger_idempotent_transaction(
-            idempotency_key=f"seed:{uuid4().hex}", seat_id=ids["seat"], class_id=ids["class_id"],
-            amount=Decimal(amount), account_type="checking", type=type_, description="test seed")
-    db.session.commit()
-    return txn.id
 
 
 def _submit(ids, txn_id):
