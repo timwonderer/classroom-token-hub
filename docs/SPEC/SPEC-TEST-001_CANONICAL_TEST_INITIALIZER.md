@@ -63,7 +63,7 @@ A pytest process builds each template once and gives every test its own clone.
 | Migrated | The schema, from the real migration chain. No classroom | By default |
 | Preset | The migrated schema, plus the named canonical classrooms provisioned through the real pages, with payroll, banking, insurance, rent, hall pass and store switched on and rent and hall pass settings saved by the teacher on their pages | When marked `@pytest.mark.preset_classroom(*keys)` (default `chemistry_p1`) |
 
-A classroom provisioned without the marker is as a teacher has just created it: no optional feature is on and no rent or hall pass settings exist. A test that needs those marks itself `preset_classroom`; the initializer then returns the classroom the test's database already holds instead of provisioning another, and runs the same self-tests on it. A preset classroom always has payroll settings, so `with_payroll_settings=False` is refused in a marked test.
+A classroom provisioned without the marker is as a teacher has just created it: no optional feature is on and no rent or hall pass settings exist. A test that needs those marks itself `preset_classroom` and names every classroom key that needs them; a marker with no key presets `chemistry_p1` only. For a named key the initializer returns the classroom the test's database already holds instead of provisioning another, and runs the same self-tests on it. A key the marker does not name is provisioned as newly created, beside the preset ones. A preset classroom always has payroll settings, so `with_payroll_settings=False` is refused for a named key.
 
 A test that needs a feature on, or its settings saved, uses the preset or has the teacher do it on the feature's page. It does not insert the feature or settings row.
 
@@ -250,7 +250,7 @@ A test that needs more than one canonical scenario provides starts from the init
 
 | Need | Use (`tests/helpers/canonical_classroom.py` unless noted) |
 | --- | --- |
-| A second canonical classroom in the same test | `provision_classroom(key)` after `initialize(...)` |
+| A second canonical classroom in the same test | A second `initialize(key, app)` |
 | A student enrolled in a second class | `join_another_class(student, classroom)`: the teacher adds them to the roster, the student adds the class |
 | More roster rows after provisioning | `add_roster_seats(classroom, rows)`: the teacher uploads them; the seats are unclaimed |
 | A student claiming one of those seats | `claim_roster_seat(join_code, seat_id, row)`: claim, then username, PIN and passphrase, page by page |
@@ -258,11 +258,11 @@ A test that needs more than one canonical scenario provides starts from the init
 
 ```python
 from tests.helpers.classroom_initializer import initialize
-from tests.helpers.canonical_classroom import join_another_class, login_student, provision_classroom
+from tests.helpers.canonical_classroom import join_another_class, login_student
 
 def test_student_in_two_classes(client, app):
     classroom_a = initialize("chemistry_p1", app)        # DB self-test runs
-    classroom_b = provision_classroom("biology_block_a") # second scenario
+    classroom_b = initialize("biology_block_a", app)     # second scenario, same self-test
 
     student = classroom_a.students[0]
     join_another_class(student, classroom_b)             # roster row, then the student adds the class

@@ -124,8 +124,8 @@ def provision_classroom(classroom_key: str, *, with_payroll_settings: bool = Tru
     (see provision_preset_classrooms); in such a test this returns the classroom the
     test's database already holds instead of provisioning another.
 
-    Flushes but does NOT commit. Callers own the transaction boundary
-    (the pytest conftest session-scoped transaction rollback handles cleanup).
+    Provisioning goes through the real pages, so it is committed; a rollback does not undo
+    it. Each test starts from its own database (tests/conftest.py).
 
     Does not touch the Flask session. Call login_teacher() or login_student()
     to establish request context.
@@ -521,7 +521,8 @@ def _provision_teacher_and_class(classroom_def: dict, teacher_def: dict):
         for _ in range(2):  # a code that expires as it is typed is refused; the person types the next one
             response = _post(client, "/admin/signup", data={
                 "username": username, "totp_code": totp_code(secret), "tos_agreed": "true"})
-            if not response.headers.get("Location", "").endswith("/admin/signup"):
+            # A refused code re-renders the authenticator step (200); only a redirect onward is success.
+            if response.status_code == 302 and not response.headers.get("Location", "").endswith("/admin/signup"):
                 break
         _expect(response.status_code == 302, "signup completion", response)
         db.session.expire_all()
