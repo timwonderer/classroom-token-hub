@@ -34,6 +34,7 @@ import html
 import re
 import secrets
 
+from app.auth import INTENDED_CLASS_HEADER
 from app.extensions import db
 from app.hash_utils import hash_username_lookup
 from app.models import (
@@ -347,9 +348,21 @@ def _profile_in(class_id: str, seat_id: int) -> IdentityProfile:
     return IdentityProfile.query.filter_by(seat_id=seat_id, class_id=class_id).one()
 
 
+# Teacher requests a page sends without a class: sign-in and signup, class creation and
+# class selection (DOM-IDEN-006 §X.A).
+_CLASSLESS_POSTS = ("/admin/login", "/admin/signup", "/admin/create-class", "/admin/current-class")
+
+
 def _post(client, url, *, data=None, json=None, headers=None):
-    """POST as a browser does: when CSRF protection is on, send the token the page carries."""
+    """POST as a browser does: send the class and, when protection is on, the CSRF token a page carries."""
     headers = dict(headers or {})
+    if url.startswith(("/admin", "/api")) and url not in _CLASSLESS_POSTS:
+        # The class the teacher's page was rendered for, read from that page. A page with no
+        # class states none, and the server refuses the request.
+        rendered = re.search(r'name="rendered-class-id" content="([^"]+)"',
+                             _get(client, "/admin/feature-settings").get_data(as_text=True))
+        if rendered:
+            headers[INTENDED_CLASS_HEADER] = rendered.group(1)
     if current_app.config.get("WTF_CSRF_ENABLED", True):
         admin = url.startswith(("/admin", "/api"))
         found = None
