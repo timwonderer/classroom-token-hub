@@ -66,3 +66,18 @@ def test_admin_dashboard_never_carries_the_teacher_name_in_the_cookie(app, clien
     with client.session_transaction() as sess:
         assert ADMIN_DISPLAY_NAME_KEY not in sess
         assert ADMIN_DISPLAY_NAME_ID_KEY not in sess
+
+
+def test_INV_ARC_018__dashboard_scrubs_legacy_teacher_name_from_session(app, client):
+    classroom = initialize_as_teacher("chemistry_p1", client, app)
+    with client.session_transaction() as sess:
+        sess[ADMIN_DISPLAY_NAME_KEY] = "Stale Plaintext Name"
+        sess[ADMIN_DISPLAY_NAME_ID_KEY] = classroom.teacher_user_id
+
+    response = client.get("/admin/")
+    assert response.status_code == 200
+    assert b"Stale Plaintext Name" not in response.data
+    with client.session_transaction() as sess:
+        assert ADMIN_DISPLAY_NAME_KEY not in sess
+        assert ADMIN_DISPLAY_NAME_ID_KEY not in sess
+        assert sess["user_id"] == classroom.teacher_user_id
