@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.100 | 2026-12-30 | 3.99 | Normative |
+| SOP-DOC-001 | 3.101 | 2026-12-30 | 3.100 | Normative |
 
 ---
 
@@ -183,7 +183,7 @@ Archived material is deliberately absent; see §VI.
 - [SOP-DB-001 — Database Migration Specifications](DATABASE/SOP-DB-001_Migration_Specifications.md)
 - [SOP-DB-002 — Deprecated Symbols Registry](DATABASE/SOP-DB-002_Deprecated_Symbols_Registry.md)
 - [SOP-DB-003 — Schema Change Gate](DATABASE/SOP-DB-003_Schema_Change_Proposals.md)
-- [SOP-DB-004 — Live-v2 Migration and Semantic-Versioning Contract](DATABASE/SOP-DB-004_Live_V2_Migration_And_Versioning_Contract.md)
+- [SOP-DB-004 — Live-v2 Migration Contract](DATABASE/SOP-DB-004_Live_V2_Migration_Contract.md)
 - [SOP-DB-005 — Database Backup and Restore](DATABASE/SOP-DB-005_Database_Backup_And_Restore.md) — v1.3 (2026-12-26; points on the drive only, pre-release points temporary). v1.2 (2026-12-22; credential-empty restore admission). v1.0 (2026-11-25): scheduled, encrypted, verified recovery points on an encrypted external drive from the operator's computer; one copy of the newest verified point; no restore of destroyed identities. Installed 2026-12-01.
 
 ### Procedures — Deployment (SOP-DEP)
@@ -293,6 +293,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.101 (2026-12-30):**
+- Register owner rulings 2026-12-29 (product versioning authority; documentation readiness): SOP-DEP-002 v1.34 (§VII.D, sole authority for product release classification, semantic versioning and tagging, with PATCH, MINOR and MAJOR decided by the release approver from what users must newly understand; §VII.E, verified user guides as a release requirement) and SOP-DB-004 v1.6 (retitled Live-v2 Migration Contract and renamed; §X no longer assigns a version; §VIII.3 clarified as governing contraction only; classification, evidence and recovery rules unchanged). SOP-DB-001 v1.10, SOP-DB-003 v1.5, SOP-DEP-001 v2.18 and SOP-TEST-004 v1.2 follow the reference.
 
 **Version 3.100 (2026-12-30):**
 - Register DOM-IDEN-006 v1.5 (intended-class assertion on non-safe teacher requests) and REF-TERM-001 v1.5. Owner ruling 2026-12-28.
