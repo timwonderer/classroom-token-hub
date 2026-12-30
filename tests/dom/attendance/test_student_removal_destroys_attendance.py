@@ -31,6 +31,7 @@ from app.extensions import db
 from app.feats.prod import record_attendance_session
 from app.models import AttendanceReasonCode, AttendanceSession, ClassEconomy, Seat
 from app.services.context_resolver import CanonicalContext
+from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
@@ -114,9 +115,10 @@ def _count(sql, **params):
 
 
 def _bulk_delete(client, seat_ids, phrase):
+    proof = manual_proof(client, "roster", seat_ids) if phrase == "DELETE CLASS" else {}
     return client.post(
         "/admin/students/bulk-delete",
-        json={"student_ids": list(seat_ids), **valid_destruction_gate(phrase)},
+        json={"student_ids": list(seat_ids), **valid_destruction_gate(phrase), **proof},
     )
 
 

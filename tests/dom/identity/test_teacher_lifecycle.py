@@ -46,7 +46,7 @@ def test_last_students_delete_only_target_class_when_sibling_exists(client, app)
     preview = class_request(client, class_id).post('/admin/students/deletion-preview', json={'student_ids': ids}).get_json()
     assert preview['class_deleted'] and not preview['account_deleted']
     result = class_request(client, classroom.class_id).post('/admin/students/bulk-delete', json={
-        'student_ids': ids, **valid_destruction_gate(preview['expected_phrase'])})
+        'student_ids': ids, **manual_proof(class_request(client, classroom.class_id), 'roster', ids), **valid_destruction_gate(preview['expected_phrase'])})
     assert result.status_code == 200
     db.session.expire_all()
     assert db.session.get(ClassEconomy, class_id) is None

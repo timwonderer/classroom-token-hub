@@ -100,6 +100,21 @@ and this project follows semantic versioning principles.
   results. The time guard now reports a day count made by subtracting dates.
 
 ### Changed
+- **The class pickers are one plain card.** The teacher and student pages that ask which class to open now use
+  their sign-in page's layout: the wordmark, "Select a class to continue", the class list and **Continue**. The
+  teacher page also has **Create a new class**, and both have **Log out**. The text saying the last active class
+  could not be located is gone; for a teacher it was untrue after deleting a class.
+
+- <!-- notes: internal -->
+
+  **A teacher's name is read only from the class in context.** The admin layout
+  takes the name from the teacher's seat in the request's class context, scoped by
+  `class_id`, and shows no name when there is no class context. The lookup keyed
+  by user alone (`get_admin_display_name_cache`) is removed, along with name
+  fetches at sign-in, class selection and the class picker whose result was never
+  shown. No page showed a wrong name before this change; pages without a class
+  were nameless only because the layout swallowed a resolver error.
+
 - <!-- notes: internal -->
 
   **The test initializer's specification describes the initializer that exists** (SPEC-TEST-001 1.3). It now states
@@ -154,12 +169,31 @@ and this project follows semantic versioning principles.
   for teachers; tests that set the clock can now sign a teacher up and in through the
   real pages.
 
+- <!-- notes: internal -->
+
+  **A signed-in teacher with no class is sent to sign in.** A teacher account does not outlive its last class
+  (DOM-IDEN-005 §VI), so the class picker and the create-class page now redirect such a request to the teacher
+  sign-in page; they answered 403 before.
+
 - <!-- notes: fixed -->
 
-  **One class per request.** Each request now checks, acts and records
-  against a single selected class, even if the class is changed in another tab
-  while it runs. Run Payroll and manual payments name the class shown on the page,
-  and are refused if the selected class has since changed.
+  **A class selection that no longer holds keeps you signed in.** A teacher whose
+  stored class selection cannot be confirmed is sent to class selection instead of
+  being signed out. Background requests are answered with
+  `CLASS_SELECTION_REQUIRED`.
+
+- <!-- notes: fixed -->
+
+  **Signing in no longer picks a class for you.** A teacher with no class
+  selected chooses one after signing in, even with only one class.
+
+- <!-- notes: fixed -->
+
+  **Teachers with no class selected can choose one.** A teacher who owns classes but
+  has none selected, for example after deleting the selected class, was returned to
+  sign-in by the class selection page. The page now opens for the signed-in teacher
+  (`DOM-IDEN-006` §VIII.3), and onboarding sends a teacher who already owns classes to
+  it instead of the create-class form.
 
 - <!-- notes: fixed -->
 
@@ -208,6 +242,14 @@ and this project follows semantic versioning principles.
   tickets and remove the obsolete student bug-reward promise.
 
 ### Security
+- <!-- notes: security-reliability -->
+
+  **Deleting a class requires an authenticator code.** After the countdown,
+  enter the confirmation phrase and a fresh six-digit code, then hold the
+  button for 10 seconds. This also applies when removing the last students
+  deletes the class. The prompt announces the code requirement when the
+  countdown ends.
+
 - <!-- notes: security-reliability -->
 
   **The economy checker answers only for the active class.** The validation endpoint (`/admin/api/economy/validate/<feature>`) now refuses any

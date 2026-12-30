@@ -23,6 +23,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import DBAPIError
 
+from tests.helpers.destruction import manual_proof
 from tests.helpers.payroll_fixture import record_payroll_source_fixture
 from app.extensions import db
 from app.feats.base import FEATContext
@@ -118,9 +119,10 @@ def _count(sql, **params):
 
 
 def _bulk_delete(client, seat_ids, phrase):
+    proof = manual_proof(client, "roster", seat_ids) if phrase == "DELETE CLASS" else {}
     return client.post(
         "/admin/students/bulk-delete",
-        json={"student_ids": list(seat_ids), **valid_destruction_gate(phrase)},
+        json={"student_ids": list(seat_ids), **valid_destruction_gate(phrase), **proof},
     )
 
 

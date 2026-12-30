@@ -622,24 +622,40 @@ def test_waiter_independently_authorizes_after_first_audit_failure(app, client, 
 
 
 @both_orders
-def test_two_surviving_class_commands_cannot_orphan_the_teacher(app, reverse):
+def test_two_surviving_class_commands_cannot_orphan_the_teacher(app, client, reverse):
     from app.routes.admin import _DeletionScopeChanged, _hard_delete_class_scope
+    from app.services.context_resolver import PrincipalContext
+    from tests.helpers.destruction import manual_proof
+
     a = initialize("chemistry_p1", app)
-    b = initialize("ap_csp_p3", app)
+    b = initialize_as_teacher("ap_csp_p3", client, app)
     assert a.teacher_user_id == b.teacher_user_id
+    with client.session_transaction() as signed_in:
+        principal = PrincipalContext(b.teacher_user_id, "teacher", signed_in["current_session_nonce"])
 
     def close(room):
         ctx = _ctx(room)
+        selected = client.post("/admin/select-class-context", data={"class_id": ctx.class_id})
+        assert selected.status_code == 302
+        data = {**manual_proof(client, "class"),
+                **valid_destruction_gate(f"DELETE {room.economy.display_name}".upper())}
 
         def execute():
             try:
-                _hard_delete_class_scope(class_id=ctx.class_id, canonical_context=ctx, **_keys(), principal=None)
+                _hard_delete_class_scope(class_id=ctx.class_id, canonical_context=ctx, **_keys(),
+                                         principal=principal, data=data)
             except _DeletionScopeChanged:
                 return False
             return True
         return "users", execute
 
-    assert _race(app, close(a), close(b), reverse) == (not reverse, reverse)
+    # The first transaction holds the current selection. The waiting command
+    # was confirmed earlier, when its target was still a non-final class.
+    if reverse:
+        left, right = close(a), close(b)
+    else:
+        right, left = close(b), close(a)
+    assert _race(app, left, right, reverse) == (not reverse, reverse)
     retained = a if reverse else b
     assert db.session.get(User, retained.teacher_user_id)
     assert db.session.get(Seat, retained.teacher_seat_id).user_id == retained.teacher_user_id
