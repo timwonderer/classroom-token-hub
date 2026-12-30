@@ -313,7 +313,7 @@ function handlePassAction(passId, action) {
         return;
     }
 
-    fetch(`/api/hall-pass/${passId}/${action}`, {
+    window.AppCore.csrfFetch(`/api/hall-pass/${passId}/${action}`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
@@ -342,7 +342,7 @@ function handlePendingPassAction(requestId, action) {
         return;
     }
 
-    fetch(`/api/hall-pass/request/${requestId}/${action}`, {
+    window.AppCore.csrfFetch(`/api/hall-pass/request/${requestId}/${action}`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
@@ -403,7 +403,7 @@ function saveQueueSettings() {
         return;
     }
 
-    fetch('/api/hall-pass/settings', {
+    window.AppCore.csrfFetch('/api/hall-pass/settings', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',

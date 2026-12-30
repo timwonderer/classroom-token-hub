@@ -31,6 +31,7 @@ from app.services.context_resolver import CanonicalContext
 from tests.helpers.canonical_classroom import add_roster_seats
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _student_ctx(classroom, student) -> CanonicalContext:
@@ -83,7 +84,7 @@ def test_DOM_PROD_003__run_payroll_pays_attended_seat_and_skips_empty_desk(clien
     assert empty_desk.user_id is None
     assert empty_desk.role == "student"
 
-    response = client.post("/admin/run_payroll")
+    response = class_request(client, classroom.class_id).post("/admin/run_payroll")
 
     # The whole batch must succeed -- no rollback, no "Database error".
     assert response.status_code in (200, 302), response.data

@@ -5,6 +5,7 @@ from app.models import ActorRequestTrace, Seat
 from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.destruction import manual_proof
+from tests.helpers.class_request import class_request
 
 
 def _trace(seat, request_id):
@@ -24,7 +25,7 @@ def test_class_destruction_deletes_traces_and_spares_sibling(client):
                    _trace(first.students[0].seat, "student-a")]
     kept_id = _trace(sibling.students[0].seat, "student-b")
     response = admin_delete_class(
-        client, **manual_proof(client, "class"),
+        class_request(client, first.class_id), **manual_proof(client, "class"),
         **valid_destruction_gate(f"DELETE {first.economy.display_name}".upper()),
     )
     assert response.status_code == 200

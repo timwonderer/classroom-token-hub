@@ -40,6 +40,7 @@
                     <p class="text-muted">Something down for the whole class? Check the <a href="https://status.classroomtokenhub.com" target="_blank" rel="noopener noreferrer" class="text-decoration-underline">status page <span class="visually-hidden">(opens in a new tab)</span></a> for known outages first.</p>
 
                     <form method="POST" action="{{ url_for('admin.help_support') }}">
+                        {{ intended_class_input }}
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         {% set active_class = class_scope_options | first %}
                         <div class="mb-3">

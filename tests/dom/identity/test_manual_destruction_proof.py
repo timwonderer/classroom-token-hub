@@ -10,11 +10,12 @@ from tests.helpers.destruction import account_gate_phrase
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.destruction import manual_proof
 from tests.helpers.passkey import make_passkey_missing, make_totp_noncompliant
+from tests.helpers.class_request import class_request
 
 
 def _submission(client, room, entry):
     ids = [student.seat.id for student in room.students]
-    proof = manual_proof(client, entry, ids)
+    proof = manual_proof(class_request(client, room.class_id), entry, ids)
     if entry == "roster":
         return "/admin/students/bulk-delete", dict(
             student_ids=ids, **valid_destruction_gate("DELETE TEACHER ACCOUNT"), **proof)
@@ -45,7 +46,7 @@ def test_manual_destruction_requires_fresh_proof_for_exact_scope(client, app, en
         result = client.post(url, data=payload)
         assert result.status_code == 302 and result.location.endswith("/admin/account-delete")
     else:
-        result = client.post(url, json=payload)
+        result = class_request(client, cid).post(url, json=payload)
         assert result.status_code == 400
         assert "did not complete" in result.get_json()["message"]
     db.session.expire_all()

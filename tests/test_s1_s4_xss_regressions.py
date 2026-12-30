@@ -44,6 +44,7 @@ from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
 from tests.test_live_test_round2_regressions import _seed_hall_pass_policy
 from tests.helpers.browser import launch_chromium
+from tests.helpers.class_request import class_request
 
 MARKER = "__S1_S4_XSS_FIRED__"
 PAYLOAD = f'<img src=x onerror="window.{MARKER}=true">'
@@ -153,7 +154,7 @@ def test_hall_pass_destination_cannot_execute_in_teacher_history_view(app, clien
     req_id = r.get_json()["hall_pass"]["id"]
 
     login_teacher(client, classroom)
-    r = client.post(f"/api/hall-pass/request/{req_id}/approve")
+    r = class_request(client, classroom.class_id).post(f"/api/hall-pass/request/{req_id}/approve")
     assert r.status_code == 200, r.data
 
     # The API still returns the raw string -- the fix is in rendering, not

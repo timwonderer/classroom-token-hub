@@ -37,6 +37,7 @@ from urllib.parse import urlparse
 from sqlalchemy import desc, text, or_, and_, func
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 import sqlalchemy as sa
+from markupsafe import Markup
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 import pyotp
 import pytz
@@ -65,6 +66,7 @@ from app.models import (
     EntitlementEvent, InsuranceClaim, InsurancePolicy,
 )
 from app.auth import (
+    outside_class_scope,
     admin_required,
     end_signed_in_session,
     establish_teacher_session,
@@ -73,6 +75,7 @@ from app.auth import (
     get_current_user,
     security_active_tab,
     teacher_credential_gate_response,
+    _is_background_request,
 )
 from app.services.context_resolver import CanonicalContext
 from app.forms import (
@@ -395,57 +398,6 @@ def _get_admin_class_context_redirect_endpoint() -> str:
     return 'admin.dashboard'
 
 
-def _get_requested_admin_class_id() -> str | None:
-    """Resolve request-scoped class_id from an explicit class selector."""
-    endpoint = request.endpoint or ''
-
-    if request.method == 'GET':
-        class_candidate = request.args.get('class_id')
-    elif request.is_json:
-        payload = request.get_json(silent=True) or {}
-        class_candidate = payload.get('class_id')
-    else:
-        class_candidate = request.form.get('class_id')
-
-    if class_candidate:
-        normalized_class_id = (class_candidate or '').strip()
-        if normalized_class_id:
-            return normalized_class_id
-
-    return None
-
-
-def _admin_write_has_join_code_conflict(canonical_context=None) -> bool:
-    if canonical_context is None or request.method == 'GET':
-        return False
-
-    requested_class_id = _get_requested_admin_class_id()
-    if not requested_class_id:
-        return False
-
-    session_class_id = (getattr(canonical_context, "class_id", None) or '').strip()
-    if not session_class_id:
-        return True
-
-    return requested_class_id != session_class_id
-
-
-def _admin_request_has_join_code_conflict(canonical_context=None) -> bool:
-    """Return True when request-supplied class selector disagrees with active class context."""
-    if canonical_context is None:
-        return False
-
-    requested_class_id = _get_requested_admin_class_id()
-    if not requested_class_id:
-        return False
-
-    session_class_id = (getattr(canonical_context, "class_id", None) or '').strip()
-    if not session_class_id:
-        return True
-
-    return requested_class_id != session_class_id
-
-
 def _route_uses_admin_class_context() -> bool:
     endpoint = request.endpoint or ''
     if not endpoint.startswith('admin.'):
@@ -484,27 +436,6 @@ def _resolve_admin_class_context(canonical_context=None) -> dict | None:
     }
 
 
-def _handle_mismatched_admin_class_context(canonical_context):
-    current_app.logger.error(
-        "Blocked admin write with mismatched class context",
-        extra={
-            'endpoint': request.endpoint,
-            'method': request.method,
-            'route': loggable_route(),
-            'session_join_code': _get_teacher_user_join_code(canonical_context),
-            'requested_class': class_log_ref(_get_requested_admin_class_id()),
-        },
-    )
-
-    message = "Switch to the selected class before making changes."
-    # A fetch() follows a redirect and reads it as success, so it gets JSON too.
-    if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest":
-        return jsonify({'status': 'error', 'message': message}), 400
-
-    flash(message, 'error')
-    return redirect(url_for(_get_admin_class_context_redirect_endpoint()))
-
-
 def _handle_missing_admin_class_context(canonical_context):
     """Block class-scoped writes when the teacher has not selected an active class."""
     user_id = canonical_context.user_id if canonical_context else None
@@ -525,7 +456,7 @@ def _handle_missing_admin_class_context(canonical_context):
     )
 
     message = "Select a class before making changes."
-    if request.is_json:
+    if _is_background_request():
         return jsonify({'status': 'error', 'message': message}), 400
 
     flash(message, 'error')
@@ -629,12 +560,6 @@ def before_request():
         if context:
             g.admin_class_context = context
             g.admin_join_code = context['join_code']
-
-        if _admin_request_has_join_code_conflict(canonical_context):
-            return _handle_mismatched_admin_class_context(canonical_context)
-
-        if _route_requires_admin_class_context() and _admin_write_has_join_code_conflict(canonical_context):
-            return _handle_mismatched_admin_class_context(canonical_context)
 
     if _route_requires_admin_class_context() and g.admin_class_context is None:
         response = _handle_missing_admin_class_context(canonical_context)
@@ -1466,6 +1391,26 @@ def inject_student_detail_url():
     return {"student_detail_url": student_detail_url}
 
 
+def _active_class_public_id(class_id):
+    class_row = db.session.get(ClassEconomy, class_id) if class_id else None
+    return class_row.class_public_id if class_row else None
+
+
+@admin_bp.app_context_processor
+def inject_intended_class_input():
+    """The hidden input that states which class a teacher form was rendered for (DOM-IDEN-006 §X.A)."""
+    # A template hook the framework calls, so it may read the request's context.
+    context = getattr(g, "canonical_context", None)
+    class_id = getattr(context, "class_id", None)
+    # A page shows the public id only; the request boundary resolves it back to class_id.
+    public_id = _active_class_public_id(class_id) or ""
+    field = Markup('<input type="hidden" name="intended_class_id" value="{}">')
+    return {
+        "intended_class_input": field.format(public_id) if public_id else "",
+        "rendered_class_public_id": public_id,
+    }
+
+
 def _get_table_names() -> set[str]:
     """Return the set of table names for the current engine, using a module-level cache."""
     db_url = str(db.engine.url)
@@ -2212,6 +2157,7 @@ def _get_validated_teacher_class_options(user_id: int) -> list[dict]:
 
 
 @admin_bp.route('/select-class-context', methods=['GET', 'POST'])
+@outside_class_scope('class_selection')
 def select_class_context():
     """Explicit teacher class-selection gate before dashboard access."""
     # Reached on the signed-in teacher alone (DOM-IDEN-006 §VII, §VIII.3): this page
@@ -3103,6 +3049,7 @@ def resume_credentials():
 
 @admin_bp.route('/setup-recovery', methods=['GET', 'POST'])
 @admin_required
+@outside_class_scope('account')
 def setup_recovery():
     """v2: recovery setup no longer collects DOB."""
     if request.method == 'POST':
@@ -3186,6 +3133,7 @@ def customizations():
 
 
 @admin_bp.route('/logout', methods=['POST'])
+@outside_class_scope('session')
 def logout():
     """Admin logout.
 
@@ -3304,6 +3252,7 @@ def students():
 
 @admin_bp.route('/current-class', methods=['POST'])
 @admin_required
+@outside_class_scope('class_selection')
 def set_current_class():
     """Set the current class using class_id as the backend session reference."""
     data = request.get_json(silent=True) or {}
@@ -7286,14 +7235,6 @@ def _run_payroll(context):
             flash(error_msg, "admin_error")
             return redirect(url_for('admin.dashboard'))
 
-        # The page names the class it was rendered for; a stale tab must not pay another.
-        if _admin_write_has_join_code_conflict(context):
-            message = "Class scope mismatch. Switch class from the navigation to continue."
-            if is_json:
-                return jsonify(status="error", message=message), 403
-            flash(message, "admin_error")
-            return redirect(url_for('admin.payroll'))
-
         selected_scope = _require_payroll_feature_scope_from_request(context)
         class_id = selected_scope['class_id']
 
@@ -9184,6 +9125,7 @@ def banking_settings_update():
 
 @admin_bp.route('/account-delete', methods=['GET', 'POST'])
 @admin_required
+@outside_class_scope('account')
 def account_delete():
     """
     Teacher-managed account deletion.
@@ -10034,7 +9976,7 @@ def onboarding_status():
             # told "applied to 0 student(s)" with no cause named, and reasonably
             # concludes the feature is broken. Every admin page already polls this
             # endpoint, so returning the active class lets a stale page notice.
-            'active_class_id': active_class_id,
+            'active_class_public_id': _active_class_public_id(active_class_id),
         })
 
     except Exception as e:
@@ -10051,6 +9993,7 @@ def onboarding():
 
 @admin_bp.route('/create-class', methods=['GET', 'POST'])
 @admin_required
+@outside_class_scope('class_creation')
 def create_new_class():
     """Create an additional class for an existing teacher (FEAT-CLASS-001)."""
     if not getattr(g.canonical_context, "class_id", None) and not _get_validated_teacher_class_options(
@@ -10184,21 +10127,9 @@ def api_economy_analyze():
     try:
         user_id = g.canonical_context.user_id
         data = request.get_json() or {}
-        # Per DOM-CORE-001 canonical context resolution: scope MUST come
-        # from the server-resolved canonical_context, not client input.
-        # Only honor an explicit class_id from the payload if it matches
-        # the canonical context (defensive; the client should not send
-        # class_id at all).
-        canonical_class_id = getattr(g.canonical_context, 'class_id', None)
-        payload_class_id = (data.get('class_id') or '').strip() or None
-        if payload_class_id and canonical_class_id and payload_class_id != canonical_class_id:
-            return jsonify({
-                'status': 'error',
-                'message': 'Class scope mismatch. Switch class from the navigation to continue.',
-            }), 403
-        class_id = canonical_class_id or payload_class_id
-        if not class_id:
-            return jsonify({'status': 'error', 'message': 'No active class scope for economy analysis.'}), 400
+        # INV-ARC-004 §V.1: only the active class answers. A class_id in the body is not read;
+        # the request states its class through the intended-class assertion (DOM-IDEN-006 §X.A).
+        class_id = g.canonical_context.class_id
 
         try:
             payroll_settings = _resolve_admin_payroll_settings_for_class_id(g.canonical_context, class_id)
@@ -10293,13 +10224,6 @@ def api_economy_validate(feature):
         data = request.get_json()
 
         value = _quantize_currency(data.get('value', '0'))
-        # INV-ARC-004 §V.1: owning a class is not enough; only the active one answers.
-        # One refusal for every other value, so this is no class-existence oracle.
-        if _admin_write_has_join_code_conflict(g.canonical_context):
-            return jsonify({
-                'status': 'error',
-                'message': 'Class scope mismatch. Switch class from the navigation to continue.',
-            }), 403
         feature = feature.lower()
         # NOTE (SPEC-ECON-003 migration): insurance validation is retired from this
         # generic endpoint. Insurance recommendations/consequences are owned by the
@@ -10438,6 +10362,7 @@ def api_economy_validate(feature):
 
 @admin_bp.route('/passkey/register/start', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def passkey_register_start():
     """FEAT-IDEN-102: authorize with a fresh TOTP code, issue registration options."""
@@ -10453,6 +10378,7 @@ def passkey_register_start():
 
 @admin_bp.route('/passkey/register/finish', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def passkey_register_finish():
     """FEAT-IDEN-102: verify the registration and complete the enrollment."""
@@ -10489,6 +10415,7 @@ def passkey_auth_finish():
 
 @admin_bp.route('/passkey/<int:passkey_id>/delete', methods=['DELETE'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def passkey_delete(passkey_id):
     """FEAT-IDEN-107: revoke one passkey after fresh TOTP."""
@@ -10499,6 +10426,7 @@ def passkey_delete(passkey_id):
 
 @admin_bp.route('/passkey/cancel', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def passkey_cancel():
     """FEAT-IDEN-102: cancel an unfinished passkey enrollment."""
@@ -10519,6 +10447,7 @@ def _teacher_for_totp_replacement(user_id):
 
 @admin_bp.route('/totp/replace/challenge', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def totp_replace_challenge():
     """FEAT-IDEN-106: issue the challenge a fresh passkey assertion must answer."""
@@ -10528,6 +10457,7 @@ def totp_replace_challenge():
 
 @admin_bp.route('/totp/replace/start', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def totp_replace_start():
     """FEAT-IDEN-106: verify the passkey assertion and stage the replacement authenticator."""
@@ -10537,6 +10467,7 @@ def totp_replace_start():
 
 @admin_bp.route('/totp/replace/confirm', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def totp_replace_confirm():
     """FEAT-IDEN-106: activate the replacement authenticator with its first code."""
@@ -10545,6 +10476,7 @@ def totp_replace_confirm():
 
 @admin_bp.route('/totp/replace/cancel', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def totp_replace_cancel():
     """FEAT-IDEN-106: cancel an unfinished replacement."""

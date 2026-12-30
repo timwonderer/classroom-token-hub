@@ -41,6 +41,7 @@ from tests.helpers.canonical_classroom import provision_classroom
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.ledger import record_ledger_fixture
 from tests.helpers.store_products import publish_store_product
+from tests.helpers.class_request import class_request
 
 
 def _student_context(classroom):
@@ -138,7 +139,7 @@ def test_reverse_route_accepts_a_collective_goal_purchase(app, client):
         purchase = _buy(context, _goal(classroom.class_id, classroom.teacher_seat_id, "Route Goal"))
         purchase_id = purchase.id
 
-    response = client.post(
+    response = class_request(client, context.class_id).post(
         f"/admin/void-transaction/{purchase_id}",
         headers={"X-Requested-With": "XMLHttpRequest"},
     )
@@ -374,7 +375,7 @@ def test_reversing_an_item_removed_row_is_refused_and_writes_nothing(app, client
                                     actor_seat_id=classroom.teacher_seat_id)
         db.session.rollback()
 
-    response = client.post(
+    response = class_request(client, context.class_id).post(
         f"/admin/void-transaction/{removed_id}",
         headers={"X-Requested-With": "XMLHttpRequest"},
     )

@@ -31,6 +31,7 @@ from tests.dom.identity.helpers import (
     admin_update_payroll_settings,
     admin_set_current_class,
 )
+from tests.helpers.class_request import class_request
 
 
 def _teacher_seat(classroom):
@@ -69,7 +70,7 @@ def test_DOM_IDEN_006__delete_class_cannot_target_a_non_active_class(client):
     # Alias + gate evidence both aimed at class_b. The route resolves the target
     # from the canonical context, so the phrase cannot match and nothing dies.
     response = admin_delete_class(
-        client,
+        class_request(client, owned_class.class_id),
         join_code=class_b.join_code,
         **valid_destruction_gate(_expected_class_phrase(class_b.class_id)),
     )
@@ -87,20 +88,20 @@ def test_DOM_IDEN_006__delete_class_requires_confirmation(client):
         set_canonical_context(sess, user_id=admin.id, class_id=class_row.class_id, seat_id=teacher_seat.id, role="admin")
 
     # No gate evidence at all.
-    response = admin_delete_class(client)
+    response = admin_delete_class(class_request(client, class_row.class_id))
     assert response.status_code == 400
     assert b"Confirmation failed" in response.data
 
     # Wrong phrase.
-    response = admin_delete_class(client, **valid_destruction_gate("WRONG"))
+    response = admin_delete_class(class_request(client, class_row.class_id), **valid_destruction_gate("WRONG"))
     assert response.status_code == 400
 
     # The removed bypass: echoing the public join code must not delete anything.
-    response = admin_delete_class(client, confirm_join_code=class_row.join_code)
+    response = admin_delete_class(class_request(client, class_row.class_id), confirm_join_code=class_row.join_code)
     assert response.status_code == 400
     assert ClassEconomy.query.filter_by(class_id=class_row.class_id).first() is not None
 
-    response = admin_delete_class(client, **manual_proof(client, "class"), **valid_destruction_gate(_expected_class_phrase(class_row.class_id)))
+    response = admin_delete_class(class_request(client, class_row.class_id), **manual_proof(client, "class"), **valid_destruction_gate(_expected_class_phrase(class_row.class_id)))
     assert response.status_code == 200
     assert ClassEconomy.query.filter_by(class_id=class_row.class_id).first() is None
 
@@ -189,7 +190,7 @@ def test_DOM_IDEN_006__store_create_requires_current_class_context(client):
 
     initial_store_item_count = db.session.query(StoreProduct).count()
     with FEATContext("FEAT-IDEN-001", idempotency_key="admin-membership:store-guard:post"):
-        response = admin_create_store_item(client)
+        response = admin_create_store_item(class_request(client, class_row.class_id))
 
     assert response.status_code == 404
     assert db.session.query(StoreProduct).count() == initial_store_item_count
@@ -217,7 +218,7 @@ def test_DOM_IDEN_001__payroll_settings_uses_feature_scope_blocks_not_student_bl
 
     with FEATContext("FEAT-IDEN-001", idempotency_key="admin-membership:payroll-guard:post"):
         response = admin_update_payroll_settings(
-            client,
+            class_request(client, class_row.class_id),
             data={
                 "cwi_block": "B",
                 "settings_mode": "simple",
@@ -248,7 +249,7 @@ def test_DOM_IDEN_006__edit_student_requires_active_canonical_class_scope(client
         set_canonical_context(sess, user_id=admin.id, class_id=class_a.class_id, seat_id=teacher_seat.id, role="admin")
 
     response = admin_edit_student(
-        client,
+        class_request(client, class_a.class_id),
         seat_id=student_seat.id,
         first_name="Updated",
         last_name="Guard",
@@ -341,7 +342,7 @@ def test_DOM_IDEN_006__class_scoped_post_rejects_request_class_mismatch(client):
     provisioned_rate = Decimal("0.50")  # $0.50/min default from provision_classroom
     posted_rate = Decimal("15.0") / Decimal("60")  # 15.0/hr → per-minute storage
 
-    response = client.post(
+    response = class_request(client, class_a.class_id).post(
         "/admin/payroll/settings",
         data={
             "join_code": class_b.join_code,

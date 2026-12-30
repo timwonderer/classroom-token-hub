@@ -25,6 +25,7 @@ from app.utils.student_deletion import (
 from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _class_delete_phrase(class_id: str) -> str:
@@ -116,7 +117,7 @@ def test_B3__class_destruction_deletes_principals_it_orphans(client, app):
         staged.append(token)
 
     resp = admin_delete_class(
-        client, **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(class_id))
+        class_request(client, class_id), **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(class_id))
     )
     assert resp.status_code == 200, resp.get_data(as_text=True)
 

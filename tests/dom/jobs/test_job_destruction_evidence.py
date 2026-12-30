@@ -25,6 +25,7 @@ from tests.helpers.classroom_initializer import initialize
 from tests.helpers.destruction import manual_proof
 from tests.helpers.jobs_domain import job_posting, record_job_row
 from tests.helpers.canonical_session import request_principal
+from tests.helpers.class_request import class_request
 from tests.helpers.destruction import account_gate_phrase
 
 
@@ -62,7 +63,7 @@ def _deletions(class_id):
 # --- one Seat -----------------------------------------------------------------------
 
 def _seat_by_roster(client, room, seat_id):
-    _bulk(client, [seat_id], "DELETE STUDENTS")
+    _bulk(class_request(client, room.class_id), [seat_id], "DELETE STUDENTS")
 
 
 def _seat_by_class_configuration(client, room, seat_id):
@@ -115,7 +116,7 @@ def test_a_seat_without_contracts_needs_no_evidence(client, app):
     room = initialize("chemistry_p1", app)
     login_teacher(client, room)
     seat_id = room.students[2].seat.id
-    _bulk(client, [seat_id], "DELETE STUDENTS")
+    _bulk(class_request(client, room.class_id), [seat_id], "DELETE STUDENTS")
     db.session.expire_all()
     assert db.session.get(Seat, seat_id) is None
     assert _deletions(room.class_id) == []
@@ -126,7 +127,7 @@ def test_every_contract_of_the_seat_is_named(client, app):
     login_teacher(client, room)
     jobs = history(room)
     second = accept(db.session.get(JobPosting, jobs.spare), jobs.student).id
-    _bulk(client, [jobs.student], "DELETE STUDENTS")
+    _bulk(class_request(client, room.class_id), [jobs.student], "DELETE STUDENTS")
     assert _deletions(room.class_id) == [("job_contracts", str(jobs.done)), ("job_contracts", str(second))]
     assert nightly(room.class_id) == ("VERIFIED", None)
 
@@ -154,11 +155,11 @@ def test_destroying_a_class_is_lawful(client, app, entry):
     login_teacher(client, room)
 
     if entry == "class":
-        assert admin_delete_class(client, **manual_proof(client, "class"),
+        assert admin_delete_class(class_request(client, jobs.class_id), **manual_proof(client, "class"),
                                   **valid_destruction_gate(_phrase(room))).status_code == 200
     else:
         ids = [s.seat_id for s in room.students]
-        _bulk(client, ids, "DELETE CLASS", **manual_proof(client, "roster", ids))
+        _bulk(class_request(client, room.class_id), ids, "DELETE CLASS", **manual_proof(class_request(client, room.class_id), "roster", ids))
 
     db.session.expire_all()
     assert db.session.get(ClassEconomy, room.class_id) is None
@@ -201,11 +202,11 @@ def test_destroying_a_teacher_leaves_evidence_and_nothing_else(client, app, capl
             assert response.location.endswith("/admin/login")
         elif entry == "class":
             response = admin_delete_class(
-                client, **valid_destruction_gate(_phrase(room)), **manual_proof(client, "class"))
+                class_request(client, jobs.class_id), **valid_destruction_gate(_phrase(room)), **manual_proof(client, "class"))
             assert response.get_json()["account_deleted"]
         elif entry == "roster":
             ids = [s.seat_id for s in room.students]
-            _bulk(client, ids, "DELETE TEACHER ACCOUNT", **manual_proof(client, "roster", ids))
+            _bulk(class_request(client, room.class_id), ids, "DELETE TEACHER ACCOUNT", **manual_proof(class_request(client, jobs.class_id), "roster", ids))
         else:
             assert _retention(room)[1]()
 

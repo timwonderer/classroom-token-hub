@@ -39,6 +39,7 @@ from tests.test_FEAT_LED_002__reversal_authorization import (
     _balances, _buy, _delete, _fund, _goal, _goal_events, _join, _redeem, _reverse_class, _teacher,
     _unclaim, classroom,  # noqa: F401 - pytest fixture
 )
+from tests.helpers.class_request import class_request
 
 ENDED = {"redeem": "CONSUMED", "reverse": "REVOKED", "deadline": "EXPIRED"}
 RECORDED = {"redeem": ["MET", "REDEEMED"], "reverse": ["MET", "REVERSED"], "deadline": ["EXPIRED"]}
@@ -208,7 +209,7 @@ def test_DOM_STORE_001__a_change_that_completes_the_goal_records_met_with_it(
     elif change == "delete":
         _delete(classroom, holdout)
     else:
-        response = client.post("/admin/students/bulk-delete", json=dict(
+        response = class_request(client, classroom.class_id).post("/admin/students/bulk-delete", json=dict(
             student_ids=[holdout.seat_id], gate_phrase="DELETE STUDENTS",
             gate_countdown_seconds=30, gate_hold_seconds=10))
         assert response.status_code == 200, response.get_data(as_text=True)
@@ -382,7 +383,7 @@ def test_DOM_STORE_001__the_student_card_reads_the_recorded_outcome(app, classro
 
 def test_DOM_STORE_001__a_met_goal_cannot_be_withdrawn_unsettled(client, app, classroom):
     lineage, _p = _goal(classroom, classroom.students[:2])
-    page = client.post(f"/admin/item/deactivate/{lineage}", follow_redirects=True).get_data(as_text=True)
+    page = class_request(client, classroom.class_id).post(f"/admin/item/deactivate/{lineage}", follow_redirects=True).get_data(as_text=True)
     assert "has been met" in page
     assert store_service.get_current_version(classroom.class_id, lineage) is not None
 
@@ -390,7 +391,7 @@ def test_DOM_STORE_001__a_met_goal_cannot_be_withdrawn_unsettled(client, app, cl
 def test_DOM_STORE_001__a_withdrawn_open_goal_is_refunded_at_its_deadline(client, app, classroom):
     buyer = classroom.students[0]
     lineage, _p = _goal(classroom, [buyer])
-    client.post(f"/admin/item/deactivate/{lineage}")
+    class_request(client, classroom.class_id).post(f"/admin/item/deactivate/{lineage}")
     assert store_service.get_current_version(classroom.class_id, lineage) is None
     run_collective_goal_expiry_job()
     assert _outcomes(classroom, lineage) == []
@@ -546,10 +547,10 @@ def test_DOM_STORE_001__an_old_request_cannot_settle_one_student_of_a_goal(clien
     db.session.commit()
     request_id = PendingAction.query.filter_by(entitlement_id=grant.entitlement_id).one().pending_action_id
 
-    refused = client.post(f"/api/{decision}-redemption", json={"request_id": request_id})
+    refused = class_request(client, grant.class_id).post(f"/api/{decision}-redemption", json={"request_id": request_id})
     assert refused.status_code == 409
     assert "whole class" in refused.get_json()["message"]
-    assert client.post("/api/return-redemption", json={"request_id": request_id}).status_code == 200
+    assert class_request(client, grant.class_id).post("/api/return-redemption", json={"request_id": request_id}).status_code == 200
     _reverse_class(classroom, lineage)
     db.session.commit()
     assert _balances(classroom, buyers) == [Decimal("100.00")] * 2
@@ -746,7 +747,7 @@ def test_DOM_STORE_001__bulk_deletion_judges_the_goal_by_the_class_it_leaves(
     lineage, _p = _goal(classroom, [payer], collective_goal_type="whole_class")
     for other in by_seat[2:]:
         _unclaim(client, other)
-    response = client.post("/admin/students/bulk-delete", json=dict(
+    response = class_request(client, classroom.class_id).post("/admin/students/bulk-delete", json=dict(
         student_ids=[holdout.seat_id, payer.seat_id], gate_phrase="DELETE STUDENTS",
         gate_countdown_seconds=30, gate_hold_seconds=10))
     assert response.status_code == 200, response.get_data(as_text=True)
