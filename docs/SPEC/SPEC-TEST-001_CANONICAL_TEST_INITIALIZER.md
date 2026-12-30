@@ -288,7 +288,7 @@ When you call any initializer function, you do not need to write:
 | `resolve_canonical_context()` verification | `_assert_canonical_context()` |
 | Re-querying entities to verify DB state | `_assert_db_invariants()` |
 | Default payroll settings | `provision_classroom()`: the teacher saves them on `/admin/payroll/settings` (omit with `with_payroll_settings=False`) |
-| Teacher credential compliance (a 160-bit authenticator seed and one activated passkey) | `provision_classroom()`: the seed is the one signup issued; `ensure_credential_compliance()` records the passkey, which needs a physical authenticator no test client has |
+| Teacher credential compliance (a 160-bit authenticator seed and one activated passkey) | `provision_classroom()`: the authenticator key is the one the signup page shows the teacher, read from that page and remembered as the teacher's authenticator would; every later sign-in uses the remembered key. `ensure_credential_compliance()` records the passkey, which needs a physical authenticator no test client has |
 
 A provisioned teacher is **credential-compliant by default**, because the credential compliance gate
 (`DOM-IDEN-003` §VII.A) would otherwise refuse every teacher route. A test of the gate, or of anything that
@@ -301,6 +301,15 @@ where there is none, and it preserves an existing seed, including a short one th
 noncompliant by `make_totp_noncompliant(user_id)` therefore stays `TOTP_NONCOMPLIANT` after
 `ensure_credential_compliance(user_id)`; a test that needs that principal compliant again replaces the seed
 explicitly with a compliant one.
+
+---
+
+### IX.A Isolation assumptions
+
+Two things the initializer shares across the people it simulates are stated here so a test can rely on them.
+
+- **Authenticator keys.** Each teacher has one key, learned from the enrollment page and remembered for the life of the pytest process; the preset database carries it with the classroom. The initializer never reads a key from server storage, so a page that showed a different key than the one stored would fail provisioning. A test that changes a teacher's key does so through `tests/helpers/passkey.py`, which keeps the remembered key in step.
+- **Throttles.** Every simulated person shares one address and one clock, so provisioning and sign-in clear the rate limiter where a real person would have waited. Clearing can only remove throttling; no credential check is skipped. It happens only inside provisioning and sign-in, and the limiter is also cleared before and after each test. A test that asserts a throttle makes its throttled requests after provisioning.
 
 ---
 
@@ -365,7 +374,7 @@ Where deliberately invalid input does not establish a required invariant or docu
 
 | Version | Date | Change |
 | --- | --- | --- |
-| 1.3 | 2026-12-30 | Aligned with the initializer that provisions through the application's real pages: §II (source files; `canonical_session.py` is superseded and unused), §IV (`initialize_custom`; sign-in afresh in every test; §IV.A, the migrated and preset template databases and the `preset_classroom` marker), §V (plain-value ids and the teacher username), §VIII (custom scenarios go through `join_another_class`, `add_roster_seats`, `claim_roster_seat` and `initialize_custom`; no row is added by hand), §IX. §XI added: tests may control the conditions under which the application operates but must not substitute their own implementation of application behavior; permitted instrumentation, its limits, and the separate, owner-authorized category of deliberately invalid input (owner rulings, 2026-12-30). |
+| 1.3 | 2026-12-30 | Aligned with the initializer that provisions through the application's real pages: §II (source files; `canonical_session.py` is superseded and unused), §IV (`initialize_custom`; sign-in afresh in every test; §IV.A, the migrated and preset template databases and the `preset_classroom` marker), §V (plain-value ids and the teacher username), §IX.A (isolation assumptions for authenticator keys and throttle resets), §VIII (custom scenarios go through `join_another_class`, `add_roster_seats`, `claim_roster_seat` and `initialize_custom`; no row is added by hand), §IX. §XI added: tests may control the conditions under which the application operates but must not substitute their own implementation of application behavior; permitted instrumentation, its limits, and the separate, owner-authorized category of deliberately invalid input (owner rulings, 2026-12-30). |
 | 1.2 | 2026-11-28 | §IX: provisioned teachers are credential-compliant by default (160-bit seed plus one activated passkey); gate tests make a principal noncompliant with the explicit helpers in `tests/helpers/passkey.py` (owner approval, 2026-11-28). |
 | 1.1 | 2026-10-24 | §X: time in tests comes from `tests/helpers/temporal.py`, thin wrappers over the production resolver (owner, 2026-10-24). §VIII's example no longer imports `utc_now` from `app.utils.time`, a module that no longer exists. |
 | 1.0 | 2026-07-17 | Initial version. |
