@@ -51,7 +51,7 @@ def _delete_temporary_class(app, client, entry):
     return teacher, survivors, deleted_id, deleted.json.get("redirect", "/admin/"), key
 
 
-def test_no_validated_membership_does_not_offer_creation_as_recovery(app, client, monkeypatch):
+def test_DOM_IDEN_005__no_validated_membership_does_not_offer_creation_as_recovery(app, client, monkeypatch):
     # Signup cannot produce a seatless teacher. Simulate validation returning
     # nothing after a real deletion, without constructing an invalid principal.
     _delete_temporary_class(app, client, "sole_survivor")
@@ -64,7 +64,7 @@ def test_no_validated_membership_does_not_offer_creation_as_recovery(app, client
 
 
 @pytest.mark.parametrize("entry", ["dashboard", "totp", "passkey", "sole_survivor"])
-def test_teacher_selects_a_surviving_class_after_deleting_an_empty_active_class(app, client, entry):
+def test_FEAT_CLASS_006__DOM_IDEN_006__teacher_selects_a_surviving_class_after_deleting_an_empty_active_class(app, client, entry):
     teacher, survivors, deleted_id, landing, key = _delete_temporary_class(app, client, entry)
     if entry in ("totp", "passkey"):
         assert client.post("/admin/logout").status_code == 302
