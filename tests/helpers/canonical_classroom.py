@@ -154,6 +154,9 @@ def start_test(preset: dict | None = None) -> None:
     _TEACHER_BROWSERS.clear()
     _PRESET.clear()
     _PRESET.update(preset or {})
+    from tests.helpers.passkey import remember_seed
+    for record in _PRESET.values():
+        remember_seed(record["teacher_user_id"], record["totp_seed"])
 
 
 def provision_preset_classrooms(classroom_keys) -> dict:
@@ -192,9 +195,11 @@ def provision_preset_classrooms(classroom_keys) -> dict:
         _expect(response.status_code == 200 and HallPassSettings.query.filter_by(class_id=class_id).count() == 1,
                 "hall pass setup", response)
         db.session.rollback()
+        from tests.helpers.passkey import enrolled_seed
         preset[key] = {
             "key": key, "class_id": class_id, "teacher_user_id": classroom.teacher_user_id,
             "teacher_seat_id": classroom.teacher_seat_id,
+            "totp_seed": enrolled_seed(classroom.teacher_user_id),
             "students": [
                 {"user_id": s.user_id, "seat_id": s.seat_id, "first_name": s.first_name, "last_name": s.last_name,
                  "chosen_word": s.chosen_word, "username": s.username, "pin": s.pin, "passphrase": s.passphrase}
@@ -205,18 +210,16 @@ def provision_preset_classrooms(classroom_keys) -> dict:
 
 def _preset_classroom(record: dict) -> ProvisionedClassroom:
     """The classroom a preset database already holds. Its data is reused; no session is."""
-    from app.utils.encryption import decrypt_totp
-    from tests.helpers.passkey import hold_seed
+    from tests.helpers.passkey import enrolled_seed, hold_seed
     teacher_user = db.session.get(User, record["teacher_user_id"])
-    hold_seed(decrypt_totp(teacher_user.totp_secret_encrypted))
+    hold_seed(enrolled_seed(teacher_user.id))
     if teacher_user.last_active_class_id != record["class_id"]:
         # A teacher who has just made a class is in it; one with several presets picks this one.
         browser = _signed_in_browser(teacher_user)
         if browser is None:
             browser = current_app.test_client()
             _sign_in_teacher(browser, TEACHERS[CLASSROOMS[record["key"]]["teacher"]]["username"], teacher_user)
-        response = _post(browser, "/admin/current-class", json={"class_id": record["class_id"]})
-        _expect(response.status_code == 200, "class selection", response)
+        _select_class(browser, teacher_user.id, record["class_id"])
         db.session.expire_all()
         teacher_user = db.session.get(User, record["teacher_user_id"])
     return ProvisionedClassroom(
@@ -299,18 +302,14 @@ def login_teacher(client, classroom: ProvisionedClassroom) -> None:
     """Sign the teacher in through the production sign-in page, in this class.
 
     POST /admin/login with the username and a current authenticator code, then, if the
-    teacher's selected class is another one, POST /admin/current-class as the class
-    picker does. Always a sign-in of this client's own, unless it is already signed in:
+    teacher's selected class is not this one, choose it as the teacher would. Always a sign-in of this client's own, unless it is already signed in:
     no session from provisioning or from another browser is carried over.
     """
     user = db.session.get(User, classroom.teacher_user_id)
     if _signed_in_browser(user) is not client:
         _sign_in_teacher(client, classroom.teacher_username, user)
         _TEACHER_BROWSERS[user.id] = client
-    db.session.expire_all()
-    if db.session.get(User, classroom.teacher_user_id).last_active_class_id != classroom.class_id:
-        response = _post(client, "/admin/current-class", json={"class_id": classroom.class_id})
-        _expect(response.status_code == 200, "class selection", response)
+    _select_class(client, classroom.teacher_user_id, classroom.class_id)
     db.session.expire_all()
 
 
@@ -350,7 +349,8 @@ def _profile_in(class_id: str, seat_id: int) -> IdentityProfile:
 
 # Teacher requests a page sends without a class: sign-in and signup, class creation and
 # class selection (DOM-IDEN-006 §X.A).
-_CLASSLESS_POSTS = ("/admin/login", "/admin/signup", "/admin/create-class", "/admin/current-class")
+_CLASSLESS_POSTS = ("/admin/login", "/admin/signup", "/admin/create-class", "/admin/current-class",
+                    "/admin/select-class-context")
 
 
 def _post(client, url, *, data=None, json=None, headers=None):
@@ -413,6 +413,8 @@ def _let_throttles_lapse() -> None:
     Sign-in refuses a repeated authenticator code for two minutes and the claim page
     throttles by address; every simulated person here shares one address and one clock.
     Clearing the counters is the test-time equivalent of waiting. No credential check is skipped.
+    It only removes throttling and is called only inside provisioning and sign-in, so a test
+    asserting a throttle makes its throttled requests after those (conftest also resets per test).
     """
     from app.extensions import limiter
     limiter.reset()
@@ -447,10 +449,30 @@ def _signed_in_browser(user: User):
     return browser if live else None
 
 
+def _select_class(client, user_id, class_id: str) -> None:
+    """Put the signed-in teacher in ``class_id``, unless already there.
+
+    A teacher in a class uses the switcher (/admin/current-class). One with no class
+    selected, as after deleting it, is refused there and uses the class picker page.
+    """
+    db.session.expire_all()
+    user = db.session.get(User, user_id)
+    if user.last_active_class_id == class_id:
+        return
+    if user.last_active_class_id and user.last_active_seat_id:
+        response = _post(client, "/admin/current-class", json={"class_id": class_id})
+        _expect(response.status_code == 200, "class selection", response)
+        return
+    response = _post(client, "/admin/select-class-context", data={"class_id": class_id})
+    db.session.expire_all()
+    _expect(response.status_code == 302 and db.session.get(User, user_id).last_active_class_id == class_id,
+            "class selection", response)
+    _land(client, response)
+
+
 def _sign_in_teacher(client, username: str, user: User) -> None:
-    from app.utils.encryption import decrypt_totp
-    from tests.helpers.passkey import hold_seed, totp_code
-    hold_seed(decrypt_totp(user.totp_secret_encrypted))
+    from tests.helpers.passkey import enrolled_seed, hold_seed, totp_code
+    hold_seed(enrolled_seed(user.id))
     code = totp_code()
     _let_throttles_lapse()
     response = _post(client, "/admin/login", data={"username": username, "totp_code": code})
@@ -468,8 +490,7 @@ def _provision_teacher_and_class(classroom_def: dict, teacher_def: dict):
     who already exists signs in and uses /admin/create-class.
     """
     from flask import current_app
-    from app.feats.teacher_signup_feat import read_signup
-    from tests.helpers.passkey import ensure_credential_compliance, totp_code
+    from tests.helpers.passkey import ensure_credential_compliance, remember_seed, totp_code
 
     client = current_app.test_client()
     username = teacher_def["username"]
@@ -492,12 +513,11 @@ def _provision_teacher_and_class(classroom_def: dict, teacher_def: dict):
         _expect(response.status_code == 200, "signup class step", response)
         response = _post(client, "/admin/signup", data={"username": username})
         _expect(response.status_code == 200, "signup username step", response)
-        with client.session_transaction() as sess:
-            nonce = sess.get("teacher_signup_nonce")
-        # The authenticator app would hold this secret; the test reads it where signup staged it.
-        secret = (read_signup(nonce) or {}).get("totp_secret")
+        # The teacher types the key the page shows into an authenticator app, which ignores spacing and case.
+        shown = re.search(r'class="manual-code">([^<]+)<', response.get_data(as_text=True))
+        _expect(shown is not None, "signup authenticator step", response)
+        secret = "".join(html.unescape(shown.group(1)).split()).upper()
         db.session.rollback()
-        _expect(bool(secret), "signup authenticator step", response)
         for _ in range(2):  # a code that expires as it is typed is refused; the person types the next one
             response = _post(client, "/admin/signup", data={
                 "username": username, "totp_code": totp_code(secret), "tos_agreed": "true"})
@@ -507,6 +527,7 @@ def _provision_teacher_and_class(classroom_def: dict, teacher_def: dict):
         db.session.expire_all()
         teacher_user = User.query.filter_by(username_lookup_hash=lookup, user_role="teacher").first()
         _expect(teacher_user is not None, "signup completion", response)
+        remember_seed(teacher_user.id, secret)
         # Passkey enrollment is a browser ceremony; SPEC-TEST-001 §IX names this helper for it.
         ensure_credential_compliance(teacher_user.id)
         db.session.commit()
@@ -551,10 +572,7 @@ def add_roster_seats(classroom: ProvisionedClassroom, rows: list[dict]) -> list[
     if browser is None:
         browser = current_app.test_client()
         _sign_in_teacher(browser, classroom.teacher_username, user)
-    db.session.expire_all()
-    if db.session.get(User, classroom.teacher_user_id).last_active_class_id != classroom.class_id:
-        response = _post(browser, "/admin/current-class", json={"class_id": classroom.class_id})
-        _expect(response.status_code == 200, "class selection", response)
+    _select_class(browser, classroom.teacher_user_id, classroom.class_id)
     return [_seat_in(classroom.class_id, seat_id) for seat_id in _upload_roster(browser, classroom.class_id, rows)]
 
 

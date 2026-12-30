@@ -3,164 +3,98 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+import secrets
 
 import pytest
+from flask import current_app
 from sqlalchemy import event
 
 from app.extensions import db
-from app.feats.base import FEATContext
-from app.feats.direct_entitlement_grant_feat import execute_hall_pass_adjustment
-from app.feats.prod import record_attendance_session, record_hall_pass_log
-from app.models import AttendanceReasonCode, HallPassSettings, User
-from app.services.context_resolver import CanonicalContext
+from app.models import HallPassLog
 from tests.helpers import temporal
+from tests.helpers.canonical_classroom import _post, login_student, login_teacher
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 
-# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+# Hall passes enabled and saved by the teacher: start from the preset classroom database.
 pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3", "biology_block_a", "duplicate_names")
 
 
 @pytest.fixture(autouse=True)
-def _class_midday():
-    """Noon class time from before the classroom exists.
+def _class_midday(app):
+    """Noon class time, a few days after the preset teacher saved their settings.
 
     The page shows only today's passes, and a pass uses the settings in effect
-    when it was issued. Just after midnight, "minutes ago" is yesterday, and the
-    classroom's default settings take effect later than some of the passes.
+    when it was issued. Just after midnight, "minutes ago" is yesterday, and
+    "yesterday" must still fall after the save.
     """
-    with temporal.pinned_clock(datetime(2026, 11, 4, 20, 0, tzinfo=timezone.utc)):
+    class_id = initialize("chemistry_p1", app).class_id
+    day = temporal.class_date_of(
+        temporal.calendar_days_later(temporal.now(), 3, class_id=class_id), class_id)
+    with temporal.pinned_clock(temporal.class_wall_time(class_id, day, 12)):
         yield
 
 
-def _teacher_ctx(classroom) -> CanonicalContext:
-    return CanonicalContext(
-        user_id=classroom.teacher_user.id,
-        class_id=classroom.class_id,
-        seat_id=classroom.teacher_seat.id,
-        actor_role="teacher",
-    )
+def _teacher(classroom):
+    """The teacher's own browser, signed in and on this class."""
+    browser = current_app.test_client()
+    login_teacher(browser, classroom)
+    return browser
 
 
-def _student_ctx(classroom, index: int = 0) -> CanonicalContext:
-    student = classroom.students[index]
-    return CanonicalContext(
-        user_id=student.user.id,
-        class_id=classroom.class_id,
-        seat_id=student.seat.id,
-        actor_role="student",
-    )
+def _student(classroom, index: int = 0):
+    """The student's own browser, signed in at the current pinned instant."""
+    browser = current_app.test_client()
+    login_student(browser, classroom.students[index])
+    return browser
 
 
-def _seed_hall_pass_settings(classroom) -> None:
-    """Supersede the class's hall-pass policy (append-only, one IN_USE per class)."""
-    predecessor = (
-        HallPassSettings.query
-        .filter_by(class_id=classroom.class_id, availability_state='IN_USE')
-        .first()
-    )
-    if predecessor is not None:
-        predecessor.availability_state = 'RETIRED'
-        db.session.flush()
-
-    db.session.add(
-        HallPassSettings(
-            class_id=classroom.class_id,
-            # Tests issue passes as far back as yesterday. A pass is only issued
-            # under settings already in effect (FEAT-PROD-002 §III), so these must
-            # predate every issue time rather than take effect at insert.
-            effective_date=temporal.calendar_days_later(temporal.now(), -2, class_id=classroom.class_id),
-            max_queue_limit=50,
-            pass_type_payload=[
-                {"pass_name": "Bathroom", "max_queue": 50, "consume_pass": True},
-                {"pass_name": "Office", "max_queue": 50, "consume_pass": True},
-            ],
-        )
-    )
-    db.session.flush()
+def _ok(response):
+    assert response.status_code in (200, 302), response.get_data(as_text=True)
+    return response
 
 
-def _set_verify_token(classroom) -> str:
-    with FEATContext("FEAT-IDEN-001", idempotency_key=f"hall-pass-verify:token:{classroom.class_id}"):
-        classroom.teacher_user.hall_pass_verify_token = User.generate_verify_token()
-        db.session.flush()
-    return classroom.teacher_user.hall_pass_verify_token
+def _verify_token(classroom) -> str:
+    return _ok(_post(_teacher(classroom), "/api/hall-pass/verify-token/rotate")).get_json()["token"]
 
 
-def _issue_hall_pass(
-    classroom,
-    *,
-    student_index: int = 0,
-    hall_pass_id: str,
-    destination: str = "Bathroom",
-    issued_at=None,
-):
+def _issue_hall_pass(classroom, *, student_index: int = 0, destination: str = "Bathroom", issued_at=None):
+    """Grant a pass, start work, request it and have the teacher approve it, all at ``issued_at``."""
     student = classroom.students[student_index]
-    # The teacher's own grant command (FEAT-STOR-004), not a bypass.
-    execute_hall_pass_adjustment(
-        canonical_context=_teacher_ctx(classroom),
-        target_seat_id=student.seat.id,
-        quantity=1,
-        operation="add",
-        idempotency_key=f"hall-pass-verify:grant:{hall_pass_id}",
-    )
+    seat_id, class_id = student.seat_id, classroom.class_id
+    with temporal.pinned_clock(issued_at or temporal.now()):
+        teacher = _teacher(classroom)
+        _ok(_post(teacher, f"/admin/student/{student.seat.public_id}/adjust-hall-pass-entitlements", data={
+            "hall_pass_action": "add", "hall_pass_quantity": "1", "request_id": secrets.token_hex(8)}))
+        browser = _student(classroom, student_index)
+        _ok(_post(browser, "/api/tap", json={"action": "start_work", "pin": student.pin}))
+        requested = _ok(_post(browser, "/api/hall-pass/request",
+                              json={"destination": destination, "pin": student.pin}))
+        _ok(_post(teacher, f"/api/hall-pass/request/{requested.get_json()['hall_pass']['id']}/approve"))
+    db.session.expire_all()
+    return (HallPassLog.query.filter_by(class_id=class_id, requested_by_seat_id=seat_id)
+            .order_by(HallPassLog.id.desc()).first())
 
-    return record_hall_pass_log(
-        ctx=_teacher_ctx(classroom),
-        requested_by_seat_id=student.seat.id,
-        destination=destination,
-        reason="teacher_approved",
-        idempotency_key=f"hall-pass-verify:{hall_pass_id}",
-        reference_time_utc=issued_at or temporal.now(),
-    ).hall_pass_log
+
+def _move(classroom, log, path: str, student_index: int, at_time):
+    with temporal.pinned_clock(at_time or temporal.now()):
+        _ok(_post(_student(classroom, student_index), path, json={"pass_id": log.id}))
 
 
 def _mark_left(classroom, log, *, student_index: int = 0, at_time=None):
-    # Leaving needs a session to leave.
-    record_attendance_session(
-        ctx=_student_ctx(classroom, student_index),
-        status="active",
-        reference_time_utc=temporal.shifted(at_time, minutes=-1) if at_time else None,
-        idempotency_key=f"start-before-left:{log.id}",
-    )
-    return record_attendance_session(
-        ctx=_student_ctx(classroom, student_index),
-        target_seat_id=classroom.students[student_index].seat.id,
-        actor_seat_id=classroom.students[student_index].seat.id,
-        mechanism="self",
-        status="inactive",
-        reason=log.destination,
-        reason_code=AttendanceReasonCode.HALL_PASS,
-        hall_pass_id=log.hall_pass_id,
-        idempotency_key=f"hall-pass-verify:left:{log.hall_pass_id}",
-        reference_time_utc=at_time or temporal.now(),
-    ).session
+    _move(classroom, log, "/api/hall-pass/checkout", student_index, at_time)
 
 
 def _mark_returned(classroom, log, *, student_index: int = 0, at_time=None):
-    return record_attendance_session(
-        ctx=_student_ctx(classroom, student_index),
-        target_seat_id=classroom.students[student_index].seat.id,
-        actor_seat_id=classroom.students[student_index].seat.id,
-        mechanism="self",
-        status="active",
-        reason="Return from hall pass",
-        hall_pass_id=log.hall_pass_id,
-        idempotency_key=f"hall-pass-verify:return:{log.hall_pass_id}",
-        reference_time_utc=at_time or temporal.now(),
-    ).session
+    _move(classroom, log, "/api/hall-pass/checkin", student_index, at_time)
 
 
 @pytest.fixture
 def verification_context(client):
     classroom = initialize("chemistry_p1", client.application)
-    with FEATContext("FEAT-IDEN-001", idempotency_key="hall-pass-verify:settings"):
-        _seed_hall_pass_settings(classroom)
-    token = _set_verify_token(classroom)
     return {
         "classroom": classroom,
         "teacher": classroom.teacher_user,
-        "token": token,
+        "token": _verify_token(classroom),
     }
 
 
@@ -204,9 +138,8 @@ def test_DOM_PROD_002__get_verify_page_invalid_token(client):
 def test_DOM_PROD_002__get_verify_page_rejects_null_token_teacher(client):
     """Teacher records with null token must not be publicly reachable."""
     classroom = initialize("biology_block_a", client.application)
-    with FEATContext("FEAT-IDEN-001", idempotency_key="hall-pass-verify:null-token"):
-        classroom.teacher_user.hall_pass_verify_token = None
-        db.session.flush()
+    # A teacher who has never generated a link has none.
+    assert classroom.teacher_user.hall_pass_verify_token is None
 
     response = client.get("/verify/hallpass/None")
 
@@ -234,7 +167,6 @@ def test_DOM_PROD_002__post_verify_match_left(client, verification_context):
     now = temporal.now()
     log = _issue_hall_pass(
         classroom,
-        hall_pass_id="HP-VERIFY-LEFT",
         issued_at=temporal.shifted(now, minutes=-15),
     )
     _mark_left(classroom, log, at_time=temporal.shifted(now, minutes=-9))
@@ -256,7 +188,6 @@ def test_DOM_PROD_002__post_verify_match_returned(client, verification_context):
     now = temporal.now()
     log = _issue_hall_pass(
         classroom,
-        hall_pass_id="HP-VERIFY-RETURNED",
         destination="Office",
         issued_at=temporal.shifted(now, minutes=-30),
     )
@@ -274,7 +205,7 @@ def test_DOM_PROD_002__post_verify_match_returned(client, verification_context):
 def test_DOM_PROD_002__post_verify_no_history_shown(client, verification_context):
     """POST result must not expose a list of passes or internal pass IDs."""
     classroom = verification_context["classroom"]
-    log = _issue_hall_pass(classroom, hall_pass_id="HP-VERIFY-NO-HISTORY")
+    log = _issue_hall_pass(classroom)
     _mark_left(classroom, log)
 
     response = _post_verify(client, verification_context["token"], classroom)
@@ -300,7 +231,6 @@ def test_DOM_PROD_002__post_verify_old_pass_not_shown(client, verification_conte
     yesterday = temporal.calendar_days_later(temporal.now(), -1, class_id=classroom.class_id)
     log = _issue_hall_pass(
         classroom,
-        hall_pass_id="HP-VERIFY-OLD",
         issued_at=yesterday,
     )
     _mark_left(classroom, log, at_time=temporal.shifted(yesterday, minutes=5))
@@ -330,6 +260,14 @@ def test_DOM_PROD_002__post_verify_finds_match_beyond_first_20_records(client, v
 
     # Anchor every record to today's class-local day, from the same resolver the
     # verifier uses, so the timestamps land inside the window the lookup scans.
+    # 26 passes are out at once, so the teacher first raises the queue limits,
+    # two days earlier, on the settings page.
+    with temporal.pinned_clock(temporal.calendar_days_later(temporal.now(), -2, class_id=classroom.class_id)):
+        _ok(_post(_teacher(classroom), "/api/hall-pass/setup", json={
+            "hall_pass_enabled": True, "max_queue_limit": 50, "pass_type_payload": [
+                {"pass_name": "Bathroom", "max_queue": 50, "consume_pass": True},
+                {"pass_name": "Office", "max_queue": 50, "consume_pass": True}]}))
+
     day_start, _ = temporal.class_day_bounds(
         classroom.class_id, temporal.class_date_of(temporal.now(), classroom.class_id),
     )
@@ -339,7 +277,6 @@ def test_DOM_PROD_002__post_verify_finds_match_beyond_first_20_records(client, v
     target_log = _issue_hall_pass(
         classroom,
         student_index=0,
-        hall_pass_id="HP-VERIFY-WINDOW-TARGET",
         issued_at=target_at,
     )
     _mark_left(classroom, target_log, student_index=0, at_time=target_at)
@@ -350,7 +287,6 @@ def test_DOM_PROD_002__post_verify_finds_match_beyond_first_20_records(client, v
         _issue_hall_pass(
             classroom,
             student_index=1,
-            hall_pass_id=f"HP-VERIFY-WINDOW-{i}",
             destination="Office",
             issued_at=temporal.shifted(day_start, minutes=2 + i),
         )
@@ -366,7 +302,7 @@ def test_DOM_PROD_002__post_verify_finds_match_beyond_first_20_records(client, v
 def test_DOM_PROD_002__post_verify_input_normalization(client, verification_context):
     """Mixed-case first name and last name should still match class-scoped profile names."""
     classroom = verification_context["classroom"]
-    log = _issue_hall_pass(classroom, hall_pass_id="HP-VERIFY-NORMALIZED")
+    log = _issue_hall_pass(classroom)
     _mark_left(classroom, log)
 
     response = _post_verify(
@@ -407,7 +343,7 @@ def test_DOM_PROD_002__rotate_token_requires_auth(client, verification_context):
 def test_DOM_PROD_002__rotate_token_invalidates_old_token(client):
     """After rotation, old token returns unavailable and new token renders."""
     classroom = initialize_as_teacher("biology_block_a", client, client.application)
-    old_token = _set_verify_token(classroom)
+    old_token = _ok(client.post("/api/hall-pass/verify-token/rotate")).get_json()["token"]
 
     response = client.post("/api/hall-pass/verify-token/rotate")
     assert response.status_code == 200
@@ -438,10 +374,10 @@ def test_profile_edit_changes_verification_without_claim_material(client, verifi
     classroom = verification_context['classroom']
     student = classroom.students[0]
     assert student.seat.claim_first_name_hash is None
-    _issue_hall_pass(classroom, hall_pass_id='HP-PROFILE-EDIT')
-    with FEATContext('FEAT-IDEN-006', idempotency_key='hall-pass:profile-edit'):
-        student.profile.first_name = 'Updated'
-        db.session.flush()
+    _issue_hall_pass(classroom)
+    _ok(_post(_teacher(classroom), '/admin/student/edit', data={
+        'seat_id': student.seat_id, 'first_name': 'Updated', 'last_name': student.last_name}))
+    db.session.expire_all()
     old = _post_verify(client, verification_context['token'], classroom)
     assert 'No hall pass record found' in old.text
     updated = _post_verify(client, verification_context['token'], classroom, first_name='Updated')
@@ -472,13 +408,13 @@ def test_INV_ARC_019__newest_pass_of_the_day_is_shown(client, verification_conte
     classroom = verification_context["classroom"]
     now = temporal.now()
     older = _issue_hall_pass(
-        classroom, hall_pass_id="HP-OLDER", destination="Bathroom",
+        classroom, destination="Bathroom",
         issued_at=temporal.shifted(now, minutes=-30),
     )
     _mark_left(classroom, older, at_time=temporal.shifted(now, minutes=-25))
     _mark_returned(classroom, older, at_time=temporal.shifted(now, minutes=-20))
     newer = _issue_hall_pass(
-        classroom, hall_pass_id="HP-NEWER", destination="Office",
+        classroom, destination="Office",
         issued_at=temporal.shifted(now, minutes=-10),
     )
     _mark_left(classroom, newer, at_time=temporal.shifted(now, minutes=-5))
@@ -494,11 +430,9 @@ def test_INV_ARC_019__newest_pass_of_the_day_is_shown(client, verification_conte
 @pytest.mark.parametrize("students_with_pass", [1, 2])
 def test_INV_ARC_019__shared_name_answers_exactly_as_not_found(client, students_with_pass):
     classroom = initialize("duplicate_names", client.application)
-    with FEATContext("FEAT-IDEN-001", idempotency_key="hall-pass-verify:dupe-settings"):
-        _seed_hall_pass_settings(classroom)
-    token = _set_verify_token(classroom)
+    token = _verify_token(classroom)
     for index in range(students_with_pass):
-        _issue_hall_pass(classroom, student_index=index, hall_pass_id=f"HP-DUPE-{index}")
+        _issue_hall_pass(classroom, student_index=index)
 
     shared = _post_verify(client, token, classroom, first_name="Alex", last_name="Lee")
     unknown = _post_verify(client, token, classroom, first_name="Nobody", last_name="Zimmer")
@@ -510,14 +444,12 @@ def test_INV_ARC_019__shared_name_answers_exactly_as_not_found(client, students_
 
 def test_INV_ARC_019__no_response_says_ambiguous(client):
     classroom = initialize("duplicate_names", client.application)
-    with FEATContext("FEAT-IDEN-001", idempotency_key="hall-pass-verify:word-settings"):
-        _seed_hall_pass_settings(classroom)
-    token = _set_verify_token(classroom)
+    token = _verify_token(classroom)
     url = f"/verify/hallpass/{token}"
     responses = [client.get(url), client.get("/verify/hallpass/not-a-token")]
     for first, last in [("Alex", "Lee"), ("Nobody", "Zimmer"), ("", "")]:
         responses.append(_post_verify(client, token, classroom, first_name=first, last_name=last))
-    _issue_hall_pass(classroom, hall_pass_id="HP-WORD-1")
+    _issue_hall_pass(classroom)
     responses.append(_post_verify(client, token, classroom, first_name="Alex", last_name="Lee"))
 
     for response in responses:
@@ -531,9 +463,7 @@ def test_INV_ARC_004__pass_from_another_class_is_not_returned(
 ):
     classroom = verification_context["classroom"]
     other = initialize(other_class_key, client.application)
-    with FEATContext("FEAT-IDEN-001", idempotency_key="hall-pass-verify:other-settings"):
-        _seed_hall_pass_settings(other)
-    _issue_hall_pass(other, hall_pass_id="HP-OTHER-CLASS", destination="Office")
+    _issue_hall_pass(other, destination="Office")
     student = other.students[0].profile
 
     response = _post_verify(
@@ -547,9 +477,10 @@ def test_INV_ARC_004__pass_from_another_class_is_not_returned(
 def test_INV_ARC_007__verification_get_and_post_write_nothing(client, verification_context):
     classroom = verification_context["classroom"]
     token = verification_context["token"]
-    log = _issue_hall_pass(classroom, hall_pass_id="HP-NO-WRITE-1")
+    log = _issue_hall_pass(classroom)
+    # Both are approved before the student leaves: nobody can request a pass while out.
+    _issue_hall_pass(classroom, destination="Office")
     _mark_left(classroom, log)
-    _issue_hall_pass(classroom, hall_pass_id="HP-NO-WRITE-2", destination="Office")
     db.session.commit()
     writes = []
 

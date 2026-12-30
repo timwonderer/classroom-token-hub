@@ -73,7 +73,7 @@ from flask_migrate import upgrade
 from app import app as flask_app, db
 from flask import current_app
 from app.extensions import limiter
-from tests.helpers.db_drop_guard import droppable_test_database_refusal
+from tests.helpers.db_drop_guard import droppable_test_database_refusal, schema_reset_refusal
 from app.models import Transaction, Seat, IdentityProfile
 
 
@@ -519,6 +519,11 @@ def _rebuild_database_state():
     if is_postgres:
         # Dispose first to release any stale pooled connections.
         db.engine.dispose()
+
+        # The engine, not the config: it is what the DROP below runs on.
+        refusal = schema_reset_refusal(db.engine.url.render_as_string(hide_password=False))
+        if refusal:
+            raise RuntimeError(f"Refusing to drop the schema of the bound database: {refusal}")
 
         with db.engine.connect() as conn:
             conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))

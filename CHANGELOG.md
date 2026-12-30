@@ -100,6 +100,17 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **The test initializer's specification describes the initializer that exists** (SPEC-TEST-001 1.3). It now states
+  that a classroom is provisioned through the application's real pages, that every test signs in afresh, how the
+  migrated and preset template databases work, and that custom scenarios go through helpers and never add rows
+  by hand. New §XI says what a test may put around the application: it may control conditions (time,
+  synchronization and pauses, compliant snapshots, observation) but must not substitute its own implementation of
+  application behavior. Deliberately invalid input needs owner authorization. SPEC-TEST-002 2.3 is brought into line: a test no longer
+  adds seat rows by hand, and its list of superseded helpers names the one that still exists. Registered in
+  SOP-DOC-001 3.98.
+
+- <!-- notes: internal -->
+
   **Database backups are written to the encrypted drive only** (SOP-DB-005 1.3, SOP-DEP-002 1.33). Scheduled and
   pre-release backups no longer touch the operator's computer, and `prerelease.sh` refuses before stopping production
   when the drive is absent. A release no longer deletes the nightly backup: its own backup sits beside the nightly

@@ -3,8 +3,10 @@
 import pytest
 
 from app.models import ClassEconomy, ClassFeature, HallPassSettings, RentSettings
+from app.utils.encryption import decrypt_totp
 from tests.helpers.canonical_classroom import PRESET_FEATURES
 from tests.helpers.classroom_initializer import initialize, initialize_as_student, initialize_as_teacher
+from tests.helpers.passkey import enrolled_seed
 
 
 @pytest.mark.preset_classroom
@@ -36,3 +38,10 @@ def test_unmarked_test_gets_a_newly_created_class_with_no_optional_settings(app)
 
     assert RentSettings.query.filter_by(class_id=classroom.class_id).count() == 0
     assert HallPassSettings.query.filter_by(class_id=classroom.class_id).count() == 0
+
+
+def test_teacher_authenticator_key_is_the_one_the_enrollment_page_showed(client, app):
+    # Provisioning read the key from the signup page and signed in with it; only this test reads storage.
+    teacher = initialize_as_teacher("chemistry_p1", client, app).teacher_user
+
+    assert enrolled_seed(teacher.id) == decrypt_totp(teacher.totp_secret_encrypted)

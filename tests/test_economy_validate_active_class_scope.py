@@ -2,10 +2,10 @@
 
 import uuid
 
-from app.models import PayrollSettings
+from tests.helpers import temporal
 from tests.helpers.canonical_classroom import login_teacher, provision_classroom
 from tests.helpers.classroom_initializer import initialize_as_teacher
-from tests.helpers.class_domain import put_payroll_setting_in_force, update_expected_weekly_hours
+from tests.helpers.class_domain import update_expected_weekly_hours, update_payroll_settings
 from tests.helpers.class_request import class_request
 
 VALIDATE = "/admin/api/economy/validate/rent"
@@ -22,11 +22,17 @@ def _classes(client, app):
         ("biology_block_a", 0.77, "23"),
     ):
         if rows:
-            classroom = provision_classroom(key)
+            classroom = provision_classroom(key, with_payroll_settings=False)
             login_teacher(client, classroom)
         else:
-            classroom = initialize_as_teacher(key, client, app)
-        put_payroll_setting_in_force(classroom.class_id, pay_rate=rate)
+            classroom = initialize_as_teacher(key, client, app, with_payroll_settings=False)
+        # The class's first payroll save, which is in force at once (DOM-CLASS-003 §VII).
+        payday = temporal.class_date_of(
+            temporal.calendar_days_later(temporal.now(), 14, class_id=classroom.class_id), classroom.class_id)
+        assert update_payroll_settings(
+            class_request(client, classroom.class_id), settings_mode="advanced", adv_pay_amount=str(rate), adv_time_unit="minutes",
+            adv_pay_schedule="biweekly", adv_first_pay_date=payday.isoformat(),
+        ).status_code == 302
         assert update_expected_weekly_hours(class_request(client, classroom.class_id), hours).status_code in (200, 302)
         rows.append(classroom)
     login_teacher(client, rows[0])
