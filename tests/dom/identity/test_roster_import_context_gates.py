@@ -81,7 +81,8 @@ def test_DOM_IDEN_006__import_ignores_or_refuses_a_competing_class_selector(clie
 
 def test_DOM_IDEN_006__import_refuses_a_seat_pointer_from_another_class(client):
     """last_active_seat_id pointing into the teacher's other class is a corrupted
-    canonical context (ContextMismatch). The request must fail closed."""
+    selection. The teacher stays signed in with no class authority, so the import
+    is refused for want of a class and writes nothing."""
     other = initialize("ap_csp_p3", client.application)
     active = initialize_as_teacher("chemistry_p1", client, client.application)
     foreign_teacher_seat = Seat.query.filter_by(class_id=other.class_id, role="teacher").one()
@@ -95,7 +96,8 @@ def test_DOM_IDEN_006__import_refuses_a_seat_pointer_from_another_class(client):
 
     response = client.post("/admin/upload-students", json={"students": ROWS})
 
-    assert response.status_code in (302, 401)
+    assert response.status_code == 400
+    assert response.get_json()["message"] == "Select a class first."
     db.session.expire_all()
     assert _seat_count(active.class_id) == active_before
     assert _seat_count(other.class_id) == other_before
