@@ -77,6 +77,9 @@ and this project follows semantic versioning principles.
   results. The time guard now reports a day count made by subtracting dates.
 
 ### Changed
+- **The class picker asks plainly.** It now says "Please select a class to continue." in place of a sentence about
+  having trouble locating the last active class, which was untrue after a teacher deleted a class.
+
 - <!-- notes: internal -->
 
   **A teacher's name is read only from the class in context.** The admin layout
