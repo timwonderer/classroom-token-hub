@@ -5,6 +5,7 @@ from app.services.class_configuration_query_service import get_rent_settings
 from tests.helpers.class_domain import update_rent_settings
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.class_domain import enable_class_feature
+from tests.helpers.class_request import class_request
 
 pytestmark = [pytest.mark.critical, pytest.mark.regression]
 
@@ -14,7 +15,7 @@ def test_DOM_CLASS_001__rent_settings_update_persists_class_scoped_row(client):
     enable_class_feature(class_id=classroom.class_id, feature="rent")
 
     response = update_rent_settings(
-        client,
+        class_request(client, classroom.class_id),
         is_enabled="on",
         rent_amount="75.00",
         frequency_type="weekly",

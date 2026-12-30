@@ -20,6 +20,7 @@ from app.services.context_resolver import CanonicalContext
 from app.services.ledger_balance_query_service import get_available_balances
 from tests.helpers.canonical_classroom import add_roster_seats, login_student, login_teacher, provision_classroom
 from tests.helpers.ledger import record_ledger_fixture
+from tests.helpers.class_request import class_request
 
 REASON = "Talking during the test"
 
@@ -95,7 +96,7 @@ def test_FEAT_LED_006__review_shows_band_and_outcome_and_writes_nothing(client, 
         _evolve(classroom, {"expected_weekly_hours": Decimal("5")}, "review-cwi")
         _fund(classroom, student.seat_id, checking="10.00", key="review")
 
-    response = _review(client, [student.seat.public_id])
+    response = _review(class_request(client, classroom.class_id), [student.seat.public_id])
 
     html = response.get_data(as_text=True)
     assert response.status_code == 200
@@ -113,7 +114,7 @@ def test_FEAT_LED_006__fine_posts_a_penalty_the_student_sees(client, app):
     with app.app_context():
         _fund(classroom, student.seat_id, checking="10.00", key="happy")
 
-    response = _fine(client, [student.seat.public_id])
+    response = _fine(class_request(client, classroom.class_id), [student.seat.public_id])
 
     assert response.status_code == 302
     with app.app_context():
@@ -139,7 +140,7 @@ def test_FEAT_LED_006__fine_may_take_checking_below_zero_and_adds_no_fee(client,
         _protection(classroom, True, "below-zero")
         _fund(classroom, student.seat_id, checking="2.00", savings="3.00", key="below-zero")
 
-    assert _fine(client, [student.seat.public_id], amount="10.00").status_code == 302
+    assert _fine(class_request(client, classroom.class_id), [student.seat.public_id], amount="10.00").status_code == 302
 
     with app.app_context():
         # Savings ($3) can't cover the whole $8 shortfall, so it is untouched.
@@ -158,9 +159,9 @@ def test_FEAT_LED_006__protection_moves_the_whole_shortfall_from_savings(client,
         _protection(classroom, True, "protected")
         _fund(classroom, student.seat_id, checking="2.00", savings="8.00", key="protected")
 
-    review = _review(client, [student.seat.public_id], amount="10.00")
+    review = _review(class_request(client, classroom.class_id), [student.seat.public_id], amount="10.00")
     assert "$8.00" in review.get_data(as_text=True)  # shown as moved from savings
-    _apply(client, [student.seat.public_id], _confirm_fields(review.get_data(as_text=True)), amount="10.00")
+    _apply(class_request(client, classroom.class_id), [student.seat.public_id], _confirm_fields(review.get_data(as_text=True)), amount="10.00")
 
     with app.app_context():
         assert get_available_balances(student.seat_id, classroom.class_id) == (
@@ -174,10 +175,10 @@ def test_FEAT_LED_006__out_of_band_amount_warns_but_applies(client, app):
     with app.app_context():
         _evolve(classroom, {"expected_weekly_hours": Decimal("5")}, "band-cwi")
 
-    review = _review(client, [student.seat.public_id], amount="0.01")
+    review = _review(class_request(client, classroom.class_id), [student.seat.public_id], amount="0.01")
 
     assert "Outside the recommended range" in review.get_data(as_text=True)
-    _apply(client, [student.seat.public_id], _confirm_fields(review.get_data(as_text=True)), amount="0.01")
+    _apply(class_request(client, classroom.class_id), [student.seat.public_id], _confirm_fields(review.get_data(as_text=True)), amount="0.01")
     with app.app_context():
         assert len(_penalties(classroom.class_id, student.seat_id)) == 1
 
@@ -188,7 +189,7 @@ def test_FEAT_LED_006__a_batch_with_an_unclaimed_seat_applies_to_nobody(client, 
         unclaimed = add_roster_seats(classroom, [{"first_name": "Empty", "last_name": "Desk"}])[0]
         public_ids = [s.seat.public_id for s in classroom.students[:2]] + [unclaimed.public_id]
 
-    response = _fine(client, public_ids)
+    response = _fine(class_request(client, classroom.class_id), public_ids)
 
     assert response.status_code == 302
     with app.app_context():
@@ -198,11 +199,11 @@ def test_FEAT_LED_006__a_batch_with_an_unclaimed_seat_applies_to_nobody(client, 
 def test_FEAT_LED_006__double_submitted_confirmation_fines_once(client, app):
     classroom = _classroom(client, app)
     public_ids = [s.seat.public_id for s in classroom.students[:2]]
-    review = _review(client, public_ids)
+    review = _review(class_request(client, classroom.class_id), public_ids)
     fields = _confirm_fields(review.get_data(as_text=True))
 
-    assert _apply(client, public_ids, fields).status_code == 302
-    assert _apply(client, public_ids, fields).status_code == 302
+    assert _apply(class_request(client, classroom.class_id), public_ids, fields).status_code == 302
+    assert _apply(class_request(client, classroom.class_id), public_ids, fields).status_code == 302
 
     with app.app_context():
         for student in classroom.students[:2]:
@@ -213,8 +214,8 @@ def test_FEAT_LED_006__a_second_deliberate_identical_fine_applies(client, app):
     classroom = _classroom(client, app)
     student = classroom.students[0]
 
-    _fine(client, [student.seat.public_id])
-    _fine(client, [student.seat.public_id])
+    _fine(class_request(client, classroom.class_id), [student.seat.public_id])
+    _fine(class_request(client, classroom.class_id), [student.seat.public_id])
 
     with app.app_context():
         assert len(_penalties(classroom.class_id, student.seat_id)) == 2
@@ -223,12 +224,12 @@ def test_FEAT_LED_006__a_second_deliberate_identical_fine_applies(client, app):
 def test_FEAT_LED_006__a_balance_change_after_review_applies_nothing(client, app):
     classroom = _classroom(client, app)
     student = classroom.students[0]
-    review = _review(client, [student.seat.public_id])
+    review = _review(class_request(client, classroom.class_id), [student.seat.public_id])
     fields = _confirm_fields(review.get_data(as_text=True))
     with app.app_context():
         _fund(classroom, student.seat_id, checking="5.00", key="moved")
 
-    response = _apply(client, [student.seat.public_id], fields)
+    response = _apply(class_request(client, classroom.class_id), [student.seat.public_id], fields)
 
     assert response.status_code == 200
     assert "Balances changed" in response.get_data(as_text=True)
@@ -241,8 +242,8 @@ def test_FEAT_LED_006__a_student_in_another_class_is_never_fined(client, app):
     classroom = _classroom(client, app)  # active class: chemistry_p1, same teacher
     mixed = [classroom.students[0].seat.public_id, other.students[0].seat.public_id]
 
-    review = _review(client, mixed)
-    response = _apply(client, mixed, {"submission_token": "t" * 32, "preview_digest": "x"})
+    review = _review(class_request(client, classroom.class_id), mixed)
+    response = _apply(class_request(client, classroom.class_id), mixed, {"submission_token": "t" * 32, "preview_digest": "x"})
 
     assert review.status_code == 302 and response.status_code == 302
     with app.app_context():
@@ -255,8 +256,8 @@ def test_FEAT_LED_006__a_student_cannot_fine(client, app):
     student = classroom.students[0]
     login_student(client, student)
 
-    review = _review(client, [classroom.students[1].seat.public_id])
-    response = _apply(client, [classroom.students[1].seat.public_id],
+    review = _review(class_request(client, classroom.class_id), [classroom.students[1].seat.public_id])
+    response = _apply(class_request(client, classroom.class_id), [classroom.students[1].seat.public_id],
                       {"submission_token": "t" * 32, "preview_digest": "x"})
 
     assert review.status_code in (302, 403) and response.status_code in (302, 403)
@@ -269,12 +270,12 @@ def test_FEAT_LED_006__a_reversal_restores_money_and_keeps_both_entries(client, 
     student = classroom.students[0]
     with app.app_context():
         _fund(classroom, student.seat_id, checking="10.00", key="reverse")
-    _fine(client, [student.seat.public_id])
+    _fine(class_request(client, classroom.class_id), [student.seat.public_id])
     with app.app_context():
         (penalty,) = _penalties(classroom.class_id, student.seat_id)
         penalty_id = penalty.id
 
-    assert client.post(f"/admin/void-transaction/{penalty_id}").status_code == 302
+    assert class_request(client, penalty.class_id).post(f"/admin/void-transaction/{penalty_id}").status_code == 302
 
     with app.app_context():
         penalty = db.session.get(Transaction, penalty_id)
@@ -288,13 +289,13 @@ def test_FEAT_LED_006__a_used_token_cannot_fine_a_subset_or_another_student(clie
     """A review token belongs to the one batch it was minted for (FEAT-LED-006 §VIII.4)."""
     classroom = _classroom(client, app)
     a, b, c = (s.seat.public_id for s in classroom.students[:3])
-    fields = _confirm_fields(_review(client, [a, b]).get_data(as_text=True))
-    assert _apply(client, [a, b], fields).status_code == 302
+    fields = _confirm_fields(_review(class_request(client, classroom.class_id), [a, b]).get_data(as_text=True))
+    assert _apply(class_request(client, classroom.class_id), [a, b], fields).status_code == 302
 
     for selection in ([a], [c]):
-        fresh = _confirm_fields(_review(client, selection).get_data(as_text=True))
+        fresh = _confirm_fields(_review(class_request(client, classroom.class_id), selection).get_data(as_text=True))
         reused = {"submission_token": fields["submission_token"], "preview_digest": fresh["preview_digest"]}
-        assert _apply(client, selection, reused).status_code == 302
+        assert _apply(class_request(client, classroom.class_id), selection, reused).status_code == 302
 
     with app.app_context():
         assert sorted(r.seat_id for r in _penalties(classroom.class_id)) == sorted(
@@ -306,9 +307,9 @@ def test_FEAT_LED_006__a_changed_reason_after_review_applies_nothing(client, app
     """The digest binds the text students will see, not only the money."""
     classroom = _classroom(client, app)
     student = classroom.students[0]
-    fields = _confirm_fields(_review(client, [student.seat.public_id]).get_data(as_text=True))
+    fields = _confirm_fields(_review(class_request(client, classroom.class_id), [student.seat.public_id]).get_data(as_text=True))
 
-    response = _apply(client, [student.seat.public_id], fields, reason="Something else entirely")
+    response = _apply(class_request(client, classroom.class_id), [student.seat.public_id], fields, reason="Something else entirely")
 
     assert response.status_code == 200
     with app.app_context():

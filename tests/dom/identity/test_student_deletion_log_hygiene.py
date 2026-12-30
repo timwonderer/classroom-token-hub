@@ -18,6 +18,7 @@ import logging
 from app.models import IdentityProfile
 from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _all_log_text(caplog) -> str:
@@ -45,7 +46,7 @@ def test_delete_student_failure_log_omits_student_pii(client, caplog, monkeypatc
     monkeypatch.setattr(student_deletion, "remove_student_from_teacher_scope", _boom)
 
     with caplog.at_level(logging.ERROR):
-        response = client.post(
+        response = class_request(client, profile.class_id).post(
             "/admin/students/bulk-delete",
             json={"student_ids": [seat_id], **valid_destruction_gate("DELETE STUDENTS")},
         )

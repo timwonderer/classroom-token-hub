@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.99 | 2026-12-30 | 3.98 | Normative |
+| SOP-DOC-001 | 3.100 | 2026-12-30 | 3.99 | Normative |
 
 ---
 
@@ -293,6 +293,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.100 (2026-12-30):**
+- Register DOM-IDEN-006 v1.5 (intended-class assertion on non-safe teacher requests) and REF-TERM-001 v1.5. Owner ruling 2026-12-28.
 
 **Version 3.99 (2026-12-30):**
 - Register DOM-IDEN-003 v2.19 and FEAT-CLASS-006 v1.3. The owner requires fresh authenticator proof for class destruction even when the teacher account survives.

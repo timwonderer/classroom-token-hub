@@ -12,6 +12,7 @@ from app.feats.identity_feat import activate_student_credentials, resolve_seat_c
 from app.hash_utils import hash_claim_name
 from app.models import Seat
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 ASSETS = Path(__file__).resolve().parents[2] / "assets" / "roster_dedupe"
 
@@ -83,7 +84,7 @@ def test_roster_dedupe_artifacts_import_and_claim(client, app):
     classroom = initialize_as_teacher("chemistry_p1", client, app)
     batch1, batch2 = _load("roster_dedupe_batch1.csv"), _load("roster_dedupe_batch2.csv")
 
-    _upload(client, batch1)
+    _upload(class_request(client, classroom.class_id), batch1)
     _assert_rows_claimable(classroom, batch1)
 
     # Batch 2 preconditions from its notes: batch-1 Ava is claimed first, and
@@ -92,6 +93,6 @@ def test_roster_dedupe_artifacts_import_and_claim(client, app):
     db.session.expire_all()
     sofia_codes = {seat.dedupe_code for seat in _group(classroom.class_id, "Sofia", "Nguyen")}
 
-    _upload(client, batch2)
+    _upload(class_request(client, classroom.class_id), batch2)
     _assert_rows_claimable(classroom, batch2)
     assert sofia_codes < {seat.dedupe_code for seat in _group(classroom.class_id, "Sofia", "Nguyen")}

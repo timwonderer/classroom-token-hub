@@ -52,6 +52,7 @@ from tests.helpers.class_domain import put_payroll_setting_in_force
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.browser import launch_chromium
 from tests.helpers.canonical_session import request_principal
+from tests.helpers.class_request import class_request
 
 NOTICE_ID = "unpaid-work-notice"
 HEADING = "Students are working, but payroll hasn't been set up yet."
@@ -137,8 +138,8 @@ def _acknowledged_at(class_id: str):
     return db.session.get(ClassEconomy, class_id).unpaid_work_notice_acknowledged_at
 
 
-def _dismiss(client, class_id: str, *, next_page: str = "dashboard"):
-    return client.post(DISMISS_URL, data={"class_id": class_id, "next": next_page})
+def _dismiss(client, class_id: str, *, next_page: str = "dashboard", page_class_id: str | None = None):
+    return class_request(client, page_class_id or class_id).post(DISMISS_URL, data={"class_id": class_id, "next": next_page})
 
 
 @contextmanager
@@ -365,7 +366,7 @@ def test_FEAT_CLASS_008__dismiss_without_a_csrf_token_is_refused(client, app, mo
     token = BeautifulSoup(client.get("/admin/").data, "html.parser").find(id=NOTICE_ID).find(
         "input", attrs={"name": "csrf_token"}
     )["value"]
-    accepted = client.post(DISMISS_URL, data={
+    accepted = class_request(client, classroom.class_id).post(DISMISS_URL, data={
         "csrf_token": token, "class_id": classroom.class_id, "next": "dashboard",
     })
     assert accepted.status_code == 302
@@ -382,7 +383,7 @@ def test_FEAT_CLASS_008__a_teacher_of_another_class_cannot_dismiss_it(client, ap
     intruder = app.test_client()
     login_teacher(intruder, intruder_class)
 
-    response = _dismiss(intruder, classroom.class_id)
+    response = _dismiss(intruder, classroom.class_id, page_class_id=intruder_class.class_id)
     assert response.status_code in (302, 400, 403)
     assert _acknowledged_at(classroom.class_id) is None
     assert _acknowledged_at(intruder_class.class_id) is None
@@ -461,7 +462,7 @@ def test_INV_ARC_013__an_acknowledged_class_can_be_destroyed(client, app):
     assert _acknowledged_at(classroom.class_id) is not None
 
     response = admin_delete_class(
-        client, **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
+        class_request(client, classroom.class_id), **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
     )
     assert response.status_code == 200, response.get_data(as_text=True)
     db.session.expire_all()
@@ -476,7 +477,7 @@ def test_INV_ARC_013__the_last_acknowledged_class_and_its_teacher_can_be_destroy
     teacher_seat_id = classroom.teacher_seat.id
 
     response = admin_delete_class(
-        client, **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
+        class_request(client, classroom.class_id), **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
     )
     assert response.status_code == 200, response.get_data(as_text=True)
     assert response.get_json().get("account_deleted") is True

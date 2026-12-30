@@ -4,6 +4,7 @@ from app.models import AuditEvent, ChainHead, PayrollEvent, Transaction
 from app.utils.audit_verifier import verified_creation_evidences
 from tests.helpers.class_domain import manual_payroll
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def test_first_manual_credit_authenticates_payload_and_complete_class_head(client, app):
@@ -17,7 +18,7 @@ def test_first_manual_credit_authenticates_payload_and_complete_class_head(clien
     seat = classroom.students[0].seat
     assert db.session.get(ChainHead, scope) is None
 
-    response = manual_payroll(client, student_ids=[seat.public_id], description="Audit acceptance", amount="12.50")
+    response = manual_payroll(class_request(client, class_id), student_ids=[seat.public_id], description="Audit acceptance", amount="12.50")
     assert response.status_code == 302
     credit = Transaction.query.filter_by(class_id=class_id, seat_id=seat.id, type="manual_payment").one()
     payroll = PayrollEvent.query.filter_by(class_id=class_id, target_seat_id=seat.id, payroll_event_type="manual_credit").one()

@@ -19,6 +19,7 @@ from app.services.insurance_policy_service import MARKETING_BADGES
 from tests.helpers.canonical_classroom import login_student, provision_classroom
 from tests.helpers.class_domain import enable_class_feature
 from tests.test_insurance_purchase_feat import _submission, _teacher_ctx
+from tests.helpers.class_request import class_request
 
 
 def _configure(classroom, **overrides):
@@ -77,7 +78,7 @@ def test_teacher_sets_badge_through_form_and_edit_keeps_it(app, client):
         login_teacher(client, classroom)
 
     assert b'id="marketing_badge"' in client.get("/admin/insurance/new").data
-    resp = client.post("/admin/insurance/new", data={
+    resp = class_request(client, class_id).post("/admin/insurance/new", data={
         "insurance_type": "TRANSACTION", "premium": "5.00", "charge_frequency": "WEEKLY",
         "bill_preview_days": "3", "nonpayment_mode": "ACCUMULATE",
         "reimbursement_percentage": "80", "payout_multiple": "3",

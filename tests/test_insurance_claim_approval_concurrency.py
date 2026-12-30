@@ -20,6 +20,7 @@ from app.extensions import db
 from app.feats import insurance_claim_feat as claims
 from app.models import Transaction
 from app.services import insurance_claim_service
+from tests.helpers.class_request import class_request
 from tests.helpers.class_domain import manual_payroll
 from tests.helpers.canonical_classroom import login_student, login_teacher
 from tests.helpers.classroom_initializer import initialize
@@ -41,7 +42,7 @@ def _setup(app, filed):
         bill_preview_days=3, nonpayment_mode="ACCUMULATE",
         reimbursement_percentage="80", payout_multiple="3",
         claims_per_week_equivalent="5", claim_window_days="7", title="Cover"))
-    assert manual_payroll(teacher, student_ids=[s.seat.public_id], description="test funding",
+    assert manual_payroll(class_request(teacher, c.class_id), student_ids=[s.seat.public_id], description="test funding",
                           amount="500.00").status_code == 302
     login_student(student, s)
     ids["entitlement"] = buy_policy(student, s, policy_uuid)
@@ -73,7 +74,7 @@ def _tab(app, ids):
 def _approve(app, ids, claim_id):
     """Approve on the review page, from a tab opened now. Returns the request to send."""
     tab = _tab(app, ids)
-    return lambda: tab.post(f"/admin/insurance/claim/{claim_id}", data={"status": "approved"})
+    return lambda: class_request(tab, ids["class_id"]).post(f"/admin/insurance/claim/{claim_id}", data={"status": "approved"})
 
 
 def _race(app, monkeypatch, first, second, pause_at=(claims, "_sum_approved_payouts")):
@@ -187,7 +188,7 @@ def test_DOM_STORE_001__approve_and_reject_at_once_leave_status_and_payout_in_ag
     [claim_id] = ids["claims"]
     approve = _approve(app, ids, claim_id)
     tab = _tab(app, ids)
-    reject = lambda: tab.post(f"/admin/insurance/claim/{claim_id}",  # noqa: E731
+    reject = lambda: class_request(tab, ids["class_id"]).post(f"/admin/insurance/claim/{claim_id}",  # noqa: E731
                               data={"status": "rejected", "rejection_reason": "not covered"})
     order = (approve, reject) if approve_first else (reject, approve)
     # A rejection pays nothing, so it never reads the total: pause it once it has decided.

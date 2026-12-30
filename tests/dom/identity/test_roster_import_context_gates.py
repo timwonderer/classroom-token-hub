@@ -17,6 +17,7 @@ from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import IdentityProfile, Seat, User
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _seat_count(class_id: str) -> int:
@@ -43,9 +44,9 @@ def test_DOM_IDEN_006__import_refuses_without_an_active_class(client):
     _set_pointers(classroom.teacher_user.id, class_id=None, seat_id=None, key="no-class")
     seats, profiles = _seat_count(classroom.class_id), _profile_count(classroom.class_id)
 
-    response = client.post("/admin/upload-students", json={"students": ROWS})
+    response = class_request(client, classroom.class_id).post("/admin/upload-students", json={"students": ROWS})
 
-    assert response.status_code == 400
+    assert (response.status_code, response.get_json()["code"]) == (409, "CLASS_ASSERTION_MISMATCH")
     db.session.expire_all()
     assert _seat_count(classroom.class_id) == seats
     assert _profile_count(classroom.class_id) == profiles
@@ -57,7 +58,7 @@ def test_DOM_IDEN_006__import_writes_only_into_the_active_class(client):
     assert active.teacher_user.id == other.teacher_user.id
     active_before, other_before = _seat_count(active.class_id), _seat_count(other.class_id)
 
-    response = client.post("/admin/upload-students", json={"students": ROWS})
+    response = class_request(client, active.class_id).post("/admin/upload-students", json={"students": ROWS})
 
     assert response.status_code == 200
     db.session.expire_all()
@@ -69,10 +70,10 @@ def test_DOM_IDEN_006__import_ignores_or_refuses_a_competing_class_selector(clie
     """A request-body class_id naming the teacher's other class is an assertion,
     not authority: it must never redirect the write into that class."""
     other = initialize("ap_csp_p3", client.application)
-    initialize_as_teacher("chemistry_p1", client, client.application)
+    active = initialize_as_teacher("chemistry_p1", client, client.application)
     seats_before, profiles_before = _seat_count(other.class_id), _profile_count(other.class_id)
 
-    client.post("/admin/upload-students", json={"students": ROWS, "class_id": other.class_id})
+    class_request(client, active.class_id).post("/admin/upload-students", json={"students": ROWS, "class_id": other.class_id})
 
     db.session.expire_all()
     assert _seat_count(other.class_id) == seats_before
@@ -81,8 +82,8 @@ def test_DOM_IDEN_006__import_ignores_or_refuses_a_competing_class_selector(clie
 
 def test_DOM_IDEN_006__import_refuses_a_seat_pointer_from_another_class(client):
     """last_active_seat_id pointing into the teacher's other class is a corrupted
-    selection. The teacher stays signed in with no class authority, so the import
-    is refused for want of a class and writes nothing."""
+    selection. The teacher stays signed in with no class authority, so the class
+    the page states matches nothing and the import is refused and writes nothing."""
     other = initialize("ap_csp_p3", client.application)
     active = initialize_as_teacher("chemistry_p1", client, client.application)
     foreign_teacher_seat = Seat.query.filter_by(class_id=other.class_id, role="teacher").one()
@@ -94,10 +95,9 @@ def test_DOM_IDEN_006__import_refuses_a_seat_pointer_from_another_class(client):
     )
     active_before, other_before = _seat_count(active.class_id), _seat_count(other.class_id)
 
-    response = client.post("/admin/upload-students", json={"students": ROWS})
+    response = class_request(client, active.class_id).post("/admin/upload-students", json={"students": ROWS})
 
-    assert response.status_code == 400
-    assert response.get_json()["message"] == "Select a class first."
+    assert (response.status_code, response.get_json()["code"]) == (409, "CLASS_ASSERTION_MISMATCH")
     db.session.expire_all()
     assert _seat_count(active.class_id) == active_before
     assert _seat_count(other.class_id) == other_before
@@ -106,15 +106,15 @@ def test_DOM_IDEN_006__import_refuses_a_seat_pointer_from_another_class(client):
 def test_INV_ARC_005__import_never_logs_student_names(client, caplog):
     """Neither a successful import nor a refused one puts a student's name in
     the application log (INV-CORE-000 §III.2, INV-ARC-005)."""
-    initialize_as_teacher("chemistry_p1", client, client.application)
+    classroom = initialize_as_teacher("chemistry_p1", client, client.application)
     first, last = "Zephyrine", "Quillsbury"
 
     with caplog.at_level(logging.DEBUG):
-        ok = client.post(
+        ok = class_request(client, classroom.class_id).post(
             "/admin/upload-students",
             json={"students": [{"first_name": first, "last_name": last}]},
         )
-        refused = client.post(
+        refused = class_request(client, classroom.class_id).post(
             "/admin/upload-students",
             json={"students": [
                 {"first_name": f"{first}two", "last_name": last},

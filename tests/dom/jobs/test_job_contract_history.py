@@ -25,12 +25,13 @@ from tests.dom.jobs.conftest import OPENED
 from tests.helpers import temporal
 from tests.helpers.canonical_classroom import login_teacher
 from tests.helpers.canonical_session import set_canonical_context, request_principal
+from tests.helpers.class_request import class_request
 
 
 def _unclaim(client, room, seat_id):
     login_teacher(client, room.room)
     seat = db.session.get(Seat, seat_id)
-    response = client.post("/admin/student/unclaim", json=dict(
+    response = class_request(client, room.class_id).post("/admin/student/unclaim", json=dict(
         seat_id=seat_id, claim_generation=seat.claim_generation,
         first_name="Fresh", last_name="Claim", confirmation="UNCLAIM"))
     assert response.status_code == 200, response.get_json()

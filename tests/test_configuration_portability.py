@@ -14,6 +14,7 @@ from app.services.configuration_artifact import ConfigurationError, sign, verify
 from app.services.context_resolver import CanonicalContext
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.class_domain import enable_class_feature
+from tests.helpers.class_request import class_request
 
 # Rent and hall pass settings are prerequisites here: start from the preset classroom database.
 pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3")
@@ -283,18 +284,18 @@ def test_transfer_page_post_flow_and_get_purity(app, client):
     assert AuditEvent.query.count() == before
     _audit_html_accessibility(response.get_data(as_text=True))
     inventory_digest = BeautifulSoup(response.data, "html.parser").select_one('input[name="inventory_digest"]')["value"]
-    exported = client.post("/admin/configuration/", data={"action": "export", "include_store": "yes", "entry_store": "0", "inventory_digest": inventory_digest})
+    exported = class_request(client, context.class_id).post("/admin/configuration/", data={"action": "export", "include_store": "yes", "entry_store": "0", "inventory_digest": inventory_digest})
     assert exported.status_code == 200
-    uploaded = client.post("/admin/configuration/", data={"action": "upload", "configuration": (BytesIO(exported.data), "class.cthconfig")})
+    uploaded = class_request(client, context.class_id).post("/admin/configuration/", data={"action": "upload", "configuration": (BytesIO(exported.data), "class.cthconfig")})
     assert uploaded.status_code == 200
     assert b"Choose what to import" in uploaded.data
     _audit_html_accessibility(uploaded.get_data(as_text=True))
-    preview = client.post("/admin/configuration/", data={"action": "preview", "artifact": exported.data.decode(), "include_store": "yes", "entry_store": "0", "schedule_store": "exported"})
+    preview = class_request(client, context.class_id).post("/admin/configuration/", data={"action": "preview", "artifact": exported.data.decode(), "include_store": "yes", "entry_store": "0", "schedule_store": "exported"})
     assert preview.status_code == 200
     _audit_html_accessibility(preview.get_data(as_text=True))
     soup = BeautifulSoup(preview.data, "html.parser")
     confirmation = soup.select_one('input[name="confirmation"]')["value"]
-    confirmed = client.post("/admin/configuration/", data={"action": "confirm", "artifact": exported.data.decode(), "confirmation": confirmation})
+    confirmed = class_request(client, context.class_id).post("/admin/configuration/", data={"action": "confirm", "artifact": exported.data.decode(), "confirmation": confirmation})
     assert confirmed.status_code == 200
     assert b"Import complete" in confirmed.data
     app.config["WTF_CSRF_ENABLED"] = True

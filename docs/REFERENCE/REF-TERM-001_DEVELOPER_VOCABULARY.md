@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| REF-TERM-001     | 1.4 | 2026-12-23 | 1.3 | Normative       |
+| REF-TERM-001     | 1.5 | 2026-12-28 | 1.4 | Normative       |
 
 > [!IMPORTANT]
 > **v1.3 (2026-10-24).** *Canonical Class Time* names the resolver that produces it rather than a "planned" temporal context; adds *Canonical Temporal Resolver*; *Class Day* states that N class days are never N × 24 hours (`SPEC-TIME-001` 1.3).
@@ -153,6 +153,9 @@ Append-only lifecycle events describing incident creation, updates, comments, an
 
 **Incident Summary** (`incident_summary`)
 Cache/projection of the current state of an incident, derived from its append-only event history. Owned by the Operations domain.
+
+**Intended-Class Assertion**
+The `class_id` a teacher page submits with a non-safe request to state which class it was rendered for. Compared with Canonical Context and refused when missing, malformed or different. Confers no authority. (`DOM-IDEN-006` §X.A)
 
 **Interest Payout**
 The lawful posting of accrued interest into a student's savings balance through FEAT and ledger execution. Distinguished from interest accrual (earning) and compounding (reinvesting).
@@ -340,5 +343,6 @@ Legacy terms being replaced by canonical vocabulary: `block` (→ section), `Stu
 
 | Version | Date | Author | Changes |
 |---------|------|--------|---------|
+| 1.5 | 2026-12-28 | Owner ruling | Defines the intended-class assertion. |
 | 1.4 | 2026-12-23 | Owner rulings | Defines the Jobs terms and separates a job contract from a scheduled job. |
 | 1.0 | 2026-06-15 | Terminology Audit | Initial creation from TERMINOLOGY_AUDIT_V1.md governance classification. 82 terms retained, 18 merged, 22 moved to schema docs, 10 moved to feature specs, 7 removed. |

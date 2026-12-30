@@ -26,6 +26,7 @@ from tests.helpers.support_domain import (
     initialize_support_teacher,
     submit_support_ticket,
 )
+from tests.helpers.class_request import class_request
 
 
 def _category_rows():
@@ -63,10 +64,10 @@ def test_DOM_SUP_001__migrations_alone_seed_every_default_category(app):
 )
 def test_DOM_SUP_001__teacher_ticket_files_under_its_topic_category(client, topic, category_name):
     """No test-side seeding: the categories the migration created are enough."""
-    initialize_support_teacher("chemistry_p1", client, client.application)
+    classroom = initialize_support_teacher("chemistry_p1", client, client.application)
 
     response = submit_support_ticket(
-        client, issue_category=topic, title=f"Topic {topic}", description="Filed by topic."
+        class_request(client, classroom.class_id), issue_category=topic, title=f"Topic {topic}", description="Filed by topic."
     )
 
     assert response.status_code == 200
@@ -76,11 +77,11 @@ def test_DOM_SUP_001__teacher_ticket_files_under_its_topic_category(client, topi
 
 
 def test_DOM_SUP_001__missing_category_refuses_the_ticket_instead_of_500(client):
-    initialize_support_teacher("chemistry_p1", client, client.application)
+    classroom = initialize_support_teacher("chemistry_p1", client, client.application)
     _remove_all_categories("missing")
 
     response = submit_support_ticket(
-        client, issue_category="bug", title="No category", description="Nothing to file under."
+        class_request(client, classroom.class_id), issue_category="bug", title="No category", description="Nothing to file under."
     )
 
     assert response.status_code == 200
@@ -94,13 +95,13 @@ def test_DOM_SUP_001__missing_category_refuses_the_ticket_instead_of_500(client)
 def test_DOM_SUP_001__missing_category_is_never_replaced_by_another(client):
     """With its own category gone, a bug report must not be filed under
     whatever category happens to sort first."""
-    initialize_support_teacher("chemistry_p1", client, client.application)
+    classroom = initialize_support_teacher("chemistry_p1", client, client.application)
     with FEATContext("FEAT-TEST-SETUP", idempotency_key="ticket-categories:inactive"):
         IssueCategory.query.filter_by(name="Bug report").update({"is_active": False})
         db.session.flush()
 
     submit_support_ticket(
-        client, issue_category="bug", title="Inactive category", description="Should not file."
+        class_request(client, classroom.class_id), issue_category="bug", title="Inactive category", description="Should not file."
     )
 
     assert Issue.query.filter_by(title="Inactive category").count() == 0

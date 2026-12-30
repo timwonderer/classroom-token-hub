@@ -18,6 +18,7 @@ from tests.helpers.canonical_classroom import login_student, login_teacher
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_student
 from tests.helpers.ledger import create_ledger_idempotent_transaction
+from tests.helpers.class_request import class_request
 
 
 def _classroom_with_interest_and_unsettled_savings(client, app):
@@ -31,7 +32,7 @@ def _classroom_with_interest_and_unsettled_savings(client, app):
     enable_class_feature(class_id=classroom.class_id, feature="banking")
 
     login_teacher(client, classroom)
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         "/admin/banking/settings",
         data={
             "interest_apy": "4.00",

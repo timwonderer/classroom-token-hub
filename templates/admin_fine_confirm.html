@@ -87,6 +87,7 @@
     </div>
 
     <form method="POST" action="{{ url_for('admin.payroll_fine') }}" class="d-flex gap-2 justify-content-end">
+      {{ intended_class_input }}
       {{ form.csrf_token }}
       <input type="hidden" name="reason" value="{{ reason }}">
       <input type="hidden" name="amount" value="{{ form.amount.data }}">
