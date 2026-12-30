@@ -138,6 +138,7 @@ def _status(ids, claim_id):
 
 
 def test_DOM_STORE_001__two_claims_approved_at_once_stay_within_the_period_cap(app, monkeypatch):
+    """The review page loads the entitlement's claims before it decides one."""
     ids = _setup(app, filed=2)
     one, two = ids["claims"]
     results, waited = _race(app, monkeypatch, _approve(app, ids, one), _approve(app, ids, two))
@@ -176,16 +177,6 @@ def test_FEAT_STOR_003__approval_and_submission_serialize_without_deadlock(
     assert results[0 if approval_first else 1].status_code == 302
     assert waited
     assert _status(ids, claim_id) == "APPROVED"
-
-
-def test_DOM_STORE_001__review_page_decision_counts_a_payout_made_while_it_waited(app, monkeypatch):
-    """The review page loads the entitlement's claims before it decides one."""
-    ids = _setup(app, filed=2)
-    one, two = ids["claims"]
-    _, waited = _race(app, monkeypatch, _approve(app, ids, one), _approve(app, ids, two))
-
-    assert _paid(ids) == [Decimal("10.00"), Decimal("20.00")]
-    assert waited
 
 
 @pytest.mark.parametrize("approve_first", [True, False], ids=["approve-first", "reject-first"])
