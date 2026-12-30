@@ -2228,8 +2228,9 @@ def select_class_context():
 
     raw_options = _get_validated_teacher_class_options(ctx.user_id)
     if not raw_options:
-        # DOM-IDEN-005 §VI: an existing teacher must have an administrative Seat.
-        abort(403)
+        # DOM-IDEN-005 §VI: a teacher account does not outlive its last class, so
+        # there is no account here to select or create a class for.
+        return redirect(url_for("admin.login"))
 
     if request.method == "POST":
         # Only the selection runs inside FEAT-IDEN-009; a FEAT commits on exit,
@@ -10055,7 +10056,8 @@ def create_new_class():
     if not getattr(g.canonical_context, "class_id", None) and not _get_validated_teacher_class_options(
         g.canonical_context.user_id
     ):
-        abort(403)
+        # DOM-IDEN-005 §VI: no class means no teacher account; send them to sign in.
+        return redirect(url_for("admin.login"))
     if request.method == 'GET':
         return render_template(
             'admin_create_class.html',

@@ -57,10 +57,10 @@ def test_DOM_IDEN_005__no_validated_membership_does_not_offer_creation_as_recove
     _delete_temporary_class(app, client, "sole_survivor")
     monkeypatch.setattr("app.routes.admin._get_validated_teacher_class_options", lambda user_id: [])
     response = client.get("/admin/onboarding", follow_redirects=True)
-    assert response.request.path == "/admin/select-class-context"
-    assert response.status_code == 403
-    assert client.get("/admin/create-class").status_code == 403
-    assert client.post("/admin/create-class").status_code == 403
+    assert response.request.path == "/admin/login"
+    for refused in (client.get("/admin/select-class-context"), client.get("/admin/create-class"),
+                    client.post("/admin/create-class")):
+        assert refused.status_code == 302 and refused.location.split("?")[0].endswith("/admin/login")
 
 
 @pytest.mark.parametrize("entry", ["dashboard", "totp", "passkey", "sole_survivor"])

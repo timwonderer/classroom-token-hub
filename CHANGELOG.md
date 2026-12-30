@@ -126,6 +126,12 @@ and this project follows semantic versioning principles.
   retries and stored fingerprints are unchanged, and nothing uses the new paths yet.
 
 ### Fixed
+- <!-- notes: internal -->
+
+  **A signed-in teacher with no class is sent to sign in.** A teacher account does not outlive its last class
+  (DOM-IDEN-005 §VI), so the class picker and the create-class page now redirect such a request to the teacher
+  sign-in page; they answered 403 before.
+
 - <!-- notes: fixed -->
 
   **A class selection that no longer holds keeps you signed in.** A teacher whose
