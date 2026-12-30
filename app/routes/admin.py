@@ -2226,9 +2226,7 @@ def select_class_context():
         return _apply_teacher_class_selection(ctx, raw_options)
 
     from app.services.identity.builders import build_admin_class_selection_view
-    from app.utils.display_name_session import get_admin_display_name_cache
-    admin_name = get_admin_display_name_cache(user_id=ctx.user_id)
-    class_selection_view = build_admin_class_selection_view(admin_name, raw_options)
+    class_selection_view = build_admin_class_selection_view(None, raw_options)
     return render_template(
         "admin_select_class_context.html",
         class_selection_view=class_selection_view,
@@ -2243,9 +2241,7 @@ def _apply_teacher_class_selection(ctx, raw_options):
     if not selected:
         flash("Invalid class selection.", "error")
         from app.services.identity.builders import build_admin_class_selection_view
-        from app.utils.display_name_session import get_admin_display_name_cache
-        admin_name = get_admin_display_name_cache(user_id=ctx.user_id)
-        class_selection_view = build_admin_class_selection_view(admin_name, raw_options)
+        class_selection_view = build_admin_class_selection_view(None, raw_options)
         return render_template(
             "admin_select_class_context.html",
             class_selection_view=class_selection_view,
@@ -2271,20 +2267,11 @@ def _apply_teacher_class_selection(ctx, raw_options):
         select_teacher_class_fields(user, class_id=selected["class_id"], seat_id=selected["seat_id"])
         # A teacher has a distinct Seat + IdentityProfile per class, so
         # switching classes switches identity. Invalidate the session
-        # identity caches carried over from the previous class, then
-        # re-establish the display name from the newly selected class's
-        # teacher profile so the layout renders the correct identity on the
-        # next request (the canonical context is already re-pointed above).
+        # identity caches carried over from the previous class; the layout
+        # resolves the name from the newly selected class's seat on the next
+        # request (the canonical context is already re-pointed above).
         clear_admin_display_name_cache()
         clear_teacher_display_name_cache()
-        new_profile = IdentityProfile.query.filter_by(
-            seat_id=selected["seat_id"]
-        ).first()
-        if new_profile:
-            set_admin_display_name_cache(
-                user_id=user.id,
-                display_name=new_profile.full_name,
-            )
     return redirect(url_for("admin.dashboard"))
 
 @admin_bp.route('/')
@@ -2676,12 +2663,6 @@ def login():
                         session["login_time"] = login_at
                         session["last_activity"] = login_at
                         session["admin_auth_username"] = username
-                        _login_display = user.get_display_username()
-                        if user.last_active_seat_id:
-                            _seat = db.session.get(Seat, user.last_active_seat_id)
-                            if _seat and _seat.identity_profile:
-                                _login_display = _seat.identity_profile.full_name
-                        set_admin_display_name_cache(user_id=user.id, display_name=_login_display)
                         flash("Admin login successful.")
                         next_url = safe_redirect_target(
                             request.args.get("next"), url_for("admin.dashboard")
