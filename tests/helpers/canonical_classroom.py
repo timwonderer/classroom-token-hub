@@ -218,8 +218,7 @@ def _preset_classroom(record: dict) -> ProvisionedClassroom:
         if browser is None:
             browser = current_app.test_client()
             _sign_in_teacher(browser, TEACHERS[CLASSROOMS[record["key"]]["teacher"]]["username"], teacher_user)
-        response = _post(browser, "/admin/current-class", json={"class_id": record["class_id"]})
-        _expect(response.status_code == 200, "class selection", response)
+        _select_class(browser, teacher_user.id, record["class_id"])
         db.session.expire_all()
         teacher_user = db.session.get(User, record["teacher_user_id"])
     return ProvisionedClassroom(
@@ -302,18 +301,14 @@ def login_teacher(client, classroom: ProvisionedClassroom) -> None:
     """Sign the teacher in through the production sign-in page, in this class.
 
     POST /admin/login with the username and a current authenticator code, then, if the
-    teacher's selected class is another one, POST /admin/current-class as the class
-    picker does. Always a sign-in of this client's own, unless it is already signed in:
+    teacher's selected class is not this one, choose it as the teacher would. Always a sign-in of this client's own, unless it is already signed in:
     no session from provisioning or from another browser is carried over.
     """
     user = db.session.get(User, classroom.teacher_user_id)
     if _signed_in_browser(user) is not client:
         _sign_in_teacher(client, classroom.teacher_username, user)
         _TEACHER_BROWSERS[user.id] = client
-    db.session.expire_all()
-    if db.session.get(User, classroom.teacher_user_id).last_active_class_id != classroom.class_id:
-        response = _post(client, "/admin/current-class", json={"class_id": classroom.class_id})
-        _expect(response.status_code == 200, "class selection", response)
+    _select_class(client, classroom.teacher_user_id, classroom.class_id)
     db.session.expire_all()
 
 
@@ -440,6 +435,27 @@ def _signed_in_browser(user: User):
     return browser if live else None
 
 
+def _select_class(client, user_id, class_id: str) -> None:
+    """Put the signed-in teacher in ``class_id``, unless already there.
+
+    A teacher in a class uses the switcher (/admin/current-class). One with no class
+    selected, as after deleting it, is refused there and uses the class picker page.
+    """
+    db.session.expire_all()
+    user = db.session.get(User, user_id)
+    if user.last_active_class_id == class_id:
+        return
+    if user.last_active_class_id and user.last_active_seat_id:
+        response = _post(client, "/admin/current-class", json={"class_id": class_id})
+        _expect(response.status_code == 200, "class selection", response)
+        return
+    response = _post(client, "/admin/select-class-context", data={"class_id": class_id})
+    db.session.expire_all()
+    _expect(response.status_code == 302 and db.session.get(User, user_id).last_active_class_id == class_id,
+            "class selection", response)
+    _land(client, response)
+
+
 def _sign_in_teacher(client, username: str, user: User) -> None:
     from tests.helpers.passkey import enrolled_seed, hold_seed, totp_code
     hold_seed(enrolled_seed(user.id))
@@ -542,10 +558,7 @@ def add_roster_seats(classroom: ProvisionedClassroom, rows: list[dict]) -> list[
     if browser is None:
         browser = current_app.test_client()
         _sign_in_teacher(browser, classroom.teacher_username, user)
-    db.session.expire_all()
-    if db.session.get(User, classroom.teacher_user_id).last_active_class_id != classroom.class_id:
-        response = _post(browser, "/admin/current-class", json={"class_id": classroom.class_id})
-        _expect(response.status_code == 200, "class selection", response)
+    _select_class(browser, classroom.teacher_user_id, classroom.class_id)
     return [_seat_in(classroom.class_id, seat_id) for seat_id in _upload_roster(browser, classroom.class_id, rows)]
 
 
