@@ -2,13 +2,13 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level     |
 |------------------|---------|----------------|------------|---------------------|
-| SPEC-TEST-001    | 1.2     | 2026-11-28     | 1.1        | Implementation Spec |
+| SPEC-TEST-001    | 1.3     | 2026-12-30     | 1.2        | Implementation Spec |
 
 ---
 
 ## I. Purpose
 
-This document is the developer guide for the canonical test initializer. It covers which function to call, what the returned objects contain, how to use the initializer in a test, and how to migrate tests that use the superseded helpers.
+This document is the developer guide for the canonical test initializer. It covers which function to call, what the returned objects contain, how to use the initializer in a test, and how to migrate tests that use the superseded helpers. It also states which test instrumentation is permitted around the application under test (§XI).
 
 For the authoritative definition of what scenarios exist and why, see [`SPEC-TEST-002`](SPEC-TEST-002_CANONICAL_TEST_IDENTITIES.md).
 
@@ -297,10 +297,49 @@ A test obtains every temporal value from production time logic, never from its o
 
 A test does not read the wall clock, convert timezones or do date arithmetic itself (`INV-ARC-015` §VII binds tests as well as runtime code). If a test needs something the helper does not offer, the helper gains a function that calls the resolver; the test never writes the logic inline.
 
+## XI. Test Instrumentation
+
+Tests may control the conditions under which the application operates. They must not substitute their own implementation of application behavior.
+
+This section applies the two rules that govern test evidence to the tools a test puts around the application: validation inputs run through the genuine implementation, and no authentication, authorization or cryptographic verification is bypassed to produce evidence (`INV-ARC-017` §V.A.7); identity, session and authentication state are created through production code paths (`SPEC-TEST-002` §IX). It adds no way around either.
+
+### XI.A Permitted instrumentation
+
+| Instrumentation | Condition |
+| --- | --- |
+| Controlled time | Through the approved time authority only (§X). |
+| Synchronization barriers, execution pauses and thread coordination | To make concurrent operations happen in a chosen order, so that a concurrency test does not depend on timing. |
+| Isolated test environments and database snapshots | The snapshot is derived from compliant provisioning (§IV, `SPEC-TEST-002` §VIII). |
+| Observation and measurement | Of what the real application did: its responses, its stored state, its locks and waits. |
+
+### XI.B Limits
+
+Instrumentation must not:
+
+1. alter a business decision or substitute an expected result;
+2. manufacture legitimate application state through a prohibited shortcut (`SPEC-TEST-002` §IX);
+3. bypass authentication, authorization or canonical context resolution;
+4. change the transaction, locking or persistence semantics being tested;
+5. introduce test-only behavior into production execution.
+
+A wrapper placed around an application function for timing returns that function's own result unchanged. A test that needs a signed-in person signs that person in; concurrent requests from one authenticated session are a legitimate application scenario and are made as requests, not by handing a command a context the test built.
+
+Concurrency instrumentation that satisfies §XI.A and §XI.B is permitted by this section. It needs no case-by-case exemption.
+
+### XI.C Deliberately invalid input
+
+Deliberately invalid input, used to verify an invariant that a governing document explicitly requires, is a separate category and is not instrumentation. Each use requires explicit owner authorization. Its justification, recorded with the test, must:
+
+1. identify the governing obligation the test verifies;
+2. explain why ordinary application workflows cannot establish the required evidence.
+
+A test of a state or caller that no governing document requires the application to withstand does not qualify. It is removed, and the unreachable branch is recorded for architectural review; production logic is not removed on that ground alone.
+
 ## Revision History
 
 | Version | Date | Change |
 | --- | --- | --- |
+| 1.3 | 2026-12-30 | §XI added: tests may control the conditions under which the application operates but must not substitute their own implementation of application behavior. Permitted instrumentation (controlled time, synchronization and pauses, compliant snapshots, observation), its limits, and the separate, owner-authorized category of deliberately invalid input (owner ruling, 2026-12-30). |
 | 1.2 | 2026-11-28 | §IX: provisioned teachers are credential-compliant by default (160-bit seed plus one activated passkey); gate tests make a principal noncompliant with the explicit helpers in `tests/helpers/passkey.py` (owner approval, 2026-11-28). |
 | 1.1 | 2026-10-24 | §X: time in tests comes from `tests/helpers/temporal.py`, thin wrappers over the production resolver (owner, 2026-10-24). §VIII's example no longer imports `utc_now` from `app.utils.time`, a module that no longer exists. |
 | 1.0 | 2026-07-17 | Initial version. |

@@ -79,6 +79,14 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **What a test may put around the application** (SPEC-TEST-001 1.3, §XI). Tests may control the conditions
+  under which the application operates: controlled time, synchronization and pauses, database snapshots made by
+  compliant provisioning, and observation. They must not substitute their own implementation of application
+  behavior. Deliberately invalid input is a separate category that needs owner authorization. Registered in
+  SOP-DOC-001 3.98.
+
+- <!-- notes: internal -->
+
   **Database backups are written to the encrypted drive only** (SOP-DB-005 1.3, SOP-DEP-002 1.33). Scheduled and
   pre-release backups no longer touch the operator's computer, and `prerelease.sh` refuses before stopping production
   when the drive is absent. A release no longer deletes the nightly backup: its own backup sits beside the nightly
