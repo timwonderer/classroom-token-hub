@@ -30,6 +30,12 @@
     <li><span class="badge bg-info text-dark">Under review</span> The report is being reviewed, including while it is escalated to the developer.</li>
     <li><span class="badge bg-success">Closed</span> Review of the report has finished.</li>
 </ul>
+<p class="mt-2">Your queue shows more detail:</p>
+<ul class="mb-0">
+    <li><span class="badge bg-warning text-dark">Escalated to Developer</span> Sent to the developer for investigation.</li>
+    <li><span class="badge bg-info">Developer Resolved</span> Developer work is complete; your final review is required.</li>
+    <li><span class="badge bg-primary">Teacher Final Review</span> You confirm the classroom state and may close the ticket.</li>
+</ul>
 {% endcall %}
 
 {% call help.topic('iq-privacy', 'privacy_tip', 'Privacy Notes') %}
