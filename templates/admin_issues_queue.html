@@ -26,12 +26,9 @@
 {% call help.topic('iq-status', 'badge', 'Status Badges') %}
 <p>Students see a status badge for each ticket:</p>
 <ul class="mb-0">
-    <li><span class="badge bg-secondary text-dark">Open</span> Ticket is awaiting teacher review.</li>
-    <li><span class="badge bg-secondary text-dark">Teacher Review</span> Teacher is working on the issue.</li>
-    <li><span class="badge bg-warning text-dark">Escalated to Developer</span> Sent to the developer for investigation.</li>
-    <li><span class="badge bg-info">Developer Resolved</span> Developer work is complete; teacher final review is required.</li>
-    <li><span class="badge bg-primary">Teacher Final Review</span> Teacher confirms classroom state and may close.</li>
-    <li><span class="badge bg-success">Closed</span> No further action is expected on the ticket.</li>
+    <li><span class="badge bg-secondary text-dark">Submitted</span> The report has been filed.</li>
+    <li><span class="badge bg-info text-dark">Under review</span> The report is being reviewed, including while it is escalated to the developer.</li>
+    <li><span class="badge bg-success">Closed</span> Review of the report has finished.</li>
 </ul>
 {% endcall %}
 

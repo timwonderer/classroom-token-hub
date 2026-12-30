@@ -79,6 +79,14 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **User guides match v2.9.2.** The teacher guides now cover deleting a class and the
+  authenticator code it asks for, the refusal of a page left open after switching
+  class, the recorded payout on decided insurance claims, and hall pass verification
+  of shared names. Run Payroll no longer describes a confirmation step, and the
+  Student Issues help lists the three statuses students see.
+
+- <!-- notes: internal -->
+
   **Database backups are written to the encrypted drive only** (SOP-DB-005 1.3, SOP-DEP-002 1.33). Scheduled and
   pre-release backups no longer touch the operator's computer, and `prerelease.sh` refuses before stopping production
   when the drive is absent. A release no longer deletes the nightly backup: its own backup sits beside the nightly
