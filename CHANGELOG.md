@@ -190,6 +190,14 @@ and this project follows semantic versioning principles.
 ### Security
 - <!-- notes: security-reliability -->
 
+  **Deleting a class requires an authenticator code.** After the countdown,
+  enter the confirmation phrase and a fresh six-digit code, then hold the
+  button for 10 seconds. This also applies when removing the last students
+  deletes the class. The prompt announces the code requirement when the
+  countdown ends.
+
+- <!-- notes: security-reliability -->
+
   **The economy checker answers only for the active class.** The validation endpoint (`/admin/api/economy/validate/<feature>`) now refuses any
   `class_id` other than the teacher's active class (`INV-ARC-004` §V.1), with the same response
   `/admin/api/economy/analyze` gives.

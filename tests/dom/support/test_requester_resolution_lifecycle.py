@@ -287,7 +287,9 @@ def test_class_destruction_removes_published_ticket_and_history(client):
     assert IssueStatusHistory.query.filter_by(issue_id=issue_id).count() == 0
     assert operator.get(f"/sysadmin/issues/{ref}").status_code == 404
     assert db.session.get(Issue, sibling_id) is not None
-    login_teacher(client, sibling)
+    # The surviving session has no active class. Select through the recovery page.
+    selected = client.post("/admin/select-class-context", data={"class_id": sibling.class_id})
+    assert selected.status_code == 302 and selected.location.endswith("/admin/")
     assert client.get(teacher_path).status_code == 404
 
 

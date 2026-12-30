@@ -39,7 +39,7 @@ def test_class_only_deletion_requires_current_bound_proof(app, client, entry, mo
     other = "roster" if entry == "class" else "class"
     refused(dict(gate, **manual_proof(client, other, ids)))
     wrong = f"{(int(proof['totp_code']) + 1) % 1000000:06d}"
-    refused(dict(gate, **{**proof, "totp_code": wrong}))
+    refused({**gate, **proof, "totp_code": wrong})
     limited = client.post(path, json={**gate, **proof})
     assert limited.status_code == 429
     db.session.expire_all()
@@ -65,3 +65,28 @@ def test_class_only_proof_expires_and_cannot_follow_a_class_switch(app, client):
     db.session.expire_all()
     assert db.session.get(ClassEconomy, sibling.class_id) is None
     assert db.session.get(ClassEconomy, room.class_id) is not None
+
+
+def test_class_confirmation_is_invalidated_by_roster_change(app, client):
+    initialize("ap_csp_p3", app)
+    room = initialize_as_teacher("chemistry_p1", client, app)
+    ids = [s.seat_id for s in room.students]
+    proof = manual_proof(client, "class")
+    roster_proof = manual_proof(client, "roster", ids)
+
+    # Remove one student through the normal route, leaving the class intact.
+    removed = client.post("/admin/students/bulk-delete", json={
+        "student_ids": ids[:1], **valid_destruction_gate("DELETE STUDENTS"),
+    })
+    assert removed.status_code == 200 and not removed.json["class_deleted"]
+    response = client.post("/admin/join-code/delete", json={
+        **valid_destruction_gate(f"DELETE {room.economy.display_name}".upper()), **proof,
+    })
+    assert response.status_code == 400
+    response = client.post("/admin/students/bulk-delete", json={
+        "student_ids": ids[1:], **valid_destruction_gate("DELETE CLASS"), **roster_proof,
+    })
+    assert response.status_code == 400
+    db.session.expire_all()
+    assert db.session.get(ClassEconomy, room.class_id) is not None
+    assert Seat.query.filter_by(class_id=room.class_id, role="student").count() == len(ids) - 1

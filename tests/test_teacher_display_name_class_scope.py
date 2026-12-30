@@ -12,6 +12,7 @@ from app import db
 from app.models import ClassEconomy, User
 from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.destruction import manual_proof
 
 CLASSLESS_ADMIN_LAYOUT_PAGE = "/admin/passkey/settings"
 
@@ -26,7 +27,9 @@ def _set_teacher_name(client, first_name: str, last_name: str) -> None:
 def _delete_active_class(client, class_id: str) -> None:
     class_row = db.session.get(ClassEconomy, class_id)
     label = (class_row.display_name or "").strip() or class_row.join_code
-    response = admin_delete_class(client, **valid_destruction_gate(f"DELETE {label}".upper()))
+    response = admin_delete_class(
+        client, **manual_proof(client, "class"), **valid_destruction_gate(f"DELETE {label}".upper()),
+    )
     assert response.status_code == 200, response.get_data(as_text=True)
 
 

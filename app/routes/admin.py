@@ -1078,7 +1078,7 @@ def _hard_delete_class_scope(*, class_id, canonical_context, principal, data, co
     owner = _lock_class_destruction_scope(class_id=class_id, context=canonical_context, principal=principal)
     if _class_deletion_destroys_principal(canonical_context.user_id, class_id):
         raise _DeletionScopeChanged(
-            f"expected=class actual=account class_id={class_id}"
+            "expected=class actual=account"
         )
     row = ClassEconomy.query.filter_by(class_id=class_id, teacher_user_id=owner.id).populate_existing().one()
     if _validate_destruction_gate(data, expected_phrase=_class_delete_confirmation_phrase(row)):
