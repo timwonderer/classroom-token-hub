@@ -12,6 +12,17 @@ and this project follows semantic versioning principles.
 - Documentation: authority to execute and attribution of an operation are now stated as separate things. Scheduled and follow-on system work holds no teacher authority, and each domain names which seat its records carry (DOM-IDEN-006 §XII.A, DOM-OBL-001, DOM-STORE-001, DOM-PROD-001, DOM-IDEN-003). No behavior change.
 
 ### Added
+- <!-- notes: internal -->
+
+  **Tests provision classrooms through the real pages.** The canonical test initializer
+  signs the teacher up, creates the class, uploads the roster, claims each seat and signs
+  in by sending the requests a browser sends; it writes no identity or settings row itself.
+  The test harness keeps two database templates, each built once per run and copied for
+  every test: migrated only, and migrated with canonical classrooms whose features, rent
+  and hall pass settings a teacher has already saved. Tests that need those prerequisites
+  carry the `preset_classroom` marker. The canonical fixture PIN is now `2580`, since the
+  application refuses sequential PINs.
+
 - <!-- notes: new -->
 
   **Read and close support tickets.** Teachers and students can open their
@@ -82,6 +93,17 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **The test initializer's specification describes the initializer that exists** (SPEC-TEST-001 1.3). It now states
+  that a classroom is provisioned through the application's real pages, that every test signs in afresh, how the
+  migrated and preset template databases work, and that custom scenarios go through helpers and never add rows
+  by hand. New §XI says what a test may put around the application: it may control conditions (time,
+  synchronization and pauses, compliant snapshots, observation) but must not substitute its own implementation of
+  application behavior. Deliberately invalid input needs owner authorization. SPEC-TEST-002 2.3 is brought into line: a test no longer
+  adds seat rows by hand, and its list of superseded helpers names the one that still exists. Registered in
+  SOP-DOC-001 3.98.
+
+- <!-- notes: internal -->
+
   **Database backups are written to the encrypted drive only** (SOP-DB-005 1.3, SOP-DEP-002 1.33). Scheduled and
   pre-release backups no longer touch the operator's computer, and `prerelease.sh` refuses before stopping production
   when the drive is absent. A release no longer deletes the nightly backup: its own backup sits beside the nightly
@@ -114,6 +136,35 @@ and this project follows semantic versioning principles.
   retries and stored fingerprints are unchanged, and nothing uses the new paths yet.
 
 ### Fixed
+- <!-- notes: internal -->
+
+  **Teacher sign-in and signup check authenticator codes on one clock.** The sign-in
+  page judged a code twice, once against the server's wall clock and once against the
+  application's time authority, and signup judged its code against the wall clock.
+  All of these checks now use the time authority (`SPEC-TIME-001`). Nothing changes
+  for teachers; tests that set the clock can now sign a teacher up and in through the
+  real pages.
+
+- <!-- notes: fixed -->
+
+  **A class selection that no longer holds keeps you signed in.** A teacher whose
+  stored class selection cannot be confirmed is sent to class selection instead of
+  being signed out. Background requests are answered with
+  `CLASS_SELECTION_REQUIRED`.
+
+- <!-- notes: fixed -->
+
+  **Signing in no longer picks a class for you.** A teacher with no class
+  selected chooses one after signing in, even with only one class.
+
+- <!-- notes: fixed -->
+
+  **Teachers with no class selected can choose one.** A teacher who owns classes but
+  has none selected, for example after deleting the selected class, was returned to
+  sign-in by the class selection page. The page now opens for the signed-in teacher
+  (`DOM-IDEN-006` §VIII.3), and onboarding sends a teacher who already owns classes to
+  it instead of the create-class form.
+
 - <!-- notes: fixed -->
 
   **One class per request.** Each request now checks, acts and records

@@ -37,6 +37,10 @@ from tests.helpers import temporal
 from tests.helpers.class_domain import customize_rent_settings, enable_class_feature
 from tests.helpers.classroom_initializer import initialize, initialize_as_student
 from tests.helpers.ledger import create_ledger_idempotent_transaction
+import pytest
+
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
 
 
 def _configure_rent(classroom, *, late_penalty=Decimal("0.00")):

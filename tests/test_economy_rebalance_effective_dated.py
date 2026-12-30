@@ -48,6 +48,10 @@ from tests.helpers.class_domain import (
     update_expected_weekly_hours,
 )
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+import pytest
+
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
 
 _FIRST_DUE = datetime(2999, 1, 1, 12, 0, tzinfo=timezone.utc)
 _MID_PERIOD = datetime(2999, 1, 15, 12, 0, tzinfo=timezone.utc)

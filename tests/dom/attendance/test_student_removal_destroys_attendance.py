@@ -35,6 +35,9 @@ from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3")
+
 
 def _teacher_ctx(classroom) -> CanonicalContext:
     return CanonicalContext(

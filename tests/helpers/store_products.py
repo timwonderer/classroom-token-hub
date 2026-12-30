@@ -31,6 +31,8 @@ from app.extensions import db
 from app.models import Seat
 from app.services import store_service
 from app.services.store_policy_resolver import StorePolicyResolver
+from app.models import EntitlementEvent, StoreProduct, Transaction
+from tests.helpers.canonical_classroom import ProvisionedStudent, _expect, _land, _post
 
 
 @dataclass(frozen=True)
@@ -122,3 +124,39 @@ def db_seat(seat_id: int) -> Seat:
     if seat is None:
         raise LookupError(f"Seat {seat_id} does not exist")
     return seat
+
+
+@dataclass(frozen=True)
+class StorePurchase:
+    policy_uuid: str
+    transaction_id: int
+    entitlement_id: str
+
+
+def publish_and_buy(teacher_client, student_client, student: ProvisionedStudent, *,
+                    name: str, price: str) -> StorePurchase:
+    """The teacher publishes a product on /admin/store and the student buys it in the shop.
+
+    Both clients are already signed in, in the student's class, with the store on. ``name``
+    must be new to the class. No FEAT context is needed: these are page requests.
+    """
+    class_id, seat_id = student.seat.class_id, student.seat_id
+    response = _post(teacher_client, "/admin/store", data={
+        "name": name, "price": price, "item_type": "immediate", "economic_role": "necessity"})
+    db.session.expire_all()
+    product = StoreProduct.query.filter_by(class_id=class_id, name=name).one_or_none()
+    _expect(response.status_code == 302 and product is not None, "store publish", response)
+    policy_uuid, lineage = product.policy_uuid, product.product_lineage_uuid
+    _land(teacher_client, response)
+
+    response = _post(student_client, "/api/purchase-item", json={
+        "policy_uuid": policy_uuid, "passphrase": student.passphrase})
+    _expect(response.status_code == 200, "store purchase", response)
+    db.session.expire_all()
+    grant = EntitlementEvent.query.filter_by(
+        class_id=class_id, target_seat_id=seat_id, product_id=lineage, event_type="GRANTED").one()
+    debit = Transaction.query.filter_by(
+        class_id=class_id, seat_id=seat_id, type="purchase",
+        correlation_id=response.get_json()["correlation_id"]).one()
+    return StorePurchase(policy_uuid=policy_uuid, transaction_id=debit.id,
+                         entitlement_id=grant.entitlement_id)
