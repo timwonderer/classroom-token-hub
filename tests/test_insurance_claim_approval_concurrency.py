@@ -1,16 +1,16 @@
 """Concurrent claim decisions stay within DOM-STORE-001 §VII limits (FEAT-STOR-003).
 
 Each decision and submission is a signed-in request to its real page. The first
-command is paused right after it reads the period's approved payouts. The second
-then runs until it finishes or PostgreSQL reports it waiting on the first, so the
-interleaving does not depend on timing.
+command is paused right after it reads the period's approved payouts (a rejection,
+which reads none, right after it decides). The second then runs until it finishes
+or PostgreSQL reports it waiting on the first, so the interleaving does not depend
+on timing.
 """
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from threading import Event, local
 from time import monotonic
-from uuid import uuid4
 
 import pytest
 
@@ -18,10 +18,8 @@ from sqlalchemy import text
 
 from app.extensions import db
 from app.feats import insurance_claim_feat as claims
-from app.feats.base import FEATContext
 from app.models import Transaction
 from app.services import insurance_claim_service
-from app.services.context_resolver import CanonicalContext
 from tests.helpers.class_domain import manual_payroll
 from tests.helpers.canonical_classroom import login_student, login_teacher
 from tests.helpers.classroom_initializer import initialize
@@ -35,7 +33,7 @@ def _setup(app, filed):
     """A class with one bought policy (cap 30.00) and ``filed`` claims of 20.00 each."""
     c = initialize("chemistry_p1", app)
     s = c.students[0]
-    ids = {"class_id": c.class_id, "seat": s.seat_id, "room": c}
+    ids = {"class_id": c.class_id, "seat": s.seat_id}
     teacher, student = app.test_client(), app.test_client()
     login_teacher(teacher, c)
     policy_uuid = publish_policy(teacher, c.class_id, dict(
@@ -78,14 +76,17 @@ def _approve(app, ids, claim_id):
     return lambda: tab.post(f"/admin/insurance/claim/{claim_id}", data={"status": "approved"})
 
 
-def _race(app, monkeypatch, first, second):
-    """Run ``second`` while ``first`` is paused; return (results, second_waited)."""
-    real = claims._sum_approved_payouts
+def _race(app, monkeypatch, first, second, pause_at=(claims, "_sum_approved_payouts")):
+    """Run ``second`` while ``first`` is paused; return (results, second_waited).
+
+    ``first`` pauses as its command returns from ``pause_at``, a (module, function name).
+    """
+    real = getattr(*pause_at)
     worker, paused, waited = local(), Event(), Event()
     other_done = Event()
 
-    def pausing(*args):
-        total = real(*args)
+    def pausing(*args, **kwargs):
+        value = real(*args, **kwargs)
         # The review page also reads the total to draw itself, before the command
         # takes its lock; only the command's own read is paused.
         display = sys._getframe(1).f_code.co_name == "describe_claim_contract"
@@ -101,9 +102,9 @@ def _race(app, monkeypatch, first, second):
                         waited.set()
                         break
                 other_done.wait(.01)
-        return total
+        return value
 
-    monkeypatch.setattr(claims, "_sum_approved_payouts", pausing)
+    monkeypatch.setattr(*pause_at, pausing)
 
     def run(action, is_first):
         with app.app_context():
@@ -187,30 +188,29 @@ def test_DOM_STORE_001__review_page_decision_counts_a_payout_made_while_it_waite
     assert waited
 
 
-def test_DOM_STORE_001__decision_rereads_sibling_claims_loaded_before_the_lock(app, monkeypatch):
-    ids = _setup(app, filed=2)
-    one, two = ids["claims"]
-    room = ids["room"]
-    teacher = CanonicalContext(user_id=room.teacher_user_id, class_id=ids["class_id"],
-                               seat_id=room.teacher_seat_id, actor_role="teacher")
+@pytest.mark.parametrize("approve_first", [True, False], ids=["approve-first", "reject-first"])
+def test_DOM_STORE_001__approve_and_reject_at_once_leave_status_and_payout_in_agreement(
+    app, monkeypatch, approve_first
+):
+    ids = _setup(app, filed=1)
+    [claim_id] = ids["claims"]
+    approve = _approve(app, ids, claim_id)
+    tab = _tab(app, ids)
+    reject = lambda: tab.post(f"/admin/insurance/claim/{claim_id}",  # noqa: E731
+                              data={"status": "rejected", "rejection_reason": "not covered"})
+    order = (approve, reject) if approve_first else (reject, approve)
+    # A rejection pays nothing, so it never reads the total: pause it once it has decided.
+    pause_at = ((claims, "_sum_approved_payouts") if approve_first
+                else (insurance_claim_service, "decide_claim"))
+    results, waited = _race(app, monkeypatch, *order, pause_at=pause_at)
 
-    def decide_with_siblings_already_loaded():
-        # Inside an enclosing command the decision does not start its own transaction,
-        # so nothing discards what this session has already loaded.
-        with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"outer:{uuid4().hex}"):
-            loaded = insurance_claim_service.list_claims_for_entitlement(
-                class_id=ids["class_id"], entitlement_id=ids["entitlement"])
-            assert {c.claim_id for c in loaded} == {one, two}
-            result = claims.resolve_insurance_claim(
-                canonical_context=teacher, claim_id=two, approved=True,
-                idempotency_key=f"admin-insurance-approve:{two}")
-        db.session.commit()
-        return result
-
-    results, waited = _race(app, monkeypatch, _approve(app, ids, one),
-                            decide_with_siblings_already_loaded)
-
-    assert _paid(ids) == [Decimal("10.00"), Decimal("20.00")], results
+    decision, payouts = (("APPROVED", [Decimal("20.00")]) if approve_first
+                         else ("REJECTED", []))
+    assert [r.status_code for r in results] == [302, 200]
+    assert (f"Claim {claim_id} is already terminal ({decision}); decisions are immutable"
+            in results[1].get_data(as_text=True))
+    assert _status(ids, claim_id) == decision
+    assert _paid(ids) == payouts
     assert waited
 
 
