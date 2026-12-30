@@ -6,6 +6,7 @@ from app.extensions import db
 from app.feats.support_lifecycle import latest_transition_id
 from app.models import Issue, IssueStatusHistory, TicketCorrelationPack
 from app.utils.opaque_refs import make_opaque_ref
+from tests.helpers.destruction import manual_proof
 from tests.dom.interpretation.helpers import create_sysadmin, login_sysadmin
 from tests.helpers.canonical_classroom import login_student, login_teacher
 from tests.helpers.support_domain import initialize_support_student, seed_support_issue_categories
@@ -278,7 +279,7 @@ def test_class_destruction_removes_published_ticket_and_history(client):
     assert issue.student_facing_resolution == "Reviewed outcome"
     assert issue.status_history.filter_by(developer_proposal="Reviewed outcome").count() == 1
     phrase = f"DELETE {classroom.economy.display_name}".upper()
-    result = admin_delete_class(client, **valid_destruction_gate(phrase))
+    result = admin_delete_class(client, **manual_proof(client, "class"), **valid_destruction_gate(phrase))
     assert result.status_code == 200
     db.session.expire_all()
     assert db.session.get(Issue, issue_id) is None

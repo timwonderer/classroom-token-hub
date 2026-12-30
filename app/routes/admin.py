@@ -1056,10 +1056,11 @@ def _lock_class_destruction_scope(*, class_id, context, principal):
             (has_request_context() and (owner.last_active_class_id != class_id or
                                         owner.last_active_seat_id != context.seat_id))):
         raise _DeletionScopeChanged("Teacher authorization changed")
+    return owner
 
 
 @requires_feat_context("FEAT-CLASS-006")
-def _hard_delete_class_scope(*, class_id, canonical_context, principal, correlation_id, idempotency_key):
+def _hard_delete_class_scope(*, class_id, canonical_context, principal, data, correlation_id, idempotency_key):
     """Public FEAT entry for single-class destruction (FEAT-CLASS-006).
 
     Envelope over the ``_destroy_class_scope_rows`` domain command. Callers that
@@ -1074,11 +1075,18 @@ def _hard_delete_class_scope(*, class_id, canonical_context, principal, correlat
     refused without mutation: that is FEAT-IDEN-007's command, and a principal
     holding no seat anywhere cannot exist (DOM-IDEN-005 §V.6, §VI).
     """
-    _lock_class_destruction_scope(class_id=class_id, context=canonical_context, principal=principal)
+    owner = _lock_class_destruction_scope(class_id=class_id, context=canonical_context, principal=principal)
     if _class_deletion_destroys_principal(canonical_context.user_id, class_id):
         raise _DeletionScopeChanged(
             f"expected=class actual=account class_id={class_id}"
         )
+    row = ClassEconomy.query.filter_by(class_id=class_id, teacher_user_id=owner.id).populate_existing().one()
+    if _validate_destruction_gate(data, expected_phrase=_class_delete_confirmation_phrase(row)):
+        raise DestructionDenied
+    verify_manual_destruction(
+        owner, context=canonical_context, session_nonce=principal.session_nonce,
+        data=data, entry="class",
+    )
     return _destroy_class_scope_rows(
         class_id=class_id,
         canonical_context=canonical_context,
@@ -1127,13 +1135,14 @@ def _execute_manual_destruction(context, authorize_locked):
 
 
 _ACCOUNT_DELETED = "Account deleted. External passkey cleanup is unverified."
+_CLASS_DENIED = "Class deletion did not complete. Review the confirmation and enter a fresh authenticator code."
 _ACCOUNT_DENIED = "Account deletion did not complete. Review the confirmation and enter a fresh authenticator code."
 _ACCOUNT_UNKNOWN = "Account deletion could not be confirmed."
 _ACCOUNT_FAILED = "Account deletion did not complete."
 
 
 def _charge_destruction_attempt():
-    """Budget authenticated submissions across all three terminal routes."""
+    """Share the teacher attempt budget across class and account destruction."""
     import hmac
 
     def teacher_key():
@@ -4029,9 +4038,10 @@ def student_deletion_preview():
         abort(400)
     context = g.canonical_context
     plan = _student_deletion_plan(context, data.get('student_ids', []))
-    if plan['account_deleted']:
+    if plan['class_deleted']:
         plan['destruction_scope'] = destruction_scope(
             db.session.get(User, context.user_id), entry='roster', class_id=context.class_id,
+            feat_id='FEAT-IDEN-007' if plan['account_deleted'] else 'FEAT-CLASS-006',
             seat_ids=plan['student_ids'],
         )
     return jsonify(plan)
@@ -4073,14 +4083,14 @@ def _locked_deletion_plan(context, seat_ids, *, principal, expected_scope):
     a wider scope than the FEAT attests to.
     """
     # Serialize roster-empty decisions and parent destruction with new membership.
-    _lock_class_destruction_scope(class_id=context.class_id, context=context, principal=principal)
+    owner = _lock_class_destruction_scope(class_id=context.class_id, context=context, principal=principal)
     plan = _student_deletion_plan(context, seat_ids)
     actual_scope = _deletion_scope(plan)
     if actual_scope != expected_scope:
         raise _DeletionScopeChanged(
             f"expected={expected_scope} actual={actual_scope}"
         )
-    return plan
+    return plan, owner
 
 
 def _deletion_result(plan):
@@ -4096,7 +4106,7 @@ def _deletion_result(plan):
 def _execute_seat_deletion(*, context, seat_ids, data, require_gate,
                            principal, correlation_id, idempotency_key):
     """Remove the selected student seats. The class and the principal survive."""
-    plan = _locked_deletion_plan(context, seat_ids, principal=principal, expected_scope=_DELETION_SCOPE_SEATS)
+    plan, _ = _locked_deletion_plan(context, seat_ids, principal=principal, expected_scope=_DELETION_SCOPE_SEATS)
     if require_gate:
         error = _validate_destruction_gate(data, expected_phrase=plan['expected_phrase'])
         if error:
@@ -4115,11 +4125,15 @@ def _execute_seat_deletion(*, context, seat_ids, data, require_gate,
 def _execute_class_scope_deletion(*, context, seat_ids, data, require_gate,
                                   principal, correlation_id, idempotency_key):
     """Deleting the final seats destroys the class universe; the principal survives."""
-    plan = _locked_deletion_plan(context, seat_ids, principal=principal, expected_scope=_DELETION_SCOPE_CLASS)
+    plan, owner = _locked_deletion_plan(context, seat_ids, principal=principal, expected_scope=_DELETION_SCOPE_CLASS)
     # Class destruction is gated unconditionally, whatever the caller asked for.
     error = _validate_destruction_gate(data, expected_phrase=plan['expected_phrase'])
     if error:
         return error
+    verify_manual_destruction(
+        owner, context=context, session_nonce=principal.session_nonce,
+        data=data, entry="roster", seat_ids=plan["student_ids"],
+    )
     _destroy_class_scope_rows(class_id=context.class_id, canonical_context=context)
     return _deletion_result(plan)
 
@@ -4164,7 +4178,9 @@ def _dispatch_student_deletion(seat_ids, data, context, principal, *, require_ga
     executor, idempotency_key = _deletion_executor(
         _deletion_scope(_student_deletion_plan(context, seat_ids)), context
     )
-    if executor is _execute_account_scope_deletion and data.get("destruction_scope"):
+    if executor is _execute_seat_deletion and data.get("destruction_scope"):
+        return jsonify(status="error", message="Roster changed. Review the deletion again."), 409
+    if executor is not _execute_seat_deletion and data.get("destruction_scope"):
         _charge_destruction_attempt()
     try:
         result = executor(
@@ -4172,7 +4188,8 @@ def _dispatch_student_deletion(seat_ids, data, context, principal, *, require_ga
             correlation_id=generate_correlation_id(), idempotency_key=idempotency_key,
         )
     except DestructionDenied:
-        return jsonify(status="error", message=_ACCOUNT_DENIED), 400
+        message = _ACCOUNT_DENIED if executor is _execute_account_scope_deletion else _CLASS_DENIED
+        return jsonify(status="error", message=message), 400
     except _DeletionScopeChanged as change:
         db.session.rollback()
         current_app.logger.warning(
@@ -4303,10 +4320,8 @@ def delete_join_code():
         return gate_error
 
     terminal = _class_deletion_destroys_principal(user_id, class_id)
-    if terminal and data.get("destruction_scope"):
+    if data.get("destruction_scope"):
         _charge_destruction_attempt()
-    if not terminal and data.get("destruction_scope"):
-        return jsonify(status="error", message="Class scope changed. Reload and confirm again."), 409
     try:
         if terminal:
             # This class holds the principal's last seat, so the principal cannot
@@ -4326,7 +4341,7 @@ def delete_join_code():
         _hard_delete_class_scope(
             class_id=class_id,
             canonical_context=g.canonical_context,
-            principal=getattr(g, "principal_context", None),
+            principal=g.principal_context, data=data,
             correlation_id=generate_correlation_id(),
             idempotency_key=f"class:destroy:{class_id}",
         )
@@ -4335,7 +4350,7 @@ def delete_join_code():
             "message": f"{display_label} and all scoped records were permanently deleted."
         })
     except DestructionDenied:
-        return jsonify(status="error", message=_ACCOUNT_DENIED), 400
+        return jsonify(status="error", message=_ACCOUNT_DENIED if terminal else _CLASS_DENIED), 400
     except _DeletionScopeChanged as change:
         # Between the pre-FEAT read and the locks, this became the principal's
         # last class. FEAT-CLASS-006 does not destroy principals, so nothing was
@@ -9255,7 +9270,7 @@ def account_delete():
     return render_template(
         'admin_account_delete.html',
         current_page="account_delete",
-        destruction_scope=destruction_scope(admin, entry='account'),
+        destruction_scope=destruction_scope(admin, feat_id='FEAT-IDEN-007', entry='account'),
         confirmation_phrase=confirmation_phrase,
     )
 
@@ -9291,7 +9306,8 @@ def class_delete():
         deletes_account=terminal,
         destruction_scope=destruction_scope(
             db.session.get(User, user_id), entry='class', class_id=active_class_id,
-        ) if terminal else '',
+            feat_id='FEAT-IDEN-007' if terminal else 'FEAT-CLASS-006',
+        ),
     )
 
 

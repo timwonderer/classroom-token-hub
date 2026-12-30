@@ -394,7 +394,7 @@ def test_class_delete_clears_the_destroyed_canonical_pointer(client, app):
     class_id = classroom.class_id
     user_id = classroom.teacher_user.id
 
-    admin_delete_class(client, **valid_destruction_gate(_class_phrase(class_id)))
+    admin_delete_class(client, **manual_proof(client, "class"), **valid_destruction_gate(_class_phrase(class_id)))
 
     db.session.expire_all()
     teacher = db.session.get(User, user_id)

@@ -153,9 +153,11 @@ def test_destroying_a_class_is_lawful(client, app, entry):
     login_teacher(client, room)
 
     if entry == "class":
-        assert admin_delete_class(client, **valid_destruction_gate(_phrase(room))).status_code == 200
+        assert admin_delete_class(client, **manual_proof(client, "class"),
+                                  **valid_destruction_gate(_phrase(room))).status_code == 200
     else:
-        _bulk(client, [s.seat_id for s in room.students], "DELETE CLASS")
+        ids = [s.seat_id for s in room.students]
+        _bulk(client, ids, "DELETE CLASS", **manual_proof(client, "roster", ids))
 
     db.session.expire_all()
     assert db.session.get(ClassEconomy, room.class_id) is None
