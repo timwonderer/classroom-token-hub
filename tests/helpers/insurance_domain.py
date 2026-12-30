@@ -137,15 +137,19 @@ def publish_policy(teacher_client, class_id: str, submission: dict) -> str:
 
 def buy_policy(student_client, student: ProvisionedStudent, policy_uuid: str) -> str:
     """The signed-in student buys the policy on the insurance page. Returns the entitlement_id."""
+    def grant_ids():
+        return {e.entitlement_id for e in EntitlementEvent.query.filter_by(
+            class_id=student.seat.class_id, target_seat_id=student.seat_id,
+            entitlement_type="INSURANCE", event_type="GRANTED").all()}
+
+    before = grant_ids()
     response = _post(student_client, f"/student/insurance/purchase/{policy_uuid}",
                      data={"passphrase": student.passphrase})
     db.session.expire_all()
-    grant = EntitlementEvent.query.filter_by(
-        class_id=student.seat.class_id, target_seat_id=student.seat_id,
-        entitlement_type="INSURANCE", event_type="GRANTED").one_or_none()
-    _expect(grant is not None, "insurance purchase", response)
+    created = grant_ids() - before
+    _expect(len(created) == 1, "insurance purchase", response)
     _land(student_client, response)
-    return grant.entitlement_id
+    return created.pop()
 
 
 def file_claim(student_client, class_id: str, policy_uuid: str, entitlement_id: str, data: dict) -> str:

@@ -123,8 +123,8 @@ def provision_classroom(classroom_key: str, *, with_payroll_settings: bool = Tru
     (see provision_preset_classrooms); in such a test this returns the classroom the
     test's database already holds instead of provisioning another.
 
-    Flushes but does NOT commit. Callers own the transaction boundary
-    (the pytest conftest session-scoped transaction rollback handles cleanup).
+    Provisioning goes through the real pages, so it is committed; a rollback does not undo
+    it. Each test starts from its own database (tests/conftest.py).
 
     Does not touch the Flask session. Call login_teacher() or login_student()
     to establish request context.

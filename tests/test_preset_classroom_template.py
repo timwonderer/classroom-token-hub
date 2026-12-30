@@ -21,16 +21,28 @@ def test_preset_classroom_is_handed_back_with_features_and_settings(client, app)
 
 
 @pytest.mark.preset_classroom
-def test_preset_clone_is_fresh_for_each_test_and_students_sign_in(client, app):
-    # The test above signed the teacher in and may have written; this clone shows none of it.
-    classroom, student = initialize_as_student("chemistry_p1", client, app)
+def test_key_outside_the_preset_is_provisioned_beside_it_as_newly_created(app):
+    classroom = initialize("chemistry_p1", app)
+    other = initialize("biology_block_a", app)
+
+    assert other.class_id != classroom.class_id
+    assert ClassEconomy.query.count() == 2
+    assert RentSettings.query.filter_by(class_id=other.class_id).count() == 0
+
+
+@pytest.mark.preset_classroom
+def test_preset_clone_is_fresh_for_each_test(app):
+    # Runs after the test above, which left a second class in its database; this clone has none of it.
+    initialize("chemistry_p1", app)
 
     assert ClassEconomy.query.count() == 1
+
+
+@pytest.mark.preset_classroom
+def test_student_signs_in_on_the_preset_classroom(client, app):
+    initialize_as_student("chemistry_p1", client, app)
+
     assert client.get("/student/dashboard").status_code == 200
-    # A key outside the preset is still provisioned on demand, beside the preset classroom.
-    other = initialize("biology_block_a", app)
-    assert other.class_id != classroom.class_id
-    assert RentSettings.query.filter_by(class_id=other.class_id).count() == 0
 
 
 def test_unmarked_test_gets_a_newly_created_class_with_no_optional_settings(app):
