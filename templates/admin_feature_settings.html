@@ -164,7 +164,7 @@ function updateFeature(toggle) {
   const csrfToken = csrfTokenMeta ? csrfTokenMeta.content : '';
   const status = document.getElementById('feature-save-status');
 
-  fetch('{{ url_for("admin.update_class_feature_setting") }}', {
+  window.AppCore.csrfFetch('{{ url_for("admin.update_class_feature_setting") }}', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

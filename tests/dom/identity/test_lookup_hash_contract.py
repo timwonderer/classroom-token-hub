@@ -13,6 +13,7 @@ from app.models import Seat
 from app.feats.base import FEATContext
 from app.feats.identity_feat import resolve_seat_claim
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def test_lookup_normalization_and_separation(monkeypatch):
@@ -46,7 +47,7 @@ def test_fingerprint_has_unambiguous_fields():
 
 def test_import_and_claim_share_normalization_and_reject_wrong_digest_scope(client, app):
     classroom = initialize_as_teacher('chemistry_p1', client, app)
-    response = client.post('/admin/upload-students', json={'students': [
+    response = class_request(client, classroom.class_id).post('/admin/upload-students', json={'students': [
         {'first_name': 'Ａda', 'last_name': 'LoVELace'}]})
     assert response.status_code == 200
     claim = resolve_seat_claim(join_code=classroom.join_code, first_name=' ada ', last_name='LOVELACE')
@@ -60,7 +61,7 @@ def test_import_and_claim_share_normalization_and_reject_wrong_digest_scope(clie
 def test_unicode_equivalent_batch_names_get_distinct_claim_codes(client, app):
     classroom = initialize_as_teacher('chemistry_p1', client, app)
     before = Seat.query.filter_by(class_id=classroom.class_id).count()
-    response = client.post('/admin/upload-students', json={'students': [
+    response = class_request(client, classroom.class_id).post('/admin/upload-students', json={'students': [
         {'first_name': 'Ａda', 'last_name': 'Lovelace'},
         {'first_name': 'ada', 'last_name': 'lovelace'}]})
     assert response.status_code == 200, response.json

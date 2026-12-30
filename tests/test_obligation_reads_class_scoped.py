@@ -44,6 +44,7 @@ from tests.dom.obligations.test_rent_disablement_surviving_state import (
 from tests.helpers.canonical_classroom import login_student, login_teacher
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.canonical_session import student_context
+from tests.helpers.class_request import class_request
 
 # Rent and hall pass settings are prerequisites here: start from the preset classroom database.
 pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3", "biology_block_a")
@@ -318,12 +319,12 @@ def test_waiver_route_refuses_a_foreign_correlation(client, world, other):
     target = bounds[other].corr(bounds[other].open_seat)
     own = bounds["A"].corr(bounds["A"].open_seat)
     login_teacher(client, bounds["A"].room)
-    response = client.post("/admin/rent-waiver/add", data={"correlation_ids": [target], "notes": "x"})
+    response = class_request(client, bounds["A"].room.class_id).post("/admin/rent-waiver/add", data={"correlation_ids": [target], "notes": "x"})
     assert response.status_code in (302, 400, 403, 404)
     db.session.expire_all()
     assert _events(target, "WAIVED") == 0
     # Positive control: the same session and route do waive the active class's own bill.
-    client.post("/admin/rent-waiver/add", data={"correlation_ids": [own], "notes": "x"})
+    class_request(client, bounds["A"].room.class_id).post("/admin/rent-waiver/add", data={"correlation_ids": [own], "notes": "x"})
     db.session.expire_all()
     assert _events(own, "WAIVED") == 1
 

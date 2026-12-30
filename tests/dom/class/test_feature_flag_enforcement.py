@@ -15,6 +15,7 @@ from app.feats.base import FEATContext
 from tests.helpers.class_domain import disable_class_feature, enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
 from tests.helpers.ledger import create_ledger_idempotent_transaction
+from tests.helpers.class_request import class_request
 
 from decimal import Decimal
 
@@ -252,7 +253,7 @@ def test_DOM_CLASS_001__admin_store_delete_rejects_disabled_class_scope(client):
             description="Simple item",
             price="1.00",
         )
-    response = client.post(
+    response = class_request(client, product.class_id).post(
         f'/admin/store/hard-delete/{product.product_lineage_uuid}',
         data={'join_code': 'STD2'},
         follow_redirects=False,

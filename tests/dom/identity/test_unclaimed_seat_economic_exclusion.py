@@ -24,6 +24,7 @@ from app.models import Seat, Transaction
 from tests.helpers.canonical_classroom import add_roster_seats
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.ledger import create_ledger_idempotent_transaction
+from tests.helpers.class_request import class_request
 
 
 STRANDED = Decimal("77.77")
@@ -205,7 +206,7 @@ def test_DOM_IDEN_002__an_unclaimed_seat_cannot_be_renamed(client):
     before = IdentityProfile.query.filter_by(seat_id=seat.id).first()
     original_first, original_hash = before.first_name, seat.claim_first_name_hash
 
-    response = client.post(
+    response = class_request(client, seat.class_id).post(
         "/admin/student/edit",
         data={"seat_id": seat.id, "first_name": "Renamed", "last_name": "Namesake"},
     )
@@ -224,7 +225,7 @@ def test_DOM_IDEN_002__a_claimed_seat_can_still_be_renamed(client):
     classroom = initialize_as_teacher("chemistry_p1", client, client.application)
     student = classroom.students[0].seat
 
-    response = client.post(
+    response = class_request(client, student.class_id).post(
         "/admin/student/edit",
         data={"seat_id": student.id, "first_name": "Renamed", "last_name": "Student"},
     )

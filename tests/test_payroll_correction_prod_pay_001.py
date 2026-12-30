@@ -44,6 +44,7 @@ from tests.helpers.passkey import ensure_credential_compliance
 from tests.helpers.canonical_classroom import ProvisionedClassroom, ProvisionedStudent, login_student, login_teacher
 from tests.helpers.canonical_identities import CLASSROOMS, TEACHERS
 from tests.helpers.class_domain import enable_class_feature
+from tests.helpers.class_request import class_request
 
 # 10:00 PDT on 2026-09-28; every instant below stays inside that class day.
 T0 = datetime(2026, 9, 28, 17, 0, tzinfo=timezone.utc)
@@ -314,7 +315,7 @@ def test_PROD_PAY_001__submitted_amounts_are_ignored(client, historical_incident
     enable_class_feature(class_id=cid, feature="payroll")
     working, _finished = _incident(classroom)
 
-    response = client.post(
+    response = class_request(client, cid).post(
         "/admin/payroll/correction",
         data={"seat_ids": [str(working)], "amount": "9999.00", f"amount_{working}": "9999.00"},
     )
@@ -334,7 +335,7 @@ def test_PROD_PAY_001__a_teacher_cannot_correct_another_class(client, historical
     login_teacher(client, classroom)
     enable_class_feature(class_id=classroom.class_id, feature="payroll")
 
-    client.post("/admin/payroll/correction", data={"seat_ids": [str(other_working)]})
+    class_request(client, classroom.class_id).post("/admin/payroll/correction", data={"seat_ids": [str(other_working)]})
 
     assert _corrections(other.class_id) == []
     (row,) = build_class_correction_proposal(other.class_id).rows

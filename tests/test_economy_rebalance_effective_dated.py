@@ -48,6 +48,7 @@ from tests.helpers.class_domain import (
     update_expected_weekly_hours,
 )
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
 import pytest
 
 # Rent and hall pass settings are prerequisites here: start from the preset classroom database.
@@ -97,7 +98,7 @@ def _teacher_context(classroom):
 def test_a_rebalance_saved_mid_cycle_takes_effect_at_the_boundary(client, app):
     classroom = initialize_as_teacher("chemistry_p1", client, app)
     cid = classroom.class_id
-    update_expected_weekly_hours(client, "40")
+    update_expected_weekly_hours(class_request(client, cid), "40")
     with app.app_context():
         old_uuid = _rent_class(cid, rent_amount=Decimal("1.00")).policy_uuid
         execute_reconcile_rent(cid, reference_time_utc=_FIRST_DUE)
@@ -110,7 +111,7 @@ def test_a_rebalance_saved_mid_cycle_takes_effect_at_the_boundary(client, app):
     offered = set(re.findall(r'name="selected_changes"[^>]*value="([^"]+)"', body))
     assert "rent" in offered, offered
 
-    response = client.post(
+    response = class_request(client, cid).post(
         "/admin/economy-policy/rebalance",
         data={"selected_changes": ["rent"]},
     )
@@ -148,14 +149,14 @@ def _schedule_rent_rebalance(client, app, *, extra_form=None):
     Returns (class_id, old policy_uuid, boundary)."""
     classroom = initialize_as_teacher("chemistry_p1", client, app)
     cid = classroom.class_id
-    update_expected_weekly_hours(client, "40")
+    update_expected_weekly_hours(class_request(client, cid), "40")
     with app.app_context():
         old_uuid = _rent_class(cid, rent_amount=Decimal("1.00")).policy_uuid
         execute_reconcile_rent(cid, reference_time_utc=_FIRST_DUE)
         (open_cycle,) = _cycles(cid)
         boundary = open_cycle.next_assessment_at
         db.session.commit()
-    response = client.post(
+    response = class_request(client, cid).post(
         "/admin/economy-policy/rebalance",
         data={"selected_changes": ["rent"], **(extra_form or {})},
     )
@@ -185,7 +186,7 @@ def test_a_policy_mode_change_leaves_a_scheduled_rebalance_in_force(client, app)
         scheduled_uuid, rows_before = scheduled.policy_uuid, RentSettings.query.filter_by(class_id=cid).count()
         assert get_pending_rebalance_effective_at(cid) == boundary
 
-    response = client.post("/admin/economy-policy", data={"policy_mode": "tight"})
+    response = class_request(client, cid).post("/admin/economy-policy", data={"policy_mode": "tight"})
     assert response.status_code == 302, response.get_data(as_text=True)[:2000]
 
     with app.app_context():

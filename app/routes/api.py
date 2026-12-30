@@ -30,6 +30,7 @@ from app.models import (
     PendingAction,
 )
 from app.auth import (
+    outside_class_scope,
     login_required,
     admin_required,
     get_current_seat,
@@ -1428,6 +1429,7 @@ def save_hall_pass_setup():
 
 @api_bp.route('/hall-pass/verify-token/rotate', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 def rotate_hall_pass_verify_token():
     """
     Rotate the teacher's hall pass public verification token.

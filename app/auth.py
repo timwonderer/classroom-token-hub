@@ -6,6 +6,7 @@ Contains session management helpers, authentication decorators, and timeout logi
 
 import urllib.parse
 import secrets
+import uuid
 from datetime import datetime
 from app.utils.canonical_temporal_resolver import canonical_temporal_resolver, SYSTEM_LEVEL_EVALUATION
 from functools import wraps
@@ -159,6 +160,8 @@ def login_required(f):
 
         session['last_activity'] = now.isoformat()
         return f(*args, **kwargs)
+    # Marks the view as student-gated for the route inventory guard.
+    decorated_function.student_gated = True
     return decorated_function
 
 
@@ -314,6 +317,86 @@ def _sysadmin_session_ended(message):
     return redirect(url_for('sysadmin.login', next=request.path))
 
 
+# -------------------- INTENDED-CLASS ASSERTION (DOM-IDEN-006 §X.A) --------------------
+
+INTENDED_CLASS_FIELD = "intended_class_id"
+INTENDED_CLASS_HEADER = "X-Intended-Class-Id"
+#: The closed set of operations outside the requirement. There is no other exemption.
+OUTSIDE_CLASS_SCOPE_CATEGORIES = frozenset({"account", "session", "class_selection", "class_creation"})
+
+
+def outside_class_scope(category):
+    """Declare a teacher view outside the intended-class requirement, naming why."""
+    if category not in OUTSIDE_CLASS_SCOPE_CATEGORIES:
+        raise ValueError(f"Unknown class-scope category: {category!r}")
+
+    def declare(view):
+        view.outside_class_scope = category
+        return view
+
+    return declare
+
+
+def _is_class_id(value):
+    try:
+        return str(uuid.UUID(value)) == value.lower()
+    except ValueError:
+        return False
+
+
+def _class_id_for_public_id(class_public_id):
+    """The page carries the public id; scope is compared as ``class_id``. Unknown is ``None``."""
+    from app.services.class_configuration_query_service import get_class_by_public_id
+
+    class_row = get_class_by_public_id(class_public_id)
+    return class_row.class_id if class_row else None
+
+
+def _class_assertion_refusal(ctx):
+    """Refuse a non-safe teacher request that does not name the class in context.
+
+    Compares only: the asserted value never reaches context, the session or a row.
+    Returns ``None`` when the request may proceed.
+    """
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return None
+    if getattr(current_app.view_functions[request.endpoint], "outside_class_scope", None):
+        return None
+    # Every value of every carrier; none is preferred over another.
+    asserted = [value.strip() for value in request.form.getlist(INTENDED_CLASS_FIELD)]
+    for header in request.headers.getlist(INTENDED_CLASS_HEADER):
+        asserted += [value.strip() for value in header.split(",")]
+    active = getattr(ctx, "class_id", None)  # BoundaryContext has none
+    if not asserted:
+        reason, status = "missing", 400
+    elif len(set(asserted)) != 1 or not _is_class_id(asserted[0]):
+        reason, status = "invalid", 400
+    elif (resolved := _class_id_for_public_id(asserted[0])) is None or resolved != active:
+        # An id that names no class agrees with nothing, a missing active class included.
+        reason, status = "mismatch", 409
+    else:
+        return None
+
+    from app.services.tlcp import class_log_ref
+    from app.utils.helpers import loggable_route
+
+    current_app.logger.warning(
+        "Intended-class assertion refused: reason=%s endpoint=%s method=%s route=%s active=%s asserted=%s",
+        reason, request.endpoint, request.method, loggable_route(), class_log_ref(active),
+        class_log_ref(_class_id_for_public_id(asserted[0])) if status == 409 else "-",
+    )
+    message = (
+        "This page is for a different class than the one now active. Switch class from the "
+        "navigation, then reload. Nothing was changed."
+        if reason == "mismatch"
+        else "Reload the page and try again. Nothing was changed."
+    )
+    if _is_background_request():
+        return jsonify(status="error", code=f"CLASS_ASSERTION_{reason.upper()}", message=message), status
+    flash(message, "error")
+    return redirect(url_for("admin.dashboard"), code=303)
+
+
 def admin_required(f):
     """
     Decorator to require admin authentication for a route.
@@ -350,6 +433,12 @@ def admin_required(f):
         if gated is not None:
             return gated
 
+        g.canonical_context = ctx
+        # Ahead of the classless redirect: a background request must be refused, not redirected.
+        refused = _class_assertion_refusal(ctx)
+        if refused is not None:
+            return refused
+
         if isinstance(ctx, BoundaryContext):
             if request.endpoint not in _CLASSLESS_ADMIN_ENDPOINTS:
                 if _is_background_request():
@@ -360,7 +449,6 @@ def admin_required(f):
                     ), 403
                 return redirect(url_for('admin.onboarding'))
 
-        g.canonical_context = ctx
         return f(*args, **kwargs)
     # Lets the admin blueprint's before_request apply the credential gate to
     # exactly the views this decorator protects, ahead of its own short circuits.

@@ -11,6 +11,18 @@ and this project follows semantic versioning principles.
 ### Added
 - <!-- notes: internal -->
 
+  **Intended-class assertion, governing text.** `DOM-IDEN-006` v1.5 adds §X.A: a
+  teacher request using a non-safe HTTP method states the class its page was
+  rendered for, and is refused when that is missing, malformed or different from
+  the active class. It never establishes or changes context. The older check on
+  a `class_id` field in a teacher request is removed: nothing read that field, so
+  it is no longer looked at, and the economy check endpoints answer for the
+  active class whatever a body names. Pages carry the class's public id for
+  this, and the server resolves it to the internal id before comparing; the
+  class selector and sign-out are declared outside the requirement. An id that
+  names no class is refused as a mismatch, also when the teacher has no active
+  class.
+
   **Tests provision classrooms through the real pages.** The canonical test initializer
   signs the teacher up, creates the class, uploads the roster, claims each seat and signs
   in by sending the requests a browser sends; it writes no identity or settings row itself.
@@ -88,6 +100,21 @@ and this project follows semantic versioning principles.
   results. The time guard now reports a day count made by subtracting dates.
 
 ### Changed
+- **The class pickers are one plain card.** The teacher and student pages that ask which class to open now use
+  their sign-in page's layout: the wordmark, "Select a class to continue", the class list and **Continue**. The
+  teacher page also has **Create a new class**, and both have **Log out**. The text saying the last active class
+  could not be located is gone; for a teacher it was untrue after deleting a class.
+
+- <!-- notes: internal -->
+
+  **A teacher's name is read only from the class in context.** The admin layout
+  takes the name from the teacher's seat in the request's class context, scoped by
+  `class_id`, and shows no name when there is no class context. The lookup keyed
+  by user alone (`get_admin_display_name_cache`) is removed, along with name
+  fetches at sign-in, class selection and the class picker whose result was never
+  shown. No page showed a wrong name before this change; pages without a class
+  were nameless only because the layout swallowed a resolver error.
+
 - <!-- notes: internal -->
 
   **The test initializer's specification describes the initializer that exists** (SPEC-TEST-001 1.3). It now states
@@ -142,6 +169,12 @@ and this project follows semantic versioning principles.
   for teachers; tests that set the clock can now sign a teacher up and in through the
   real pages.
 
+- <!-- notes: internal -->
+
+  **A signed-in teacher with no class is sent to sign in.** A teacher account does not outlive its last class
+  (DOM-IDEN-005 §VI), so the class picker and the create-class page now redirect such a request to the teacher
+  sign-in page; they answered 403 before.
+
 - <!-- notes: fixed -->
 
   **Student actions check the current seat.** A student action now confirms, at the moment it is saved, that the seat still belongs to the signed-in student.
@@ -168,10 +201,10 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: fixed -->
 
-  **One class per request.** Each request now checks, acts and records
-  against a single selected class, even if the class is changed in another tab
-  while it runs. Run Payroll and manual payments name the class shown on the page,
-  and are refused if the selected class has since changed.
+  **A page left open after switching class now asks for a reload.** If you switch
+  class in one tab and then save, approve or preview something from a tab still
+  showing the other class, nothing is changed. You are asked to switch back and
+  reload the page.
 
 - <!-- notes: fixed -->
 
@@ -213,6 +246,14 @@ and this project follows semantic versioning principles.
   tickets and remove the obsolete student bug-reward promise.
 
 ### Security
+- <!-- notes: security-reliability -->
+
+  **Deleting a class requires an authenticator code.** After the countdown,
+  enter the confirmation phrase and a fresh six-digit code, then hold the
+  button for 10 seconds. This also applies when removing the last students
+  deletes the class. The prompt announces the code requirement when the
+  countdown ends.
+
 - <!-- notes: security-reliability -->
 
   **The economy checker answers only for the active class.** The validation endpoint (`/admin/api/economy/validate/<feature>`) now refuses any

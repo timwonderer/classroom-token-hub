@@ -38,6 +38,7 @@ from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.canonical_classroom import login_student, login_teacher, provision_classroom
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 from tests.helpers.store_products import publish_store_product
+from tests.helpers.class_request import class_request
 
 NOTE = "Reading clues from the past\nThursday"
 
@@ -161,7 +162,7 @@ def test_approve_records_consumed_and_deletes_the_request(app, client, requested
     classroom = requested["classroom"]
     login_teacher(client, classroom)
 
-    response = client.post("/api/approve-redemption", json={"request_id": requested["request_id"]})
+    response = class_request(client, classroom.class_id).post("/api/approve-redemption", json={"request_id": requested["request_id"]})
 
     assert response.status_code == 200, response.data
     with app.app_context():
@@ -189,7 +190,7 @@ def test_deny_ends_the_entitlement_without_refund(app, client, requested):
         before = get_available_balance(student.seat_id, classroom.class_id, "checking")
     login_teacher(client, classroom)
 
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         "/api/reject-redemption",
         json={"request_id": requested["request_id"], "note": "Assignment window closed."},
     )
@@ -222,9 +223,9 @@ def test_deny_ends_the_entitlement_without_refund(app, client, requested):
 ])
 def test_a_decision_is_final(app, client, requested, first, second):
     login_teacher(client, requested["classroom"])
-    assert client.post(first, json={"request_id": requested["request_id"]}).status_code == 200
+    assert class_request(client, requested["classroom"].class_id).post(first, json={"request_id": requested["request_id"]}).status_code == 200
 
-    again = client.post(second, json={"request_id": requested["request_id"]})
+    again = class_request(client, requested["classroom"].class_id).post(second, json={"request_id": requested["request_id"]})
 
     assert again.status_code == 409, again.data
     with app.app_context():
@@ -270,7 +271,7 @@ def test_any_request_can_be_denied_bulk_item(app, client):
         before = _checking(classroom, student)
 
         login_teacher(client, classroom)
-        assert _deny(client, request_id).status_code == 200
+        assert _deny(class_request(client, classroom.class_id), request_id).status_code == 200
         _assert_denied_without_refund(classroom, student, grants, request_id, before)
 
 
@@ -290,7 +291,7 @@ def test_same_teacher_other_period_cannot_decide(app, client):
 
         login_teacher(client, home)
         for url in ("/api/approve-redemption", "/api/reject-redemption"):
-            response = client.post(url, json={"request_id": request_id})
+            response = class_request(client, home.class_id).post(url, json={"request_id": request_id})
             assert response.status_code == 409, response.data
 
         assert _terminal(grant.entitlement_id) == []
@@ -343,7 +344,7 @@ def test_return_gives_the_item_back_unused(app, client, requested):
         before = get_available_balance(student.seat_id, classroom.class_id, "checking")
     login_teacher(client, classroom)
 
-    response = client.post("/api/return-redemption", json={"request_id": requested["request_id"]})
+    response = class_request(client, classroom.class_id).post("/api/return-redemption", json={"request_id": requested["request_id"]})
 
     assert response.status_code == 200, response.data
     with app.app_context():
@@ -356,14 +357,14 @@ def test_return_gives_the_item_back_unused(app, client, requested):
         assert derive_display_status(requested["entitlement_id"]) == "purchased"
 
     # The request itself is closed for good.
-    again = client.post("/api/approve-redemption", json={"request_id": requested["request_id"]})
+    again = class_request(client, classroom.class_id).post("/api/approve-redemption", json={"request_id": requested["request_id"]})
     assert again.status_code == 409
 
 
 def test_a_returned_item_can_be_requested_again(app, client, requested):
     classroom, student = requested["classroom"], requested["student"]
     login_teacher(client, classroom)
-    assert client.post(
+    assert class_request(client, classroom.class_id).post(
         "/api/return-redemption", json={"request_id": requested["request_id"]}
     ).status_code == 200
 
@@ -374,7 +375,7 @@ def test_a_returned_item_can_be_requested_again(app, client, requested):
         assert view.student_note == "Next week instead"
 
         login_teacher(client, classroom)
-        assert client.post(
+        assert class_request(client, classroom.class_id).post(
             "/api/approve-redemption", json={"request_id": second.pending_action_id}
         ).status_code == 200
         assert [e.event_type for e in _terminal(requested["entitlement_id"])] == ["CONSUMED"]
@@ -437,14 +438,14 @@ def test_mark_as_complete_deletes_the_reminder_only(app, client, immediate):
         request_id = PendingAction.query.filter_by(entitlement_id=immediate["entitlement_id"]).one().pending_action_id
     login_teacher(client, classroom)
 
-    response = client.post("/api/complete-immediate-use", json={"request_id": request_id})
+    response = class_request(client, classroom.class_id).post("/api/complete-immediate-use", json={"request_id": request_id})
 
     assert response.status_code == 200, response.data
     with app.app_context():
         assert db.session.get(PendingAction, request_id) is None
         assert [e.event_type for e in _terminal(immediate["entitlement_id"])] == ["CONSUMED"]
         assert list_pending_acknowledgements(classroom.class_id) == []
-    again = client.post("/api/complete-immediate-use", json={"request_id": request_id})
+    again = class_request(client, classroom.class_id).post("/api/complete-immediate-use", json={"request_id": request_id})
     assert again.status_code == 409
 
 
@@ -457,7 +458,7 @@ def test_a_reminder_is_not_a_redemption_request(app, client, immediate, url):
         request_id = PendingAction.query.filter_by(entitlement_id=immediate["entitlement_id"]).one().pending_action_id
     login_teacher(client, immediate["classroom"])
 
-    response = client.post(url, json={"request_id": request_id})
+    response = class_request(client, immediate["classroom"].class_id).post(url, json={"request_id": request_id})
 
     assert response.status_code == 409, response.data
     with app.app_context():
@@ -470,7 +471,7 @@ def test_same_teacher_other_period_cannot_complete(app, client, immediate):
         assert other.teacher_user_id == immediate["classroom"].teacher_user_id
         request_id = PendingAction.query.filter_by(entitlement_id=immediate["entitlement_id"]).one().pending_action_id
         login_teacher(client, other)
-        response = client.post("/api/complete-immediate-use", json={"request_id": request_id})
+        response = class_request(client, other.class_id).post("/api/complete-immediate-use", json={"request_id": request_id})
         assert response.status_code == 409, response.data
         assert db.session.get(PendingAction, request_id) is not None
 

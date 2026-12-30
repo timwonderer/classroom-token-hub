@@ -32,6 +32,7 @@ from tests.helpers.support_domain import (
     seed_support_issue_categories,
     submit_support_ticket,
 )
+from tests.helpers.class_request import class_request
 
 
 def _submit_issue(classroom, student, *, explanation="Balance looks wrong."):
@@ -50,10 +51,10 @@ def _submit_issue(classroom, student, *, explanation="Balance looks wrong."):
 
 def _submit_teacher_ticket(client, *, title="Gradebook export fails"):
     """A teacher's direct report, filed through the production help-support route."""
-    initialize_support_teacher('chemistry_p1', client, client.application)
+    classroom = initialize_support_teacher('chemistry_p1', client, client.application)
     seed_support_issue_categories()
     response = submit_support_ticket(
-        client, issue_category="bug", title=title, description="Export returns an error.",
+        class_request(client, classroom.class_id), issue_category="bug", title=title, description="Export returns an error.",
     )
     assert response.status_code == 200
     return Issue.query.filter_by(title=title).one()
@@ -81,7 +82,7 @@ def test_an_escalated_ticket_shows_the_resolution_form_not_the_update_form(clien
     classroom, student = initialize_support_student('chemistry_p1', client, client.application)
     issue = _submit_issue(classroom, student)
     login_teacher(client, classroom)
-    resp = client.post(
+    resp = class_request(client, classroom.class_id).post(
         f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate",
         data={"transition_id": str(latest_transition_id(issue)), 'escalation_reason': 'Needs developer investigation'},
     )
@@ -112,7 +113,7 @@ def test_update_ticket_form_refuses_to_pull_an_escalated_ticket_out_of_workflow(
     issue = _submit_issue(classroom, student)
     issue_id = issue.id
     login_teacher(client, classroom)
-    client.post(
+    class_request(client, classroom.class_id).post(
         f"/admin/issues/{make_opaque_ref('issue', issue_id)}/escalate",
         data={"transition_id": str(latest_transition_id(issue)), 'escalation_reason': 'Needs developer investigation'},
     )
