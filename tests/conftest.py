@@ -645,24 +645,70 @@ def _fresh_database_from_template(test_db_url):
         _TEMPLATE_DB["name"] = template
         return
 
+    _clone_template(test_db_url, _TEMPLATE_DB["name"])
+
+
+def _clone_template(test_db_url, template):
+    test_db = sa.engine.make_url(test_db_url).database
     db.session.remove()
     db.engine.dispose()
-    with admin.connect() as conn:
+    with _admin_engine(test_db_url).connect() as conn:
         _guarded_drop_database(conn, test_db_url, test_db, _TEST_DB_MARKER)
         conn.execute(
-            text(f"CREATE DATABASE {_quote_ident(test_db)} TEMPLATE {_quote_ident(_TEMPLATE_DB['name'])}")
+            text(f"CREATE DATABASE {_quote_ident(test_db)} TEMPLATE {_quote_ident(template)}")
         )
         _mark_database(conn, test_db, _TEST_DB_MARKER)
+
+
+# The second kind of template: migrated, plus canonical classrooms provisioned through the
+# real pages with every feature on and its settings saved. Tests marked
+# `preset_classroom` get a clone of it, and the initializer hands them the classroom the
+# clone already holds. One template per distinct set of classroom keys, made on first use.
+_PRESET_TEMPLATES = {}
+
+
+def _preset_database(test_db_url, keys):
+    """Give the current test a fresh preset database. Returns the preset record. Caller holds the advisory lock."""
+    from tests.helpers.canonical_classroom import provision_preset_classrooms, start_test
+
+    if keys in _PRESET_TEMPLATES:
+        template, preset = _PRESET_TEMPLATES[keys]
+        _clone_template(test_db_url, template)
+        return preset
+
+    _fresh_database_from_template(test_db_url)
+    start_test()
+    preset = provision_preset_classrooms(keys)
+    db.session.rollback()
+    limiter.reset()
+    if not _TEMPLATE_DB["can_clone"]:
+        return preset  # no CREATEDB: provisioned afresh for every marked test
+    db.session.remove()
+    db.engine.dispose()
+    test_db = sa.engine.make_url(test_db_url).database
+    template = f"{_TEMPLATE_DB['name']}_preset{len(_PRESET_TEMPLATES)}"
+    with _admin_engine(test_db_url).connect() as conn:
+        conn.execute(
+            text("SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                 "WHERE datname = :db AND pid <> pg_backend_pid()"),
+            {"db": test_db},
+        )
+        _guarded_drop_database(conn, test_db_url, template, _SESSION_MARKER)
+        conn.execute(text(f"CREATE DATABASE {_quote_ident(template)} TEMPLATE {_quote_ident(test_db)}"))
+        _mark_database(conn, template, _SESSION_MARKER)
+    _PRESET_TEMPLATES[keys] = (template, preset)
+    return preset
 
 
 @pytest.fixture(scope="session", autouse=True)
 def _drop_template_database():
     yield
-    template = _TEMPLATE_DB["name"]
+    templates = [t for t, _ in _PRESET_TEMPLATES.values()] + [_TEMPLATE_DB["name"]]
     test_db_url = os.environ.get("TEST_DATABASE_URL") or ""
-    if template and test_db_url in _ADMIN_ENGINE:
+    if test_db_url in _ADMIN_ENGINE:
         with _ADMIN_ENGINE[test_db_url].connect() as conn:
-            _guarded_drop_database(conn, test_db_url, template, _SESSION_MARKER)
+            for template in filter(None, templates):
+                _guarded_drop_database(conn, test_db_url, template, _SESSION_MARKER)
         _ADMIN_ENGINE[test_db_url].dispose()
 
 
@@ -701,10 +747,16 @@ def app(request):
                     {"k1": lock_key_primary, "k2": lock_key_secondary},
                 )
 
-            if is_postgres:
-                _fresh_database_from_template(test_db_url)
+            from tests.helpers.canonical_classroom import start_test
+            preset_marker = request.node.get_closest_marker("preset_classroom")
+            if preset_marker and is_postgres:
+                start_test(_preset_database(test_db_url, preset_marker.args or ("chemistry_p1",)))
             else:
-                _rebuild_database_state()
+                if is_postgres:
+                    _fresh_database_from_template(test_db_url)
+                else:
+                    _rebuild_database_state()
+                start_test()
             yield flask_app
         finally:
             # Defensive cleanup: a fixture/setup exception (e.g. an IntegrityError

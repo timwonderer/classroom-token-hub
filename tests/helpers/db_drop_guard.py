@@ -13,7 +13,8 @@ _RESERVED_DATABASES = {"postgres", "template0", "template1"}
 def droppable_test_database_refusal(test_db_url, name, pid):
     """Why `name` must not be dropped as a test scratch database, or None if it may be.
 
-    `name` must be exactly the configured test database or this process's template.
+    `name` must be exactly the configured test database or one of this process's templates
+    (the migrated one, or a preset one: `<test db>_tmpl_<pid>_preset<n>`).
     """
     try:
         url = sa.engine.make_url(test_db_url)
@@ -28,6 +29,6 @@ def droppable_test_database_refusal(test_db_url, name, pid):
         return f"configured database {test_db!r} is not named as a test database"
     if name in _RESERVED_DATABASES:
         return f"{name!r} is a reserved database"
-    if name not in (test_db, f"{test_db}_tmpl_{pid}"):
-        return f"{name!r} is neither the configured test database nor this process's template"
+    if name != test_db and not re.fullmatch(re.escape(f"{test_db}_tmpl_{pid}") + r"(_preset\d+)?", name):
+        return f"{name!r} is neither the configured test database nor one of this process's templates"
     return None

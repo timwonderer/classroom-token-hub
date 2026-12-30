@@ -26,6 +26,10 @@ from app.services.store_service import get_current_version
 from tests.helpers.class_domain import customize_rent_settings, update_expected_weekly_hours
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.store_products import publish_store_product
+import pytest
+
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
 
 
 def _offered(client):

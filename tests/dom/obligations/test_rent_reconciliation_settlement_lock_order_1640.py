@@ -54,6 +54,10 @@ from app.services.classroom_setup import create_roster_student_seat
 from app.services.context_resolver import CanonicalContext
 from tests.helpers.class_domain import customize_rent_settings, enable_class_feature
 from tests.helpers.classroom_initializer import initialize
+import pytest
+
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3")
 
 _FIRST_DUE = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
 

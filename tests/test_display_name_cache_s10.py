@@ -12,8 +12,6 @@ from __future__ import annotations
 
 from flask import session
 
-from app.extensions import db
-from app.feats.base import FEATContext
 from app.models import IdentityProfile
 from app.utils.display_name_session import (
     ADMIN_DISPLAY_NAME_ID_KEY,
@@ -25,43 +23,25 @@ from app.utils.display_name_session import (
 from tests.helpers.classroom_initializer import initialize_as_teacher
 
 
+def _recorded_name(classroom) -> str:
+    """The name the teacher gave at signup, read from their profile inside the class."""
+    profile = IdentityProfile.query.filter_by(
+        seat_id=classroom.teacher_seat_id, class_id=classroom.class_id).one()
+    return f"{profile.first_name} {profile.last_name}"
+
+
 def test_admin_display_name_resolves_from_the_database_without_priming(app, client):
     """No prior ``set_admin_display_name_cache`` call is needed: the name
-    comes straight from the teacher's last active seat/profile, falling back
-    to the username placeholder when the fixture gives the teacher no
-    ``IdentityProfile`` (``create_class`` does not require one up front).
+    comes straight from the profile on the teacher's last active seat, which
+    signup always records. (The ``user_<id>`` placeholder for a teacher with
+    no profile is not reachable through signup, so it is not arranged here.)
     """
     classroom = initialize_as_teacher("chemistry_p1", client, app)
 
     with app.test_request_context():
         name = get_admin_display_name_cache(user_id=classroom.teacher_user.id)
 
-    assert name == f"user_{classroom.teacher_user.id}"
-
-
-def test_admin_display_name_resolves_the_teachers_profile_when_one_exists(app, client):
-    """When the teacher does have an ``IdentityProfile`` on their active
-    seat, that real name is what gets resolved -- still straight from the
-    database, never from a session write.
-    """
-    classroom = initialize_as_teacher("chemistry_p1", client, app)
-
-    with app.app_context():
-        with FEATContext("FEAT-IDEN-001", idempotency_key=f"test-s10:{classroom.teacher_seat_id}"):
-            profile = IdentityProfile(
-                seat_id=classroom.teacher_seat_id,
-                class_id=classroom.class_id,
-                profile_type="teacher",
-                first_name="Ms.",
-                last_name="Rivera",
-            )
-            db.session.add(profile)
-            db.session.flush()
-
-        with app.test_request_context():
-            name = get_admin_display_name_cache(user_id=classroom.teacher_user.id)
-
-        assert name == "Ms. Rivera"
+    assert name == _recorded_name(classroom) == "Alice Teacher"
 
 
 def test_set_admin_display_name_cache_does_not_touch_the_session(app, client):
@@ -99,7 +79,7 @@ def test_get_admin_display_name_cache_purges_a_legacy_session_cookie(app, client
 
         name = get_admin_display_name_cache(user_id=classroom.teacher_user.id)
 
-        assert name == f"user_{classroom.teacher_user.id}"
+        assert name == _recorded_name(classroom)
         assert ADMIN_DISPLAY_NAME_KEY not in session
         assert ADMIN_DISPLAY_NAME_ID_KEY not in session
 

@@ -1,0 +1,38 @@
+"""The preset database template (tests/conftest.py): classrooms set up through the real pages, cloned per test."""
+
+import pytest
+
+from app.models import ClassEconomy, ClassFeature, HallPassSettings, RentSettings
+from tests.helpers.canonical_classroom import PRESET_FEATURES
+from tests.helpers.classroom_initializer import initialize, initialize_as_student, initialize_as_teacher
+
+
+@pytest.mark.preset_classroom
+def test_preset_classroom_is_handed_back_with_features_and_settings(client, app):
+    classroom = initialize_as_teacher("chemistry_p1", client, app)
+
+    assert ClassEconomy.query.count() == 1
+    assert ClassFeature.enabled_names_for_class(classroom.class_id) >= set(PRESET_FEATURES)
+    assert RentSettings.query.filter_by(class_id=classroom.class_id).count() == 1
+    assert HallPassSettings.query.filter_by(class_id=classroom.class_id).count() == 1
+    assert client.get("/admin/rent-settings").status_code == 200
+
+
+@pytest.mark.preset_classroom
+def test_preset_clone_is_fresh_for_each_test_and_students_sign_in(client, app):
+    # The test above signed the teacher in and may have written; this clone shows none of it.
+    classroom, student = initialize_as_student("chemistry_p1", client, app)
+
+    assert ClassEconomy.query.count() == 1
+    assert client.get("/student/dashboard").status_code == 200
+    # A key outside the preset is still provisioned on demand, beside the preset classroom.
+    other = initialize("biology_block_a", app)
+    assert other.class_id != classroom.class_id
+    assert RentSettings.query.filter_by(class_id=other.class_id).count() == 0
+
+
+def test_unmarked_test_gets_a_newly_created_class_with_no_optional_settings(app):
+    classroom = initialize("chemistry_p1", app)
+
+    assert RentSettings.query.filter_by(class_id=classroom.class_id).count() == 0
+    assert HallPassSettings.query.filter_by(class_id=classroom.class_id).count() == 0

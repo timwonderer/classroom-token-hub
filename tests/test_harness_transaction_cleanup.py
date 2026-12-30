@@ -32,6 +32,9 @@ from app.services.class_configuration_query_service import get_rent_settings
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.class_domain import customize_rent_settings
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
+
 
 def test_provision_seeds_exactly_one_canonical_rent_settings(app):
     """provision_classroom seeds exactly one RentSettings per class."""
