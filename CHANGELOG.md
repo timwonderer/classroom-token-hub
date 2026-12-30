@@ -90,11 +90,12 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
-  **What a test may put around the application** (SPEC-TEST-001 1.3, §XI). Tests may control the conditions
-  under which the application operates: controlled time, synchronization and pauses, database snapshots made by
-  compliant provisioning, and observation. They must not substitute their own implementation of application
-  behavior. Deliberately invalid input is a separate category that needs owner authorization. Registered in
-  SOP-DOC-001 3.98.
+  **The test initializer's specification describes the initializer that exists** (SPEC-TEST-001 1.3). It now states
+  that a classroom is provisioned through the application's real pages, that every test signs in afresh, how the
+  migrated and preset template databases work, and that custom scenarios go through helpers and never add rows
+  by hand. New §XI says what a test may put around the application: it may control conditions (time,
+  synchronization and pauses, compliant snapshots, observation) but must not substitute its own implementation of
+  application behavior. Deliberately invalid input needs owner authorization. Registered in SOP-DOC-001 3.98.
 
 - <!-- notes: internal -->
 
