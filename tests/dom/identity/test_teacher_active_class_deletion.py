@@ -4,6 +4,7 @@ import pytest
 from app import db
 from app.models import ClassEconomy, User
 from tests.helpers.destruction import manual_proof
+from tests.helpers.class_request import class_request
 from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
 from tests.helpers import passkey
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
@@ -40,7 +41,7 @@ def _delete_temporary_class(app, client, entry):
     session_start = teacher.current_session_started_at
     page = client.get("/admin/class-delete")
     assert b"Your teacher account is not deleted by this." in page.data
-    deleted = admin_delete_class(client, **manual_proof(client, "class"), **valid_destruction_gate("DELETE TEMPORARY LAB"))
+    deleted = admin_delete_class(class_request(client, deleted_id), **manual_proof(client, "class"), **valid_destruction_gate("DELETE TEMPORARY LAB"))
     assert deleted.status_code == 200 and deleted.json["status"] == "success"
     db.session.expire_all()
     assert db.session.get(ClassEconomy, deleted_id) is None

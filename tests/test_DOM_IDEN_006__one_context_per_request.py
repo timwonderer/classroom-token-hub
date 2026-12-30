@@ -25,6 +25,7 @@ from tests.helpers.canonical_classroom import login_teacher, provision_classroom
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
 from tests.helpers.operation_routes import login_sysadmin
 from tests.helpers.class_request import class_request, public_class_id
+from tests.helpers.destruction import manual_proof
 
 XHR = {"X-Requested-With": "XMLHttpRequest"}
 MISMATCH = "CLASS_ASSERTION_MISMATCH"
@@ -203,8 +204,8 @@ def test_DOM_IDEN_006__control_class_selection_succeeds(client, app):
 def test_DOM_IDEN_006__control_classless_teacher_is_sent_to_onboarding(client, app):
     provision_classroom("ap_csp_p3")  # the class that survives, so the account does too
     a = initialize_as_teacher("chemistry_p1", client, app)
-    deleted = class_request(client, a.class_id).post("/admin/join-code/delete", json=valid_destruction_gate(
-        _class_delete_confirmation_phrase(db.session.get(ClassEconomy, a.class_id))))
+    deleted = class_request(client, a.class_id).post("/admin/join-code/delete", json={**manual_proof(client, "class"), **valid_destruction_gate(
+        _class_delete_confirmation_phrase(db.session.get(ClassEconomy, a.class_id)))})
     assert deleted.status_code == 200, deleted.data
     db.session.expire_all()
     user = db.session.get(User, a.teacher_user_id)

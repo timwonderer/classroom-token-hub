@@ -17,6 +17,7 @@ from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gat
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.store_products import publish_store_product
 from tests.helpers.destruction import manual_proof
+from tests.helpers.class_request import class_request
 
 
 def _add_store_item(class_id: str, user_id: int, name: str) -> str:
@@ -50,7 +51,7 @@ def test_DOM_CLASS_001__hard_delete_class_scope_spares_sibling_class(client):
     item_b = _add_store_item(class_b.class_id, teacher_id, "Widget B")
 
     response = admin_delete_class(
-        client, **manual_proof(client, "class"),
+        class_request(client, class_a.class_id), **manual_proof(client, "class"),
         **valid_destruction_gate(f"DELETE {class_a.economy.display_name}".upper()),
     )
     assert response.status_code == 200
