@@ -2219,7 +2219,8 @@ def select_class_context():
 
     raw_options = _get_validated_teacher_class_options(ctx.user_id)
     if not raw_options:
-        return redirect(url_for("admin.onboarding"))
+        # DOM-IDEN-005 §VI: an existing teacher must have an administrative Seat.
+        abort(403)
 
     if request.method == "POST":
         # Only the selection runs inside FEAT-IDEN-009; a FEAT commits on exit,
@@ -10046,16 +10047,18 @@ def onboarding_status():
 @admin_bp.route('/onboarding', methods=['GET'])
 @admin_required
 def onboarding():
-    """Send a teacher with classes to class selection, and one with none to create a class."""
-    if _get_validated_teacher_class_options(g.canonical_context.user_id):
-        return redirect(url_for('admin.select_class_context'))
-    return redirect(url_for('admin.create_new_class'))
+    """A missing selection requires an explicit choice (DOM-IDEN-006 §VIII.3)."""
+    return redirect(url_for('admin.select_class_context'))
 
 
 @admin_bp.route('/create-class', methods=['GET', 'POST'])
 @admin_required
 def create_new_class():
-    """Create a new class for an authenticated teacher."""
+    """Create an additional class for an existing teacher (FEAT-CLASS-001)."""
+    if not getattr(g.canonical_context, "class_id", None) and not _get_validated_teacher_class_options(
+        g.canonical_context.user_id
+    ):
+        abort(403)
     if request.method == 'GET':
         return render_template(
             'admin_create_class.html',
