@@ -22,6 +22,10 @@ from app.services.class_configuration_query_service import get_rent_settings
 from app.utils.canonical_temporal_resolver import utc_now
 from tests.helpers.canonical_classroom import provision_classroom
 from tests.helpers.class_domain import customize_rent_settings
+import pytest
+
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
 
 
 def test_newest_recorded_rent_policy_is_current(app):
