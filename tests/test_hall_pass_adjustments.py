@@ -16,6 +16,9 @@ from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.ledger import record_ledger_fixture
 from tests.helpers.store_products import publish_store_product
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3")
+
 
 def _post(client, student, surface, key, action="add", quantity=1):
     if surface == "bulk":

@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from datetime import datetime
 
-import pyotp
 import pytest
 
 from app import db
@@ -24,10 +23,10 @@ from app.auth import end_signed_in_session
 from app.models import ClassEconomy, User
 from tests.helpers import temporal
 from tests.helpers.passkey import finish_sign_in, record_passkey, start_sign_in
-from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
+from tests.helpers.classroom_initializer import initialize, initialize_as_student, initialize_as_teacher
+from tests.helpers.canonical_classroom import login_teacher
 from tests.helpers.operation_routes import seed_sysadmin_session
 from tests.dom.interpretation.helpers import create_sysadmin
-from tests.test_login_hardening_s5 import _create_teacher
 
 
 @pytest.fixture
@@ -182,30 +181,27 @@ def test_DOM_IDEN_006__student_with_no_active_class_can_sign_out(client, app):
 
 # ------------------------------------------- teacher fixed 60-minute window
 
-def _sign_in_teacher(client, monkeypatch, username):
-    teacher, secret = _create_teacher(username)
-    monkeypatch.setattr("app.routes.admin.verify_turnstile_token", lambda *a, **k: True)
-    response = client.post("/admin/login", data={"username": username, "totp_code": pyotp.TOTP(secret).now()})
-    assert response.status_code == 302
-    return teacher
-
-
-def test_DOM_IDEN_003__teacher_sign_in_writes_a_fixed_60_minute_window(client, app, monkeypatch):
+def _sign_in_teacher(client):
+    """A provisioned teacher signs in on the real page at a pinned instant. Returns (user id, instant)."""
+    classroom = initialize("chemistry_p1", client.application)
     start = temporal.now()
     with temporal.pinned_clock(start):
-        teacher = _sign_in_teacher(client, monkeypatch, "window_written")
+        login_teacher(client, classroom)
+    return classroom.teacher_user_id, start
 
-    row = _row(teacher.id)
+
+def test_DOM_IDEN_003__teacher_sign_in_writes_a_fixed_60_minute_window(client, app):
+    teacher_id, start = _sign_in_teacher(client)
+
+    row = _row(teacher_id)
     assert row.current_session_started_at == start
     assert row.current_session_expires_at == temporal.shifted(start, minutes=60)
     # The cookie dies with the server-side window.
     assert datetime.fromisoformat(_session(client)["session_expires_at"]) == row.current_session_expires_at
 
 
-def test_DOM_IDEN_003__teacher_active_for_61_minutes_is_signed_out(client, app, monkeypatch):
-    start = temporal.now()
-    with temporal.pinned_clock(start):
-        _sign_in_teacher(client, monkeypatch, "active_61")
+def test_DOM_IDEN_003__teacher_active_for_61_minutes_is_signed_out(client, app):
+    _, start = _sign_in_teacher(client)
     for minute in (10, 20, 30, 40, 50, 59):
         with temporal.pinned_clock(temporal.shifted(start, minutes=minute)):
             assert client.get("/admin/create-class").status_code == 200, minute
@@ -216,10 +212,8 @@ def test_DOM_IDEN_003__teacher_active_for_61_minutes_is_signed_out(client, app, 
     assert response.status_code == 302 and "/admin/login" in response.location
 
 
-def test_DOM_IDEN_003__teacher_idle_for_11_minutes_is_not_signed_out(client, app, monkeypatch):
-    start = temporal.now()
-    with temporal.pinned_clock(start):
-        _sign_in_teacher(client, monkeypatch, "idle_11")
+def test_DOM_IDEN_003__teacher_idle_for_11_minutes_is_not_signed_out(client, app):
+    _, start = _sign_in_teacher(client)
 
     with temporal.pinned_clock(temporal.shifted(start, minutes=11)):
         assert client.get("/admin/create-class").status_code == 200
