@@ -79,6 +79,16 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **A teacher's name is read only from the class in context.** The admin layout
+  takes the name from the teacher's seat in the request's class context, scoped by
+  `class_id`, and shows no name when there is no class context. The lookup keyed
+  by user alone (`get_admin_display_name_cache`) is removed, along with name
+  fetches at sign-in, class selection and the class picker whose result was never
+  shown. No page showed a wrong name before this change; pages without a class
+  were nameless only because the layout swallowed a resolver error.
+
+- <!-- notes: internal -->
+
   **Database backups are written to the encrypted drive only** (SOP-DB-005 1.3, SOP-DEP-002 1.33). Scheduled and
   pre-release backups no longer touch the operator's computer, and `prerelease.sh` refuses before stopping production
   when the drive is absent. A release no longer deletes the nightly backup: its own backup sits beside the nightly

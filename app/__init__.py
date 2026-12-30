@@ -873,7 +873,6 @@ def create_app():
             from app.services.context_resolver import resolve_canonical_context
             from app.services.identity.builders import build_admin_layout_context_view
             from app.utils.display_metadata import get_or_resolve_display_metadata
-            from app.utils.display_name_session import get_admin_display_name_cache
 
             current_user = get_current_user(getattr(g, "principal_context", None))
             if not current_user or getattr(current_user.user_role, "value", current_user.user_role) != "teacher":
@@ -882,15 +881,12 @@ def create_app():
                     'admin_available_classes': [],
                 }
 
-            cached_name = get_admin_display_name_cache(user_id=current_user.id)
-
-            context = resolve_canonical_context()
-            if not context or not getattr(context, "class_id", None):
-                view = build_admin_layout_context_view(
-                    cached_name, None,
-                )
+            # A teacher's name lives on a class's seat, so with no class
+            # context there is no name to show (INV-ARC-019, DOM-IDEN-001).
+            context = resolve_canonical_context(require_class=False)
+            if not getattr(context, "class_id", None):
                 return {
-                    'admin_layout_view': view,
+                    'admin_layout_view': build_admin_layout_context_view(None, None),
                     'admin_available_classes': [],
                 }
 
@@ -906,7 +902,7 @@ def create_app():
             # correct by construction.
             from app.models import IdentityProfile
             teacher_profile = (
-                IdentityProfile.query.filter_by(seat_id=context.seat_id).first()
+                IdentityProfile.query.filter_by(seat_id=context.seat_id, class_id=context.class_id).first()
                 if getattr(context, "seat_id", None)
                 else None
             )
