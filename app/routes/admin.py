@@ -2205,16 +2205,17 @@ def _get_validated_teacher_class_options(user_id: int) -> list[dict]:
 @admin_bp.route('/select-class-context', methods=['GET', 'POST'])
 def select_class_context():
     """Explicit teacher class-selection gate before dashboard access."""
-    ctx = getattr(g, "canonical_context", None)
-    if not ctx:
+    # Reached on the signed-in teacher alone (DOM-IDEN-006 §VII, §VIII.3): this page
+    # is where a class is chosen, so it cannot require the class context it establishes.
+    ctx = getattr(g, "principal_context", None)
+    if not ctx or ctx.actor_role != "teacher":
         flash("Admin session is invalid. Please log in again.", "error")
         return redirect(url_for("admin.login"))
 
     # This surface is not behind @admin_required, so it takes the credential gate itself.
-    if ctx.actor_role == "teacher":
-        gated = teacher_credential_gate_response(ctx.user_id)
-        if gated is not None:
-            return gated
+    gated = teacher_credential_gate_response(ctx.user_id)
+    if gated is not None:
+        return gated
 
     raw_options = _get_validated_teacher_class_options(ctx.user_id)
     if not raw_options:
@@ -2638,10 +2639,10 @@ def login():
                 decrypted_secret = None
 
             if decrypted_secret:
-                try:
-                    totp_valid = pyotp.TOTP(decrypted_secret).verify(totp_code, valid_window=1)
-                except (TypeError, ValueError):
-                    totp_valid = False
+                # The same check, on the same clock, as the locked re-check below: the
+                # resolver's (SPEC-TIME-001). pyotp's own default reads the wall clock.
+                from app.services.credential_lifecycle import evaluate_totp_code
+                totp_valid = evaluate_totp_code(user, totp_code)
                 if totp_valid:
                     attempt_token = secrets.token_urlsafe(32)
                     user_id, generation = user.id, user.credential_generation
@@ -2652,21 +2653,12 @@ def login():
                     ):
                         from app.services.teacher_lifecycle import record_teacher_sign_in
                         from app.services.credential_lifecycle import evaluate_totp_code
-                        from app.services.identity_service import lock_principal, lock_session_target
+                        from app.services.identity_service import lock_principal
                         user = lock_principal(user_id, "teacher")
                         if (not user or user.credential_generation != generation
                                 or user.username_lookup_hash != lookup or not evaluate_totp_code(user, totp_code)):
                             flash("Invalid credentials or TOTP code.", "error")
                             return redirect(url_for("admin.login"))
-                        class_options = []
-                        if not (user.last_active_class_id and user.last_active_seat_id):
-                            class_options = _get_validated_teacher_class_options(user.id)
-                            if len(class_options) == 1:
-                                target = class_options[0]
-                                if not lock_session_target(user.id, role="teacher", class_id=target["class_id"],
-                                                           seat_id=target["seat_id"]) or not evaluate_totp_code(user, totp_code):
-                                    flash("Invalid credentials or TOTP code.", "error")
-                                    return redirect(url_for("admin.login"))
                         user = record_teacher_sign_in(user.id)
                         session.clear()
                         establish_teacher_session(user)
@@ -2686,22 +2678,11 @@ def login():
                         next_url = safe_redirect_target(
                             request.args.get("next"), url_for("admin.dashboard")
                         )
-                        # If user already has a last_active_class_id, go straight to dashboard
+                        # A stored selection is kept; none is ever chosen here, not even
+                        # a teacher's only class (DOM-IDEN-006).
                         if user.last_active_class_id and user.last_active_seat_id:
                             return redirect(next_url)
-
-                        if not class_options:
-                            return redirect(url_for("admin.onboarding"))
-
-                        if len(class_options) == 1:
-                            only_class = class_options[0]
-                            from app.services.identity_service import select_teacher_class_fields
-                            select_teacher_class_fields(
-                                user, class_id=only_class["class_id"], seat_id=only_class["seat_id"],
-                            )
-                            return redirect(next_url)
-
-                        return redirect(url_for("admin.select_class_context"))
+                        return redirect(url_for("admin.onboarding"))
         flash("Invalid credentials or TOTP code.", "error")
         return redirect(url_for("admin.login", next=request.args.get("next")))
     return render_template("admin_login.html", form=form)
@@ -2900,8 +2881,8 @@ def signup():
         return _rerender_totp_step("Security verification failed. Please complete the check and try again.")
 
     # Verify TOTP
-    totp = pyotp.TOTP(totp_secret)
-    if not totp.verify(totp_code):
+    from app.services.credential_lifecycle import evaluate_staged_totp_code
+    if not evaluate_staged_totp_code(totp_secret, totp_code):
         return _rerender_totp_step("Invalid TOTP code. Please try again.")
 
     # Check ToS
@@ -10065,7 +10046,9 @@ def onboarding_status():
 @admin_bp.route('/onboarding', methods=['GET'])
 @admin_required
 def onboarding():
-    """Redirect to the standalone create-class form."""
+    """Send a teacher with classes to class selection, and one with none to create a class."""
+    if _get_validated_teacher_class_options(g.canonical_context.user_id):
+        return redirect(url_for('admin.select_class_context'))
     return redirect(url_for('admin.create_new_class'))
 
 
