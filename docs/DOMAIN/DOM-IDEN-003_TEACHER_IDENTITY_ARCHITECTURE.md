@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-IDEN-003 | 2.18 | 2026-12-22 | 2.17 | Constitutional |
+| DOM-IDEN-003 | 2.19 | 2026-12-29 | 2.18 | Constitutional |
 
 ---
 
@@ -216,6 +216,7 @@ action, not authority inferred from an existing session.
 
 The following actions SHALL require step-up authentication:
 
+- Every manual class destruction under FEAT-CLASS-006, including an empty classroom and deletion of the entire student roster. Require fresh local TOTP and independent deliberate confirmation even when the teacher survives.
 - Every manual teacher destruction under FEAT-IDEN-007, including final classroom and terminal roster deletion. Require fresh local TOTP from the currently activated teacher credential and independent deliberate confirmation. Scheduled retention has no interactive proof requirement.
 - Disabling or replacing the enrolled TOTP secret
 - Registering or removing passkey credentials

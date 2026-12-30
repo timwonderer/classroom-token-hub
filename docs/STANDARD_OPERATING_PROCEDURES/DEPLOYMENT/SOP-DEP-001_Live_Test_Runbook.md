@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DEP-001      | 2.17    | 2026-12-22     | 2.16 | Normative |
+| SOP-DEP-001      | 2.18    | 2026-12-29     | 2.17 | Normative |
 
 ## I. Purpose
 
@@ -41,7 +41,7 @@ Normative (SOP Tier). Subordinate to INV-CORE-000.
 
 - `INV-CORE-000_CORE_INVARIANTS.md`
 - `DOM-IDEN-002_STUDENT_IDENTITY_ARCHITECTURE.md` (seat state; §VIII participation and visibility)
-- `SOP-DB-004_Live_V2_Migration_And_Versioning_Contract.md`
+- `SOP-DB-004_Live_V2_Migration_Contract.md`
 - `SOP-DB-001_Migration_Specifications.md`
 - `SOP-TEST-001_Validation_Execution_And_Reporting.md`
 
@@ -538,6 +538,7 @@ revision; where they disagree, the code wins and this document is corrected.
 
 | Version | Date | Change |
 |---------|------|--------|
+| 2.18 | 2026-12-29 | Dependencies: `SOP-DB-004` is renamed `SOP-DB-004_Live_V2_Migration_Contract.md` (its v1.6; owner ruling 2026-12-29). No procedure changes. |
 | 2.16 | 2026-12-09 | §VII: describe executor replacement after ownership loss and require actual job-completion evidence plus scoped backlog checks after scheduler recovery. |
 | 2.15 | 2026-11-25 | §IX.5: a new installation starts from the declared supported fresh-install release (`SOP-DEP-002` §VII.B) and reaches a newer intended release by ordinary upgrade before classroom use. Initializing any other release from empty is withdrawn; replaying the lineage is the CI/test path. Owner ruling 2026-11-25. |
 | 2.14 | 2026-11-15 | §IX: distinguish the release-specific, verified empty-database installation from Alembic upgrades of existing installations. |

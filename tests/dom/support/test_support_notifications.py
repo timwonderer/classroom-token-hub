@@ -27,6 +27,7 @@ from tests.helpers.support_domain import (
     submit_support_ticket,
 )
 from tests.dom.support.test_escalation_disclosure_and_scope import _submit_issue
+from tests.helpers.class_request import class_request
 
 
 @pytest.fixture
@@ -82,7 +83,7 @@ def test_teacher_filing_sends_only_allowlisted_values_after_durable_commit(clien
 
     monkeypatch.setattr(notifications, "_deliver", verify_commit)
     response = submit_support_ticket(
-        client, issue_category="general", title="Private name in title",
+        class_request(client, classroom.class_id), issue_category="general", title="Private name in title",
         description="Private student detail", expected_behavior="Private expected result",
         page_url="/private?student=identifying",
     )
@@ -101,7 +102,7 @@ def test_teacher_filing_sends_only_allowlisted_values_after_durable_commit(clien
     client.get("/admin/help-support")
     assert len(webhook) == 1
     # Escalating an already filed teacher ticket is not a new student escalation.
-    client.post(
+    class_request(client, classroom.class_id).post(
         f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate",
         data={"transition_id": str(latest_transition_id(issue)), "escalation_reason": "Teacher follow-up"},
     )
@@ -117,14 +118,14 @@ def test_student_filing_is_silent_escalation_notifies_once(client, monkeypatch, 
     login_teacher(client, classroom)
     path = f"/admin/issues/{make_opaque_ref('issue', issue_id)}/escalate"
     transition_id = str(latest_transition_id(issue))
-    response = client.post(path, data={"transition_id": transition_id, "escalation_reason": "Private reason", "share_class_name": "on"})
+    response = class_request(client, classroom.class_id).post(path, data={"transition_id": transition_id, "escalation_reason": "Private reason", "share_class_name": "on"})
     assert response.status_code == 302
     assert len(webhook) == 1
     assert webhook[0]["value1"] == "Student support ticket escalated by teacher"
     assert resolve_opaque_ref("issue", webhook[0]["value2"]) == issue_id
     assert "Private" not in json.dumps(webhook[0])
     assert db.session.get(Issue, issue_id).status == Issue.STATUS_ESCALATED_TO_DEV
-    client.post(path, data={"escalation_reason": "Repeat"})
+    class_request(client, classroom.class_id).post(path, data={"escalation_reason": "Repeat"})
     assert len(webhook) == 1
 
 
@@ -133,14 +134,14 @@ def test_refused_escalation_does_not_notify(client, monkeypatch, webhook):
     issue = _submit_issue(classroom, student)
     login_teacher(client, classroom)
     _enable(client.application, monkeypatch)
-    response = client.post(f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate", data={"transition_id": str(latest_transition_id(issue)),})
+    response = class_request(client, classroom.class_id).post(f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate", data={"transition_id": str(latest_transition_id(issue)),})
     assert response.status_code == 302
     assert webhook == []
     assert issue.status == Issue.STATUS_OPEN
 
 
 def test_failed_commit_discards_notification_and_ticket(client, monkeypatch, webhook):
-    initialize_support_teacher("chemistry_p1", client, client.application)
+    classroom = initialize_support_teacher("chemistry_p1", client, client.application)
     seed_support_issue_categories()
     _enable(client.application, monkeypatch)
 
@@ -151,7 +152,7 @@ def test_failed_commit_discards_notification_and_ticket(client, monkeypatch, web
 
     event.listen(db.session, "before_commit", fail_commit)
     try:
-        response = submit_support_ticket(client, issue_category="general", title="Failed filing", description="No commit")
+        response = submit_support_ticket(class_request(client, classroom.class_id), issue_category="general", title="Failed filing", description="No commit")
     finally:
         event.remove(db.session, "before_commit", fail_commit)
     assert response.status_code == 200
@@ -197,7 +198,7 @@ def test_closed_session_cannot_leak_notification_into_later_commit(app, monkeypa
 
 
 def test_delivery_failure_keeps_teacher_filing_successful(client, monkeypatch, caplog):
-    initialize_support_teacher("chemistry_p1", client, client.application)
+    classroom = initialize_support_teacher("chemistry_p1", client, client.application)
     seed_support_issue_categories()
     _enable(client.application, monkeypatch)
 
@@ -205,7 +206,7 @@ def test_delivery_failure_keeps_teacher_filing_successful(client, monkeypatch, c
         raise TimeoutError("secret-test-key Private text")
 
     monkeypatch.setattr(notifications.http.client, "HTTPSConnection", fail_connection)
-    response = submit_support_ticket(client, issue_category="general", title="Committed filing", description="Private detail")
+    response = submit_support_ticket(class_request(client, classroom.class_id), issue_category="general", title="Committed filing", description="Private detail")
     assert response.status_code == 200
     assert b"submitted directly" in response.data
     assert Issue.query.filter_by(title="Committed filing").count() == 1
@@ -285,7 +286,7 @@ def test_concurrent_student_escalations_emit_one_notification(client, monkeypatc
     def post():
         worker = app.test_client()
         worker.set_cookie(cookie_name, cookie)
-        return worker.post(path, data={"transition_id": transition_id, "escalation_reason": "Concurrent synthetic escalation"}).status_code
+        return class_request(worker, classroom.class_id).post(path, data={"transition_id": transition_id, "escalation_reason": "Concurrent synthetic escalation"}).status_code
 
     monkeypatch.setattr(notifications, "schedule_support_notification", pause_first)
     engine = db.engine

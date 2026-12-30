@@ -380,6 +380,7 @@
                 <form method="POST" class="mt-2" action="{{ url_for('admin.redeem_goal_for_class', product_lineage_uuid=item.product_lineage_uuid) }}"
                   data-confirm="Mark this goal as redeemed for every student who contributed? The goal then leaves the store and can't be reversed."
                   data-confirm-title="Redeem goal for the class" data-confirm-label="Mark as redeemed">
+                  {{ intended_class_input }}
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <button type="submit" class="btn btn-sm btn-outline-success">Mark as redeemed</button>
                 </form>
@@ -389,6 +390,7 @@
                 <form method="POST" class="mt-2" action="{{ url_for('admin.reverse_goal_for_class', product_lineage_uuid=item.product_lineage_uuid) }}"
                   data-confirm="Refund every student and remove their contribution? Do this only if the class has not received the reward. It is final."
                   data-confirm-title="Reverse goal for the class" data-confirm-label="Reverse for class" data-confirm-danger>
+                  {{ intended_class_input }}
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <button type="submit" class="btn btn-sm btn-outline-danger">Reverse for class</button>
                 </form>
@@ -435,6 +437,7 @@
           </div>
           <div class="card-body">
             <form method="POST" action="{{ url_for('admin.store_management') }}" data-store-item-form data-rent-prevents-late-purchase="{{ 'true' if rent_prevents_purchase_when_late else 'false' }}">
+              {{ intended_class_input }}
               {{ form.hidden_tag() }}
               {% if form.errors %}
               {# Also lists errors on fields this catalog does not render (CSRF, submit),
@@ -670,6 +673,7 @@
       </div>
       <div class="modal-footer">
         <form id="deactivateItemForm" method="POST">
+          {{ intended_class_input }}
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
           <button type="submit" class="btn btn-warning">Deactivate Item</button>
@@ -840,7 +844,7 @@
       const label = confirmBtn.textContent;
       confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Saving…';
 
-      fetch(url, {
+      window.AppCore.csrfFetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
         body: JSON.stringify(payload)
@@ -895,7 +899,7 @@
         }
         const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
         btn.disabled = true;
-        fetch('/api/complete-immediate-use', {
+        window.AppCore.csrfFetch('/api/complete-immediate-use', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
           body: JSON.stringify({ request_id: btn.dataset.completeImmediate })

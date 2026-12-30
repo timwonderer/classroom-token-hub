@@ -34,6 +34,7 @@ from tests.dom.identity.helpers import (
     student_setup_pin_passphrase,
 )
 from tests.helpers.canonical_session import request_principal
+from tests.helpers.class_request import class_request
 
 
 # ----------------------------------------------------------------------
@@ -78,7 +79,7 @@ def test_DOM_IDEN_002__teacher_generates_reset_code(client, recovery_data):
     with client.session_transaction() as sess:
         set_canonical_context(sess, user_id=teacher.id, class_id=recovery_data["class_id"], seat_id=recovery_data["teacher_seat"].id, role="admin")
 
-    resp = admin_generate_recovery_code(client, seat.id)
+    resp = admin_generate_recovery_code(class_request(client, seat.class_id), seat.id)
     # Redirects back to student detail on success
     assert resp.status_code == 302
 
@@ -97,12 +98,12 @@ def test_DOM_IDEN_002__multiple_resets_invalidate_prior_codes(client, recovery_d
     with client.session_transaction() as sess:
         set_canonical_context(sess, user_id=teacher.id, class_id=recovery_data["class_id"], seat_id=recovery_data["teacher_seat"].id, role="admin")
 
-    admin_generate_recovery_code(client, seat.id)
+    admin_generate_recovery_code(class_request(client, seat.class_id), seat.id)
     linked_user = db.session.get(User, seat.user_id)
     db.session.refresh(linked_user)
     first_code = linked_user.reset_code
 
-    admin_generate_recovery_code(client, seat.id)
+    admin_generate_recovery_code(class_request(client, seat.class_id), seat.id)
     db.session.refresh(linked_user)
     second_code = linked_user.reset_code
 
@@ -294,11 +295,11 @@ def test_DOM_IDEN_002__only_one_active_reset_code_per_user(client, recovery_data
     with client.session_transaction() as sess:
         set_canonical_context(sess, user_id=teacher.id, class_id=recovery_data["class_id"], seat_id=recovery_data["teacher_seat"].id, role="admin")
 
-    admin_generate_recovery_code(client, seat.id)
+    admin_generate_recovery_code(class_request(client, seat.class_id), seat.id)
     db.session.refresh(user)
     first_code = user.reset_code
 
-    admin_generate_recovery_code(client, seat.id)
+    admin_generate_recovery_code(class_request(client, seat.class_id), seat.id)
     db.session.refresh(user)
 
     assert user.reset_code != first_code
@@ -771,7 +772,7 @@ def test_teacher_reissuance_revokes_recovery_session(client, recovery_data):
         set_canonical_context(sess, user_id=recovery_data["teacher"].id,
                               class_id=recovery_data["class_id"],
                               seat_id=recovery_data["teacher_seat"].id, role="admin")
-    response = admin_generate_recovery_code(client, recovery_data["seat"].id)
+    response = admin_generate_recovery_code(class_request(client, recovery_data["class_id"]), recovery_data["seat"].id)
     assert response.status_code == 302
     db.session.refresh(user)
     assert user.reset_code is not None
@@ -810,7 +811,7 @@ def test_reset_audit_contains_no_raw_principal_identifiers(client, recovery_data
         set_canonical_context(sess, user_id=teacher.id, class_id=recovery_data["class_id"],
                               seat_id=recovery_data["teacher_seat"].id, role="admin")
     before = db.session.query(db.func.max(AuditEvent.id)).scalar() or 0
-    assert admin_generate_recovery_code(client, recovery_data["seat"].id).status_code == 302
+    assert admin_generate_recovery_code(class_request(client, recovery_data["class_id"]), recovery_data["seat"].id).status_code == 302
     db.session.expire_all()
     assert recovery_data["user"].reset_code is not None
     events = AuditEvent.query.filter(AuditEvent.id > before).all()

@@ -40,6 +40,7 @@ from tests.helpers.classroom_initializer import initialize, initialize_as_teache
 from tests.helpers.passkey import (
     finish_sign_in, give_totp_seed, record_passkey, start_sign_in, totp_code,
 )
+from tests.helpers.class_request import class_request
 from tests.helpers.destruction import account_gate_phrase
 
 
@@ -235,7 +236,7 @@ def _clone(client):
 def _manual(client, room, entry, *, proof=None):
     from tests.helpers.destruction import manual_proof
     ids = [student.seat_id for student in room.students]
-    proof = proof or manual_proof(client, entry, ids)
+    proof = proof or manual_proof(class_request(client, room.class_id), entry, ids)
     if entry == "account":
         payload = dict(request_type="account", **valid_destruction_gate(account_gate_phrase(client)), **proof)
 
@@ -253,7 +254,7 @@ def _manual(client, room, entry, *, proof=None):
             payload = dict(student_ids=ids, **valid_destruction_gate("DELETE TEACHER ACCOUNT"), **proof)
 
         def execute():
-            response = client.post(path, json=payload)
+            response = class_request(client, room.class_id).post(path, json=payload)
             assert response.status_code in (200, 400, 403, 409)
             return response.status_code == 200 and response.get_json()["account_deleted"]
 
@@ -621,24 +622,40 @@ def test_waiter_independently_authorizes_after_first_audit_failure(app, client, 
 
 
 @both_orders
-def test_two_surviving_class_commands_cannot_orphan_the_teacher(app, reverse):
+def test_two_surviving_class_commands_cannot_orphan_the_teacher(app, client, reverse):
     from app.routes.admin import _DeletionScopeChanged, _hard_delete_class_scope
+    from app.services.context_resolver import PrincipalContext
+    from tests.helpers.destruction import manual_proof
+
     a = initialize("chemistry_p1", app)
-    b = initialize("ap_csp_p3", app)
+    b = initialize_as_teacher("ap_csp_p3", client, app)
     assert a.teacher_user_id == b.teacher_user_id
+    with client.session_transaction() as signed_in:
+        principal = PrincipalContext(b.teacher_user_id, "teacher", signed_in["current_session_nonce"])
 
     def close(room):
         ctx = _ctx(room)
+        selected = client.post("/admin/select-class-context", data={"class_id": ctx.class_id})
+        assert selected.status_code == 302
+        data = {**manual_proof(client, "class"),
+                **valid_destruction_gate(f"DELETE {room.economy.display_name}".upper())}
 
         def execute():
             try:
-                _hard_delete_class_scope(class_id=ctx.class_id, canonical_context=ctx, **_keys(), principal=None)
+                _hard_delete_class_scope(class_id=ctx.class_id, canonical_context=ctx, **_keys(),
+                                         principal=principal, data=data)
             except _DeletionScopeChanged:
                 return False
             return True
         return "users", execute
 
-    assert _race(app, close(a), close(b), reverse) == (not reverse, reverse)
+    # The first transaction holds the current selection. The waiting command
+    # was confirmed earlier, when its target was still a non-final class.
+    if reverse:
+        left, right = close(a), close(b)
+    else:
+        right, left = close(b), close(a)
+    assert _race(app, left, right, reverse) == (not reverse, reverse)
     retained = a if reverse else b
     assert db.session.get(User, retained.teacher_user_id)
     assert db.session.get(Seat, retained.teacher_seat_id).user_id == retained.teacher_user_id

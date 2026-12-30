@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-TEST-004     | 1.1     | 2026-12-06     | 1.0        | Standard Operating Procedure |
+| SOP-TEST-004     | 1.2     | 2026-12-29     | 1.1        | Standard Operating Procedure |
 
 ## I. Purpose
 
@@ -33,7 +33,7 @@ Standard Operating Procedure (Tier 2). It implements `INV-ARC-017` §V.A and is 
 - `docs/STANDARD_OPERATING_PROCEDURES/TESTING/SOP-TEST-001_Validation_Execution_And_Reporting.md`
 - `docs/STANDARD_OPERATING_PROCEDURES/TESTING/SOP-TEST-003_Test_Creation.md`
 - `docs/STANDARD_OPERATING_PROCEDURES/DATABASE/SOP-DB-001_Migration_Specifications.md`
-- `docs/STANDARD_OPERATING_PROCEDURES/DATABASE/SOP-DB-004_Live_V2_Migration_And_Versioning_Contract.md`
+- `docs/STANDARD_OPERATING_PROCEDURES/DATABASE/SOP-DB-004_Live_V2_Migration_Contract.md`
 - `docs/STANDARD_OPERATING_PROCEDURES/DEPLOYMENT/SOP-DEP-002_Production_Transition_Runbook.md`
 - `docs/STANDARD_OPERATING_PROCEDURES/SECURITY/SOP-SEC-001_CREDENTIALS_AND_IDENTITY_LOOKUP_OPERATIONS.md`
 - `docs/SPEC/SPEC-TEST-001_CANONICAL_TEST_INITIALIZER.md`
@@ -269,6 +269,8 @@ This SOP takes effect for releases after v2.7.0. The Automated class is unavaila
 Revisions require incrementing the version, updating the Effective Date and populating the Supersedes field, and must remain consistent with `INV-ARC-017` §V.A.
 
 ### Revision History
+
+**Version 1.2 (2026-12-29):** Dependencies: `SOP-DB-004` is renamed `SOP-DB-004_Live_V2_Migration_Contract.md` (its v1.6; owner ruling 2026-12-29). No evidence rule changes.
 
 **Version 1.1 (2026-12-06):** §I and §VI: the validation set establishes the self-hosting designation, not the release; the fresh-install leg follows the documented path where R has no bundle, and the upgrade leg starts from the newest Supported release. New §VI.1 separates validation from release: tag and deploy may precede validation; project-hosted deployment is not self-hosting evidence after v2.7.0; each path is established by its own evidence, so the adjacent upgrade can become Supported before the fresh install; validation can complete after the tag; the upgrade rehearsal of an unvalidated release carrying reachable security fixes is prioritized ahead of its fresh-install rehearsal. Owner direction 2026-12-06.
 

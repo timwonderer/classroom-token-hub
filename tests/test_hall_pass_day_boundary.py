@@ -33,6 +33,7 @@ from tests.helpers.canonical_classroom import login_student, login_teacher
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.hall_pass_requests import seed_pending_hall_pass_request
+from tests.helpers.class_request import class_request
 
 # Rent and hall pass settings are prerequisites here: start from the preset classroom database.
 pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3")
@@ -86,7 +87,7 @@ def _issue_pass(client, classroom, student):
         destination="Bathroom", requested_at_utc=temporal.now(),
     )
     login_teacher(client, classroom)
-    assert client.post("/api/hall-pass/request/req-1/approve").status_code == 200
+    assert class_request(client, class_id).post("/api/hall-pass/request/req-1/approve").status_code == 200
     return HallPassLog.query.filter_by(class_id=class_id).one()
 
 
@@ -146,7 +147,7 @@ def test_teacher_return_on_a_later_day_does_not_open_a_paid_session(client, setu
 
     with temporal.pinned_clock(temporal.class_wall_time(class_id, DAY_2, 8)):
         login_teacher(client, classroom)
-        assert client.post(f"/api/hall-pass/{log.id}/return").status_code == 400
+        assert class_request(client, class_id).post(f"/api/hall-pass/{log.id}/return").status_code == 400
 
     _sweep_at(class_id, DAY_3, 1)
     with temporal.pinned_clock(temporal.class_wall_time(class_id, DAY_3, 1)):
@@ -221,7 +222,7 @@ def test_pass_cannot_be_marked_left_after_the_session_has_closed(client, setup):
         )
     with temporal.pinned_clock(temporal.class_wall_time(class_id, DAY_1, 10)):
         log = _issue_pass(client, classroom, student)
-        response = client.post(f"/api/hall-pass/{log.id}/leave")
+        response = class_request(client, class_id).post(f"/api/hall-pass/{log.id}/leave")
     assert response.status_code == 400
 
 
@@ -310,7 +311,7 @@ def test_return_on_a_pass_that_never_left_opens_no_session(client, setup):
         _start_work(classroom, student)
         log = _issue_pass(client, classroom, student)
         rows_before = len(_timeline(classroom, student))
-        assert client.post(f"/api/hall-pass/{log.id}/return").status_code == 400
+        assert class_request(client, class_id).post(f"/api/hall-pass/{log.id}/return").status_code == 400
 
     assert len(_timeline(classroom, student)) == rows_before
 
@@ -350,7 +351,7 @@ def test_a_pass_that_has_ended_cannot_leave_again(client, setup, actor):
 
         if actor == "teacher":
             login_teacher(client, classroom)
-            response = client.post(f"/api/hall-pass/{log.id}/leave")
+            response = class_request(client, class_id).post(f"/api/hall-pass/{log.id}/leave")
         else:
             response = client.post("/api/hall-pass/checkout", json={"pass_id": log.id})
 
@@ -397,7 +398,7 @@ def test_revoked_pass_cannot_be_left_on(client, setup, actor):
         rows_before = len(_timeline(classroom, student))
         if actor == "teacher":
             login_teacher(client, classroom)
-            response = client.post(f"/api/hall-pass/{log.id}/leave")
+            response = class_request(client, class_id).post(f"/api/hall-pass/{log.id}/leave")
         else:
             login_student(client, student)
             response = client.post("/api/hall-pass/checkout", json={"pass_id": log.id})
@@ -493,7 +494,7 @@ def test_prior_day_request_cannot_be_approved_before_the_job_closes_it(client, s
 
     with temporal.pinned_clock(temporal.class_wall_time(class_id, DAY_2, 0, 5)):
         login_teacher(client, classroom)
-        response = client.post(f"/api/hall-pass/request/req-{student.seat.id}/approve")
+        response = class_request(client, class_id).post(f"/api/hall-pass/request/req-{student.seat.id}/approve")
         status = get_class_attendance_status(
             student.seat, class_id=class_id, ctx=_ctx(classroom, student)
         )
@@ -517,12 +518,12 @@ def test_no_active_state_passes_the_day_boundary_before_the_sweep(client, setup)
         assert status["active"] is False
         assert status["done"] is False
         login_teacher(client, classroom)
-        tapped_out = client.post(
+        tapped_out = class_request(client, class_id).post(
             "/admin/tap-out-students", json={"seat_ids": [student.seat.id], "reason": "done"},
         )
         assert tapped_out.status_code == 200
         assert len(_timeline(classroom, student)) == 1
-        tapped_in = client.post("/admin/tap-in-students", json={"seat_ids": [student.seat.id]})
+        tapped_in = class_request(client, class_id).post("/admin/tap-in-students", json={"seat_ids": [student.seat.id]})
         assert tapped_in.status_code == 200
 
     rows = _timeline(classroom, student)

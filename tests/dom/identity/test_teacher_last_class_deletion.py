@@ -17,6 +17,7 @@ from app.models import ClassEconomy, Seat, User
 from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _class_delete_phrase(class_id: str) -> str:
@@ -31,7 +32,7 @@ def test_deleting_the_only_class_destroys_the_teacher_principal(client, app):
     teacher_user_id = classroom.teacher_user.id
 
     response = admin_delete_class(
-        client, **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
+        class_request(client, classroom.class_id), **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
     )
     assert response.status_code == 200, response.get_data(as_text=True)
     assert response.get_json().get("account_deleted") is True
@@ -50,7 +51,7 @@ def test_deleting_one_of_several_classes_preserves_the_teacher_principal(client,
     assert surviving.teacher_user.id == teacher_user_id
 
     response = admin_delete_class(
-        client, **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
+        class_request(client, classroom.class_id), **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
     )
     assert response.status_code == 200, response.get_data(as_text=True)
     assert response.get_json().get("account_deleted") is None
@@ -96,9 +97,10 @@ def test_the_class_delete_page_posts_to_a_url_that_accepts_its_post(client, app)
     assert surviving.teacher_user.id == classroom.teacher_user.id
 
     body = client.get("/admin/class-delete").get_data(as_text=True)
-    target = re.search(r"fetch\('([^']+)'", body).group(1)
+    target = re.search(r"[Ff]etch\('([^']+)'", body).group(1)
 
-    response = client.post(target, json=valid_destruction_gate(_class_delete_phrase(classroom.class_id)))
+    response = class_request(client, classroom.class_id).post(target, json={**manual_proof(client, "class"),
+                                         **valid_destruction_gate(_class_delete_phrase(classroom.class_id))})
 
     assert response.status_code == 200, (target, response.status_code)
     db.session.expire_all()

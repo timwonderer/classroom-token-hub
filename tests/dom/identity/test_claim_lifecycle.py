@@ -7,6 +7,7 @@ from app.models import Seat, IdentityProfile, User
 from tests.helpers.classroom_initializer import initialize, initialize_as_student, initialize_as_teacher
 from tests.helpers.canonical_classroom import login_student
 from tests.helpers.canonical_session import request_principal
+from tests.helpers.class_request import class_request
 
 
 def assert_claim_cleared(seat):
@@ -27,7 +28,7 @@ def test_import_matching_claimed_name_creates_new_seat(client):
     classroom = initialize_as_teacher('chemistry_p1', client, client.application)
     original = classroom.students[0]
     before = Seat.query.filter_by(class_id=classroom.class_id).count()
-    response = client.post('/admin/upload-students', json={'students': [
+    response = class_request(client, classroom.class_id).post('/admin/upload-students', json={'students': [
         {'first_name': original.first_name, 'last_name': original.last_name, 'notes': 'New enrolment'},
     ]})
     assert response.status_code == 200, response.json
@@ -39,7 +40,7 @@ def test_import_matching_claimed_name_creates_new_seat(client):
     assert pending.claim_first_name_hash and pending.claim_last_name_hash
     assert IdentityProfile.query.filter_by(seat_id=pending.id).one().notes == 'New enrolment'
     # A subsequent upload is another new student, even beside an unclaimed namesake.
-    repeated = client.post('/admin/upload-students', json={'students': [
+    repeated = class_request(client, classroom.class_id).post('/admin/upload-students', json={'students': [
         {'first_name': original.first_name, 'last_name': original.last_name},
     ]})
     assert repeated.status_code == 200 and repeated.json['created'] == 1
@@ -62,7 +63,7 @@ def test_import_matching_claimed_name_creates_new_seat(client):
 def test_invalid_batch_is_atomic(client, rows):
     classroom = initialize_as_teacher('chemistry_p1', client, client.application)
     before = Seat.query.filter_by(class_id=classroom.class_id).count()
-    response = client.post('/admin/upload-students', json={'students': rows})
+    response = class_request(client, classroom.class_id).post('/admin/upload-students', json={'students': rows})
     assert response.status_code == 400
     assert response.json['created'] == 0
     assert Seat.query.filter_by(class_id=classroom.class_id).count() == before
@@ -71,7 +72,7 @@ def test_invalid_batch_is_atomic(client, rows):
 def test_batch_namesakes_get_system_codes_and_bind(client):
     source = initialize('chemistry_p1', client.application)
     target = initialize_as_teacher('duplicate_names', client, client.application)
-    response = client.post('/admin/upload-students', json={'students': [
+    response = class_request(client, target.class_id).post('/admin/upload-students', json={'students': [
         {'first_name': 'New', 'last_name': 'Student', 'dedupe_code': 'ONE'} for _ in range(2)
     ]})
     assert response.status_code == 200, response.json
@@ -121,7 +122,7 @@ def test_add_class_route_actually_activates_the_new_class(client):
     # creates_new_seat above builds its own unclaimed-seat fixture.
     first_classroom, ava = initialize_as_student('chemistry_p1', client, client.application)
     second_classroom = initialize_as_teacher('duplicate_names', client, client.application)
-    upload = client.post('/admin/upload-students', json={'students': [
+    upload = class_request(client, second_classroom.class_id).post('/admin/upload-students', json={'students': [
         {'first_name': 'Ava', 'last_name': 'Chen'},
     ]})
     assert upload.status_code == 200 and upload.json['created'] == 1
@@ -156,7 +157,7 @@ def test_name_edits_only_change_profiles(client):
     classroom = initialize_as_teacher('chemistry_p1', client, client.application)
     student = classroom.students[0]
     identity = (student.seat.id, student.seat.public_id, student.user.id)
-    response = client.post('/admin/student/edit', data={
+    response = class_request(client, classroom.class_id).post('/admin/student/edit', data={
         'seat_id': student.seat.id, 'first_name': 'Edited', 'last_name': 'Student',
     })
     assert response.status_code == 302
@@ -165,7 +166,7 @@ def test_name_edits_only_change_profiles(client):
     assert (profile.first_name, profile.last_name) == ('Edited', 'Student')
     assert (profile.seat.id, profile.seat.public_id, profile.seat.user_id) == identity
     assert_claim_cleared(profile.seat)
-    response = client.post('/admin/customizations', data={
+    response = class_request(client, classroom.class_id).post('/admin/customizations', data={
         'first_name': 'Edited', 'last_name': 'Teacher',
     })
     assert response.status_code == 302

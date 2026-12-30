@@ -14,6 +14,7 @@ from app.utils.student_deletion import remove_student_from_teacher_scope
 from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.canonical_classroom import login_teacher
 from tests.helpers.classroom_initializer import initialize
+from tests.helpers.class_request import class_request
 
 
 def _student_seat(class_id):
@@ -34,7 +35,7 @@ def test_INV_ARC_004__bulk_delete_refuses_a_seat_outside_the_active_class(client
     login_teacher(client, own)
     with app.app_context():
         seat_id = _student_seat(foreign.class_id)
-    response = client.post("/admin/students/bulk-delete",
+    response = class_request(client, own.class_id).post("/admin/students/bulk-delete",
                            json={"student_ids": [seat_id], **valid_destruction_gate("DELETE STUDENTS")})
     assert response.status_code == 404
     with app.app_context():

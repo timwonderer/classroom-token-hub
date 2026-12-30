@@ -1,16 +1,15 @@
-"""Teacher display-name resolution for the admin layout, outside class context.
+"""Session display-name caches. None holds a teacher's decrypted name.
 
-Audit S10: ``set_admin_display_name_cache`` / ``get_admin_display_name_cache``
-used to write and read the teacher's decrypted display name through the Flask
-session -- a signed but unencrypted cookie, which put plaintext PII at rest in
-conflict with INV-CORE-000 section 2 and INV-ARC-018 section VII.1. Tim's
-ruling (2026-10-12): resolve it fresh from the database on every call instead
-of weakening that invariant for the sake of avoiding one decrypt per request.
+Audit S10: ``set_admin_display_name_cache`` used to write the teacher's
+decrypted display name into the Flask session -- a signed but unencrypted
+cookie, which put plaintext PII at rest in conflict with INV-CORE-000 section 2
+and INV-ARC-018 section VII.1 (Tim's ruling, 2026-10-12).
 
-``get_admin_display_name_cache`` now resolves directly and purges any
-plaintext name a pre-fix session cookie may still be carrying.
-``set_admin_display_name_cache`` is a no-op: callers (login, class-switch,
-onboarding) still call it, but there is nothing left to write.
+A teacher's name is class-scoped, so nothing here resolves it: the admin layout
+context processor reads it from the seat in the request's canonical class
+context, and shows no name when there is none.
+``set_admin_display_name_cache`` is a no-op that only purges a legacy cookie:
+callers (settings, class creation, passkey sign-in) still call it.
 
 ``get_teacher_display_name_cache`` / ``upsert_teacher_display_name_cache`` are
 unrelated and unaffected: they cache only the literal placeholder string
@@ -41,23 +40,6 @@ def set_admin_display_name_cache(*, user_id: int, display_name: str) -> None:
     waiting for a later request to call the getter.
     """
     _purge_legacy_admin_display_name_cache()
-
-
-def get_admin_display_name_cache(*, user_id: int) -> str | None:
-    """Resolve the teacher's display name directly from the database."""
-    _purge_legacy_admin_display_name_cache()
-
-    from app import db
-    from app.models import Seat, User
-
-    user = db.session.get(User, user_id)
-    if user is None:
-        return None
-    if user.last_active_seat_id:
-        seat = db.session.get(Seat, user.last_active_seat_id)
-        if seat and seat.identity_profile:
-            return seat.identity_profile.full_name
-    return user.get_display_username()
 
 
 def clear_admin_display_name_cache() -> None:
