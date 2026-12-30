@@ -11,7 +11,7 @@ import re
 import threading
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 
 from app import app as flask_app
 from app.extensions import db
@@ -324,8 +324,24 @@ def test_DOM_IDEN_006__seat_pointer_into_another_class_is_refused(client, app):
         db.session.get(User, a.teacher_user.id).last_active_seat_id = b.teacher_seat.id
         db.session.flush()
     db.session.commit()
+    class_id, foreign_seat_id = a.class_id, b.teacher_seat.id
+    db.session.remove()  # a seat the test still held would be served without a read
+    lookups = []  # (statement, bound values, rows returned) of each read of that seat by id
 
-    response = client.get("/admin/students")
+    def record(conn, cursor, statement, parameters, context, executemany):
+        if "FROM seats" in statement and "seats.id = " in statement and foreign_seat_id in parameters.values():
+            lookups.append((statement, list(parameters.values()), cursor.rowcount))
+
+    event.listen(db.engine, "after_cursor_execute", record)
+    try:
+        response = client.get("/admin/students")
+    finally:
+        event.remove(db.engine, "after_cursor_execute", record)
 
     assert response.status_code in (302, 401)
     assert "/admin/students" not in response.headers.get("Location", "")
+    # §VIII step 5: the seat is looked up inside the active class, so the other class's seat never loads.
+    assert lookups
+    for statement, values, rows in lookups:
+        assert "seats.class_id = " in statement and class_id in values, statement
+        assert rows == 0
