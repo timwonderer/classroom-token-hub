@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-PROD-001 | 1.6 | 2026-12-23 | 1.5 | Normative technical contract; incorporated authority only |
+| SPEC-PROD-001 | 1.7 | 2026-12-31 | 1.6 | Normative technical contract; incorporated authority only |
 
 ## I. Purpose
 
@@ -81,7 +81,7 @@ Missing old lineage is reported as coverage metadata; it does not upgrade an ori
 
 ### VI.2 Historical multi-payment attribution graph
 
-This graph reconstruction is incorporated by DOM-PROD-001 §XV.10, DOM-LED-001 §IX.4 and FEAT-PROD-006/005/003. It extends the reconstruction to original fragments/remainders and recognized positive incident top-ups. **Historical graph attribution version 1** identifies the new derived graph allocation contract below, separately from both historical attribution version 1 (§VI.1) and prospective settlement `allocation_version = 1`. No allocation is claimed to have been recorded by a historical writer. No graph table, proof cache, adoption command, replacement historical signature or migration is authorized. The pure reconstruction and existing atomic correction interfaces are explicitly authorized by their governing contracts.
+This graph reconstruction is incorporated by DOM-PROD-001 §XV.10, DOM-LED-001 §IX.4 and FEAT-PROD-005/003. It extends the reconstruction to original fragments/remainders and recognized positive incident top-ups. **Historical graph attribution version 1** identifies the new derived graph allocation contract below, separately from both historical attribution version 1 (§VI.1) and prospective settlement `allocation_version = 1`. No allocation is claimed to have been recorded by a historical writer. No graph table, proof cache, adoption command, replacement historical signature or migration is authorized. The pure reconstruction and existing atomic correction interfaces are explicitly authorized by their governing contracts.
 
 #### A. Complete original business graph
 
@@ -198,8 +198,7 @@ residual command can prove its aggregate remainder.
 
 For each origin c, Ledger derives C_c original credit cents, A_i,c fixed allocation to interval i, and attributable prior interval recovery R_i,c. For qualified partial attribution, require 0 ≤ R_i,c ≤ A_i,c and complete conservation between attributed prior principal effects and the origin's proven total recovery. The interval's proposed recovery is the sum over all origins of A_i,c − R_i,c, except an origin proven fully recovered contributes zero. Each original credit also retains the independent cap 0 ≤ total accepted recovery ≤ C_c. A full/residual origin recovery absorbs all remaining contributions only when its complete provenance proves that disposition; no unrelated negative entry can do so. Complete graph reconstruction or strict modern evidence, scoped posting admission and prior compensation remain required even for zero-cent or fully recovered eligibility-only outcomes.
 
-FEAT-PROD-005 composes the reconstruction directly through owning-domain interfaces, without
-executing FEAT-PROD-006. Lock target seat → ClassEconomy → every original credit in stable locator
+FEAT-PROD-005 composes the reconstruction directly through owning-domain interfaces. Lock target seat → ClassEconomy → every original credit in stable locator
 order → monetary sources. Revalidate complete graph/preview/caps/balances, resolve combined funding
 once and use one reservation for every origin principal and protection leg. Each origin has its own
 immutable recovery principal/intent and cap. Full/residual/interval commands serialize together.
@@ -287,6 +286,8 @@ Target-seat destruction removes its invalidations and source business records un
 | Target seat or class is lawfully destroyed | Remove dependent business records under existing lifecycle authority; no retained earnings archive. |
 
 ## IX. Amendment
+
+**Version 1.7 (2026-12-31)** Retires the standalone attendance assessment per owner decision. Domain evidence queries and the correction requirements of FEAT-PROD-005/003 remain unchanged.
 
 **Version 1.6 (2026-12-23)** §VII and §IX: whole-payment recovery of automatic payroll is denied; earlier recoveries keep their meaning (owner ruling 2026-12-23).
 

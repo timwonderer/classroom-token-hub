@@ -8,6 +8,10 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Removed
+
+- Retired the standalone historical attendance assessment (FEAT-PROD-006). Payroll correction and its evidence checks remain available.
+
 ### Changed
 - <!-- notes: internal -->
 

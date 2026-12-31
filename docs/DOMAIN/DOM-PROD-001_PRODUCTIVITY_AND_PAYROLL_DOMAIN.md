@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-PROD-001 | 1.19 | 2026-12-23 | 1.18 | Constitutional |
+| DOM-PROD-001 | 1.20 | 2026-12-31 | 1.19 | Constitutional |
 
 ---
 
@@ -613,10 +613,9 @@ The exact implementation may evolve, but business consumers SHALL interact with 
 
 ### 9. Pure historical business assessment
 
-`get_historical_attendance_business_evidence` remains the bounded pure diagnostic query through
-FEAT-PROD-006. Separately, `reconstruct_historical_payroll_graph(*, ctx, target_seat_id,
+`get_historical_attendance_business_evidence` remains the bounded pure PROD diagnostic query. Separately, `reconstruct_historical_payroll_graph(*, ctx, target_seat_id,
 setting_inputs, source_limit=2000, event_limit=1000, as_of_utc=None)` is a PROD-owned pure query
-composed by FEAT-PROD-006 for assessment and directly by FEAT-PROD-005/003 for correction.
+composed directly by FEAT-PROD-005/003 for correction.
 
 It returns immutable `HistoricalReconstructedGraph` inputs: original payroll windows including zero
 runs, canonical pairs, exact selected temporal contributions, original setting/share inputs,
@@ -785,6 +784,8 @@ A class-level run (`FEAT-PROD-004`) that finds no seat with a closed, unpaid ses
 The single authoritative reading of what a seat's attendance owes under this rule separates each session into exactly one of: payable (closed, unpaid), in-progress (still open, never payable yet), or unprovable (excluded from estimate and settlement alike, §XV.9–10). The payroll run and every unpaid-time preview shown to a teacher or student read this same reading, so what is shown and what is paid cannot diverge.
 
 ## XVI. Amendment
+
+**Version 1.20 (2026-12-31)** Retires the standalone attendance assessment per owner decision. Domain evidence queries and the correction requirements of FEAT-PROD-005/003 remain unchanged.
 
 **Version 1.19 (2026-12-23)** withdraws direct reversal of automatic payroll (owner ruling 2026-12-23). §VIII.4 and §XIII.6 now permit reversing only a manual credit a teacher entered; payroll is corrected by invalidating the interval (§VIII.5). Residual and full recoveries already recorded stand and still count toward the recovery cap, and later invalidation of a recovered interval still recovers nothing more. New residual recovery has no remaining caller.
 

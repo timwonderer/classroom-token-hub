@@ -9,7 +9,7 @@ from flask_migrate import upgrade
 from app.extensions import db
 from app.models import AuditEvent,Transaction
 from app.services.context_resolver import CanonicalContext
-from app.feats.historical_attendance_proof_feat import assess_historical_attendance_proof
+from app.feats.attendance_interval_invalidation_feat import _historical_settlement
 from app.utils.audit_verifier import verified_creation_evidence
 
 PREDECESSOR='ad9574334d72fd92cc93402e851ab0ebc22aaad9'
@@ -78,14 +78,13 @@ def test_genuine_v1_envelope_survives_and_reconstruction_validates_without_upgra
     assert str(credit.amount)==record['amount'] and credit.posting_sequence==record['sequence']
     assert verified_creation_evidence('ledger_transaction',credit,record['class_id']) is None
     ctx=CanonicalContext(record['user_id'],record['class_id'],record['actor'],'teacher')
-    result=assess_historical_attendance_proof(ctx=ctx,target_seat_id=record['target'])
-    assert result.business.source_ids==tuple(record['source'])
-    assert result.business.events[0].rule.record_writer_attribution=='UNAVAILABLE'
-    assert result.current_execution_eligibility=='RECONSTRUCTION_VALIDATED'
-    assert result.reconstruction.origins[0].proof.original_cents==int(credit.amount*100)
-    diagnostic=next(d for d in result.audit_coverage if d.row_pk==str(credit.id))
+    settlement, observations, _ = _historical_settlement(ctx, record['target'])
+    assert settlement.graph.source_ids == tuple(record["source"])
+    origin = settlement.origins[0]
+    assert origin.event_id == record['event']
+    assert origin.proof.status == 'VERIFIED'
+    assert origin.proof.original_cents == int(credit.amount * 100)
+    diagnostic = next(d for d in observations if d.row_pk == str(credit.id))
     assert diagnostic.envelope_status=='AUTHENTICATED' and diagnostic.chain_status=='COMPLETE'
     assert len(diagnostic.candidate_protected_fields)==11 and not diagnostic.confirmed_protected_fields
-    monetary=dict(result.money)[record['event']]
-    assert monetary.arithmetic_comparison=='MATCH' and monetary.recovered_cents is None
     assert [audit.payload_digest,audit.event_hash,audit.signature_version]==record['audit']

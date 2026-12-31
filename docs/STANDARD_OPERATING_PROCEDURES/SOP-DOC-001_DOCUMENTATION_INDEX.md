@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.101 | 2026-12-30 | 3.100 | Normative |
+| SOP-DOC-001 | 3.102 | 2026-12-31 | 3.101 | Normative |
 
 ---
 
@@ -136,7 +136,6 @@ Archived material is deliberately absent; see §VI.
 - [FEAT-PROD-003 — Record Payroll Event](../FEATURE-EXECUTION/FEAT-PROD-003_RECORD_PAYROLL_EVENT.md)
 - [FEAT-PROD-004 — Complete Payroll Cycle](../FEATURE-EXECUTION/FEAT-PROD-004_COMPLETE_PAYROLL_CYCLE.md)
 - [FEAT-PROD-005 — Invalidate Attendance Interval](../FEATURE-EXECUTION/FEAT-PROD-005_INVALIDATE_ATTENDANCE_INTERVAL.md)
-- [FEAT-PROD-006 — Assess Historical Attendance Proof](../FEATURE-EXECUTION/FEAT-PROD-006_ASSESS_HISTORICAL_ATTENDANCE_PROOF.md)
 - [FEAT-STOR-001 — Store Purchase and Entitlement Grant](../FEATURE-EXECUTION/FEAT-STOR-001_STORE_PURCHASE.md)
 - [FEAT-STOR-002 — Entitlement Lifecycle Transition](../FEATURE-EXECUTION/FEAT-STOR-002_ENTITLEMENT_LIFECYCLE_TRANSITION.md)
 - [FEAT-STOR-003 — Insurance Claim Lifecycle](../FEATURE-EXECUTION/FEAT-STOR-003_INSURANCE_CLAIM_LIFECYCLE.md)
@@ -166,7 +165,7 @@ Archived material is deliberately absent; see §VI.
 - [SPEC-OPS-006 — Public Request Monitoring](../SPEC/SPEC-OPS-006_PUBLIC_REQUEST_MONITORING.md) — v1.9 (2026-12-09): public availability requires privacy-bounded scheduler execution evidence. v1.8 (owner ruling 2026-11-24): the sampler excludes the `/teapot` 418 easter egg. v1.7 (2026-11-23): 30-day 4xx/5xx error distribution, non-overlapping counts, last observation windows and explicit coverage replace historical reliability scores. v1.5 (owner ruling 2026-10-21): the endpoint check fails only on an HTTP 5xx; a 429, 404 or other refusal is UNKNOWN `HTTP_REFUSED`, never `Mostly unavailable`. v1.4 (ratified 2026-10-02): a Hall passes line; 404s on the hall-pass approve, reject and cancel routes count as failed requests at 3 or more and above 2%, on the card and the hero. v1.3: plain-language hero states and area labels, Under maintenance from the access-gate check.
 - [SPEC-OPS-007 — HTTP Error Communication](../SPEC/SPEC-OPS-007_HTTP_ERROR_COMMUNICATION.md) — v1.0: approved content, actions, outcome notice and support references for application-generated HTTP error responses.
 - [SPEC-PROD-001 — Attendance Interval Eligibility and Payroll Correction](../SPEC/SPEC-PROD-001_ATTENDANCE_INTERVAL_ELIGIBILITY_AND_PAYROLL_CORRECTION.md) — incorporated by DOM-PROD-001/DOM-LED-001 and FEAT-PROD-003/005/006 for canonical interval eligibility, exact historical reconstruction/graph attribution and atomic correction.
-- [SPEC-PROD-002 — Historical Attendance Proof Assessment](../SPEC/SPEC-PROD-002_HISTORICAL_ATTENDANCE_PROOF_ASSESSMENT.md) — incorporated by owning PROD/Ledger/Operations/Policies contracts and FEAT-PROD-006/005/003: pure assessment, distinct immutable-source historical reconstruction and existing atomic correction; original canonical lineage remains separately reported.
+- [SPEC-PROD-002 — Historical Attendance Proof Assessment](../SPEC/SPEC-PROD-002_HISTORICAL_ATTENDANCE_PROOF_ASSESSMENT.md) — incorporated by owning PROD/Ledger/Operations/Policies contracts and FEAT-PROD-005/003: pure domain observations, distinct immutable-source historical reconstruction and existing atomic correction; original canonical lineage remains separately reported.
 - [SPEC-SEC-001 — Credentials and Identity Lookup Code Contract](../SPEC/SPEC-SEC-001_CREDENTIALS_AND_IDENTITY_LOOKUP_CODE_CONTRACT.md)
 - [SPEC-STORE-001 — Store Product Policy Payload Schema](../SPEC/SPEC-STORE-001_PRODUCT_POLICY_PAYLOAD_SCHEMA.md)
 - [SPEC-TEST-001 — Canonical Test Initializer](../SPEC/SPEC-TEST-001_CANONICAL_TEST_INITIALIZER.md)
@@ -293,6 +292,8 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.102 (2026-12-31)** Archives FEAT-PROD-006 and registers DOM-LED-001 v2.21, DOM-PROD-001 v1.20, DOM-POL-001 v2.12, DOM-OPS-002 v1.19, FEAT-PROD-003 v1.10, FEAT-PROD-005 v1.5, SPEC-PROD-001 v1.7, SPEC-PROD-002 v1.5. The standalone attendance assessment has no successor. Payroll correction remains independently authorized.
 
 **Version 3.101 (2026-12-30):**
 - Register owner rulings 2026-12-29 (product versioning authority; documentation readiness): SOP-DEP-002 v1.34 (§VII.D, sole authority for product release classification, semantic versioning and tagging, with PATCH, MINOR and MAJOR decided by the release approver from what users must newly understand; §VII.E, verified user guides as a release requirement) and SOP-DB-004 v1.6 (retitled Live-v2 Migration Contract and renamed; §X no longer assigns a version; §VIII.3 clarified as governing contraction only; classification, evidence and recovery rules unchanged). SOP-DB-001 v1.10, SOP-DB-003 v1.5, SOP-DEP-001 v2.18 and SOP-TEST-004 v1.2 follow the reference.

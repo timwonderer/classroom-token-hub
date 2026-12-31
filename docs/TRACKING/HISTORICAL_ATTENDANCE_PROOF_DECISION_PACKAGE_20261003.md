@@ -78,7 +78,7 @@ This plan preserves the higher invariants. If originals cannot provide all requi
 
 Implemented through [DOM-PROD-001](../DOMAIN/DOM-PROD-001_PRODUCTIVITY_AND_PAYROLL_DOMAIN.md)
 §XIII.9 and the dedicated pure read
-[FEAT-PROD-006](../FEATURE-EXECUTION/FEAT-PROD-006_ASSESS_HISTORICAL_ATTENDANCE_PROOF.md), with
+[FEAT-PROD-006](../archive/FEATURE-EXECUTION/FEAT-PROD-006_ASSESS_HISTORICAL_ATTENDANCE_PROOF.md) (archived), with
 [SPEC-PROD-002](../SPEC/SPEC-PROD-002_HISTORICAL_ATTENDANCE_PROOF_ASSESSMENT.md) explicitly
 incorporated by the owning domain contracts. The bounded class/target assessment reuses canonical
 pairing/time evidence and returns separate business, monetary and audit observations.

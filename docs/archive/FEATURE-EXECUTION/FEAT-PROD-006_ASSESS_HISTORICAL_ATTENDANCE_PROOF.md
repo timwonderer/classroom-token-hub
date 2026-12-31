@@ -1,5 +1,7 @@
 # FEAT-PROD-006: Assess Historical Attendance Proof
 
+> Archived 2026-12-31. The standalone assessment was retired without replacement. FEAT-PROD-005 and FEAT-PROD-003 retain independent correction authority.
+
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
 | FEAT-PROD-006 | 1.3 | 2026-10-03 | 1.2 | Normative |
@@ -18,15 +20,15 @@ Normative, subordinate to INV-CORE-000/001 and the owning-domain authorities bel
 
 ## IV. Dependencies
 
-- [INV-CORE-000](../INVARIANT/CORE/INV-CORE-000_CORE_INVARIANTS.md) §III.1–6; [INV-CORE-001](../INVARIANT/CORE/INV-CORE-001_CAPABILITY_BASED_ARCHITECTURE_AND_AUTHORITY_MODEL.md) §III, VIII.
-- [INV-ARC-006](../INVARIANT/ARCHITECTURE/INV-ARC-006_COMMAND_BOUNDARY_FOR_MUTATION.md) §V; [INV-ARC-007](../INVARIANT/ARCHITECTURE/INV-ARC-007_GET_MUST_BE_PURE.md) §V; [INV-ARC-009](../INVARIANT/ARCHITECTURE/INV-ARC-009_DOMAIN_AUTHORITY_FOR_STATE.md) §V; [INV-ARC-016](../INVARIANT/ARCHITECTURE/INV-ARC-016_LAWFUL_EXISTENCE_AND_AUDIT_LINEAGE.md) §V–VI, VIII–IX; [INV-ARC-021](../INVARIANT/ARCHITECTURE/INV-ARC-021_CROSS_DOMAIN_REFERENCE_AND_COORDINATION.md) §V, VII.
-- [DOM-CLASS-001](../DOMAIN/DOM-CLASS-001_CLASS_CONFIGURATION_DOMAIN.md) §V, VIII: pure current teacher/class owner binding through `verify_teacher_owns_class`; class authority is not inferred from historic actors.
-- [DOM-IDEN-006](../DOMAIN/DOM-IDEN-006_CANONICAL_CONTEXT_RESOLUTION.md): current canonical teacher authority and target scope.
-- [DOM-PROD-001](../DOMAIN/DOM-PROD-001_PRODUCTIVITY_AND_PAYROLL_DOMAIN.md) §XIII.9, XV.9–10: pair, conditional original business proof, payroll boundary, original business evidence and historical descriptors.
-- [DOM-POL-001](../DOMAIN/DOM-POL-001_POLICIES_DOMAIN.md) §X.1–3: bounded retained original payroll-setting input DTOs and conditional original-setting evidence contribution.
-- [DOM-LED-001](../DOMAIN/DOM-LED-001_LEDGER_DOMAIN.md) §IX.2–4: conditional historical attribution, monetary identity, arithmetic replay and compensation diagnostic conclusions.
-- [DOM-OPS-002](../DOMAIN/DOM-OPS-002_AUDIT_LINEAGE_INTEGRITY.md) §6.1–6.2: unchanged canonical original creation/coverage evidence for conditional proof; §6.2A: separate envelope/coverage diagnostics only.
-- [SPEC-PROD-002](../SPEC/SPEC-PROD-002_HISTORICAL_ATTENDANCE_PROOF_ASSESSMENT.md) §V–VIII, incorporated in full; [SPEC-PROD-001](../SPEC/SPEC-PROD-001_ATTENDANCE_INTERVAL_ELIGIBILITY_AND_PAYROLL_CORRECTION.md) §VI–VI.2 incorporates conditional priced whole-pair business proof and derived attribution while retaining execution proof gates.
+- [INV-CORE-000](../../INVARIANT/CORE/INV-CORE-000_CORE_INVARIANTS.md) §III.1–6; [INV-CORE-001](../../INVARIANT/CORE/INV-CORE-001_CAPABILITY_BASED_ARCHITECTURE_AND_AUTHORITY_MODEL.md) §III, VIII.
+- [INV-ARC-006](../../INVARIANT/ARCHITECTURE/INV-ARC-006_COMMAND_BOUNDARY_FOR_MUTATION.md) §V; [INV-ARC-007](../../INVARIANT/ARCHITECTURE/INV-ARC-007_GET_MUST_BE_PURE.md) §V; [INV-ARC-009](../../INVARIANT/ARCHITECTURE/INV-ARC-009_DOMAIN_AUTHORITY_FOR_STATE.md) §V; [INV-ARC-016](../../INVARIANT/ARCHITECTURE/INV-ARC-016_LAWFUL_EXISTENCE_AND_AUDIT_LINEAGE.md) §V–VI, VIII–IX; [INV-ARC-021](../../INVARIANT/ARCHITECTURE/INV-ARC-021_CROSS_DOMAIN_REFERENCE_AND_COORDINATION.md) §V, VII.
+- [DOM-CLASS-001](../../DOMAIN/DOM-CLASS-001_CLASS_CONFIGURATION_DOMAIN.md) §V, VIII: pure current teacher/class owner binding through `verify_teacher_owns_class`; class authority is not inferred from historic actors.
+- [DOM-IDEN-006](../../DOMAIN/DOM-IDEN-006_CANONICAL_CONTEXT_RESOLUTION.md): current canonical teacher authority and target scope.
+- [DOM-PROD-001](../../DOMAIN/DOM-PROD-001_PRODUCTIVITY_AND_PAYROLL_DOMAIN.md) §XIII.9, XV.9–10: pair, conditional original business proof, payroll boundary, original business evidence and historical descriptors.
+- [DOM-POL-001](../../DOMAIN/DOM-POL-001_POLICIES_DOMAIN.md) §X.1–3: bounded retained original payroll-setting input DTOs and conditional original-setting evidence contribution.
+- [DOM-LED-001](../../DOMAIN/DOM-LED-001_LEDGER_DOMAIN.md) §IX.2–4: conditional historical attribution, monetary identity, arithmetic replay and compensation diagnostic conclusions.
+- [DOM-OPS-002](../../DOMAIN/DOM-OPS-002_AUDIT_LINEAGE_INTEGRITY.md) §6.1–6.2: unchanged canonical original creation/coverage evidence for conditional proof; §6.2A: separate envelope/coverage diagnostics only.
+- [SPEC-PROD-002](../../SPEC/SPEC-PROD-002_HISTORICAL_ATTENDANCE_PROOF_ASSESSMENT.md) §V–VIII, incorporated in full; [SPEC-PROD-001](../../SPEC/SPEC-PROD-001_ATTENDANCE_INTERVAL_ELIGIBILITY_AND_PAYROLL_CORRECTION.md) §VI–VI.2 incorporates conditional priced whole-pair business proof and derived attribution while retaining execution proof gates.
 
 ## V. Inputs and domain interfaces
 

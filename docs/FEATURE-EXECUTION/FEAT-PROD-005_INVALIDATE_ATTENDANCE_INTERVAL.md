@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-PROD-005 | 1.4 | 2026-10-03 | 1.3 | Normative |
+| FEAT-PROD-005 | 1.5 | 2026-12-31 | 1.4 | Normative |
 
 ## I. Purpose
 
@@ -73,7 +73,7 @@ The immutable protected `receipt_json` on the invalidation record contains `expe
 
 ### VI.1 Historical reconstruction authority
 
-This FEAT incorporates SPEC-PROD-001 §VI.1–2 and SPEC-PROD-002 §V–VIII through the declared PROD, Policies, Ledger and Operations authorities. `_historical_settlement` composes their pure interfaces directly: complete retained original settings; complete PROD immutable source-window graph; exact modern creation evidence and original legacy envelope/coverage observations; Ledger original-credit identity, exact paid-aggregate replay, allocation and complete prior recovery. It never calls FEAT-PROD-006 as a nested executor. Historical reconstruction is separately typed Ledger evidence, not fake original CreationEvidence or a caller claim.
+This FEAT incorporates SPEC-PROD-001 §VI.1–2 and SPEC-PROD-002 §V–VIII through the declared PROD, Policies, Ledger and Operations authorities. `_historical_settlement` composes their pure interfaces directly: complete retained original settings; complete PROD immutable source-window graph; exact modern creation evidence and original legacy envelope/coverage observations; Ledger original-credit identity, exact paid-aggregate replay, allocation and complete prior recovery. Historical reconstruction is separately typed Ledger evidence, not fake original CreationEvidence or a caller claim.
 
 Recognized v1/legacy sources may qualify despite old missing modern fields or original business linkage. Original lawfulness/coverage remains separately visible; no old source is declared VERIFIED or signed anew. Modern frozen business and v2/v3 monetary sources still require complete exact creation evidence. If a pair has both historical and modern original contributions, select the complete graph and preserve all contributing credits; the latest single recorded event cannot hide earlier fragments/remainders/top-ups. Unknown representations/versions, actual authenticated payload/HMAC/chain/scope contradictions, ambiguous graph/settings/credit, pending originals, missing relevant recoveries or conflicting original paid aggregate deny. No current-rate repricing, guessed retired status, digest search or old-record enrollment occurs.
 
@@ -112,6 +112,8 @@ Stable outcomes: `UNAUTHORIZED_SCOPE`, `INCOMPLETE_INTERVAL`, `INVALID_REASON`, 
 Verify SPEC-PROD-001 worked examples: unpaid exclusion with intact scans; exact-cent paid recovery; multi-interval conservation; partial then residual recovery; prior full recovery with no new debit; same-key/different-key duplicates; concurrent payroll; insufficient/sufficient/disabled protection; cross-class denial; unavailable historical evidence; whole-transaction rollback; lifecycle destruction. Targeted runtime and documentation checks only; no full suite is required for this package.
 
 ## IX. Amendment
+
+**Version 1.5 (2026-12-31)** Retires the standalone attendance assessment per owner decision. Domain evidence queries and the correction requirements of FEAT-PROD-005/003 remain unchanged.
 
 1.4 (2026-10-03) supersedes v1.2–1.3 future-only historical integration and blanket missing-original-lineage denial for explicit immutable-source reconstruction. Authorizes one atomic graph recovery with existing protected JSON receipts; modern strict proof, actual integrity denial and complete new-write audit remain mandatory.
 

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-PROD-003 | 1.9 | 2026-12-23 | 1.8 | Normative |
+| FEAT-PROD-003 | 1.10 | 2026-12-31 | 1.9 | Normative |
 
 ## I. Purpose
 
@@ -67,7 +67,7 @@ Ledger determines remaining recovery as original credited cents minus prior attr
 
 ### Historical reconstruction and graph interaction
 
-`recover_payroll_payment` and its pure signed preview may directly compose the immutable-source reconstruction interfaces under DOM-PROD-001 §XV.9–10 and DOM-LED-001 §IX.3–4; no nested FEAT-PROD-006 execution occurs. Recognized legacy original credits use distinct validated reconstruction evidence; modern business/monetary effects keep exact creation evidence. Missing new fields alone is not historical denial, and known authenticated integrity contradictions always deny. Original pending credit denies PAYROLL_PENDING without forcing reconciliation.
+`recover_payroll_payment` and its pure signed preview may directly compose the immutable-source reconstruction interfaces under DOM-PROD-001 §XV.9–10 and DOM-LED-001 §IX.3–4. Recognized legacy original credits use distinct validated reconstruction evidence; modern business/monetary effects keep exact creation evidence. Missing new fields alone is not historical denial, and known authenticated integrity contradictions always deny. Original pending credit denies PAYROLL_PENDING without forcing reconciliation.
 
 Full reversal applies only with zero prior attributable compensation. After partial recovery, a residual correction recorded before version 1.9 recovers exactly the selected original credit's complete remaining amount, including validated legacy reversals and all accepted pending/posted modern recovery. One graph origin's recovery never implicitly recovers another; subsequent interval invalidation sees each independently. Ambiguous partial interval attribution blocks paid interval correction; residual may proceed only when its own complete aggregate credit/recovery identity is proven. Fully recovered origins permit no new recovery; exact accepted retries return their original outcome before fresh calculations.
 
@@ -88,6 +88,8 @@ Deny unauthorized context/scope, missing target/original event, unavailable orig
 Targeted contract scenarios: positive payroll retains exact allocation inputs; teacher manual credit needs no policy; automatic payroll and a `SYSTEM` manual credit are refused in preview and command; a full recovery recorded before version 1.9 leaves later eligibility invalidation with no debit; same-key replay returns original recovery and different-key recovery cannot exceed the cap; concurrent payroll/invalidation serializes; cross-class and unprovable-history commands fail closed. Verify funding examples through SPEC-PROD-001 and preserve lifecycle destruction under DOM-PROD-001 §VII.1.a.
 
 ## IX. Amendment
+
+**Version 1.10 (2026-12-31)** Retires the standalone attendance assessment per owner decision. Domain evidence queries and the correction requirements of FEAT-PROD-005/003 remain unchanged.
 
 Version 1.9 (2026-12-23) limits recovery to a teacher-entered manual credit (owner ruling 2026-12-23). Automatic payroll is corrected only through FEAT-PROD-005. Recoveries already recorded keep their effect on the cap and on later invalidation.
 
