@@ -1,0 +1,100 @@
+name: Full Test Suite — Next Generation
+
+# Manual compatibility trial. Keep test setup and selection aligned with full-suite.yml.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full-suite:
+    name: Next-gen full test suite
+    runs-on: ubuntu-26.04
+    # Observed runtime is ~1h20m against the real 141-migration chain.
+    timeout-minutes: 150
+
+    services:
+      postgres:
+        # mirror-ci-postgres.yml currently mirrors only 15 and 16.
+        image: public.ecr.aws/docker/library/postgres:18
+        env:
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: classroom_test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Historical reconstruction tests archive immutable predecessor commits.
+          fetch-depth: 0
+
+      - name: Install memory-only setup test dependency
+        run: sudo apt-get update && sudo apt-get install -y redis-server
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Record runtime versions
+        run: |
+          cat /etc/os-release
+          python --version
+          redis-server --version
+          docker exec "${{ job.services.postgres.id }}" psql -U user -d classroom_test_db -c 'SHOW server_version'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-test.txt
+          # tests/test_status_page.py imports the status service, which needs
+          # google-auth and Firestore. Those belong to the status service, not
+          # the app, so they stay out of requirements.txt; deploy-status.yml
+          # installs the same file for the same reason.
+          pip install -r status_service/requirements.txt
+          pip install pytest
+
+      - name: Install browser test runtime
+        run: python -m playwright install --with-deps chromium
+
+      # Tests run Chromium sandboxed (tests/helpers/browser.py). Its sandbox needs unprivileged user
+      # namespaces, which Ubuntu's AppArmor restricts; this runner is discarded after the job.
+      - name: Allow the Chromium sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Run full suite
+        env:
+          FLASK_APP: app
+          FLASK_ENV: testing
+          # conftest.py supplies its own deterministic test values for
+          # SECRET_KEY, PEPPER_KEY, ENCRYPTION_KEY and AUDIT_HMAC_KEY, so no
+          # repository secrets are needed. Passing them here would be worse:
+          # an unset secret expands to an empty string, which defeats the
+          # setdefault() the suite relies on.
+          DATABASE_URL: postgresql://user:password@localhost:5432/classroom_test_db
+          # The unsafe-markup guard compares against a base commit's baseline,
+          # which constitutional-ci takes from the pull request. A manual
+          # run has no pull request: it checks the commit under test
+          # against its own committed baseline.
+          JINJA_GUARD_BASE_SHA: ${{ github.sha }}
+          CLASS_SCOPE_GUARD_BASE_SHA: ${{ github.sha }}
+        run: pytest -q
+
+      - name: Upload pytest artifacts
+        # An 82-minute run is too expensive to repeat just to read the failure.
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: next-gen-pytest-results
+          path: pytest_result/
+          if-no-files-found: ignore
+          retention-days: 30
