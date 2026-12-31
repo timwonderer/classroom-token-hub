@@ -16,7 +16,7 @@ and this project follows semantic versioning principles.
   listed the rent as remaining. A waived bill now shows nothing remaining and no added late fee, and the
   student's rent page no longer lists a total due for it.
 
-- <!-- notes: changed -->
+- <!-- notes: fixed -->
 
   **The student page's rent card shows what was assessed, paid, waived and remaining.** It now lists Amount
   Assessed (rent plus any late fee already charged), Paid, Waived (shown even when zero) and Remaining.
