@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DEP-002 | 1.34 | 2026-12-29 | 1.33 | Normative |
+| SOP-DEP-002 | 1.35 | 2026-12-31 | 1.34 | Normative |
 
 ## I. Purpose
 
@@ -498,7 +498,7 @@ operator and rollback approver select rollback or fix-forward.
 | Migration fails before restart | Keep the existing service running if possible, keep the maintenance window controlled, capture migration output, and stop for operator review. Do not retry blindly. |
 | Migration succeeds but restart fails | Keep the environment controlled, inspect service logs/status, and restore service using the approved operator procedure. Do not run an automatic downgrade. |
 | Restart succeeds but `/health` fails | Keep Cloudflare Access restricted, capture the exact deployed SHA and health/service evidence, then choose approved fix-forward or restore-from-backup. |
-| Non-backward-compatible migration requires rollback | Rollback MUST use the verified backup/restore procedure and named rollback approval; `alembic downgrade` is not an automatic production recovery mechanism. |
+| Non-backward-compatible migration requires rollback | Rollback MUST use the verified backup/restore procedure and named rollback approval. The one exception is a downgrade permitted by the third row of `SOP-DB-004` §IX.4: an operator may run it, with the application stopped, under named approval for that release, and restore remains the contingency. `alembic downgrade` is not an automatic production recovery mechanism. |
 
 Every failure record MUST include the requested SHA, approved lineage ref,
 migration result, service state, health result, and operator decision.
@@ -593,6 +593,8 @@ Record:
 > **v1.11 (2026-10-14), documentation modernization.** §VIII and §X's verification checklist cited verification routes by `join_code`: `/admin/export-students?join_code=<owned-join-code>` and `POST /student/switch-class/<join_code>`. Checked against the live routes — `/admin/export-students` takes no query parameter at all (the class comes from the admin's session/sidebar context via `_resolve_admin_class_context`), and `/student/switch-class/<class_id>` takes `class_id` as its path parameter, not `join_code`. Corrected both to match, bringing this document in line with `SOP-DEP-001` §XI, which already states the canonical route takes `class_id` and that `join_code` there is the retired alias form.
 
 Revisions to this document require incrementing the version number, updating the Effective Date, and populating the Supersedes field. Subordinate to CORE changes.
+
+**Version 1.35 (2026-12-31):** §IX.1: a non-backward-compatible rollback may use a downgrade that the third row of `SOP-DB-004` §IX.4 permits; restore remains the contingency. No downgrade is automatic. Owner rulings 2026-12-29.
 
 **Version 1.34 (2026-12-29):** adds §VII.D and §VII.E (owner rulings 2026-12-29). §VII.D makes this runbook the sole
 authority for product release classification, semantic versioning and tagging, an authority `SOP-DB-004` §X held

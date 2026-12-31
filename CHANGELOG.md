@@ -11,6 +11,13 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **Migration recovery by rehearsed downgrade, governing text.** `SOP-DB-004` v1.7 and `SOP-DEP-002`
+  v1.35 let an operator run the downgrade of a migration named in the release record, after a rehearsal
+  on a production-like clone shows that nothing is lost, with the application stopped and under named
+  approval for that release. It is never automatic, is not carried to a later release, and restore
+  remains the contingency.
+- <!-- notes: internal -->
+
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
   deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
   deleting a class needs a current authenticator code; the district brief also says a request from a page
