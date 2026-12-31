@@ -1,8 +1,11 @@
 name: Full Test Suite — Next Generation
 
-# Manual compatibility trial. Keep test setup and selection aligned with full-suite.yml.
+# Compatibility trial. Keep test setup and selection aligned with full-suite.yml.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - codex/next-gen-full-suite
 
 permissions:
   contents: read
