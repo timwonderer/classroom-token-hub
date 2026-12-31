@@ -85,14 +85,3 @@ def get_attendance_history(client):
 def get_hall_pass_history(client):
     """Fetch hall-pass history through the production FEAT route."""
     return client.get("/api/hall-pass/history")
-
-
-def get_hall_pass_available_types(client, *, class_id: str | None = None, teacher_public_id: str | None = None):
-    """Fetch available hall-pass types through the production FEAT route."""
-    query = []
-    if class_id is not None:
-        query.append(f"class_id={class_id}")
-    if teacher_public_id is not None:
-        query.append(f"teacher_public_id={teacher_public_id}")
-    suffix = f"?{'&'.join(query)}" if query else ""
-    return client.get(f"/api/hall-pass/available-types{suffix}")

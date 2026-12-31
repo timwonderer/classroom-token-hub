@@ -1464,32 +1464,11 @@ def rotate_hall_pass_verify_token():
 def get_available_hall_pass_types():
     """Get available pass types for the current class.
 
-    Authority: class_id is canonical and required.
+    Authority: the class is the one in canonical context; the request names none.
     """
-    requested_class_id = (request.args.get('class_id') or '').strip() or None
+    resolved_class_id = g.canonical_context.class_id
 
-    resolved_class_id = None
-    context = resolve_canonical_context()
-
-    if context:
-        # Session class context is authoritative for logged-in student/admin flows.
-        resolved_class_id = context.class_id
-        if requested_class_id and requested_class_id != resolved_class_id:
-            return jsonify({"status": "error", "message": "class_id is out of scope for this session"}), 403
-    elif requested_class_id:
-        class_row = get_class_economy(requested_class_id)
-        if class_row:
-            resolved_class_id = class_row.class_id
-
-    if not resolved_class_id:
-        return jsonify({
-            "status": "error",
-            "message": "class_id is required"
-        }), 400
-
-    settings = None
-    if resolved_class_id:
-        settings = get_hall_pass_settings(resolved_class_id)
+    settings = get_hall_pass_settings(resolved_class_id)
     feature_scope = resolve_feature_class_for_class(resolved_class_id, 'hall_pass')
     if not feature_scope or not feature_scope.get("enabled"):
         return jsonify({

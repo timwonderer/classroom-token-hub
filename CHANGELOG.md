@@ -23,6 +23,9 @@ and this project follows semantic versioning principles.
   and the configuration import confirmation) now carry the public id, and the
   attendance history response no longer carries the internal id. A link or
   confirmation issued before the update must be opened or previewed again.
+  `/api/hall-pass/available-types` no longer reads a `class_id` query
+  parameter, which no page sent: the class comes from the signed-in context
+  only, and a supplied value is ignored.
 
 - <!-- notes: internal -->
 
