@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| INV-ARC-021      | 1.2     | 2026-12-31     | 1.1        | Constitutional   |
+| INV-ARC-021      | 1.1     | 2026-10-14     | 1.0        | Constitutional   |
 
 ## I. Purpose
 
@@ -73,13 +73,11 @@ This rule exists to eliminate cross-domain coupling patterns identified in the a
 
 ## VII. Downstream Consequence
 
-`DOM` specifications MUST NOT declare dependencies on other `DOM` specifications. `FEAT` specifications MUST declare all domains they coordinate across. Routes and background jobs MUST delegate all multi-domain logic to a FEAT. Composing multiple domain-owned presentation objects for one page under §V.5 is not multi-domain logic and confers no business authority.
+`DOM` specifications MUST NOT declare dependencies on other `DOM` specifications. `FEAT` specifications MUST declare all domains they coordinate across. Routes and background jobs MUST delegate all multi-domain logic to a FEAT.
 
 ## VIII. Amendment
 
 ### Revision History
-
-*Revision 1.2 (2026-12-31; owner ruling of 2026-12-29 on page composition): §VII states that page composition under §V.5 is not multi-domain logic and confers no business authority.*
 
 > [!IMPORTANT]
 > **v1.1 (2026-10-14), developer-documentation modernization pass.** Corrected a mislabeled Authority Level: this is a Tier 1 (`INV-ARC`) document and must read **Constitutional**, not Foundational -- "Foundational" is reserved for `INV-CORE` (Tier 0). No substantive rule in this document changed.

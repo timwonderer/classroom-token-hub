@@ -11,12 +11,11 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
-  **Governing text for bounded reads and page composition.** `INV-ARC-022` v1.2 brings JSON and polling
-  endpoints into scope and adds §V.10: a read is bounded by the information requested, historical lists are
-  paginated, routine page loads do no unrelated historical reconstruction or integrity proof, and historical
-  aggregations have an explicit, justified scope. It does not require constant-time queries or materialized
-  state. `INV-ARC-021` v1.2 §VII states that composing domain-owned presentation objects for one page is not
-  multi-domain logic and confers no business authority.
+  **Governing text for routine reads.** `INV-ARC-022` v1.2 adds §V.10, covering authenticated and public
+  HTML, fragments, JSON and polling: a routine read is read-only, bounded and purpose-specific; accumulating
+  historical lists are paginated; current collections are bounded; each surface sets a server-enforced
+  maximum; and search, filtering and sorting cover the whole authorized matching set before a page is
+  retrieved. Necessary aggregates remain allowed and materialization is not mandatory.
 - <!-- notes: internal -->
 
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
