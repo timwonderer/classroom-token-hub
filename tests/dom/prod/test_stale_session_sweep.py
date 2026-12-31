@@ -32,6 +32,7 @@ from app.feats.base import FEATContext
 from app.feats.prod import record_attendance_session
 from app.models import AttendanceReasonCode, AttendanceSession, PayrollSettings
 from app.scheduled_tasks import enforce_daily_limits_job
+from app.services import identity_service
 from app.services.context_resolver import CanonicalContext
 from app.services.payroll.settings import append_payroll_setting, current_payroll_setting
 from app.utils.canonical_temporal_resolver import (
@@ -313,3 +314,26 @@ def test_DOM_PROD_001__session_opened_today_and_under_limit_is_left_open(client)
     enforce_daily_limits_job()
 
     assert _closing_row(classroom, seat) is None
+
+
+def test_INV_ARC_004__one_class_failure_does_not_roll_back_another_classs_closure(client, monkeypatch):
+    """S1-F5: the daily-limit closure commits per class."""
+    failing = initialize("chemistry_p1", client.application)
+    healthy = initialize("ap_csp_p3", client.application)
+    for classroom in (failing, healthy):
+        _tap_in(classroom, classroom.students[0].seat, at=_stale_tap_in_at(classroom))
+
+    resolve = identity_service.resolve_teacher_seat_for_class
+
+    def _resolve_or_fail(class_id):
+        if class_id == failing.class_id:
+            raise RuntimeError("injected class failure")
+        return resolve(class_id)
+
+    monkeypatch.setattr(identity_service, "resolve_teacher_seat_for_class", _resolve_or_fail)
+
+    enforce_daily_limits_job()
+    db.session.rollback()  # only what the job committed counts
+
+    assert _closing_row(healthy, healthy.students[0].seat) is not None
+    assert _closing_row(failing, failing.students[0].seat) is None

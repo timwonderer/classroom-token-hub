@@ -332,3 +332,38 @@ def test_sweep_expires_items_whose_version_was_retired_by_an_edit(client, app, s
         with temporal.pinned_clock(temporal.shifted(expires_at, hours=1)):
             run_store_item_expiry_job()
         assert EntitlementEvent.query.filter_by(entitlement_id=entitlement_id, event_type="EXPIRED").count() == 1
+
+
+def test_INV_ARC_004__one_class_failure_does_not_stop_another_classs_expiry(client, app, shop):
+    """S1-F4: a boundary no calendar can hold fails its own holding only."""
+    classroom, student, product = shop
+    healthy_id = _buy(client, student, product)
+
+    other, other_student = initialize_as_student("ap_csp_p3", client, app)
+    with app.app_context():
+        enable_class_feature(class_id=other.class_id, feature="store")
+        with FEATContext("FEAT-TEST-SETUP", idempotency_key="expiry:fund:other"):
+            create_ledger_idempotent_transaction(
+                idempotency_key="expiry-fund:other",
+                seat_id=other_student.seat_id,
+                class_id=other.class_id,
+                amount=Decimal("100.00"),
+                account_type="checking",
+                type="payroll",
+                description="Store expiry test funding",
+            )
+        unbounded = _publish(other, "Endless pass", auto_expiry_days=99_999_999)
+        db.session.commit()
+    failing_id = _buy(client, other_student, unbounded)
+
+    with app.app_context():
+        expires_at = temporal.calendar_days_later(_BOUGHT_AT, 3, class_id=classroom.class_id)
+        with temporal.pinned_clock(temporal.shifted(expires_at, hours=1)):
+            run_store_item_expiry_job()
+        db.session.rollback()  # only what the job committed counts
+        expired = {
+            row.entitlement_id
+            for row in EntitlementEvent.query.filter_by(event_type="EXPIRED").all()
+        }
+    assert healthy_id in expired
+    assert failing_id not in expired

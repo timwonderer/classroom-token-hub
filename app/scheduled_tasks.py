@@ -13,18 +13,20 @@ from app.services.tlcp import class_log_ref, seat_log_ref
 # from app.utils.insurance_billing import get_insurance_billing_snapshot
 
 
-@requires_feat_context("FEAT-PROD-001", key_per_call=True)
 def enforce_daily_limits_job():
     """
     Scheduled job that checks active seats and records an inactive PROD event
     when the class daily limit has been reached.
 
     Runs hourly to ensure limits are enforced even if students close their browser.
+    Each class is closed under its OWN FEAT-PROD-001 transaction, so a failure
+    rolls back that class as a unit and no other (INV-ARC-004).
     """
     # Compose the Productivity domain command, not the FEAT-PROD-001 entry —
     # this job already owns the envelope and exactly one FEAT executes per
     # invocation (INV-ARC-000 §VIII.2, INV-ARC-021 §V.2).
     from app.extensions import db
+    from app.feats.base import FEATContext, generate_correlation_id
     from app.models import AttendanceReasonCode, AttendanceSession, ClassEconomy, Seat
     from app.services.payroll.settings import current_daily_limit_seconds
     from app.services.context_resolver import CanonicalContext
@@ -88,116 +90,138 @@ def enforce_daily_limits_job():
         for seat_id, class_id in {tuple(row) for row in [*active_seats, *seats_with_open_pass]}:
             seat_ids_by_class_id.setdefault(class_id, []).append(seat_id)
 
-        checked_count = 0
-        closed_count = 0
-
-        for class_id, seat_ids in seat_ids_by_class_id.items():
-            class_row = ClassEconomy.query.filter_by(class_id=class_id).first()
-            if class_row is None:
-                continue
-
-            # Previously guarded on `class_row.section`, so a class with no
-            # section label never had its configured daily limit enforced here
-            # at all. The limit is class-scoped policy; the label is not a
-            # precondition for it (INV-ARC-014 §V).
-            #
-            # A missing limit is no longer a reason to skip the class. The
-            # end-of-day termination in DOM-PROD-001 §312 is unconditional — it
-            # is not contingent on a daily limit being configured — so only the
-            # §314 limit arithmetic below is skipped when `daily_limit` is None.
-            daily_limit = current_daily_limit_seconds(class_id)
-
-            actor_seat_id = resolve_teacher_seat_for_class(class_id).id
-            ctx = CanonicalContext(
-                user_id=class_row.teacher_user_id,
-                class_id=class_id,
-                seat_id=actor_seat_id,
-                actor_role="teacher",
-            )
-            now_evaluation = canonical_temporal_resolver(
-                CLASS_LEVEL_EVALUATION,
-                canonical_execution_context=ctx,
-                primitive="current_time",
-            )
-            now_utc = now_evaluation.canonical_now_utc
-
-            # Seat-then-class (INV-LED-015, DOM-LED-001 §VII): each per-seat
-            # iteration below runs in its own savepoint (so one seat's failure
-            # doesn't abort the whole job), and a successful savepoint keeps
-            # its locks for the rest of this OUTER transaction. Locking only
-            # {seat_id, actor_seat_id} per iteration is ascending within that
-            # pair, but not across iterations: processing seat 3 before seat 1
-            # can leave this job holding the (lower) teacher seat while it still
-            # has seat 1 ahead of it in the loop, so a concurrent payroll run
-            # already holding seat 1 and waiting on the teacher seat deadlocks
-            # against this job waiting on seat 1 (CodeRabbit review on PR #1832
-            # of commit f0478037). Pre-lock the WHOLE batch -- every seat this
-            # job will touch, plus the actor seat -- ascending, once, before any
-            # per-seat savepoint opens, exactly as settle_class_payroll_cycle
-            # already does for its own student batch.
-            #
-            # A seat enumerated above can vanish (be deleted) before this runs.
-            # The per-seat loop below already tolerates that (its own lookup
-            # returns None and it continues), so this batch lock must tolerate
-            # it too, rather than raising past the per-seat savepoint boundary
-            # and aborting the whole job -- the exact regression this job exists
-            # to not reintroduce (Codex review on PR #1832 of commit 0a691213).
-            # Lock only the rows that still exist, ascending by id, and skip
-            # any seat that is gone by the time this query runs.
-            candidate_ids = sorted(set(seat_ids) | {actor_seat_id})
-            locked_seats = (
-                Seat.query.filter(Seat.class_id == class_id, Seat.id.in_(candidate_ids))
-                .order_by(Seat.id.asc())
-                .with_for_update()
-                .all()
-            )
-            existing_ids = {seat.id for seat in locked_seats}
-            seat_ids = [sid for sid in seat_ids if sid in existing_ids]
-
-            for seat_id in seat_ids:
-                try:
-                    with db.session.begin_nested():
-                        checked_count += 1
-
-                        # An unclaimed seat is not an attendance subject, so its
-                        # retained open session is left untouched rather than
-                        # written to (DOM-IDEN-002 §VIII).
-                        seat = Seat.query.filter_by(
-                            id=seat_id,
-                            class_id=class_id,
-                            role="student",
-                        ).filter(Seat.claimed_at.isnot(None)).first()
-                        if seat is None:
-                            continue
-
-                        from app.services.attendance_service import close_due_attendance_intervals
-                        closures = close_due_attendance_intervals(ctx=ctx, seat_id=seat_id, as_of_utc=now_utc)
-                        closed_count += len(closures)
-                        from app.services.attendance_writer_service import close_due_hanging_hall_pass
-                        closed_count += len(close_due_hanging_hall_pass(ctx=ctx, seat_id=seat_id, as_of_utc=now_utc))
-                except FEATContextError:
-                    # A constitutional violation is never per-seat noise. Swallowing
-                    # it here is how this job reported success while closing zero
-                    # sessions for eight weeks; let it abort the run and surface.
-                    raise
-                except Exception as e:
-                    logger.error(
-                        "Error checking daily limit for seat %s in class %s: %s",
-                        seat_log_ref(seat_id),
-                        class_log_ref(class_id),
-                        e,
-                        exc_info=True,
-                    )
-                    continue
-        logger.info(
-            "Daily-limit enforcement job completed. Checked %s active seats, closed %s sessions",
-            checked_count,
-            closed_count,
-        )
-
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        logger.error(f"Daily-limit enforcement job failed: {e}", exc_info=True)
+        logger.exception("Daily-limit enforcement job could not enumerate open sessions")
+        return
+
+    checked_count = 0
+    closed_count = 0
+    failed_count = 0
+
+    for class_id, seat_ids in seat_ids_by_class_id.items():
+        class_checked = class_closed = 0
+        try:
+            with FEATContext(
+                "FEAT-PROD-001",
+                idempotency_key=f"daily-limit-close:{generate_correlation_id()}",
+            ):
+                class_row = ClassEconomy.query.filter_by(class_id=class_id).first()
+                if class_row is None:
+                    continue
+
+                # Previously guarded on `class_row.section`, so a class with no
+                # section label never had its configured daily limit enforced here
+                # at all. The limit is class-scoped policy; the label is not a
+                # precondition for it (INV-ARC-014 §V).
+                #
+                # A missing limit is no longer a reason to skip the class. The
+                # end-of-day termination in DOM-PROD-001 §312 is unconditional — it
+                # is not contingent on a daily limit being configured — so only the
+                # §314 limit arithmetic below is skipped when `daily_limit` is None.
+                daily_limit = current_daily_limit_seconds(class_id)
+
+                actor_seat_id = resolve_teacher_seat_for_class(class_id).id
+                ctx = CanonicalContext(
+                    user_id=class_row.teacher_user_id,
+                    class_id=class_id,
+                    seat_id=actor_seat_id,
+                    actor_role="teacher",
+                )
+                now_evaluation = canonical_temporal_resolver(
+                    CLASS_LEVEL_EVALUATION,
+                    canonical_execution_context=ctx,
+                    primitive="current_time",
+                )
+                now_utc = now_evaluation.canonical_now_utc
+
+                # Seat-then-class (INV-LED-015, DOM-LED-001 §VII): each per-seat
+                # iteration below runs in its own savepoint (so one seat's failure
+                # doesn't abort the whole job), and a successful savepoint keeps
+                # its locks for the rest of this OUTER transaction. Locking only
+                # {seat_id, actor_seat_id} per iteration is ascending within that
+                # pair, but not across iterations: processing seat 3 before seat 1
+                # can leave this job holding the (lower) teacher seat while it still
+                # has seat 1 ahead of it in the loop, so a concurrent payroll run
+                # already holding seat 1 and waiting on the teacher seat deadlocks
+                # against this job waiting on seat 1 (CodeRabbit review on PR #1832
+                # of commit f0478037). Pre-lock the WHOLE batch -- every seat this
+                # job will touch, plus the actor seat -- ascending, once, before any
+                # per-seat savepoint opens, exactly as settle_class_payroll_cycle
+                # already does for its own student batch.
+                #
+                # A seat enumerated above can vanish (be deleted) before this runs.
+                # The per-seat loop below already tolerates that (its own lookup
+                # returns None and it continues), so this batch lock must tolerate
+                # it too, rather than raising past the per-seat savepoint boundary
+                # and aborting the whole job -- the exact regression this job exists
+                # to not reintroduce (Codex review on PR #1832 of commit 0a691213).
+                # Lock only the rows that still exist, ascending by id, and skip
+                # any seat that is gone by the time this query runs.
+                candidate_ids = sorted(set(seat_ids) | {actor_seat_id})
+                locked_seats = (
+                    Seat.query.filter(Seat.class_id == class_id, Seat.id.in_(candidate_ids))
+                    .order_by(Seat.id.asc())
+                    .with_for_update()
+                    .all()
+                )
+                existing_ids = {seat.id for seat in locked_seats}
+                seat_ids = [sid for sid in seat_ids if sid in existing_ids]
+
+                for seat_id in seat_ids:
+                    try:
+                        with db.session.begin_nested():
+                            class_checked += 1
+
+                            # An unclaimed seat is not an attendance subject, so its
+                            # retained open session is left untouched rather than
+                            # written to (DOM-IDEN-002 §VIII).
+                            seat = Seat.query.filter_by(
+                                id=seat_id,
+                                class_id=class_id,
+                                role="student",
+                            ).filter(Seat.claimed_at.isnot(None)).first()
+                            if seat is None:
+                                continue
+
+                            from app.services.attendance_service import close_due_attendance_intervals
+                            closures = close_due_attendance_intervals(ctx=ctx, seat_id=seat_id, as_of_utc=now_utc)
+                            class_closed += len(closures)
+                            from app.services.attendance_writer_service import close_due_hanging_hall_pass
+                            class_closed += len(close_due_hanging_hall_pass(ctx=ctx, seat_id=seat_id, as_of_utc=now_utc))
+                    except FEATContextError:
+                        # A constitutional violation is never per-seat noise. Swallowing
+                        # it here is how this job reported success while closing zero
+                        # sessions for eight weeks; let it abort the run and surface.
+                        raise
+                    except Exception as e:
+                        logger.error(
+                            "Error checking daily limit for seat %s in class %s: %s",
+                            seat_log_ref(seat_id),
+                            class_log_ref(class_id),
+                            e,
+                            exc_info=True,
+                        )
+                        continue
+        except FEATContextError:
+            # A constitutional violation is not one class's fault: abort the run.
+            db.session.rollback()
+            logger.exception("Daily-limit enforcement job failed")
+            return
+        except Exception:
+            failed_count += 1
+            db.session.rollback()
+            logger.exception("Daily-limit enforcement failed for class %s", class_log_ref(class_id))
+            continue
+        checked_count += class_checked
+        closed_count += class_closed
+
+    logger.info(
+        "Daily-limit enforcement job completed. Checked %s active seats, closed %s sessions, failed %s class(es)",
+        checked_count,
+        closed_count,
+        failed_count,
+    )
 
 
 @requires_feat_context("FEAT-OPS-001", key_per_call=True)
@@ -875,17 +899,28 @@ def run_store_item_expiry_job():
             .order_by(EntitlementEvent.class_id.asc(), EntitlementEvent.timestamp.asc())
             .all()
         )
-        due = []
-        for grant in grants:
-            expires_at = entitlement_expires_at(grant)
-            if entitlement_past_expiry(grant, expires_at=expires_at):
-                due.append((grant, expires_at))
     except Exception:
         db.session.rollback()
         logger.exception("Store item expiry job could not enumerate holdings")
         return
 
     expired = skipped = failed = 0
+    due = []
+    for grant in grants:
+        entitlement_id, class_id = grant.entitlement_id, grant.class_id
+        try:
+            expires_at = entitlement_expires_at(grant)
+            if entitlement_past_expiry(grant, expires_at=expires_at):
+                due.append((grant, expires_at))
+        except Exception:
+            # One holding with no computable boundary must not stop the others (INV-ARC-004).
+            failed += 1
+            db.session.rollback()
+            logger.exception(
+                "Store item expiry boundary failed for entitlement %s in class %s",
+                entitlement_id, class_log_ref(class_id),
+            )
+
     for grant, expires_at in due:
         try:
             ids = [grant.entitlement_id]

@@ -8,6 +8,13 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: internal -->
+
+  **A failure in one class no longer stops two scheduled jobs for the others.** A Store item whose expiry
+  boundary cannot be computed now fails that holding alone, and automatic daily-limit closure commits each
+  class separately. Failures are logged, and counted in the job's completion line.
+
 ### Changed
 - <!-- notes: internal -->
 
