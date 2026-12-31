@@ -9,6 +9,15 @@ from app.feats.base import requires_feat_context
 from app.models import PendingAction
 
 
+def _require_seat_grant(entitlement_id: str, class_id: str, seat_id: int) -> None:
+    """FEAT-STOR-002 §V: the entitlement exists and belongs to this class and seat."""
+    from app.services.entitlement_read_service import latest_entitlement_grant
+
+    grant = latest_entitlement_grant(entitlement_id, class_id)
+    if grant is None or grant.target_seat_id != seat_id:
+        raise ValueError("This item is not available.")
+
+
 @requires_feat_context("FEAT-STOR-002")
 def execute_use_item_immediate(
     *,
@@ -25,6 +34,8 @@ def execute_use_item_immediate(
 ) -> None:
     """Execute immediate item consumption."""
     from app.services.entitlement_service import consume_entitlement
+
+    _require_seat_grant(entitlement_id, class_id, target_seat_id)
 
     consume_entitlement(
         entitlement_id=entitlement_id,
@@ -66,6 +77,7 @@ def execute_use_item_request(
     from app.services.entitlement_service import lock_hall_pass_holder
 
     lock_hall_pass_holder(seat_id, class_id)
+    _require_seat_grant(entitlement_id, class_id, seat_id)
     if not is_entitlement_exercisable(entitlement_id, class_id):
         raise ValueError("This item has expired or has already been used.")
     if entitlements_with_pending_action(class_id, [entitlement_id]):
@@ -274,7 +286,7 @@ def close_goal_request(grant) -> dict[str, Any]:
     """
     from app.services.entitlement_read_service import pending_action_for_entitlement
 
-    request = pending_action_for_entitlement(grant.entitlement_id)
+    request = pending_action_for_entitlement(grant.entitlement_id, grant.class_id)
     if request is None:
         return {}
     facts = _request_facts(request)

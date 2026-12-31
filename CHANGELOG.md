@@ -11,6 +11,11 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **Entitlement reads take the class they are read for.** The grant, terminal-event, waiting-request and
+  display-status lookups require a `class_id`, and a lineage the class did not grant is not exercisable. The
+  two item-use FEATs check that the entitlement belongs to the given class and seat (FEAT-STOR-002 §V).
+- <!-- notes: internal -->
+
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
   deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
   deleting a class needs a current authenticator code; the district brief also says a request from a page

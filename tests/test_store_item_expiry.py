@@ -97,11 +97,11 @@ def test_expiry_is_counted_in_class_days_from_purchase(client, app, shop):
 
     with app.app_context():
         expected = temporal.calendar_days_later(_BOUGHT_AT, 3, class_id=classroom.class_id)
-        assert entitlement_expires_at(latest_entitlement_grant(entitlement_id)) == expected
+        assert entitlement_expires_at(latest_entitlement_grant(entitlement_id, classroom.class_id)) == expected
         with temporal.pinned_clock(temporal.shifted(expected, minutes=-1)):
-            assert derive_display_status(entitlement_id) == "purchased"
+            assert derive_display_status(entitlement_id, classroom.class_id) == "purchased"
         with temporal.pinned_clock(expected):
-            assert derive_display_status(entitlement_id) == "expired"
+            assert derive_display_status(entitlement_id, classroom.class_id) == "expired"
 
 
 def test_expired_item_cannot_be_redeemed(client, app, shop):
@@ -116,7 +116,7 @@ def test_expired_item_cannot_be_redeemed(client, app, shop):
             client, entitlement_id=entitlement_id, passphrase=student.passphrase,
         )
         with app.app_context():
-            assert derive_display_status(entitlement_id) == "expired"
+            assert derive_display_status(entitlement_id, classroom.class_id) == "expired"
 
     assert response.status_code == 400
     assert "not available" in response.get_json()["message"]
@@ -152,7 +152,7 @@ def test_request_made_before_expiry_is_left_to_the_teacher(client, app, shop):
     assert response.get_json()["status"] == "success", response.get_json()
 
     with app.app_context(), temporal.pinned_clock(temporal.shifted(expires_at, hours=2)):
-        assert derive_display_status(entitlement_id) == "processing"
+        assert derive_display_status(entitlement_id, classroom.class_id) == "processing"
         run_store_item_expiry_job()
         assert not EntitlementEvent.query.filter_by(entitlement_id=entitlement_id, event_type="EXPIRED").all()
 
@@ -165,7 +165,7 @@ def test_item_without_expiry_never_expires(client, app, shop):
     entitlement_id = _buy(client, student, perpetual)
 
     with app.app_context(), temporal.pinned_clock(temporal.calendar_days_later(_BOUGHT_AT, 400)):
-        assert derive_display_status(entitlement_id) == "purchased"
+        assert derive_display_status(entitlement_id, classroom.class_id) == "purchased"
         run_store_item_expiry_job()
         assert not EntitlementEvent.query.filter_by(entitlement_id=entitlement_id, event_type="EXPIRED").all()
 
@@ -228,7 +228,7 @@ def test_expiry_refuses_an_item_whose_request_landed_after_the_sweep_read(client
     assert response.get_json()["status"] == "success", response.get_json()
 
     with app.app_context():
-        grant = latest_entitlement_grant(entitlement_id)
+        grant = latest_entitlement_grant(entitlement_id, classroom.class_id)
         with FEATContext("FEAT-STOR-002", idempotency_key=f"t:expire:{entitlement_id}"):
             with pytest.raises(ValueError, match="request waiting"):
                 entitlement_service.expire_entitlement(

@@ -233,7 +233,7 @@ def test_a_waiting_redemption_blocks_a_delayed_use_reversal_until_returned(app, 
 
         execute_return_redemption(
             entitlement=grant,
-            pending_action=pending_action_for_entitlement(grant.entitlement_id),
+            pending_action=pending_action_for_entitlement(grant.entitlement_id, grant.class_id),
             ctx=shop["teacher"],
             idempotency_key="hp-reversal:return",
         )

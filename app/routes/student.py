@@ -2614,7 +2614,7 @@ def shop():
         if grant.entitlement_id in seen_lineages:
             continue
         seen_lineages.add(grant.entitlement_id)
-        status = derive_display_status(grant.entitlement_id)
+        status = derive_display_status(grant.entitlement_id, class_id)
         if status not in ("purchased", "processing"):
             continue
         item = _product_for_entitlement(product_by_key, {
