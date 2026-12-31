@@ -11,6 +11,11 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **Only hall passes can be granted by a teacher on their own.** SPEC-STORE-001 v1.8 and FEAT-STOR-004 v1.2
+  remove the text that let a teacher directly grant privileges or other items, and record how purchased passes,
+  privileges, delayed-use and immediate-use items take effect. Documents only.
+- <!-- notes: internal -->
+
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
   deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
   deleting a class needs a current authenticator code; the district brief also says a request from a page
