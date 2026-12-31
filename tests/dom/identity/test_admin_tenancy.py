@@ -102,6 +102,11 @@ def _opening_after_setting(classroom, effective_at):
     return bounds.boundary_start_utc + timedelta(hours=12)
 
 
+def _class_public_id(class_id: str) -> str:
+    # The nav token names its class by public id (DOM-OPS-001 §7).
+    return db.session.get(ClassEconomy, class_id).class_public_id
+
+
 def _build_student_detail_public_url(client, teacher_user: User, student_user: User, *, class_id: str) -> str:
     seat = (
         Seat.query.filter(
@@ -118,7 +123,7 @@ def _build_student_detail_public_url(client, teacher_user: User, student_user: U
     serializer = URLSafeTimedSerializer(client.application.config["SECRET_KEY"], salt="cth-student-detail-nav-v1")
     nav = serializer.dumps({
         "actor_public_id": str(seat.public_id),
-        "class_id": str(seat.class_id) if seat.class_id else None,
+        "class_public_id": _class_public_id(seat.class_id),
         "user_id": str(teacher_user.id),
     })
     return f"/admin/students/{seat.public_id}?nav={nav}"
@@ -219,7 +224,7 @@ def test_DOM_IDEN_006__student_detail_recovers_from_stale_class_context(client):
     serializer = URLSafeTimedSerializer(client.application.config["SECRET_KEY"], salt="cth-student-detail-nav-v1")
     nav = serializer.dumps({
         "actor_public_id": str(seat_a.public_id),
-        "class_id": str(class_a.class_id),
+        "class_public_id": _class_public_id(class_a.class_id),
         "user_id": str(teacher.id),
     })
     detail_url = f"/admin/students/{seat_a.public_id}?nav={nav}"
@@ -375,7 +380,7 @@ def test_DOM_IDEN_007__student_detail_public_id_is_seat_scoped_for_shared_studen
     serializer = URLSafeTimedSerializer(client.application.config["SECRET_KEY"], salt="cth-student-detail-nav-v1")
     forged_nav = serializer.dumps({
         "seat_public_id": str(seat_b.public_id),
-        "class_id": str(seat_b.class_id),
+        "class_public_id": _class_public_id(seat_b.class_id),
         "user_id": str(teacher_a.id),
     })
     cross_class_response = client.get(
