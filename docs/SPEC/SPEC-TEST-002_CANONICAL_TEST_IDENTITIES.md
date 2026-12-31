@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-TEST-002    | 2.3     | 2026-12-30     | 2.2        | Constitutional  |
+| SPEC-TEST-002    | 2.4     | 2026-12-31     | 2.3        | Constitutional  |
 
 ---
 
@@ -239,6 +239,18 @@ Tests that require custom identity relationships beyond any single canonical sce
 
 Deliberately invalid state, constructed to verify an invariant a governing document explicitly requires, is not provisioning. It is governed by `SPEC-TEST-001` §XI.C and requires explicit owner authorization for each use.
 
+### IX.A Categories of Test State
+
+There are three legitimate categories of testing, distinguished by the state under test.
+
+| Category | How it is obtained and tested |
+| --- | --- |
+| Current lawful state | Generated through current production workflows (§VIII) |
+| Historical lawful state | Generated through the release that originally permitted it (`SOP-TEST-004` §X) |
+| Invalid state | Tested at the appropriate validation or persistence boundary. Deliberately invalid state remains governed by the paragraph above and `SPEC-TEST-001` §XI.C |
+
+Historical evidence is never manufactured under a production command name. A database constraint is not introduced merely to make a test permissible.
+
 ---
 
 ## X. Superseded Helpers
@@ -259,4 +271,5 @@ See `SPEC-TEST-001` for migration patterns.
 
 | Version | Date | Change |
 | --- | --- | --- |
+| 2.4 | 2026-12-31 | New §IX.A: three categories of test state (current lawful, historical lawful, invalid); historical evidence is never manufactured under a production command name; no database constraint is introduced merely to make a test permissible. The authorization rule for deliberately invalid input (`SPEC-TEST-001` §XI.C) is unchanged. Owner ruling, 2026-12-29. |
 | 2.3 | 2026-12-30 | Aligned with `SPEC-TEST-001` v1.3 and the initializer that provisions through the application's real pages. §VIII: `initialize_custom`; provisioning and sign-in happen on real pages and no helper writes a session field. §IX: the exception that let a test add `Seat` rows by hand is removed; custom relationships go through the initializer's helpers, and deliberately invalid state is governed by `SPEC-TEST-001` §XI.C. §X: lists the one superseded helper that still exists. Owner ruling, 2026-12-30. |

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| INV-ARC-017      | 1.4     | 2026-11-29     | INV-ARC-017 v1.3 | Constitutional |
+| INV-ARC-017      | 1.5     | 2026-12-31     | INV-ARC-017 v1.4 | Constitutional |
 
 ## I. Purpose
 
@@ -56,6 +56,7 @@ Constitutional within `INV-ARC`. Derived from `INV-CORE-000` Section III.7, `No 
 9. When a change affects scoping, authority, tenancy, migration safety, temporal boundaries, or template accessibility, the validation set must explicitly include that boundary.
 10. A partial run must not be represented as whole-scope validation.
 11. Canonical test setup must use the SPEC-defined initializer, identity scenarios, and temporal resolver when those contracts are in scope.
+12. Test state is current lawful, historical lawful or invalid. `SPEC-TEST-002` §IX.A defines how each is obtained and tested.
 
 ### V.A Evidence Inheritance
 
@@ -107,6 +108,8 @@ Do not claim broader coverage than the executed evidence supports.
 ## VIII. Amendment
 
 ### Revision History
+
+**Version 1.5 (2026-12-31):** Adds §V item 12, naming the three categories of test state and pointing to `SPEC-TEST-002` §IX.A. Owner ruling 2026-12-29.
 
 **Version 1.4 (2026-11-29):** Adds §V.A, evidence inheritance, as a general validation principle; release procedures are in `SOP-TEST-004`. Owner approval 2026-11-29.
 

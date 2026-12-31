@@ -11,6 +11,13 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **Three categories of test state, governing text.** `SPEC-TEST-002` v2.4 §IX.A names current lawful,
+  historical lawful and invalid state, with a pointer from `INV-ARC-017` v1.5 §V. `SOP-TEST-004` v1.3 says
+  the older-release fixture mechanism serves domain and migration tests, not release validation only. The
+  mechanism itself is not built by this change.
+
+- <!-- notes: internal -->
+
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
   deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
   deleting a class needs a current authenticator code; the district brief also says a request from a page
