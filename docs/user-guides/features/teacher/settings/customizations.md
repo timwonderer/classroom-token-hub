@@ -39,8 +39,6 @@ Under **Class Display Settings**:
 | Class Display Name | What you call the course — "Honors Bio", "AP Calc" |
 | Section | How you tell periods apart — "Period 1", "Block A" |
 
-If no class is selected, you are asked to select one before the page opens.
-
 ## Saving
 
 Select **Save Settings** at the bottom. Both the teacher name and the class names save together.

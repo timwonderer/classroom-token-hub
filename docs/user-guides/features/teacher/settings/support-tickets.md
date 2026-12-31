@@ -15,7 +15,7 @@ Use this form for a problem you encountered. For a student’s report, open [Stu
 
 ## Before you start
 
-The ticket is filed under your active class. If no class is selected, you are asked to select one first.
+The ticket is filed under your active class.
 
 ## Filling in the form
 
