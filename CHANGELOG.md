@@ -9,7 +9,7 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Fixed
-- <!-- notes: internal -->
+- <!-- notes: fixed -->
 
   **Teacher messages (#2072, #2073, #2074).** Teacher notices now appear at the top center of the page, where
   the Getting Started button cannot cover them. The stale-page banner and the refused-request message give the
