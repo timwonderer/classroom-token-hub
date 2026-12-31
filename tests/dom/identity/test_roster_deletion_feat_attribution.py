@@ -36,10 +36,11 @@ from app.models import ClassEconomy, Seat, User
 from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _bulk_delete(client, seat_ids, phrase):
-    proof = manual_proof(client, "roster", seat_ids) if phrase == "DELETE TEACHER ACCOUNT" else {}
+    proof = manual_proof(client, "roster", seat_ids) if phrase in {"DELETE CLASS", "DELETE TEACHER ACCOUNT"} else {}
     return client.post(
         "/admin/students/bulk-delete",
         json={"student_ids": list(seat_ids), **valid_destruction_gate(phrase), **proof},
@@ -84,7 +85,7 @@ def test_removing_some_seats_runs_under_the_student_seat_feat(client, app, captu
     all_seats = _student_seat_ids(classroom.class_id)
     targets = all_seats[:2]
 
-    response = _bulk_delete(client, targets, "DELETE STUDENTS")
+    response = _bulk_delete(class_request(client, classroom.class_id), targets, "DELETE STUDENTS")
     assert response.status_code == 200, response.get_data(as_text=True)
     body = response.get_json()
     assert body["class_deleted"] is False and body["account_deleted"] is False
@@ -105,7 +106,7 @@ def test_emptying_the_roster_runs_under_the_class_destruction_feat(client, app, 
     teacher_user_id = classroom.teacher_user.id
     assert surviving.teacher_user.id == teacher_user_id
 
-    response = _bulk_delete(client, _student_seat_ids(classroom.class_id), "DELETE CLASS")
+    response = _bulk_delete(class_request(client, classroom.class_id), _student_seat_ids(classroom.class_id), "DELETE CLASS")
     assert response.status_code == 200, response.get_data(as_text=True)
     body = response.get_json()
     assert body["class_deleted"] is True and body["account_deleted"] is False
@@ -127,7 +128,7 @@ def test_emptying_the_only_class_runs_under_teacher_account_destruction(client, 
     classroom = initialize_as_teacher("chemistry_p1", client, app)
     teacher_user_id = classroom.teacher_user.id
 
-    response = _bulk_delete(client, _student_seat_ids(classroom.class_id), "DELETE TEACHER ACCOUNT")
+    response = _bulk_delete(class_request(client, classroom.class_id), _student_seat_ids(classroom.class_id), "DELETE TEACHER ACCOUNT")
     assert response.status_code == 200, response.get_data(as_text=True)
     assert response.get_json()["account_deleted"] is True
 
@@ -147,7 +148,7 @@ def test_the_recorded_feat_carries_the_blast_radius_of_the_destruction(client, a
     """
     classroom = initialize_as_teacher("chemistry_p1", client, app)
 
-    response = _bulk_delete(client, _student_seat_ids(classroom.class_id), "DELETE TEACHER ACCOUNT")
+    response = _bulk_delete(class_request(client, classroom.class_id), _student_seat_ids(classroom.class_id), "DELETE TEACHER ACCOUNT")
     assert response.status_code == 200, response.get_data(as_text=True)
 
     recorded = captured_feats["account"][0]
@@ -186,7 +187,7 @@ def test_a_stale_preview_cannot_destroy_a_wider_scope_than_its_feat(client, app,
 
     monkeypatch.setattr(admin_module, "_student_deletion_plan", narrowed_preview)
 
-    response = _bulk_delete(client, seat_ids, "DELETE STUDENTS")
+    response = _bulk_delete(class_request(client, classroom.class_id), seat_ids, "DELETE STUDENTS")
     assert response.status_code == 409, response.get_data(as_text=True)
     assert "nothing was deleted" in response.get_json()["message"].lower()
 
@@ -224,7 +225,7 @@ def test_a_failure_part_way_through_leaves_the_whole_roster_intact(client, app, 
         student_deletion_module, "remove_student_from_teacher_scope", fail_on_the_second
     )
 
-    response = _bulk_delete(client, targets, "DELETE STUDENTS")
+    response = _bulk_delete(class_request(client, classroom.class_id), targets, "DELETE STUDENTS")
     assert response.status_code == 500
     assert response.get_json()["message"] == (
         "Could not delete the selected students. Nothing was deleted."

@@ -213,9 +213,10 @@ display. Anywhere else it is a scoping bug.
 
 ### Trusting a client-supplied `class_id`
 
-A `class_id` arriving in a form or query string is an assertion, not authority. Admin
-writes must reconcile it against session context (`_admin_write_has_join_code_conflict`
-in `app/routes/admin.py` exists for exactly this) and pass `verify_teacher_owns_class`.
+A `class_id` arriving in a form, body or query string is an assertion, not authority, and
+is not read as scope. Scope comes from `g.canonical_context`. A teacher's non-safe request
+states its class once, as `intended_class_id` (`DOM-IDEN-006` §X.A), which `admin_required`
+checks against the established context.
 
 ---
 

@@ -15,8 +15,9 @@ Running payroll allows you to pay students their earned wages based on their rec
 
 1. Open **Economy > Payroll** in the teacher sidebar.
 2. Review the preview list of students and their calculated pay.
-3. If everything looks correct, select **Run Payroll Now**.
-4. Confirm the run to deposit the funds into student accounts.
+3. If everything looks correct, select **Run Payroll Now**. The run starts right away, with no second confirmation, and deposits the pay into student accounts.
+
+The run pays the class the page was opened for. If you have since switched class in another tab or on another device, the run is refused and nothing is paid. Switch back, reload the page, and run it again.
 
 ## What a Run Pays
 

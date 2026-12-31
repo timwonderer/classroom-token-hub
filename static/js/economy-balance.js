@@ -160,6 +160,15 @@ class EconomyBalanceChecker {
             this.showResult(input, result);
         } catch (error) {
             console.error('Validation error:', error);
+            // The earlier result was for another value: do not leave it on screen.
+            this.lastResult = null;
+            this.showResult(input, {
+                warnings: [{
+                    level: 'warning',
+                    title: 'This value was not checked',
+                    message: 'Reload the page and try again. Nothing was changed.',
+                }],
+            });
         }
     }
 
@@ -351,7 +360,7 @@ class EconomyBalanceChecker {
                 // Note: expected_weekly_hours is read from payroll_settings by the backend
             };
 
-            const response = await fetch(`${this.apiBaseUrl}/validate/${feature}`, {
+            const response = await window.AppCore.csrfFetch(`${this.apiBaseUrl}/validate/${feature}`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -387,7 +396,7 @@ class EconomyBalanceChecker {
                 requestBody.expected_weekly_hours = expectedWeeklyHours;
             }
 
-            const response = await fetch(`${this.apiBaseUrl}/analyze`, {
+            const response = await window.AppCore.csrfFetch(`${this.apiBaseUrl}/analyze`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

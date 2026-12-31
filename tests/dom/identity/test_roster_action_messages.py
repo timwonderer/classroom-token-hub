@@ -7,6 +7,7 @@ import pytest
 from app.feats import identity_feat
 from app.feats.identity_feat import ROSTER_ACTION_MESSAGES, roster_action_message
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 LEAK = "internal detail: relation seats violates constraint"
 
@@ -59,20 +60,20 @@ def test_raise_detector_rejects_a_non_constant_message():
 
 
 def test_upload_students_keeps_a_vetted_validation_message(client, app):
-    initialize_as_teacher("chemistry_p1", client, app)
-    response = client.post("/admin/upload-students", json={"students": [{"first_name": "", "last_name": "Rivera"}]})
+    classroom = initialize_as_teacher("chemistry_p1", client, app)
+    response = class_request(client, classroom.class_id).post("/admin/upload-students", json={"students": [{"first_name": "", "last_name": "Rivera"}]})
     assert response.status_code == 400
     assert response.get_json()["message"] == "Every row needs a first and last name."
 
 
 def test_upload_students_hides_unexpected_error_text(client, app, monkeypatch):
-    initialize_as_teacher("chemistry_p1", client, app)
+    classroom = initialize_as_teacher("chemistry_p1", client, app)
 
     def boom(**_kwargs):
         raise ValueError(LEAK)
 
     monkeypatch.setattr(identity_feat, "import_student_seats", boom)
-    response = client.post("/admin/upload-students", json={"students": [{"first_name": "Ana", "last_name": "Rivera"}]})
+    response = class_request(client, classroom.class_id).post("/admin/upload-students", json={"students": [{"first_name": "Ana", "last_name": "Rivera"}]})
     assert response.status_code == 400
     body = response.get_data(as_text=True)
     assert LEAK not in body
@@ -82,7 +83,7 @@ def test_upload_students_hides_unexpected_error_text(client, app, monkeypatch):
 def test_unclaim_keeps_a_vetted_stale_roster_message(client, app):
     classroom = initialize_as_teacher("chemistry_p1", client, app)
     seat = classroom.students[0].seat
-    response = client.post("/admin/student/unclaim", json=dict(
+    response = class_request(client, seat.class_id).post("/admin/student/unclaim", json=dict(
         seat_id=seat.id, claim_generation=seat.claim_generation + 5,
         first_name="Fresh", last_name="Claim", confirmation="UNCLAIM"))
     assert response.status_code == 400
@@ -97,7 +98,7 @@ def test_unclaim_hides_unexpected_error_text(client, app, monkeypatch):
         raise ValueError(LEAK)
 
     monkeypatch.setattr(identity_feat, "unclaim_student_seat", boom)
-    response = client.post("/admin/student/unclaim", json=dict(
+    response = class_request(client, seat.class_id).post("/admin/student/unclaim", json=dict(
         seat_id=seat.id, claim_generation=seat.claim_generation,
         first_name="Fresh", last_name="Claim", confirmation="UNCLAIM"))
     assert response.status_code == 400

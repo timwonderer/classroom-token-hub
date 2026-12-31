@@ -15,7 +15,7 @@ Use this form for a problem you encountered. For a student’s report, open [Stu
 
 ## Before you start
 
-You need at least one class. Without one the page tells you so and refuses to submit; create a class first.
+The ticket is filed under your active class.
 
 ## Filling in the form
 

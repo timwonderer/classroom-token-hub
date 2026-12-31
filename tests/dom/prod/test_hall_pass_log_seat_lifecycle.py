@@ -26,6 +26,11 @@ from app.services.entitlement_service import get_hall_pass_balance
 from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
+import pytest
+
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3")
 
 
 def _teacher_ctx(classroom) -> CanonicalContext:
@@ -64,7 +69,7 @@ def _logs(**where):
 
 
 def _unclaim(client, seat):
-    return client.post("/admin/student/unclaim", json=dict(
+    return class_request(client, seat.class_id).post("/admin/student/unclaim", json=dict(
         seat_id=seat.id, claim_generation=seat.claim_generation,
         first_name="Fresh", last_name="Claim", confirmation="UNCLAIM",
     ))
@@ -172,8 +177,9 @@ def test_INV_PROD_007__class_destruction_destroys_every_log_and_spares_other_cla
         _seed_hall_pass(classroom, student.seat.id, f"class-{i}")
     seat_ids = [s.id for s in Seat.query.filter_by(class_id=classroom.class_id, role="student")]
 
-    response = client.post("/admin/students/bulk-delete",
-                           json={"student_ids": seat_ids, **valid_destruction_gate("DELETE CLASS")})
+    response = class_request(client, classroom.class_id).post("/admin/students/bulk-delete",
+                           json={"student_ids": seat_ids, **manual_proof(class_request(client, classroom.class_id), "roster", seat_ids),
+                                 **valid_destruction_gate("DELETE CLASS")})
     assert response.status_code == 200, response.get_data(as_text=True)
     assert response.get_json()["class_deleted"] is True
 
@@ -183,6 +189,7 @@ def test_INV_PROD_007__class_destruction_destroys_every_log_and_spares_other_cla
     assert db.session.get(HallPassLog, other_log) is not None
 
 
+@pytest.mark.preset_classroom  # this teacher's only class, so deleting its roster deletes the account
 def test_INV_PROD_007__teacher_account_destruction_destroys_its_logs(client, app):
     classroom = initialize_as_teacher("chemistry_p1", client, app)
     teacher_user_id = classroom.teacher_user.id
@@ -190,8 +197,8 @@ def test_INV_PROD_007__teacher_account_destruction_destroys_its_logs(client, app
         _seed_hall_pass(classroom, student.seat.id, f"acct-{i}")
     seat_ids = [s.id for s in Seat.query.filter_by(class_id=classroom.class_id, role="student")]
 
-    response = client.post("/admin/students/bulk-delete",
-                           json={"student_ids": seat_ids, **manual_proof(client, "roster", seat_ids),
+    response = class_request(client, classroom.class_id).post("/admin/students/bulk-delete",
+                           json={"student_ids": seat_ids, **manual_proof(class_request(client, classroom.class_id), "roster", seat_ids),
                                  **valid_destruction_gate("DELETE TEACHER ACCOUNT")})
     assert response.status_code == 200, response.get_data(as_text=True)
     assert response.get_json()["account_deleted"] is True

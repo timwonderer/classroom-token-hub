@@ -44,7 +44,6 @@ from tests.dom.identity.test_teacher_recovery_completion import (  # noqa: F401
     finish as recovery_finish, recovery, setup as recovery_setup,
 )
 from tests.helpers import temporal
-from tests.helpers.canonical_classroom import _teacher_key_for
 from tests.helpers.canonical_identities import TEACHERS
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.passkey import make_passkey_missing, record_passkey
@@ -107,7 +106,7 @@ def test_a_160_bit_seed_signs_in(client, app):
     user_id = classroom.teacher_user.id
     _set_seed(user_id, HELD_SEED)
     assert len(HELD_SEED) == 32
-    username = TEACHERS[_teacher_key_for(classroom)]["username"]
+    username = classroom.teacher_username
 
     response = client.post(
         "/admin/login", data={"username": username, "totp_code": _code(HELD_SEED)},

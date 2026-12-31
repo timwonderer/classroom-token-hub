@@ -64,6 +64,7 @@
       <form method="POST"
             action="{{ url_for('admin.new_insurance_policy') if is_new else url_for('admin.edit_insurance_policy', policy_uuid=policy.policy_uuid) }}"
             id="insurance-policy-form">
+        {{ intended_class_input }}
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
 
         <div class="row g-3">

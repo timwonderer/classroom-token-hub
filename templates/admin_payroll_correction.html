@@ -49,6 +49,7 @@
       <p class="mb-0">No student in this class needs a correction.</p>
       {% else %}
       <form method="post" action="{{ url_for('admin.payroll_correction') }}">
+        {{ intended_class_input }}
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="table-responsive">
           <table class="table table-striped align-middle">

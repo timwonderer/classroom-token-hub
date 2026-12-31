@@ -22,6 +22,7 @@ from app.utils.opaque_refs import make_opaque_ref
 from tests.dom.interpretation.helpers import issue_for_transaction
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.ledger import create_ledger_idempotent_transaction
+from tests.helpers.class_request import class_request
 
 LEGS = ("Withdrawal", "Deposit")
 # The mistake the mutation tests make: listing transfers as a reversible operation.
@@ -51,8 +52,8 @@ def transfer(client, app):
     return classroom, seat_id, class_id, ids
 
 
-def _post_reversal(client, transaction_id):
-    return client.post(
+def _post_reversal(client, class_id, transaction_id):
+    return class_request(client, class_id).post(
         f"/admin/void-transaction/{transaction_id}",
         headers={"X-Requested-With": "XMLHttpRequest"},
     )
@@ -63,7 +64,7 @@ def test_teacher_cannot_reverse_one_leg(client, transfer, leg):
     _classroom, seat_id, class_id, ids = transfer
     rows_before = Transaction.query.count()
 
-    response = _post_reversal(client, ids[leg])
+    response = _post_reversal(client, transfer[2], ids[leg])
 
     assert response.status_code == 400
     assert "can't be reversed" in response.get_json()["message"]
@@ -97,7 +98,7 @@ def test_support_ticket_cannot_reverse_a_leg(client, transfer, leg, action):
     rows_before = Transaction.query.count()
 
     assert f'value="{action}"' not in client.get(issue_url).get_data(as_text=True)
-    client.post(f"{issue_url}/resolve", data={"action_type": action})
+    class_request(client, class_id).post(f"{issue_url}/resolve", data={"action_type": action})
 
     db.session.expire_all()
     assert Transaction.query.count() == rows_before
@@ -144,6 +145,6 @@ def test_mutation_without_the_guard_money_changes(client, transfer, monkeypatch)
     _classroom, seat_id, class_id, ids = transfer
     monkeypatch.setattr(ledger_correction_service, "_REVERSIBLE_OPERATIONS", TRANSFERS_ALLOWED)
 
-    assert _post_reversal(client, ids["Withdrawal"]).status_code == 200
+    assert _post_reversal(client, class_id, ids["Withdrawal"]).status_code == 200
     db.session.expire_all()
     assert sum(get_available_balances(seat_id, class_id)) == Decimal("140.00")
