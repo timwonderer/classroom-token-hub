@@ -8,6 +8,14 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: internal -->
+
+  **Teacher messages (#2072, #2073, #2074).** Teacher notices now appear at the top center of the page, where
+  the Getting Started button cannot cover them. The stale-page banner and the refused-request message give the
+  same advice: switch back to the class the page was opened for, then reload. The sign-in notice says
+  "Teacher login successful."
+
 ### Changed
 - <!-- notes: internal -->
 
