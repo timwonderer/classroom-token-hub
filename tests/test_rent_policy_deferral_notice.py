@@ -27,6 +27,10 @@ from app.services.obligation_view_model import resolve_rent_policy_deferral
 from app.services.class_configuration_query_service import get_rent_settings
 from tests.helpers.class_domain import customize_rent_settings, enable_class_feature
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+import pytest
+
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
 
 # Class default tz is America/Los_Angeles, so a noon-UTC instant is still the
 # same class-local calendar day.

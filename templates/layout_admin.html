@@ -12,7 +12,7 @@
        server-side value per teacher, so a second tab switching class
        changes this tab's context while this tab keeps showing the old
        class. Stamping it lets the page notice it has gone stale. #}
-    <meta name="rendered-class-id" content="{{ (g.canonical_context.class_id if g.canonical_context is defined and g.canonical_context else '') or '' }}">
+    <meta name="rendered-class-id" content="{{ rendered_class_public_id|default('') }}">
 
     <!-- PWA Meta Tags -->
     <meta name="theme-color" content="teal">
@@ -426,8 +426,8 @@
            `display: none !important` globally. #}
         {% call cards.alert_card('warning', 'This page is showing a different class', icon='sync_problem', body_class='mb-3', role='alert', id='stale-class-context', attrs='hidden', heading_tag='h2') %}
           <p class="mb-2">Your active class changed in another tab or window. Anything you submit from
-          this page applies to your <em>current</em> class, not the one shown here, so a
-          student picked from this list may simply be skipped.</p>
+          this page is refused, because it was opened for the class shown here and not your
+          <em>current</em> class. Reload to work in your current class.</p>
           <button type="button" class="btn btn-sm btn-warning" onclick="window.location.reload()">Reload this page</button>
         {% endcall %}
 
@@ -695,7 +695,7 @@
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
         if (!data || data.status !== 'success') { return; }
-        var active = data.active_class_id || '';
+        var active = data.active_class_public_id || '';
         // Only an actual, known divergence raises the banner. An absent value
         // means the answer is unknown, and warning on unknown would train the
         // teacher to ignore it.

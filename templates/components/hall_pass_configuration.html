@@ -266,7 +266,7 @@
             }));
 
             const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-            fetch('/api/hall-pass/setup', {
+            window.AppCore.csrfFetch('/api/hall-pass/setup', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

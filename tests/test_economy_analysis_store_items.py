@@ -19,6 +19,7 @@ from app.utils.economy_balance import EconomyBalanceChecker
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.store_products import publish_store_product
+from tests.helpers.class_request import class_request
 
 pytestmark = [pytest.mark.regression]
 
@@ -48,7 +49,7 @@ def test_economy_analyze_succeeds_with_a_store_product_in_the_catalog(client):
 
     # expected_weekly_hours must be set for CWI to be defined; without it the
     # analysis returns early and never reaches store pricing at all.
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         "/admin/api/economy/analyze", json={"expected_weekly_hours": 5}
     )
 

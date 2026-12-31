@@ -26,6 +26,7 @@ from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 from tests.helpers.temporal import calendar_days_later
+from tests.helpers.class_request import class_request
 
 
 def _utc(*args):
@@ -139,7 +140,7 @@ def test_INV_ARC_015__economy_analysis_windows_are_class_calendar_periods(client
     classroom = initialize_as_teacher("tz_tokyo_p1", client, app)
     db.session.commit()
 
-    response = client.post("/admin/api/economy/analyze", json={"expected_weekly_hours": 5})
+    response = class_request(client, classroom.class_id).post("/admin/api/economy/analyze", json={"expected_weekly_hours": 5})
     assert response.status_code == 200, response.get_data(as_text=True)
     schedule = response.get_json()["analysis_schedule"]
 

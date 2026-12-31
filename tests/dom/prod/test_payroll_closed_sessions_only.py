@@ -51,6 +51,7 @@ from app.services.payroll.settlement import (
 from app.utils import canonical_temporal_resolver as resolver_module
 from app.utils.canonical_temporal_resolver import utc_now
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 # 10:00 PDT on one class-local day; every instant below stays inside that day.
 T0 = datetime(2026, 8, 26, 17, 0, tzinfo=timezone.utc)
@@ -281,7 +282,7 @@ def test_DOM_PROD_001__run_payroll_route_explains_a_refused_run(client):
     now = utc_now()
     _attendance(classroom, classroom.students[0].seat.id, ("active", now - timedelta(minutes=5)))
 
-    response = client.post(
+    response = class_request(client, cid).post(
         "/admin/run_payroll",
         data={"idempotency_token": "tok-open-only"},
         headers={"X-Requested-With": "XMLHttpRequest"},

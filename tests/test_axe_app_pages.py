@@ -49,6 +49,7 @@ from tests.helpers.classroom_initializer import initialize_as_student, initializ
 from tests.helpers.support_domain import initialize_support_student, seed_support_issue_categories
 from tests.helpers.store_products import publish_store_product
 from tests.helpers.browser import launch_chromium
+from tests.helpers.class_request import class_request
 
 
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright Python package is unavailable")
@@ -241,12 +242,12 @@ def test_no_axe_violations_on_sysadmin_pages_with_tickets(app, client, wcag_live
 
     login_teacher(client, classroom)
     ref = make_opaque_ref("issue", issue.id)
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         f"/admin/issues/{ref}/escalate",
         data={"transition_id": str(latest_transition_id(issue)), "escalation_reason": "Needs developer investigation", "share_class_name": "on"},
     )
     assert response.status_code == 302
-    response = client.post("/admin/help-support", data={
+    response = class_request(client, classroom.class_id).post("/admin/help-support", data={
         "issue_category": "bug", "title": "Axe sweep teacher ticket",
         "description": "Teacher-written report.",
     })

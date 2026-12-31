@@ -34,6 +34,7 @@ from app.services.ledger_command_service import create_idempotent_transaction
 from tests.helpers.canonical_classroom import provision_classroom
 from tests.helpers.canonical_session import set_canonical_context
 from tests.helpers.class_domain import enable_class_feature
+from tests.helpers.class_request import class_request
 
 
 def _login_by_ids(client, *, user_id, class_id, seat_id, role):
@@ -164,7 +165,7 @@ def test_approving_an_already_decided_claim_does_not_flash_false_success(app, cl
     # follow_redirects=True: the flashed message must be CONSUMED by the redirect
     # target's render, exactly as a real browser would -- otherwise it leaks into
     # the next response's flash queue and produces a false positive below.
-    first = client.post(
+    first = class_request(client, ids["class_id"]).post(
         f"/admin/insurance/claim/{claim_id}",
         data={"status": "approved"},
         follow_redirects=True,
@@ -175,7 +176,7 @@ def test_approving_an_already_decided_claim_does_not_flash_false_success(app, cl
 
     # Second approval attempt on an already-terminal claim must be refused, not
     # silently reported as success while leaving the claim (correctly) untouched.
-    second = client.post(
+    second = class_request(client, ids["class_id"]).post(
         f"/admin/insurance/claim/{claim_id}",
         data={"status": "approved"},
         follow_redirects=True,
@@ -200,7 +201,7 @@ def test_approving_a_claim_that_succeeds_still_flashes_real_success(app, client)
             seat_id=ids["teacher_seat_id"], role="teacher",
         )
 
-    resp = client.post(
+    resp = class_request(client, ids["class_id"]).post(
         f"/admin/insurance/claim/{claim_id}",
         data={"status": "approved"},
         follow_redirects=True,
@@ -239,7 +240,7 @@ def test_rejecting_without_a_reason_is_refused(app, client):
     claim_id = _submit_claim(app, client, ids)
     _login_teacher(app, client, ids)
 
-    resp = client.post(f"/admin/insurance/claim/{claim_id}", data={"status": "rejected"}, follow_redirects=True)
+    resp = class_request(client, ids["class_id"]).post(f"/admin/insurance/claim/{claim_id}", data={"status": "rejected"}, follow_redirects=True)
 
     assert b"Give the student a reason" in resp.data
     assert _claim_status(app, claim_id) == "SUBMITTED"
@@ -311,7 +312,7 @@ def test_lost_time_claim_shows_each_day_and_approves_fewer_hours_with_a_note(app
     assert "sent home sick" in html
     assert f'name="approve_hours-{today.isoformat()}"' in html
 
-    resp = client.post(
+    resp = class_request(client, ids["class_id"]).post(
         f"/admin/insurance/claim/{claim_id}",
         data={"status": "approved", f"approve_hours-{today.isoformat()}": "1.5",
               f"approve_note-{today.isoformat()}": "Left at 1:30"},
@@ -334,7 +335,7 @@ def test_lost_time_claim_shows_each_day_and_approves_fewer_hours_with_a_note(app
 def test_lost_time_claim_with_every_day_at_zero_is_rejected_with_the_day_reasons(app, client):
     ids, claim_id, today = _lost_time_claim(app, client)
 
-    resp = client.post(
+    resp = class_request(client, ids["class_id"]).post(
         f"/admin/insurance/claim/{claim_id}",
         data={"status": "approved", f"approve_hours-{today.isoformat()}": "0",
               f"approve_note-{today.isoformat()}": "Was in class all period"},
@@ -351,7 +352,7 @@ def test_lost_time_claim_with_every_day_at_zero_is_rejected_with_the_day_reasons
 def test_a_zero_hour_day_without_a_reason_is_refused(app, client):
     ids, claim_id, today = _lost_time_claim(app, client)
 
-    resp = client.post(
+    resp = class_request(client, ids["class_id"]).post(
         f"/admin/insurance/claim/{claim_id}",
         data={"status": "approved", f"approve_hours-{today.isoformat()}": "0"},
         follow_redirects=True,
@@ -364,7 +365,7 @@ def test_a_zero_hour_day_without_a_reason_is_refused(app, client):
 def test_a_missing_hours_value_is_refused_not_approved_as_claimed(app, client):
     ids, claim_id, today = _lost_time_claim(app, client)
 
-    resp = client.post(f"/admin/insurance/claim/{claim_id}", data={"status": "approved"}, follow_redirects=True)
+    resp = class_request(client, ids["class_id"]).post(f"/admin/insurance/claim/{claim_id}", data={"status": "approved"}, follow_redirects=True)
 
     assert b"Enter the hours to approve" in resp.data
     assert _claim_status(app, claim_id) == "SUBMITTED"
@@ -386,7 +387,7 @@ def test_incomplete_productivity_claim_can_be_rejected_without_date_rows(app, cl
     html = client.get(f"/admin/insurance/claim/{claim_id}").get_data(as_text=True)
     assert 'name="rejection_reason"' in html
     assert 'value="rejected"' in html
-    response = client.post(f"/admin/insurance/claim/{claim_id}", data={"status": "rejected", "rejection_reason": "Duplicate of an existing claim"}, follow_redirects=True)
+    response = class_request(client, ids["class_id"]).post(f"/admin/insurance/claim/{claim_id}", data={"status": "rejected", "rejection_reason": "Duplicate of an existing claim"}, follow_redirects=True)
     assert b"Claim rejected." in response.data
     with app.app_context():
         claim = insurance_claim_service.get_claim(claim_id, class_id=ids["class_id"])

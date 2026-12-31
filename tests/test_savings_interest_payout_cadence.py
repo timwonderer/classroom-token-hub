@@ -37,6 +37,7 @@ from app.utils import canonical_temporal_resolver as resolver_module
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.ledger import create_ledger_idempotent_transaction
+from tests.helpers.class_request import class_request
 
 
 RATE = Decimal("0.1733")  # the rate five production classes configure
@@ -76,7 +77,7 @@ def _first_of_next_month(tz_name, *, after_days=3):
 
 def _configure_interest(client, classroom, *, payout, compound="daily", calc="compound"):
     enable_class_feature(class_id=classroom.class_id, feature="banking")
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         "/admin/banking/settings",
         data={
             "interest_apy": str(RATE * 100),

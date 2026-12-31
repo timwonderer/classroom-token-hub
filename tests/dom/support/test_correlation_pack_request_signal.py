@@ -19,6 +19,7 @@ from tests.helpers.canonical_classroom import login_teacher
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.operation_routes import seed_sysadmin_session
 from tests.helpers.support_domain import initialize_support_student, seed_support_issue_categories
+from tests.helpers.class_request import class_request
 
 
 def _context(seat, endpoint):
@@ -65,7 +66,7 @@ def test_DOM_SUP_001__polling_cannot_evict_a_refused_purchase_from_the_ticket(
     # The sysadmin sees the refusal, not just that a purchase was attempted.
     login_teacher(client, classroom)
     ref = make_opaque_ref("issue", issue.id)
-    escalated = client.post(f"/admin/issues/{ref}/escalate",
+    escalated = class_request(client, classroom.class_id).post(f"/admin/issues/{ref}/escalate",
                             data={"transition_id": str(latest_transition_id(issue)), "escalation_reason": "Needs developer investigation"})
     assert escalated.status_code == 302
     sysadmin = create_sysadmin("ticket13_viewer")

@@ -143,7 +143,9 @@ function showTimedDeleteGate(options) {
                     totp.disabled = !needsCode;
                     setTimeout(() => phraseInput.focus(), 100);
                 }
-                countdownText.textContent = 'Countdown complete. Enter exact phrase and hold button for 10 seconds.';
+                countdownText.textContent = needsCode
+                    ? 'Countdown complete. Enter the exact phrase and a fresh six-digit code, then hold the button for 10 seconds.'
+                    : 'Countdown complete. Enter exact phrase and hold button for 10 seconds.';
                 countdownBar.style.width = '100%';
                 countdownBar.parentElement.setAttribute('aria-valuenow', '100');
             }

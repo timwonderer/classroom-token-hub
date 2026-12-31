@@ -395,6 +395,7 @@
             {% endif %}
 
             <form method="POST" action="{{ url_for('admin.payroll_settings') }}" id="payrollSettingsForm">
+              {{ intended_class_input }}
               {{ settings_form.hidden_tag() }}
               <input type="hidden" name="settings_mode" id="settingsModeInput"
                 value="{{ payroll_form.settings_mode }}">
@@ -779,6 +780,7 @@
           </div>
           <div class="card-body">
             <form id="fineForm" method="POST" action="{{ url_for('admin.payroll_fine_review') }}">
+              {{ intended_class_input }}
               {{ fine_form.csrf_token }}
               <p class="small text-muted">Takes the amount from each selected student's checking. You review the result before anything is applied.</p>
               <div class="mb-3">
@@ -1180,7 +1182,7 @@
           'X-Requested-With': 'XMLHttpRequest',
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({"class_id": {{ active_class_id|tojson }}})
+        body: JSON.stringify({})
       });
       const payload = await resp.json();
       if (!resp.ok) throw new Error(payload.message || 'Payroll failed');
@@ -1229,7 +1231,6 @@
     formData.append('account_type', data.accountType);
     formData.append('save_action', 'apply_only');
     formData.append('payment_type', data.paymentType);
-    formData.append('class_id', {{ active_class_id|tojson }});
 
     // Append selected students (might be empty if save_only)
     if (data.selectedStudents) {
@@ -1237,7 +1238,7 @@
     }
 
     try {
-      const resp = await fetch('{{ url_for("admin.payroll_manual_payment") }}', {
+      const resp = await window.AppCore.csrfFetch('{{ url_for("admin.payroll_manual_payment") }}', {
         method: 'POST',
         headers: {
           'X-CSRFToken': csrfToken,

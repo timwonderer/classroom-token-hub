@@ -6,6 +6,7 @@ from app.models import PayrollEvent,Transaction
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.dom.prod.test_attendance_invalidation_command import _paid_sources
 from tests.helpers.payroll_fixture import allow_historical_payroll_recovery
+from tests.helpers.class_request import class_request
 
 
 def _payment(app,client):
@@ -32,7 +33,8 @@ def _credit(app,client,mechanism='TEACHER'):
 
 def _preview(client,event):return client.get(f'/admin/payroll/event/{event.id}/recovery-preview')
 
-def _confirm(client,event,p,key='surface:recovery:1'):
+def _confirm(client,event,p,key='surface:recovery:1',page_class_id=None):
+    client=class_request(client,page_class_id or event.class_id)
     return client.post(f'/admin/payroll/event/{event.id}/reverse',json={'idempotency_key':key,'expected_preview_identity':p['expected_preview_identity']})
 
 
@@ -64,9 +66,9 @@ def test_a_reversal_cannot_itself_be_reversed(app,client):
 
 def test_reversal_is_scoped_to_the_active_class(app,client):
     _,event=_payment(app,client)
-    initialize_as_teacher('biology_block_a',client,app)
+    other=initialize_as_teacher('biology_block_a',client,app)
     assert _preview(client,event).status_code==404
-    assert _confirm(client,event,{'expected_preview_identity':'foreign'}).status_code==404
+    assert _confirm(client,event,{'expected_preview_identity':'foreign'},page_class_id=other.class_id).status_code==404
 
 
 def test_the_payroll_page_offers_the_control(app,client):
@@ -89,7 +91,7 @@ def _refused(client,monkeypatch,event,code):
     response=_confirm(client,event,genuine,key='surface:refused')
     assert response.status_code==409 and response.json['code']==code
     tx=Transaction.query.filter_by(class_id=event.class_id,idempotency_key=event.idempotency_key).one()
-    assert client.post(f'/admin/void-transaction/{tx.id}',headers={'X-Requested-With':'XMLHttpRequest'}).status_code==400
+    assert class_request(client,event.class_id).post(f'/admin/void-transaction/{tx.id}',headers={'X-Requested-With':'XMLHttpRequest'}).status_code==400
     assert (Transaction.query.count(),PayrollEvent.query.count(),get_available_balance(event.target_seat_id,event.class_id,'checking'))==before
 
 
@@ -129,7 +131,7 @@ def test_a_manual_payment_is_not_reversed_by_the_generic_ledger_route(app,client
     """It must reverse the payroll event with the money, so only FEAT-PROD-003 may do it."""
     _,event=_credit(app,client)
     tx=Transaction.query.filter_by(idempotency_key='manual-credit').one()
-    assert client.post(f'/admin/void-transaction/{tx.id}',headers={'X-Requested-With':'XMLHttpRequest'}).status_code==400
+    assert class_request(client, _.class_id).post(f'/admin/void-transaction/{tx.id}',headers={'X-Requested-With':'XMLHttpRequest'}).status_code==400
     assert Transaction.query.filter(Transaction.compensation_amount_cents>0).count()==0
 
 def test_an_entry_with_no_linked_transaction_is_refused_not_500(app,client,monkeypatch):
