@@ -14,7 +14,9 @@ and this project follows semantic versioning principles.
   **Teacher messages (#2072, #2073, #2074).** Teacher notices now appear at the top center of the page, where
   the Getting Started button cannot cover them. The stale-page banner and the refused-request message give the
   same advice: switch back to the class the page was opened for, then reload. The sign-in notice says
-  "Teacher login successful."
+  "Teacher login successful." Success notices still close on their own; all other teacher notices, including
+  errors and refusals, now stay until you close them with their Close button, which is now visible on yellow
+  notices.
 
 ### Changed
 - <!-- notes: internal -->

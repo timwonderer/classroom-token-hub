@@ -46,7 +46,7 @@
 <body class="d-flex bg-background">
     <a href="#main-content" class="skip-link">Skip to main content</a>
 
-    <div id="flashToastContainer" class="toast-container position-fixed top-0 start-50 translate-middle-x p-3"></div>
+    <div id="flashToastContainer" class="toast-container position-fixed top-0 start-50 translate-middle-x p-3" data-sticky-errors></div>
 
     <!-- Mobile Menu Toggle Button -->
     <button type="button" class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="Toggle navigation menu" aria-controls="sidebar"
@@ -533,7 +533,8 @@
                 const msgs = JSON.parse(msgsEl.textContent || '[]');
                 msgs.forEach(([category, message]) => {
                     const toastEl = document.createElement('div');
-                    const type = category === 'success' ? 'success' : (category === 'error' ? 'danger' : 'warning');
+                    const succeeded = category === 'success' || category === 'admin_success';
+                    const type = succeeded ? 'success' : (category === 'error' ? 'danger' : 'warning');
                     toastEl.className = 'toast align-items-center text-bg-' + type + ' border-0 mb-2';
                     toastEl.setAttribute('role', 'alert');
                     toastEl.setAttribute('aria-live', 'assertive');
@@ -550,7 +551,7 @@
 
                     const closeBtn = document.createElement('button');
                     closeBtn.type = 'button';
-                    closeBtn.className = 'btn-close btn-close-white me-2 m-auto';
+                    closeBtn.className = 'btn-close me-2 m-auto' + (type === 'warning' ? '' : ' btn-close-white');
                     closeBtn.setAttribute('data-bs-dismiss', 'toast');
                     closeBtn.setAttribute('aria-label', 'Close');
 
@@ -559,7 +560,8 @@
                     toastEl.appendChild(flexDiv);
 
                     container.appendChild(toastEl);
-                    new bootstrap.Toast(toastEl, { delay: 3000 }).show();
+                    // Errors and refusals stay until the teacher closes them.
+                    new bootstrap.Toast(toastEl, { autohide: succeeded, delay: 3000 }).show();
                 });
             }
         });
