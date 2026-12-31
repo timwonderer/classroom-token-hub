@@ -40,6 +40,7 @@ from app.services.hall_pass_status_service import (
 from tests.helpers.canonical_classroom import login_student, login_teacher
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _seed_hall_pass_policy(class_id: str) -> None:
@@ -80,7 +81,7 @@ def _approve_pass(app, client, classroom, student, request_id="req-1"):
         ctx=ctx, status="active", mechanism="self",
         idempotency_key=f"clock-in:{student.seat.id}:{request_id}",
     )
-    response = client.post(f"/api/hall-pass/request/{request_id}/approve")
+    response = class_request(client, ctx.class_id).post(f"/api/hall-pass/request/{request_id}/approve")
     assert response.status_code == 200, response.data
     return HallPassLog.query.filter_by(
         class_id=classroom.class_id, requested_by_seat_id=student.seat.id,

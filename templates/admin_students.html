@@ -706,7 +706,7 @@
       submitBtn.disabled = true;
       submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Adding...';
 
-      fetch('{{ url_for("admin.upload_students") }}', {
+      window.AppCore.csrfFetch('{{ url_for("admin.upload_students") }}', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -823,6 +823,7 @@
 <div class="modal fade" id="editStudentModal" tabindex="-1" aria-labelledby="editStudentModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-lg">
     <form action="{{ url_for('admin.edit_student') }}" method="post">
+      {{ intended_class_input }}
       <div class="modal-content">
         <div class="modal-header bg-primary text-white">
           <h2 class="modal-title text-white h5" id="editStudentModalLabel">
@@ -992,7 +993,7 @@
     const submit = unclaimForm.querySelector('[type="submit"]');
     submit.disabled = true;
     try {
-      const response = await fetch('/admin/student/unclaim', {
+      const response = await window.AppCore.csrfFetch('/admin/student/unclaim', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-CSRFToken': document.querySelector('meta[name="csrf-token"]')?.content},
         body: JSON.stringify({...unclaimTarget, ...Object.fromEntries(new FormData(unclaimForm)), confirmation: 'UNCLAIM'})
@@ -1073,7 +1074,7 @@
     if (!confirmation) return;
 
     // Call the tap-in API
-    fetch('/admin/tap-in-students', {
+    window.AppCore.csrfFetch('/admin/tap-in-students', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -1120,7 +1121,7 @@
     if (!confirmation) return;
 
     // Call the tap-out API
-    fetch('/admin/tap-out-students', {
+    window.AppCore.csrfFetch('/admin/tap-out-students', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -1189,7 +1190,7 @@
           value, request_id: crypto.randomUUID()
         };
       }
-      const response = await fetch('/admin/students/bulk-adjust-hall-pass-entitlements', {
+      const response = await window.AppCore.csrfFetch('/admin/students/bulk-adjust-hall-pass-entitlements', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

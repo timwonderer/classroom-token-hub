@@ -223,6 +223,7 @@
           {% endif %}
         {% else %}
         <form method="POST" id="claim-decision" action="{{ url_for('admin.process_claim', claim_id=claim.id) }}">
+          {{ intended_class_input }}
           {{ form.hidden_tag() }}
 
           {% if filing_window_exceeded %}

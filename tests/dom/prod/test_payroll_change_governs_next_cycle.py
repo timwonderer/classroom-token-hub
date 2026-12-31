@@ -32,6 +32,7 @@ from app.scheduled_tasks import run_automatic_payroll_job
 from tests.helpers.canonical_classroom import login_teacher
 from tests.helpers.class_domain import enable_class_feature, update_payroll_settings
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _utc(*args):
@@ -114,11 +115,11 @@ def _setup(client, app, monkeypatch):
     with _clock(monkeypatch, MON):
         enable_class_feature(class_id=classroom.class_id, feature="payroll")
         _login(client, classroom, MON)
-        _save_rate(client, "60.00")
+        _save_rate(class_request(client, classroom.class_id), "60.00")
     _work(classroom, seat_id, MON + timedelta(minutes=5), 15)
     with _clock(monkeypatch, MON + timedelta(minutes=30)):
         _login(client, classroom, MON + timedelta(minutes=30))
-        _save_rate(client, "600.00")
+        _save_rate(class_request(client, classroom.class_id), "600.00")
     return classroom, seat_id
 
 
@@ -129,7 +130,7 @@ def test_DOM_CLASS_003__teacher_run_pays_open_cycle_work_at_the_rate_it_was_done
 
     with _clock(monkeypatch, MON + timedelta(minutes=35)):
         _login(client, classroom, MON + timedelta(minutes=35))
-        response = client.post("/admin/run_payroll", data={"idempotency_token": "run-1"})
+        response = class_request(client, classroom.class_id).post("/admin/run_payroll", data={"idempotency_token": "run-1"})
         assert response.status_code == 302, response.get_data(as_text=True)
 
     # 15 minutes at $1/min — not at the $10/min saved after the work was done.
@@ -159,7 +160,7 @@ def test_DOM_CLASS_003__the_saved_rate_governs_work_after_the_payroll_date(
     _work(classroom, seat_id, AFTER, 15)
     with _clock(monkeypatch, AFTER + timedelta(minutes=30)):
         _login(client, classroom, AFTER + timedelta(minutes=30))
-        response = client.post("/admin/run_payroll", data={"idempotency_token": "run-2"})
+        response = class_request(client, classroom.class_id).post("/admin/run_payroll", data={"idempotency_token": "run-2"})
         assert response.status_code == 302, response.get_data(as_text=True)
 
     assert _payroll_credits(classroom, seat_id) == [Decimal("15.00"), Decimal("150.00")]
@@ -174,13 +175,13 @@ def test_DOM_CLASS_003__a_manual_run_does_not_bring_the_saved_rate_forward(
 
     with _clock(monkeypatch, MON + timedelta(minutes=35)):
         _login(client, classroom, MON + timedelta(minutes=35))
-        client.post("/admin/run_payroll", data={"idempotency_token": "early"})
+        class_request(client, classroom.class_id).post("/admin/run_payroll", data={"idempotency_token": "early"})
     # More cycle-1 work, before the payroll date, after the early run.
     tue = MON + timedelta(days=1)
     _work(classroom, seat_id, tue, 15)
     with _clock(monkeypatch, tue + timedelta(minutes=30)):
         _login(client, classroom, tue + timedelta(minutes=30))
-        response = client.post("/admin/run_payroll", data={"idempotency_token": "early-2"})
+        response = class_request(client, classroom.class_id).post("/admin/run_payroll", data={"idempotency_token": "early-2"})
         assert response.status_code == 302, response.get_data(as_text=True)
 
     assert _payroll_credits(classroom, seat_id) == [Decimal("15.00"), Decimal("15.00")]

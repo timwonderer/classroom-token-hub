@@ -15,9 +15,14 @@ from tests.helpers.classroom_initializer import initialize, initialize_as_teache
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.ledger import record_ledger_fixture
 from tests.helpers.store_products import publish_store_product
+from tests.helpers.class_request import class_request
+
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3")
 
 
-def _post(client, student, surface, key, action="add", quantity=1):
+def _post(client, student, surface, key, action="add", quantity=1, page_class_id=None):
+    client = class_request(client, page_class_id or student.seat.class_id)
     if surface == "bulk":
         return client.post('/admin/students/bulk-adjust-hall-pass-entitlements', json={
             "student_ids": [student.seat_id], "update_type": action,
@@ -86,7 +91,7 @@ def test_adjustment_cannot_target_another_class(client, app, surface):
     """Reject other-class seats without exposing their internal identifiers."""
     other = initialize("ap_csp_p3", app)
     classroom = initialize_as_teacher("chemistry_p1", client, app)
-    response = _post(client, other.students[0], surface, "wrong-class")
+    response = _post(client, other.students[0], surface, "wrong-class", page_class_id=classroom.class_id)
     assert response.status_code == (200 if surface == "bulk" else 404)
     if surface == "bulk":
         assert response.get_json()["status"] == "error"
@@ -168,7 +173,7 @@ def test_bulk_rejects_invalid_inputs_before_any_adjustment(client, app, case):
     valid = {"student_ids": [student.seat_id], "update_type": "add", "value": 1, "request_id": "validation"}
     changes = {"boolean": {"value": True}, "fraction": {"value": 1.5}, "negative": {"value": -1},
                "invalid-seat": {"student_ids": [student.seat_id, "invalid"]}, "missing-key": {"request_id": ""}}
-    response = client.post('/admin/students/bulk-adjust-hall-pass-entitlements', json=valid | changes[case])
+    response = class_request(client, classroom.class_id).post('/admin/students/bulk-adjust-hall-pass-entitlements', json=valid | changes[case])
     assert response.status_code == 400
     assert get_hall_pass_balance(student.seat_id, classroom.class_id) == 0
 
@@ -274,7 +279,7 @@ def test_bulk_result_summary_does_not_repeat_errors(client, app, partial):
     first, second = classroom.students[:2]
     if partial:
         _post(client, first, "bulk", "summary-seed")
-    response = client.post('/admin/students/bulk-adjust-hall-pass-entitlements', json={
+    response = class_request(client, classroom.class_id).post('/admin/students/bulk-adjust-hall-pass-entitlements', json={
         "student_ids": [first.seat_id, second.seat_id], "update_type": "remove",
         "value": 1, "request_id": "summary-remove",
     })

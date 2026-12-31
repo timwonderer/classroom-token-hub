@@ -12,7 +12,7 @@ is no way to recover the plaintext for an already-claimed seat from the
 database, ours or production's. So this file provisions its own small,
 dedicated classroom through the same production service functions
 SPEC-TEST-001's canonical initializer itself calls (create_teacher,
-create_class, _provision_roster_seat, create_student_user_for_seat) --
+initialize_custom) --
 never hand-assembled ORM rows -- and lets it become a real, permanent
 addition to the simulated world, consistent with this directory's "create
 via FEAT when nothing matches, contribute it back" convention.
@@ -66,7 +66,7 @@ from tests.helpers.axe_wcag import (
     sync_playwright,
     wcag_live_server,  # noqa: F401 -- fixture, used via pytest injection
 )
-from tests.helpers.canonical_classroom import _provision_roster_seat
+from tests.helpers.classroom_initializer import initialize_custom
 from tests.helpers.canonical_identities import CLASSROOMS
 from tests.helpers.browser import launch_chromium
 
@@ -96,31 +96,16 @@ def _provision_recovery_classroom(app):
     import secrets
 
     from app.extensions import db
-    from app.feats.base import FEATContext
-    from app.services.classroom_setup import create_class, create_student_user_for_seat, create_teacher
-    from app.utils.username_generation import build_username
-    from app.utils.join_code import generate_join_code
-
-    roster = CLASSROOMS["chemistry_p1"]["roster"]
-    teacher_username = f"teacher.axe-group-j.{secrets.token_hex(6)}"
 
     with app.app_context():
-        join_code = generate_join_code()
-        with FEATContext("FEAT-IDEN-001", idempotency_key=f"axe-sweep:group-j:{teacher_username}"):
-            teacher_user = create_teacher(teacher_username)
-            economy = create_class(
-                teacher_user.id, join_code=join_code,
-                display_name="Group J Accessibility Fixture", section="Recovery",
-                class_timezone="America/Los_Angeles",
-            )
-            usernames = []
-            for row in roster:
-                seat = _provision_roster_seat(economy.class_id, row)
-                username = build_username(row["chosen_word"], seat.roster_fingerprint or "")
-                create_student_user_for_seat(seat, username=username, pin=row["pin"], passphrase=row["passphrase"])
-                usernames.append(username)
+        classroom = initialize_custom(
+            app,
+            teacher_username=f"teacher.axe-group-j.{secrets.token_hex(6)}",
+            display_name="Group J Accessibility Fixture", section="Recovery",
+            roster=CLASSROOMS["chemistry_p1"]["roster"],
+        )
         db.session.commit()
-        return economy.join_code, usernames
+        return classroom.join_code, [student.username for student in classroom.students]
 
 
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright Python package is unavailable")

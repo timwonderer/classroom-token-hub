@@ -25,7 +25,7 @@ from app.utils.canonical_temporal_resolver import utc_now
 from tests.helpers.canonical_classroom import login_student, provision_classroom
 from tests.helpers.class_domain import customize_rent_settings, enable_class_feature
 
-pytestmark = [pytest.mark.regression]
+pytestmark = [pytest.mark.regression, pytest.mark.preset_classroom]
 
 
 def test_rent_nav_survives_an_insurance_bill_cycle(client, app):

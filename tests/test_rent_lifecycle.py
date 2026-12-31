@@ -40,6 +40,10 @@ from app.services import obligations_service
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.class_domain import enable_class_feature, customize_rent_settings
 from tests.helpers.ledger import create_ledger_idempotent_transaction
+import pytest
+
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
 
 
 def _fund_seat(classroom, student, amount=Decimal("100.00")):

@@ -32,6 +32,7 @@ from tests.helpers.class_domain import (
     update_payroll_settings,
 )
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 DEC_20 = _utc(2026, 12, 20, 18, 0)   # 10:00 PST
 FEB_15 = _utc(2027, 2, 15, 18, 0)
@@ -48,7 +49,7 @@ def test_a_save_without_a_first_pay_date_is_refused_and_nothing_is_recorded(clie
     with _clock(monkeypatch, DEC_20):
         _login(client, classroom, DEC_20)
         response = update_payroll_settings(
-            client, settings_mode="simple", simple_pay_rate="15.00", simple_frequency="monthly",
+            class_request(client, classroom.class_id), settings_mode="simple", simple_pay_rate="15.00", simple_frequency="monthly",
         )
 
     assert response.status_code == 302
@@ -62,7 +63,7 @@ def test_a_schedule_other_than_weekly_biweekly_or_monthly_is_refused(client, app
     with _clock(monkeypatch, DEC_20):
         _login(client, classroom, DEC_20)
         update_payroll_settings(
-            client, settings_mode="advanced", adv_pay_amount="0.25", adv_time_unit="minutes",
+            class_request(client, classroom.class_id), settings_mode="advanced", adv_pay_amount="0.25", adv_time_unit="minutes",
             adv_pay_schedule=schedule, adv_custom_schedule_value="10",
             adv_first_pay_date="2027-01-01",
         )
@@ -77,7 +78,7 @@ def test_saving_a_named_schedule_stores_only_the_schedule_and_its_anchor(client,
     with _clock(monkeypatch, DEC_20):
         _login(client, classroom, DEC_20)
         update_payroll_settings(
-            client, settings_mode="simple", simple_pay_rate="15.00",
+            class_request(client, classroom.class_id), settings_mode="simple", simple_pay_rate="15.00",
             simple_frequency=schedule, simple_first_pay_date="2027-01-01",
         )
 
@@ -137,10 +138,10 @@ def test_economy_page_shows_the_cadence_and_the_real_period_length(client, app, 
         enable_class_feature(class_id=classroom.class_id, feature="payroll")
         _login(client, classroom, setup)
         update_payroll_settings(
-            client, settings_mode="simple", simple_pay_rate="60.00",
+            class_request(client, classroom.class_id), settings_mode="simple", simple_pay_rate="60.00",
             simple_frequency="monthly", simple_first_pay_date=f"{year}-01-01",
         )
-        update_expected_weekly_hours(client, "5")
+        update_expected_weekly_hours(class_request(client, classroom.class_id), "5")
 
     pages = {}
     for label, instant in (("feb", _utc(year, 2, 15, 18, 0)), ("mar", _utc(year, 3, 15, 17, 0))):
@@ -174,7 +175,7 @@ def test_a_posted_rounding_field_is_ignored_and_nothing_stores_it(client, app, m
     with _clock(monkeypatch, DEC_20):
         _login(client, classroom, DEC_20)
         update_payroll_settings(
-            client, settings_mode="advanced", adv_pay_amount="1.00", adv_time_unit="minutes",
+            class_request(client, classroom.class_id), settings_mode="advanced", adv_pay_amount="1.00", adv_time_unit="minutes",
             adv_pay_schedule="monthly", adv_first_pay_date="2027-01-01", adv_rounding="up",
         )
 

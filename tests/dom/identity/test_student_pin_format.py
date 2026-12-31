@@ -20,12 +20,13 @@ from tests.dom.identity.helpers import student_create_username, student_setup_pi
 # clear the finding — only not adding a new line does.
 from tests.dom.identity.test_username_retention_check import PASSPHRASE
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 INVALID_PIN_MESSAGE = "PIN must be 4-6 digits, not all the same or sequential."
 
 
 def _unclaim(client, seat):
-    return client.post('/admin/student/unclaim', json=dict(
+    return class_request(client, seat.class_id).post('/admin/student/unclaim', json=dict(
         seat_id=seat.id, claim_generation=seat.claim_generation,
         first_name='Fresh', last_name='Claim', confirmation='UNCLAIM'))
 

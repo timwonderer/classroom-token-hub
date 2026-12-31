@@ -237,9 +237,14 @@ def _seed_hall(app):
 
 def _seed_rent(app):
     from tests.helpers.class_domain import enable_class_feature
-    from tests.helpers.classroom_initializer import initialize
-    c = initialize("tz_pacific_p1", app)
+    from tests.helpers.classroom_initializer import initialize_as_teacher
+    client = app.test_client()
+    c = initialize_as_teacher("tz_pacific_p1", client, app)
     enable_class_feature(class_id=c.class_id, feature="rent")
+    # A new class has no rent until its teacher saves some; the job has nothing to bill without it.
+    _browser_csrf(client, "/admin/rent-settings")
+    resp = client.post("/admin/rent-settings", data={"rent_amount": "50.00", "frequency_type": "weekly"})
+    assert resp.status_code == 302, resp.status_code
     return dict(class_id=c.class_id)
 
 
@@ -284,6 +289,10 @@ def _browser_csrf(client, page="/student/dashboard"):
     m = re.search(r'(?:<meta name="csrf-token" content|name="csrf_token" value)="([^"]+)"', html)
     assert m, f"no csrf-token meta on {page}"
     client.environ_base["HTTP_X_CSRFTOKEN"] = m.group(1)
+    # Teacher pages also name the class they were rendered for; app-core.js sends it with each write.
+    rendered = re.search(r'<meta name="rendered-class-id" content="([^"]+)"', html)
+    if rendered:
+        client.environ_base["HTTP_X_INTENDED_CLASS_ID"] = rendered.group(1)
 
 
 def _seed_store(app):

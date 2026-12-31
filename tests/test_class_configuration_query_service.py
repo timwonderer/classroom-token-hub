@@ -279,6 +279,7 @@ class TestSettingsQueries:
 
     # ========== get_rent_settings Tests ==========
 
+    @pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3", "biology_block_a")
     def test_get_rent_settings_returns_rent_data(self, app):
         """Happy path: returns rent settings."""
         classroom = initialize("chemistry_p1", app)
@@ -294,6 +295,7 @@ class TestSettingsQueries:
         rent = get_rent_settings("nonexistent-class-id")
         assert rent is None
 
+    @pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3", "biology_block_a")
     def test_get_rent_settings_multi_tenancy(self, app):
         """Multi-tenancy: rent settings isolated by class_id."""
         classroom1 = initialize("chemistry_p1", app)
@@ -336,6 +338,7 @@ class TestSettingsQueries:
 
     # ========== get_hall_pass_settings Tests ==========
 
+    @pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3", "biology_block_a")
     def test_get_hall_pass_settings_returns_hall_pass_data(self, app):
         """Happy path: returns hall pass settings."""
         classroom = initialize("chemistry_p1", app)
@@ -350,6 +353,7 @@ class TestSettingsQueries:
         hp = get_hall_pass_settings("nonexistent-class-id")
         assert hp is None
 
+    @pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3", "biology_block_a")
     def test_get_hall_pass_settings_multi_tenancy(self, app):
         """Multi-tenancy: hall pass settings isolated by class_id."""
         classroom1 = initialize("chemistry_p1", app)

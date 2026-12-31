@@ -138,17 +138,35 @@ def _resolve(require_class: bool = False) -> CanonicalContext | BoundaryContext:
     if not user:
         raise ContextNotEstablished("User not found.")
 
-    is_sysadmin = getattr(user.user_role, "value", user.user_role) == UserRole.SYSADMIN.value
+    role = getattr(user.user_role, "value", user.user_role)
 
-    if is_sysadmin:
+    if role == UserRole.SYSADMIN.value:
         if require_class:
             raise ContextForbidden("System administrators cannot possess Class Context.")
         return BoundaryContext(user_id=user_id, actor_role="sysadmin")
 
+    is_teacher = role == UserRole.TEACHER.value
+    if is_teacher and not require_class and not getattr(user, "last_active_class_id", None):
+        return BoundaryContext(user_id=user_id, actor_role="teacher")  # nothing selected: not a fault
+    try:
+        context = _class_context(user, user_id)
+        if is_teacher and context.actor_role != UserRole.TEACHER.value:
+            # No identifier: internal ids stay out of logs (DOM-OPS-001 §7).
+            logger.warning("Canonical seat pointer names a non-teacher seat")
+            raise ContextInvariantViolation("Teacher selection names a non-teacher seat.")
+    except (ContextInvariantViolation, ContextMismatch):
+        # A teacher whose stored selection yields no membership stays signed in with
+        # no class authority, and is sent to class selection (DOM-IDEN-006 §VII).
+        if require_class or not is_teacher:
+            raise
+        return BoundaryContext(user_id=user_id, actor_role="teacher")
+    return context
+
+
+def _class_context(user: User, user_id: str) -> CanonicalContext:
+    """The membership the principal's stored class and seat pointer name, or an error."""
     class_id = getattr(user, "last_active_class_id", None)
     if not class_id:
-        if not require_class and getattr(user.user_role, "value", user.user_role) == UserRole.TEACHER.value:
-            return BoundaryContext(user_id=user_id, actor_role="teacher")
         logger.warning("Canonical context missing class_id")
         raise ContextInvariantViolation("Missing canonical class_id in user context.")
 
@@ -167,6 +185,7 @@ def _resolve(require_class: bool = False) -> CanonicalContext | BoundaryContext:
             logger.warning("Canonical seat pointer names no seat in the active class")
             raise ContextInvariantViolation("Missing or deleted last_active_seat_id.")
         if seat.user_id != user_id:
+            # Owner ruling 2026-12-29: stays signed in, no class authority, explicit selection.
             logger.warning("Canonical seat pointer belongs to another user: seat=%s", seat.public_id)
             raise ContextMismatch("last_active_seat_id does not belong to authenticated user.")
     else:

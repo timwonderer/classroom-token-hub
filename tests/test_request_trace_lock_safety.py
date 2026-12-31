@@ -33,6 +33,7 @@ from app.utils.canonical_temporal_resolver import utc_now
 from tests.helpers.canonical_classroom import login_student
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.request_lock_guard import leaked_row_locks
+from tests.helpers.class_request import class_request
 
 WAITERS = """
 SELECT pid FROM pg_stat_activity
@@ -95,7 +96,7 @@ def _traces(seat_public_id):
 
 
 def _unclaim(client, seat):
-    response = client.post('/admin/student/unclaim', json=dict(
+    response = class_request(client, seat.class_id).post('/admin/student/unclaim', json=dict(
         seat_id=seat.id, claim_generation=seat.claim_generation,
         first_name='Fresh', last_name='Claim', confirmation='UNCLAIM'))
     assert response.status_code == 200, response.data

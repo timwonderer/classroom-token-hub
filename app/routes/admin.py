@@ -37,6 +37,7 @@ from urllib.parse import urlparse
 from sqlalchemy import desc, text, or_, and_, func
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 import sqlalchemy as sa
+from markupsafe import Markup
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 import pyotp
 import pytz
@@ -66,6 +67,7 @@ from app.models import (
     EntitlementEvent, InsuranceClaim, InsurancePolicy,
 )
 from app.auth import (
+    outside_class_scope,
     admin_required,
     end_signed_in_session,
     establish_teacher_session,
@@ -74,6 +76,7 @@ from app.auth import (
     get_current_user,
     security_active_tab,
     teacher_credential_gate_response,
+    _is_background_request,
 )
 from app.services.context_resolver import CanonicalContext
 from app.forms import (
@@ -396,57 +399,6 @@ def _get_admin_class_context_redirect_endpoint() -> str:
     return 'admin.dashboard'
 
 
-def _get_requested_admin_class_id() -> str | None:
-    """Resolve request-scoped class_id from an explicit class selector."""
-    endpoint = request.endpoint or ''
-
-    if request.method == 'GET':
-        class_candidate = request.args.get('class_id')
-    elif request.is_json:
-        payload = request.get_json(silent=True) or {}
-        class_candidate = payload.get('class_id')
-    else:
-        class_candidate = request.form.get('class_id')
-
-    if class_candidate:
-        normalized_class_id = (class_candidate or '').strip()
-        if normalized_class_id:
-            return normalized_class_id
-
-    return None
-
-
-def _admin_write_has_join_code_conflict(canonical_context=None) -> bool:
-    if canonical_context is None or request.method == 'GET':
-        return False
-
-    requested_class_id = _get_requested_admin_class_id()
-    if not requested_class_id:
-        return False
-
-    session_class_id = (getattr(canonical_context, "class_id", None) or '').strip()
-    if not session_class_id:
-        return True
-
-    return requested_class_id != session_class_id
-
-
-def _admin_request_has_join_code_conflict(canonical_context=None) -> bool:
-    """Return True when request-supplied class selector disagrees with active class context."""
-    if canonical_context is None:
-        return False
-
-    requested_class_id = _get_requested_admin_class_id()
-    if not requested_class_id:
-        return False
-
-    session_class_id = (getattr(canonical_context, "class_id", None) or '').strip()
-    if not session_class_id:
-        return True
-
-    return requested_class_id != session_class_id
-
-
 def _route_uses_admin_class_context() -> bool:
     endpoint = request.endpoint or ''
     if not endpoint.startswith('admin.'):
@@ -485,27 +437,6 @@ def _resolve_admin_class_context(canonical_context=None) -> dict | None:
     }
 
 
-def _handle_mismatched_admin_class_context(canonical_context):
-    current_app.logger.error(
-        "Blocked admin write with mismatched class context",
-        extra={
-            'endpoint': request.endpoint,
-            'method': request.method,
-            'route': loggable_route(),
-            'session_join_code': _get_teacher_user_join_code(canonical_context),
-            'requested_class': class_log_ref(_get_requested_admin_class_id()),
-        },
-    )
-
-    message = "Switch to the selected class before making changes."
-    # A fetch() follows a redirect and reads it as success, so it gets JSON too.
-    if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest":
-        return jsonify({'status': 'error', 'message': message}), 400
-
-    flash(message, 'error')
-    return redirect(url_for(_get_admin_class_context_redirect_endpoint()))
-
-
 def _handle_missing_admin_class_context(canonical_context):
     """Block class-scoped writes when the teacher has not selected an active class."""
     user_id = canonical_context.user_id if canonical_context else None
@@ -526,7 +457,7 @@ def _handle_missing_admin_class_context(canonical_context):
     )
 
     message = "Select a class before making changes."
-    if request.is_json:
+    if _is_background_request():
         return jsonify({'status': 'error', 'message': message}), 400
 
     flash(message, 'error')
@@ -630,12 +561,6 @@ def before_request():
         if context:
             g.admin_class_context = context
             g.admin_join_code = context['join_code']
-
-        if _admin_request_has_join_code_conflict(canonical_context):
-            return _handle_mismatched_admin_class_context(canonical_context)
-
-        if _route_requires_admin_class_context() and _admin_write_has_join_code_conflict(canonical_context):
-            return _handle_mismatched_admin_class_context(canonical_context)
 
     if _route_requires_admin_class_context() and g.admin_class_context is None:
         response = _handle_missing_admin_class_context(canonical_context)
@@ -1051,10 +976,11 @@ def _lock_class_destruction_scope(*, class_id, context, principal):
             (has_request_context() and (owner.last_active_class_id != class_id or
                                         owner.last_active_seat_id != context.seat_id))):
         raise _DeletionScopeChanged("Teacher authorization changed")
+    return owner
 
 
 @requires_feat_context("FEAT-CLASS-006")
-def _hard_delete_class_scope(*, class_id, canonical_context, principal, correlation_id, idempotency_key):
+def _hard_delete_class_scope(*, class_id, canonical_context, principal, data, correlation_id, idempotency_key):
     """Public FEAT entry for single-class destruction (FEAT-CLASS-006).
 
     Envelope over the ``_destroy_class_scope_rows`` domain command. Callers that
@@ -1069,11 +995,18 @@ def _hard_delete_class_scope(*, class_id, canonical_context, principal, correlat
     refused without mutation: that is FEAT-IDEN-007's command, and a principal
     holding no seat anywhere cannot exist (DOM-IDEN-005 §V.6, §VI).
     """
-    _lock_class_destruction_scope(class_id=class_id, context=canonical_context, principal=principal)
+    owner = _lock_class_destruction_scope(class_id=class_id, context=canonical_context, principal=principal)
     if _class_deletion_destroys_principal(canonical_context.user_id, class_id):
         raise _DeletionScopeChanged(
-            f"expected=class actual=account class_id={class_id}"
+            "expected=class actual=account"
         )
+    row = ClassEconomy.query.filter_by(class_id=class_id, teacher_user_id=owner.id).populate_existing().one()
+    if _validate_destruction_gate(data, expected_phrase=_class_delete_confirmation_phrase(row)):
+        raise DestructionDenied
+    verify_manual_destruction(
+        owner, context=canonical_context, session_nonce=principal.session_nonce,
+        data=data, entry="class",
+    )
     return _destroy_class_scope_rows(
         class_id=class_id,
         canonical_context=canonical_context,
@@ -1122,13 +1055,14 @@ def _execute_manual_destruction(context, authorize_locked):
 
 
 _ACCOUNT_DELETED = "Account deleted. External passkey cleanup is unverified."
+_CLASS_DENIED = "Class deletion did not complete. Review the confirmation and enter a fresh authenticator code."
 _ACCOUNT_DENIED = "Account deletion did not complete. Review the confirmation and enter a fresh authenticator code."
 _ACCOUNT_UNKNOWN = "Account deletion could not be confirmed."
 _ACCOUNT_FAILED = "Account deletion did not complete."
 
 
 def _charge_destruction_attempt():
-    """Budget authenticated submissions across all three terminal routes."""
+    """Share the teacher attempt budget across class and account destruction."""
     import hmac
 
     def teacher_key():
@@ -1450,6 +1384,26 @@ def inject_student_detail_url():
         return detail_url or url_for("admin.students")
 
     return {"student_detail_url": student_detail_url}
+
+
+def _active_class_public_id(class_id):
+    class_row = db.session.get(ClassEconomy, class_id) if class_id else None
+    return class_row.class_public_id if class_row else None
+
+
+@admin_bp.app_context_processor
+def inject_intended_class_input():
+    """The hidden input that states which class a teacher form was rendered for (DOM-IDEN-006 §X.A)."""
+    # A template hook the framework calls, so it may read the request's context.
+    context = getattr(g, "canonical_context", None)
+    class_id = getattr(context, "class_id", None)
+    # A page shows the public id only; the request boundary resolves it back to class_id.
+    public_id = _active_class_public_id(class_id) or ""
+    field = Markup('<input type="hidden" name="intended_class_id" value="{}">')
+    return {
+        "intended_class_input": field.format(public_id) if public_id else "",
+        "rendered_class_public_id": public_id,
+    }
 
 
 def _get_table_names() -> set[str]:
@@ -2198,22 +2152,26 @@ def _get_validated_teacher_class_options(user_id: int) -> list[dict]:
 
 
 @admin_bp.route('/select-class-context', methods=['GET', 'POST'])
+@outside_class_scope('class_selection')
 def select_class_context():
     """Explicit teacher class-selection gate before dashboard access."""
-    ctx = getattr(g, "canonical_context", None)
-    if not ctx:
+    # Reached on the signed-in teacher alone (DOM-IDEN-006 §VII, §VIII.3): this page
+    # is where a class is chosen, so it cannot require the class context it establishes.
+    ctx = getattr(g, "principal_context", None)
+    if not ctx or ctx.actor_role != "teacher":
         flash("Admin session is invalid. Please log in again.", "error")
         return redirect(url_for("admin.login"))
 
     # This surface is not behind @admin_required, so it takes the credential gate itself.
-    if ctx.actor_role == "teacher":
-        gated = teacher_credential_gate_response(ctx.user_id)
-        if gated is not None:
-            return gated
+    gated = teacher_credential_gate_response(ctx.user_id)
+    if gated is not None:
+        return gated
 
     raw_options = _get_validated_teacher_class_options(ctx.user_id)
     if not raw_options:
-        return redirect(url_for("admin.onboarding"))
+        # DOM-IDEN-005 §VI: a teacher account does not outlive its last class, so
+        # there is no account here to select or create a class for.
+        return redirect(url_for("admin.login"))
 
     if request.method == "POST":
         # Only the selection runs inside FEAT-IDEN-009; a FEAT commits on exit,
@@ -2221,9 +2179,7 @@ def select_class_context():
         return _apply_teacher_class_selection(ctx, raw_options)
 
     from app.services.identity.builders import build_admin_class_selection_view
-    from app.utils.display_name_session import get_admin_display_name_cache
-    admin_name = get_admin_display_name_cache(user_id=ctx.user_id)
-    class_selection_view = build_admin_class_selection_view(admin_name, raw_options)
+    class_selection_view = build_admin_class_selection_view(None, raw_options)
     return render_template(
         "admin_select_class_context.html",
         class_selection_view=class_selection_view,
@@ -2238,9 +2194,7 @@ def _apply_teacher_class_selection(ctx, raw_options):
     if not selected:
         flash("Invalid class selection.", "error")
         from app.services.identity.builders import build_admin_class_selection_view
-        from app.utils.display_name_session import get_admin_display_name_cache
-        admin_name = get_admin_display_name_cache(user_id=ctx.user_id)
-        class_selection_view = build_admin_class_selection_view(admin_name, raw_options)
+        class_selection_view = build_admin_class_selection_view(None, raw_options)
         return render_template(
             "admin_select_class_context.html",
             class_selection_view=class_selection_view,
@@ -2266,20 +2220,11 @@ def _apply_teacher_class_selection(ctx, raw_options):
         select_teacher_class_fields(user, class_id=selected["class_id"], seat_id=selected["seat_id"])
         # A teacher has a distinct Seat + IdentityProfile per class, so
         # switching classes switches identity. Invalidate the session
-        # identity caches carried over from the previous class, then
-        # re-establish the display name from the newly selected class's
-        # teacher profile so the layout renders the correct identity on the
-        # next request (the canonical context is already re-pointed above).
+        # identity caches carried over from the previous class; the layout
+        # resolves the name from the newly selected class's seat on the next
+        # request (the canonical context is already re-pointed above).
         clear_admin_display_name_cache()
         clear_teacher_display_name_cache()
-        new_profile = IdentityProfile.query.filter_by(
-            seat_id=selected["seat_id"]
-        ).first()
-        if new_profile:
-            set_admin_display_name_cache(
-                user_id=user.id,
-                display_name=new_profile.full_name,
-            )
     return redirect(url_for("admin.dashboard"))
 
 @admin_bp.route('/')
@@ -2633,10 +2578,10 @@ def login():
                 decrypted_secret = None
 
             if decrypted_secret:
-                try:
-                    totp_valid = pyotp.TOTP(decrypted_secret).verify(totp_code, valid_window=1)
-                except (TypeError, ValueError):
-                    totp_valid = False
+                # The same check, on the same clock, as the locked re-check below: the
+                # resolver's (SPEC-TIME-001). pyotp's own default reads the wall clock.
+                from app.services.credential_lifecycle import evaluate_totp_code
+                totp_valid = evaluate_totp_code(user, totp_code)
                 if totp_valid:
                     attempt_token = secrets.token_urlsafe(32)
                     user_id, generation = user.id, user.credential_generation
@@ -2647,21 +2592,12 @@ def login():
                     ):
                         from app.services.teacher_lifecycle import record_teacher_sign_in
                         from app.services.credential_lifecycle import evaluate_totp_code
-                        from app.services.identity_service import lock_principal, lock_session_target
+                        from app.services.identity_service import lock_principal
                         user = lock_principal(user_id, "teacher")
                         if (not user or user.credential_generation != generation
                                 or user.username_lookup_hash != lookup or not evaluate_totp_code(user, totp_code)):
                             flash("Invalid credentials or TOTP code.", "error")
                             return redirect(url_for("admin.login"))
-                        class_options = []
-                        if not (user.last_active_class_id and user.last_active_seat_id):
-                            class_options = _get_validated_teacher_class_options(user.id)
-                            if len(class_options) == 1:
-                                target = class_options[0]
-                                if not lock_session_target(user.id, role="teacher", class_id=target["class_id"],
-                                                           seat_id=target["seat_id"]) or not evaluate_totp_code(user, totp_code):
-                                    flash("Invalid credentials or TOTP code.", "error")
-                                    return redirect(url_for("admin.login"))
                         user = record_teacher_sign_in(user.id)
                         session.clear()
                         establish_teacher_session(user)
@@ -2671,32 +2607,15 @@ def login():
                         session["login_time"] = login_at
                         session["last_activity"] = login_at
                         session["admin_auth_username"] = username
-                        _login_display = user.get_display_username()
-                        if user.last_active_seat_id:
-                            _seat = db.session.get(Seat, user.last_active_seat_id)
-                            if _seat and _seat.identity_profile:
-                                _login_display = _seat.identity_profile.full_name
-                        set_admin_display_name_cache(user_id=user.id, display_name=_login_display)
                         flash("Admin login successful.")
                         next_url = safe_redirect_target(
                             request.args.get("next"), url_for("admin.dashboard")
                         )
-                        # If user already has a last_active_class_id, go straight to dashboard
+                        # A stored selection is kept; none is ever chosen here, not even
+                        # a teacher's only class (DOM-IDEN-006).
                         if user.last_active_class_id and user.last_active_seat_id:
                             return redirect(next_url)
-
-                        if not class_options:
-                            return redirect(url_for("admin.onboarding"))
-
-                        if len(class_options) == 1:
-                            only_class = class_options[0]
-                            from app.services.identity_service import select_teacher_class_fields
-                            select_teacher_class_fields(
-                                user, class_id=only_class["class_id"], seat_id=only_class["seat_id"],
-                            )
-                            return redirect(next_url)
-
-                        return redirect(url_for("admin.select_class_context"))
+                        return redirect(url_for("admin.onboarding"))
         flash("Invalid credentials or TOTP code.", "error")
         return redirect(url_for("admin.login", next=request.args.get("next")))
     return render_template("admin_login.html", form=form)
@@ -2895,8 +2814,8 @@ def signup():
         return _rerender_totp_step("Security verification failed. Please complete the check and try again.")
 
     # Verify TOTP
-    totp = pyotp.TOTP(totp_secret)
-    if not totp.verify(totp_code):
+    from app.services.credential_lifecycle import evaluate_staged_totp_code
+    if not evaluate_staged_totp_code(totp_secret, totp_code):
         return _rerender_totp_step("Invalid TOTP code. Please try again.")
 
     # Check ToS
@@ -3125,6 +3044,7 @@ def resume_credentials():
 
 @admin_bp.route('/setup-recovery', methods=['GET', 'POST'])
 @admin_required
+@outside_class_scope('account')
 def setup_recovery():
     """v2: recovery setup no longer collects DOB."""
     if request.method == 'POST':
@@ -3208,6 +3128,7 @@ def customizations():
 
 
 @admin_bp.route('/logout', methods=['POST'])
+@outside_class_scope('session')
 def logout():
     """Admin logout.
 
@@ -3326,6 +3247,7 @@ def students():
 
 @admin_bp.route('/current-class', methods=['POST'])
 @admin_required
+@outside_class_scope('class_selection')
 def set_current_class():
     """Set the current class using class_id as the backend session reference."""
     data = request.get_json(silent=True) or {}
@@ -4042,9 +3964,10 @@ def student_deletion_preview():
         abort(400)
     context = g.canonical_context
     plan = _student_deletion_plan(context, data.get('student_ids', []))
-    if plan['account_deleted']:
+    if plan['class_deleted']:
         plan['destruction_scope'] = destruction_scope(
             db.session.get(User, context.user_id), entry='roster', class_id=context.class_id,
+            feat_id='FEAT-IDEN-007' if plan['account_deleted'] else 'FEAT-CLASS-006',
             seat_ids=plan['student_ids'],
         )
     return jsonify(plan)
@@ -4086,14 +4009,14 @@ def _locked_deletion_plan(context, seat_ids, *, principal, expected_scope):
     a wider scope than the FEAT attests to.
     """
     # Serialize roster-empty decisions and parent destruction with new membership.
-    _lock_class_destruction_scope(class_id=context.class_id, context=context, principal=principal)
+    owner = _lock_class_destruction_scope(class_id=context.class_id, context=context, principal=principal)
     plan = _student_deletion_plan(context, seat_ids)
     actual_scope = _deletion_scope(plan)
     if actual_scope != expected_scope:
         raise _DeletionScopeChanged(
             f"expected={expected_scope} actual={actual_scope}"
         )
-    return plan
+    return plan, owner
 
 
 def _deletion_result(plan):
@@ -4109,7 +4032,7 @@ def _deletion_result(plan):
 def _execute_seat_deletion(*, context, seat_ids, data, require_gate,
                            principal, correlation_id, idempotency_key):
     """Remove the selected student seats. The class and the principal survive."""
-    plan = _locked_deletion_plan(context, seat_ids, principal=principal, expected_scope=_DELETION_SCOPE_SEATS)
+    plan, _ = _locked_deletion_plan(context, seat_ids, principal=principal, expected_scope=_DELETION_SCOPE_SEATS)
     if require_gate:
         error = _validate_destruction_gate(data, expected_phrase=plan['expected_phrase'])
         if error:
@@ -4128,11 +4051,15 @@ def _execute_seat_deletion(*, context, seat_ids, data, require_gate,
 def _execute_class_scope_deletion(*, context, seat_ids, data, require_gate,
                                   principal, correlation_id, idempotency_key):
     """Deleting the final seats destroys the class universe; the principal survives."""
-    plan = _locked_deletion_plan(context, seat_ids, principal=principal, expected_scope=_DELETION_SCOPE_CLASS)
+    plan, owner = _locked_deletion_plan(context, seat_ids, principal=principal, expected_scope=_DELETION_SCOPE_CLASS)
     # Class destruction is gated unconditionally, whatever the caller asked for.
     error = _validate_destruction_gate(data, expected_phrase=plan['expected_phrase'])
     if error:
         return error
+    verify_manual_destruction(
+        owner, context=context, session_nonce=principal.session_nonce,
+        data=data, entry="roster", seat_ids=plan["student_ids"],
+    )
     _destroy_class_scope_rows(class_id=context.class_id, canonical_context=context)
     return _deletion_result(plan)
 
@@ -4177,7 +4104,9 @@ def _dispatch_student_deletion(seat_ids, data, context, principal, *, require_ga
     executor, idempotency_key = _deletion_executor(
         _deletion_scope(_student_deletion_plan(context, seat_ids)), context
     )
-    if executor is _execute_account_scope_deletion and data.get("destruction_scope"):
+    if executor is _execute_seat_deletion and data.get("destruction_scope"):
+        return jsonify(status="error", message="Roster changed. Review the deletion again."), 409
+    if executor is not _execute_seat_deletion and data.get("destruction_scope"):
         _charge_destruction_attempt()
     try:
         result = executor(
@@ -4185,7 +4114,8 @@ def _dispatch_student_deletion(seat_ids, data, context, principal, *, require_ga
             correlation_id=generate_correlation_id(), idempotency_key=idempotency_key,
         )
     except DestructionDenied:
-        return jsonify(status="error", message=_ACCOUNT_DENIED), 400
+        message = _ACCOUNT_DENIED if executor is _execute_account_scope_deletion else _CLASS_DENIED
+        return jsonify(status="error", message=message), 400
     except _DeletionScopeChanged as change:
         db.session.rollback()
         current_app.logger.warning(
@@ -4316,10 +4246,8 @@ def delete_join_code():
         return gate_error
 
     terminal = _class_deletion_destroys_principal(user_id, class_id)
-    if terminal and data.get("destruction_scope"):
+    if data.get("destruction_scope"):
         _charge_destruction_attempt()
-    if not terminal and data.get("destruction_scope"):
-        return jsonify(status="error", message="Class scope changed. Reload and confirm again."), 409
     try:
         if terminal:
             # This class holds the principal's last seat, so the principal cannot
@@ -4339,7 +4267,7 @@ def delete_join_code():
         _hard_delete_class_scope(
             class_id=class_id,
             canonical_context=g.canonical_context,
-            principal=getattr(g, "principal_context", None),
+            principal=g.principal_context, data=data,
             correlation_id=generate_correlation_id(),
             idempotency_key=f"class:destroy:{class_id}",
         )
@@ -4348,7 +4276,7 @@ def delete_join_code():
             "message": f"{display_label} and all scoped records were permanently deleted."
         })
     except DestructionDenied:
-        return jsonify(status="error", message=_ACCOUNT_DENIED), 400
+        return jsonify(status="error", message=_ACCOUNT_DENIED if terminal else _CLASS_DENIED), 400
     except _DeletionScopeChanged as change:
         # Between the pre-FEAT read and the locks, this became the principal's
         # last class. FEAT-CLASS-006 does not destroy principals, so nothing was
@@ -7302,14 +7230,6 @@ def _run_payroll(context):
             flash(error_msg, "admin_error")
             return redirect(url_for('admin.dashboard'))
 
-        # The page names the class it was rendered for; a stale tab must not pay another.
-        if _admin_write_has_join_code_conflict(context):
-            message = "Class scope mismatch. Switch class from the navigation to continue."
-            if is_json:
-                return jsonify(status="error", message=message), 403
-            flash(message, "admin_error")
-            return redirect(url_for('admin.payroll'))
-
         selected_scope = _require_payroll_feature_scope_from_request(context)
         class_id = selected_scope['class_id']
 
@@ -9200,6 +9120,7 @@ def banking_settings_update():
 
 @admin_bp.route('/account-delete', methods=['GET', 'POST'])
 @admin_required
+@outside_class_scope('account')
 def account_delete():
     """
     Teacher-managed account deletion.
@@ -9268,7 +9189,7 @@ def account_delete():
     return render_template(
         'admin_account_delete.html',
         current_page="account_delete",
-        destruction_scope=destruction_scope(admin, entry='account'),
+        destruction_scope=destruction_scope(admin, feat_id='FEAT-IDEN-007', entry='account'),
         confirmation_phrase=confirmation_phrase,
     )
 
@@ -9304,7 +9225,8 @@ def class_delete():
         deletes_account=terminal,
         destruction_scope=destruction_scope(
             db.session.get(User, user_id), entry='class', class_id=active_class_id,
-        ) if terminal else '',
+            feat_id='FEAT-IDEN-007' if terminal else 'FEAT-CLASS-006',
+        ),
     )
 
 
@@ -10049,7 +9971,7 @@ def onboarding_status():
             # told "applied to 0 student(s)" with no cause named, and reasonably
             # concludes the feature is broken. Every admin page already polls this
             # endpoint, so returning the active class lets a stale page notice.
-            'active_class_id': active_class_id,
+            'active_class_public_id': _active_class_public_id(active_class_id),
         })
 
     except Exception as e:
@@ -10060,14 +9982,20 @@ def onboarding_status():
 @admin_bp.route('/onboarding', methods=['GET'])
 @admin_required
 def onboarding():
-    """Redirect to the standalone create-class form."""
-    return redirect(url_for('admin.create_new_class'))
+    """A missing selection requires an explicit choice (DOM-IDEN-006 §VIII.3)."""
+    return redirect(url_for('admin.select_class_context'))
 
 
 @admin_bp.route('/create-class', methods=['GET', 'POST'])
 @admin_required
+@outside_class_scope('class_creation')
 def create_new_class():
-    """Create a new class for an authenticated teacher."""
+    """Create an additional class for an existing teacher (FEAT-CLASS-001)."""
+    if not getattr(g.canonical_context, "class_id", None) and not _get_validated_teacher_class_options(
+        g.canonical_context.user_id
+    ):
+        # DOM-IDEN-005 §VI: no class means no teacher account; send them to sign in.
+        return redirect(url_for("admin.login"))
     if request.method == 'GET':
         return render_template(
             'admin_create_class.html',
@@ -10194,21 +10122,9 @@ def api_economy_analyze():
     try:
         user_id = g.canonical_context.user_id
         data = request.get_json() or {}
-        # Per DOM-CORE-001 canonical context resolution: scope MUST come
-        # from the server-resolved canonical_context, not client input.
-        # Only honor an explicit class_id from the payload if it matches
-        # the canonical context (defensive; the client should not send
-        # class_id at all).
-        canonical_class_id = getattr(g.canonical_context, 'class_id', None)
-        payload_class_id = (data.get('class_id') or '').strip() or None
-        if payload_class_id and canonical_class_id and payload_class_id != canonical_class_id:
-            return jsonify({
-                'status': 'error',
-                'message': 'Class scope mismatch. Switch class from the navigation to continue.',
-            }), 403
-        class_id = canonical_class_id or payload_class_id
-        if not class_id:
-            return jsonify({'status': 'error', 'message': 'No active class scope for economy analysis.'}), 400
+        # INV-ARC-004 §V.1: only the active class answers. A class_id in the body is not read;
+        # the request states its class through the intended-class assertion (DOM-IDEN-006 §X.A).
+        class_id = g.canonical_context.class_id
 
         try:
             payroll_settings = _resolve_admin_payroll_settings_for_class_id(g.canonical_context, class_id)
@@ -10303,13 +10219,6 @@ def api_economy_validate(feature):
         data = request.get_json()
 
         value = _quantize_currency(data.get('value', '0'))
-        # INV-ARC-004 §V.1: owning a class is not enough; only the active one answers.
-        # One refusal for every other value, so this is no class-existence oracle.
-        if _admin_write_has_join_code_conflict(g.canonical_context):
-            return jsonify({
-                'status': 'error',
-                'message': 'Class scope mismatch. Switch class from the navigation to continue.',
-            }), 403
         feature = feature.lower()
         # NOTE (SPEC-ECON-003 migration): insurance validation is retired from this
         # generic endpoint. Insurance recommendations/consequences are owned by the
@@ -10448,6 +10357,7 @@ def api_economy_validate(feature):
 
 @admin_bp.route('/passkey/register/start', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def passkey_register_start():
     """FEAT-IDEN-102: authorize with a fresh TOTP code, issue registration options."""
@@ -10463,6 +10373,7 @@ def passkey_register_start():
 
 @admin_bp.route('/passkey/register/finish', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def passkey_register_finish():
     """FEAT-IDEN-102: verify the registration and complete the enrollment."""
@@ -10499,6 +10410,7 @@ def passkey_auth_finish():
 
 @admin_bp.route('/passkey/<int:passkey_id>/delete', methods=['DELETE'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def passkey_delete(passkey_id):
     """FEAT-IDEN-107: revoke one passkey after fresh TOTP."""
@@ -10509,6 +10421,7 @@ def passkey_delete(passkey_id):
 
 @admin_bp.route('/passkey/cancel', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def passkey_cancel():
     """FEAT-IDEN-102: cancel an unfinished passkey enrollment."""
@@ -10529,6 +10442,7 @@ def _teacher_for_totp_replacement(user_id):
 
 @admin_bp.route('/totp/replace/challenge', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def totp_replace_challenge():
     """FEAT-IDEN-106: issue the challenge a fresh passkey assertion must answer."""
@@ -10538,6 +10452,7 @@ def totp_replace_challenge():
 
 @admin_bp.route('/totp/replace/start', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def totp_replace_start():
     """FEAT-IDEN-106: verify the passkey assertion and stage the replacement authenticator."""
@@ -10547,6 +10462,7 @@ def totp_replace_start():
 
 @admin_bp.route('/totp/replace/confirm', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def totp_replace_confirm():
     """FEAT-IDEN-106: activate the replacement authenticator with its first code."""
@@ -10555,6 +10471,7 @@ def totp_replace_confirm():
 
 @admin_bp.route('/totp/replace/cancel', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def totp_replace_cancel():
     """FEAT-IDEN-106: cancel an unfinished replacement."""

@@ -22,6 +22,7 @@ from app.models import Seat, User
 from app.services.student_recovery import is_trivially_weak_reset_code
 from tests.dom.identity.helpers import admin_generate_recovery_code
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 @pytest.fixture
@@ -49,7 +50,7 @@ def test_DOM_IDEN_002__reset_code_is_issued_under_feat_iden_003(client, issuer_c
     classroom = initialize_as_teacher("chemistry_p1", client, client.application)
     seat = classroom.students[0].seat
 
-    response = admin_generate_recovery_code(client, seat.id)
+    response = admin_generate_recovery_code(class_request(client, seat.class_id), seat.id)
 
     assert response.status_code == 302
     assert issuer_calls == ["FEAT-IDEN-003"]
@@ -64,7 +65,7 @@ def test_INV_ARC_004__a_seat_in_another_owned_class_is_refused(client, issuer_ca
     assert active.teacher_user.id == other.teacher_user.id
     foreign_seat = other.students[0].seat
 
-    response = admin_generate_recovery_code(client, foreign_seat.id)
+    response = admin_generate_recovery_code(class_request(client, active.class_id), foreign_seat.id)
 
     assert response.status_code == 302
     assert issuer_calls == []
@@ -81,7 +82,7 @@ def test_DOM_IDEN_002__an_unclaimed_seat_gets_no_reset_code(client, issuer_calls
             class_id=classroom.class_id, first_name="Pending", last_name="Student",
         )
 
-    response = admin_generate_recovery_code(client, pending.id)
+    response = admin_generate_recovery_code(class_request(client, pending.class_id), pending.id)
 
     assert response.status_code == 302
     assert issuer_calls == []
@@ -95,7 +96,7 @@ def test_DOM_IDEN_002__the_roster_edit_form_no_longer_issues_codes(client, issue
     classroom = initialize_as_teacher("chemistry_p1", client, client.application)
     student = classroom.students[0]
 
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         "/admin/student/edit",
         data={
             "seat_id": student.seat.id,
@@ -115,7 +116,7 @@ def test_FEAT_IDEN_003__the_reset_code_never_reaches_the_log(client, caplog):
     seat = classroom.students[0].seat
 
     with caplog.at_level(logging.DEBUG):
-        admin_generate_recovery_code(client, seat.id)
+        admin_generate_recovery_code(class_request(client, seat.class_id), seat.id)
 
     code = _reset_code(seat)
     assert code
@@ -150,7 +151,7 @@ def test_FEAT_IDEN_003__a_weak_draw_is_never_issued(client, monkeypatch):
     draws = iter("A" * 8 + "A7F2K9M3")
     monkeypatch.setattr(module, "secrets", SimpleNamespace(choice=lambda _alphabet: next(draws)))
 
-    admin_generate_recovery_code(client, seat.id)
+    admin_generate_recovery_code(class_request(client, seat.class_id), seat.id)
 
     assert _reset_code(seat) == "A7F2K9M3"
 
@@ -161,14 +162,14 @@ def test_FEAT_IDEN_003__a_seat_deleted_after_issue_lands_on_the_roster(client, m
     from app.feats import identity_feat
     from app.feats.identity_feat import ResetCodeResult
 
-    initialize_as_teacher("chemistry_p1", client, client.application)
+    classroom = initialize_as_teacher("chemistry_p1", client, client.application)
     monkeypatch.setattr(
         identity_feat,
         "generate_teacher_reset_code",
         lambda **_kwargs: ResetCodeResult(success=True, code="A7F2K9M3", display_name="Gone"),
     )
 
-    response = admin_generate_recovery_code(client, 999_999_999)
+    response = admin_generate_recovery_code(class_request(client, classroom.class_id), 999_999_999)
 
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/admin/students")

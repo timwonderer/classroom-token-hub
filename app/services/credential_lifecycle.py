@@ -107,6 +107,20 @@ def credential_compliance(user: User) -> CredentialCompliance:
     return CredentialCompliance.COMPLIANT
 
 
+def evaluate_staged_totp_code(secret: str, code: str) -> bool:
+    """Whether ``code`` is the current code for a seed that is staged, not yet activated on a principal. Pure.
+
+    Judged at the resolver's instant (SPEC-TIME-001), with no adjacent-step tolerance.
+    An activated seed is judged by evaluate_totp_code instead.
+    """
+    if not isinstance(code, str) or not secret:
+        return False
+    try:
+        return bool(pyotp.TOTP(secret).verify(code.strip(), for_time=_now()))
+    except (TypeError, ValueError):
+        return False
+
+
 # ---------------------------------------------------------------------------
 # Typed proofs
 # ---------------------------------------------------------------------------

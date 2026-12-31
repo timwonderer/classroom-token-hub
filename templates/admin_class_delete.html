@@ -26,7 +26,7 @@
 {% endcall %}
 
 {% call help.topic('class-del-gate', 'lock_clock', 'The confirmation gate') %}
-<p><strong>The confirmation gate is deliberately slow.</strong> A countdown, a phrase you must type by hand, then a ten-second hold. It is friction on purpose, and you can cancel at any point.</p>
+<p>After the 30-second countdown, type the confirmation phrase and a fresh six-digit code from your authenticator app. Hold the confirmation button for 10 seconds to delete the class.</p>
 {% if deletes_account %}
 <p class="mb-0 text-muted">Because this is your last class, finishing the gate deletes your teacher account as well. You will be signed out and your login will no longer work.</p>
 {% else %}
@@ -74,6 +74,7 @@
                     {% endif %}
                   
 
+                    <p>Have your authenticator app ready. You’ll need a fresh code to delete this class.</p>
                     <form id="class-delete-form"
                           data-destruction-scope="{{ destruction_scope }}"
                           data-confirmation-phrase="{{ class_confirmation_phrase }}"
@@ -141,7 +142,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 return;
             }
 
-            fetch('{{ url_for("admin.delete_join_code") }}', {
+            window.AppCore.csrfFetch('{{ url_for("admin.delete_join_code") }}', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
