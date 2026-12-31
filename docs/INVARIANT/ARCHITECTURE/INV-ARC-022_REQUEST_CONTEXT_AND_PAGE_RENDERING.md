@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| INV-ARC-022      | 1.1     | 2026-10-14     | 1.0        | Constitutional   |
+| INV-ARC-022      | 1.2     | 2026-12-31     | 1.1        | Constitutional   |
 
 ## I. Purpose
 
@@ -22,6 +22,7 @@ Applies to:
 - page rendering
 - page view models
 - template rendering
+- JSON and polling endpoints
 
 Does not govern:
 
@@ -228,6 +229,20 @@ Routes MUST NOT:
 
 ---
 
+### V.10 Bounded Reads
+
+A read MUST be bounded by the information requested.
+
+- Historical lists MUST be paginated.
+- A routine page load MUST NOT reconstruct unrelated historical state or perform integrity proof work.
+- A historical aggregation MUST have an explicit, justified scope.
+
+These rules apply to JSON and polling endpoints as well as rendered pages.
+
+This is not a requirement for constant-time queries regardless of database size. Materialized state or redundant persistence MUST NOT be introduced merely to satisfy a performance requirement.
+
+---
+
 ## VI. Architectural Intent
 
 This invariant separates execution authority, temporal interpretation, presentation identity, domain projections, and rendering into independent architectural layers.
@@ -255,6 +270,8 @@ Future abstractions MUST fit within this pipeline rather than introducing parall
 ## VIII. Amendment
 
 ### Revision History
+
+*Revision 1.2 (2026-12-31; owner rulings of 2026-12-29, read architecture): JSON and polling endpoints are in scope (§II), and §V.10 adds the bounded-read rule.*
 
 > [!IMPORTANT]
 > **v1.1 (2026-10-14), developer-documentation modernization pass.** Corrected a mislabeled Authority Level: this is a Tier 1 (`INV-ARC`) document and must read **Constitutional**, not Foundational -- "Foundational" is reserved for `INV-CORE` (Tier 0). No substantive rule in this document changed.

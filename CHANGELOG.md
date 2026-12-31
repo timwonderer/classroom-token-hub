@@ -11,6 +11,14 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **Governing text for bounded reads and page composition.** `INV-ARC-022` v1.2 brings JSON and polling
+  endpoints into scope and adds §V.10: a read is bounded by the information requested, historical lists are
+  paginated, routine page loads do no unrelated historical reconstruction or integrity proof, and historical
+  aggregations have an explicit, justified scope. It does not require constant-time queries or materialized
+  state. `INV-ARC-021` v1.2 §VII states that composing domain-owned presentation objects for one page is not
+  multi-domain logic and confers no business authority.
+- <!-- notes: internal -->
+
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
   deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
   deleting a class needs a current authenticator code; the district brief also says a request from a page
