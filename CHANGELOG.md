@@ -35,6 +35,8 @@ Released as `5b16732` on 2026-12-31 at 02:37 UTC by release run [52887653271](ht
   names no class is refused as a mismatch, also when the teacher has no active
   class.
 
+- <!-- notes: internal -->
+
   **Tests provision classrooms through the real pages (#2063).** The canonical test initializer
   signs the teacher up, creates the class, uploads the roster, claims each seat and signs
   in by sending the requests a browser sends; it writes no identity or settings row itself.
@@ -274,7 +276,9 @@ Released as `5b16732` on 2026-12-31 at 02:37 UTC by release run [52887653271](ht
   and store item forms ignored the checkbox. The pricing rebalance also offered to change
   prices you had opted out. Those prices now show their recommended range as **Review only**
   (`SPEC-ECON-003` §4.8). The accessibility checks found no issues.
-  
+
+- <!-- notes: fixed -->
+
   **The current pay period is right before the first payday and around a payroll change (#2036).**
   Before the first payday, the pay period shown with the class weekly income started in the
   future. It now contains today and never runs past the date a new payroll setting takes
