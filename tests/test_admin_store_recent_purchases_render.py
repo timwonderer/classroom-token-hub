@@ -79,7 +79,12 @@ def test_store_page_renders_with_a_recent_purchase(client, app):
     response = client.get("/admin/store")
 
     assert response.status_code == 200, response.get_data(as_text=True)[:2000]
-    assert "Homework Pass" in response.get_data(as_text=True)
+    body = response.get_data(as_text=True)
+    assert "Homework Pass" in body
+    assert "Store Statistics" not in body
+    assert "Total Purchases" not in body
+    for kept in ('id="redemptions"', 'id="manage"', 'id="add-item"', 'id="history"', "Recent Purchases"):
+        assert kept in body
 
 
 def test_store_page_ignores_insurance_grants(client, app):

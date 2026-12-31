@@ -4654,19 +4654,6 @@ def store_management():
     items = list_products(selected_scope['class_id'])
     items.sort(key=lambda item: (item.name or '').lower())
 
-    # Get store statistics for overview tab
-    total_items = len(items)
-    active_items = len([i for i in items if i.availability_state == store_service.IN_USE])
-    total_purchases = (
-        EntitlementEvent.query
-        .filter(
-            EntitlementEvent.class_id == selected_scope['class_id'],
-            EntitlementEvent.event_type == "GRANTED",
-            EntitlementEvent.acquisition_type == "PURCHASE",
-        )
-        .count()
-    )
-
     # Redemption requests: waiting ones as a queue, decided ones as history.
     # One reader owns both, because a decided request lives on the entitlement
     # event its decision wrote, not in pending_actions (DOM-STORE-001 §VII.B).
@@ -4806,9 +4793,6 @@ def store_management():
 
     view = build_store_management_view(
         items=items,
-        total_items=total_items,
-        active_items=active_items,
-        total_purchases=total_purchases,
         pending_redemptions=pending_redemptions,
         recent_purchases=recent_purchases,
         class_labels_by_block=class_labels_by_block,
