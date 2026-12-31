@@ -634,8 +634,12 @@ class Transaction(db.Model):
             cls.posting_sequence <= LedgerBalanceSnapshot.reconciled_through_posting_sequence))
         return sa.case((reconciled, TransactionStatus.POSTED.value), else_=TransactionStatus.PENDING.value)
 
-    # Relationship to track which actor and target seat the transaction binds to
-    seat = db.relationship('Seat', backref=db.backref('transactions', lazy='dynamic'), foreign_keys=[seat_id])
+    # Seat destruction is handled by the database cascade. The ORM must never
+    # null or rewrite immutable Ledger rows while deleting a Seat.
+    seat = db.relationship(
+        'Seat', backref=db.backref('transactions', lazy='dynamic', passive_deletes='all'),
+        foreign_keys=[seat_id],
+    )
     target_seat = db.relationship('Seat', foreign_keys=[target_seat_id], post_update=True)
     actor_seat = db.relationship('Seat', foreign_keys=[actor_seat_id], post_update=True)
     command_reservation = db.relationship("LedgerCommandReservation", back_populates="effects")

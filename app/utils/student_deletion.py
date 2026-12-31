@@ -59,7 +59,7 @@ def _collect_related_ids_for_seats(seat_ids_for_student):
     """Materialize dependent record IDs once for downstream delete/update queries."""
     seat_ids_for_student = list(seat_ids_for_student or [])
     if not seat_ids_for_student:
-        return [], [], [], []
+        return [], [], []
 
     entitlement_ids = [
         row[0]
@@ -80,13 +80,7 @@ def _collect_related_ids_for_seats(seat_ids_for_student):
             )
         ).all()
     ]
-    tx_ids = [
-        row[0]
-        for row in db.session.query(Transaction.id)
-        .filter(Transaction.seat_id.in_(seat_ids_for_student))
-        .all()
-    ]
-    return entitlement_ids, issue_ids, tx_ids, seat_ids_for_student
+    return entitlement_ids, issue_ids, seat_ids_for_student
 
 
 def _collect_related_ids(student_id):
@@ -160,10 +154,29 @@ def _clear_support_transaction_refs(tx_ids):
     )
 
 
+def prepare_seat_ledger_destruction(seat_id, *, class_id):
+    """Prepare a locked student Seat for its Ledger cascade.
+
+    Participation is not ownership. A cascade must never remove another
+    Seat's financial history while its class survives.
+    """
+    if not class_id:
+        raise ValueError("Deleting a Seat requires its class_id")
+    foreign_owner = Transaction.query.filter(
+        Transaction.class_id == class_id,
+        sa.or_(Transaction.target_seat_id == seat_id, Transaction.actor_seat_id == seat_id),
+        Transaction.seat_id != seat_id,
+    ).first()
+    if foreign_owner is not None:
+        raise ValueError("Seat deletion would destroy another Seat's Ledger history")
+    owned_ids = [row[0] for row in db.session.query(Transaction.id).filter_by(
+        class_id=class_id, seat_id=seat_id).all()]
+    _clear_support_transaction_refs(owned_ids)
+
+
 def _delete_student_scoped_rows(
     entitlement_ids,
     issue_ids,
-    tx_ids,
     seat_ids,
     *,
     seat_ids_for_student,
@@ -206,8 +219,8 @@ def _delete_student_scoped_rows(
             ).delete(synchronize_session=False)
     for sid in (seat_ids_for_student or []):
         delete_recovery_codes_for_seat(sid)
-    if tx_ids:
-        Transaction.query.filter(Transaction.id.in_(tx_ids)).delete(synchronize_session=False)
+    # Ledger rows are removed by the Seat cascade. Deleting them here would
+    # selectively remove financial history while its owning Seat still exists.
     if seat_ids_for_student:
         # attendance_sessions and payroll_event are deliberately absent. Their
         # delete guards refuse the rows of a seat that still exists
@@ -316,9 +329,9 @@ def remove_student_from_teacher_scope(seat_id, user_id, class_id):
         if student.last_active_seat_id == seat.id or student.last_active_class_id == class_id:
             student.last_active_class_id = student.last_active_seat_id = None
             db.session.flush()
-    entitlement_ids, issue_ids, tx_ids, seat_ids = _collect_related_ids_for_seats([seat_id])
-    _clear_support_transaction_refs(tx_ids)
-    _delete_student_scoped_rows(entitlement_ids, issue_ids, tx_ids, seat_ids,
+    entitlement_ids, issue_ids, seat_ids = _collect_related_ids_for_seats([seat_id])
+    prepare_seat_ledger_destruction(seat_id, class_id=class_id)
+    _delete_student_scoped_rows(entitlement_ids, issue_ids, seat_ids,
                                seat_ids_for_student=[seat_id], scoped_class_id=seat.class_id)
     from app.services.student_setup import forget_owner
     forget_owner(f'seat:{seat.id}')

@@ -391,11 +391,14 @@ def delete_seat_with_profile(seat: Seat) -> None:
     The FEAT wraps this call in ``signed_seat_destruction`` (DOM-OPS-002 §2.6).
     """
     from app.models import ActorRequestTrace, Issue
-    from app.utils.student_deletion import lock_seats_for_deletion
+    from app.utils.student_deletion import lock_seats_for_deletion, prepare_seat_ledger_destruction
 
     # Hold the seat exclusively first: a ticket written between this cleanup and
     # the seat DELETE would have nothing left to attach to (DOM-SUP-001 §X).
-    lock_seats_for_deletion([seat.id], class_id=seat.class_id)
+    locked = lock_seats_for_deletion([seat.id], class_id=seat.class_id)
+    if not locked or locked[0].role != "student":
+        raise ValueError("Only a scoped student Seat may be removed")
+    prepare_seat_ledger_destruction(seat.id, class_id=seat.class_id)
 
     # Support references a seat by public ID only (DOM-SUP-001 §X). An unclaimed
     # seat keeps the tickets and traces of its earlier claimant, so they go here.
@@ -403,7 +406,7 @@ def delete_seat_with_profile(seat: Seat) -> None:
     ActorRequestTrace.query.filter(
         ActorRequestTrace.actor_public_id == seat.public_id
     ).delete(synchronize_session=False)
-    profile = IdentityProfile.query.filter_by(seat_id=seat.id).first()
+    profile = IdentityProfile.query.filter_by(seat_id=seat.id, class_id=seat.class_id).first()
     if profile:
         db.session.delete(profile)
     db.session.delete(seat)
