@@ -237,19 +237,27 @@ Tests must never construct these objects directly unless the test is explicitly 
 
 Tests that require custom identity relationships beyond any single canonical scenario (e.g. a student enrolled in multiple classes simultaneously) start from the initializer and extend the classroom through its helpers, which do what the person would do in the application (`SPEC-TEST-001` §VIII). They do not add `Seat` or other identity rows themselves.
 
-Deliberately invalid state, constructed to verify an invariant a governing document explicitly requires, is not provisioning. It is governed by `SPEC-TEST-001` §XI.C and requires explicit owner authorization for each use.
+Deliberately constructed impossible state, used to verify an invariant a governing document explicitly requires, is not provisioning. It is governed by `SPEC-TEST-001` §XI.C and requires explicit owner authorization for each use.
 
-### IX.A Categories of Test State
+### IX.A Ordinary Domain Tests
 
-There are three legitimate categories of testing, distinguished by the state under test.
+Ordinary domain tests use current lawful configuration, generated through current production workflows (§VIII). No general historical-configuration fixture requirement applies to them.
 
-| Category | How it is obtained and tested |
-| --- | --- |
-| Current lawful state | Generated through current production workflows (§VIII) |
-| Historical lawful state | Generated through the release that originally permitted it (`SOP-TEST-004` §X) |
-| Invalid state | Tested at the appropriate validation or persistence boundary. Deliberately invalid state remains governed by the paragraph above and `SPEC-TEST-001` §XI.C |
+A test of input that a legitimate interface rejects is an ordinary test. Deliberately constructing impossible system state requires explicit approval for each use under `SPEC-TEST-001` §XI.C. No blanket exception applies.
 
-Historical evidence is never manufactured under a production command name. A database constraint is not introduced merely to make a test permissible.
+### IX.B Transitional Migration Tests
+
+A temporary migration test is labelled **transitional**. It works in one ordinary isolated PostgreSQL test database:
+
+1. Create the historical state with the relevant historical release's lawful installer and execution paths.
+2. Upgrade that same database.
+3. Verify that affected processing pauses.
+4. Complete the teacher configuration migration.
+5. Verify that processing resumes.
+
+Existing economic rights and evidence are preserved. This workflow needs no separate historical database and no permanent snapshot repository, and does not wait for automated tooling.
+
+Transitional tests and their dedicated setup are retired after verified migration of all affected CTH production configurations. Self-hosted operators decide their own timing. Integrity infrastructure tests are preserved, as is release-validation evidence, which is separate (`SOP-TEST-004`).
 
 ---
 
@@ -271,5 +279,5 @@ See `SPEC-TEST-001` for migration patterns.
 
 | Version | Date | Change |
 | --- | --- | --- |
-| 2.4 | 2026-12-31 | New §IX.A: three categories of test state (current lawful, historical lawful, invalid); historical evidence is never manufactured under a production command name; no database constraint is introduced merely to make a test permissible. The authorization rule for deliberately invalid input (`SPEC-TEST-001` §XI.C) is unchanged. Owner ruling, 2026-12-29. |
+| 2.4 | 2026-12-31 | New §IX.A (ordinary domain tests use current lawful configuration; rejected input through a legitimate interface is an ordinary test; constructing impossible state needs per-use approval under `SPEC-TEST-001` §XI.C) and §IX.B (transitional migration tests and their retirement). Owner ruling, 2026-12-31. |
 | 2.3 | 2026-12-30 | Aligned with `SPEC-TEST-001` v1.3 and the initializer that provisions through the application's real pages. §VIII: `initialize_custom`; provisioning and sign-in happen on real pages and no helper writes a session field. §IX: the exception that let a test add `Seat` rows by hand is removed; custom relationships go through the initializer's helpers, and deliberately invalid state is governed by `SPEC-TEST-001` §XI.C. §X: lists the one superseded helper that still exists. Owner ruling, 2026-12-30. |

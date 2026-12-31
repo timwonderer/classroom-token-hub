@@ -160,7 +160,7 @@ While an invalidation is open for a path, its matrix entry is **Unverified**, wh
 
 ### X.1 Generation
 
-1. Fixtures are generated from actual tagged releases, beginning with v2.5.0, after those releases are published. No release takes on a fixture obligation at tag time.
+1. Fixtures are generated from actual tagged releases, after those releases are published. The required migration or upgrade validation scope determines the source release. No release takes on a fixture obligation at tag time.
 2. A fixture of release P is produced by P's own installer and P's own lawful execution paths (FEATs, the canonical initializer as it existed at P), never by direct row writes or by later code.
 3. Each fixture has a manifest: identifier, kind, source tag and commit, revision, PostgreSQL version, generator script and its hash, keyset identifier, declared scenarios, parent fixture (for lineage and supplementary fixtures), and content hash.
 4. Fixtures contain fictional data only. No production or staging value is used.
@@ -190,10 +190,6 @@ A fresh install of P populated by P's code does not represent an installation th
 ### X.5 Storage and size
 
 Fixtures are version-controlled under a path defined when the fixture tooling is introduced. The size budget is set from measured fixture sizes when the first fixtures are produced, and recorded in this SOP by amendment.
-
-### X.6 Use beyond release validation
-
-The older-release fixture mechanism is not for release validation only. It serves domain tests and migration tests alike, in any domain. A test that needs historical lawful state (`SPEC-TEST-002` §IX.A) obtains it through this mechanism.
 
 ## XI. Synthetic Cryptographic Environment
 
@@ -236,8 +232,6 @@ Each exclusion is a reviewed rule with a stated reason: server-assigned identifi
 
 D methods are read-only checks, versioned with the domain contracts they implement. They include at least: the release's invariant checks per governing contract; that each sequence is ahead of the maximum value of the column it feeds; that every encrypted value decrypts under the fixture's keyset; and that keyed lookup digests resolve the fixture's fictional identities. A contract with no D method is a recorded gap, not an assumed pass.
 
-The fixtures these checks run against come from the mechanism of §X, which also serves domain tests and migration tests (§X.6).
-
 ## XIV. Runtime Behavior
 
 1. R methods start the target release's code against the state and exercise it through real routes and services: sign-in for each credential state, ledger reads and writes, hall passes, a scheduled job.
@@ -276,7 +270,7 @@ Revisions require incrementing the version, updating the Effective Date and popu
 
 ### Revision History
 
-**Version 1.3 (2026-12-31):** New §X.6, and a matching sentence in §XIII: the older-release fixture mechanism serves domain tests and migration tests alike, not release validation only. No evidence rule changes. Owner rulings 2026-12-29.
+**Version 1.3 (2026-12-31):** §X.1: removes the fixed v2.5.0 fixture floor; the required migration or upgrade validation scope determines the source release. Owner ruling 2026-12-31.
 
 **Version 1.2 (2026-12-29):** Dependencies: `SOP-DB-004` is renamed `SOP-DB-004_Live_V2_Migration_Contract.md` (its v1.6; owner ruling 2026-12-29). No evidence rule changes.
 
