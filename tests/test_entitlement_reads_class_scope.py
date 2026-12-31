@@ -55,7 +55,7 @@ def test_another_class_finds_no_terminal_event(client, app, shop):
     with app.app_context():
         grant = latest_entitlement_grant(entitlement_id, classroom.class_id)
         with FEATContext("FEAT-STOR-002", idempotency_key=f"t:end:{entitlement_id}"):
-            entitlement_service.expire_entitlement(
+            entitlement_service.revoke_entitlement(
                 entitlement_id=entitlement_id, class_id=classroom.class_id,
                 target_seat_id=student.seat_id, actor_seat_id=classroom.teacher_seat_id,
                 product_id=grant.product_id, entitlement_type=grant.entitlement_type,

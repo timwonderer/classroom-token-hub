@@ -19,6 +19,8 @@ from app.services.entitlement_read_service import (
     get_entitlement_balance,
     get_entitlement_lineage_terminal_event,
     hall_pass_use_log,
+    latest_entitlement_grant,
+    pending_action_for_entitlement,
 )
 from app.utils.canonical_temporal_resolver import (
     SYSTEM_LEVEL_EVALUATION,
@@ -64,6 +66,49 @@ def lock_hall_pass_holder(seat_id: int, class_id: str) -> Seat:
     if seat is None:
         raise ValueError("Hall-pass holder must be a seat in the class.")
     return seat
+
+
+def require_seat_grant(entitlement_id: str, class_id: str, seat_id: int) -> EntitlementEvent:
+    """FEAT-STOR-002 §V: the entitlement exists and belongs to this class and seat."""
+    grant = latest_entitlement_grant(entitlement_id, class_id)
+    if grant is None or grant.target_seat_id != seat_id:
+        raise ValueError("This item is not available.")
+    return grant
+
+
+def _require_endable_by_use_or_withdrawal(grant: EntitlementEvent, payload: dict | None) -> None:
+    """CONSUMED and REVOKED: what a waiting request or a passed expiry allows.
+
+    A waiting request is resolved only by the verdict that names it, and a
+    request sent in time stays resolvable past expiry (DOM-STORE-001 §IX).
+    Otherwise a passed expiry has already ended the item (FEAT-STOR-002 §VIII).
+    """
+    request = pending_action_for_entitlement(grant.entitlement_id, grant.class_id)
+    if request is None:
+        if entitlement_past_expiry(grant):
+            raise ValueError(f"Entitlement {grant.entitlement_id} has expired")
+    elif (payload or {}).get("pending_action_id") != request.pending_action_id:
+        raise ValueError(f"Entitlement {grant.entitlement_id} has a request waiting and cannot be ended")
+
+
+def _require_boundary_reached(grant: EntitlementEvent, effective_at) -> None:
+    """EXPIRED needs a finite boundary that has been reached (FEAT-STOR-002 §VIII)."""
+    if grant.entitlement_type == "COLLECTIVE_GOAL":
+        from app.services.store.collective_goals import goal_outcomes
+
+        outcomes = goal_outcomes(grant.class_id, [grant.product_id]).get(grant.product_id, set())
+        reached = "EXPIRED" in outcomes
+    elif grant.entitlement_type == "INSURANCE":
+        # The coverage boundary is Obligations' fact, so the caller supplies it.
+        reached = effective_at is not None and not canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=effective_at,
+            reference=canonical_temporal_resolver(
+                SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc,
+        ).is_later
+    else:
+        reached = entitlement_past_expiry(grant)
+    if not reached:
+        raise ValueError(f"Entitlement {grant.entitlement_id} has not reached an expiry boundary")
 
 
 def _generate_entitlement_id() -> str:
@@ -430,7 +475,10 @@ def remove_hall_passes(
     ).order_by(EntitlementEvent.timestamp.asc(), EntitlementEvent.event_id.asc()).all()
     ids = [grant.entitlement_id for grant in grants]
     unavailable = ended_entitlement_ids(seat.class_id, ids) | entitlements_with_pending_action(seat.class_id, ids)
-    available = [grant for grant in grants if grant.entitlement_id not in unavailable]
+    available = [
+        grant for grant in grants
+        if grant.entitlement_id not in unavailable and not entitlement_past_expiry(grant)
+    ]
     if len(available) < quantity_to_remove:
         raise ValueError(
             "Not enough unused teacher-granted hall passes. Purchased passes, rent perks, "
@@ -498,13 +546,8 @@ def consume_entitlement(
     """Record a CONSUMED terminal event for a generic entitlement.
 
     Per DOM-STORE-001 §VIII: terminal events reuse the grant's entitlement_id
-    to preserve lineage. Caller must verify no terminal event already exists
-    (enforced by ix_entitlement_events_one_terminal_per_lineage).
-
-    This is the canonical write path for non-hall-pass consumption
-    (store items, privileges, etc.). A hall pass is never consumed here: its
-    use is the hall-pass log (FEAT-PROD-002 §III), and this refuses a pass
-    that a log already names.
+    to preserve lineage. Refuses an entitlement the class did not grant to the
+    target seat, one already ended or past expiry, and hall passes and insurance.
     """
     # Seat-then-class (INV-LED-015, DOM-LED-001 §VII): see expire_entitlement's
     # own comment -- the event this always flushes below carries a foreign key
@@ -513,17 +556,18 @@ def consume_entitlement(
     # when entitlement_type == "HALL_PASS").
     for sid in sorted({target_seat_id, actor_seat_id}):
         lock_hall_pass_holder(sid, class_id)
-    if entitlement_type == "HALL_PASS":
-        if entitlements_with_pending_action(class_id, [entitlement_id]):
-            raise ValueError(f"Hall pass {entitlement_id} has a request waiting and cannot be ended")
+    grant = require_seat_grant(entitlement_id, class_id, target_seat_id)
+    # A hall pass is used through hall_pass_logs (FEAT-STOR-002 §VII); insurance
+    # is never consumed (DOM-STORE-001 §VIII.B).
+    if grant.entitlement_type in ("HALL_PASS", "INSURANCE"):
+        raise ValueError(f"A {grant.entitlement_type} entitlement is not consumed by Store")
     terminal = get_entitlement_lineage_terminal_event(entitlement_id, class_id)
     if terminal is not None:
         raise ValueError(
             f"Entitlement {entitlement_id} already has terminal event: "
             f"{terminal.event_type}"
         )
-    if hall_pass_use_log(entitlement_id, class_id) is not None:
-        raise ValueError(f"Entitlement {entitlement_id} is a hall pass already used")
+    _require_endable_by_use_or_withdrawal(grant, payload)
 
     now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
     event = EntitlementEvent(
@@ -566,8 +610,8 @@ def expire_entitlement(
     the canonical current time.
 
     Expiration is the lawful terminal disposition when a coverage/validity boundary
-    has been reached. Proving the boundary was reached is the caller's
-    responsibility (FEAT-STOR-002 §VIII) — this command performs the write. Reuses
+    has been reached (FEAT-STOR-002 §VIII). Refuses an entitlement the class did
+    not grant to the target seat, and one with no reached boundary. Reuses
     the grant's ``entitlement_id`` to preserve lineage; exactly one terminal event
     per lineage (DOM-STORE-001 §VIII).
 
@@ -592,7 +636,8 @@ def expire_entitlement(
     # A request sent before the boundary stays with the teacher (DOM-STORE-001
     # §IX); the lock above makes that check and a concurrent request mutually
     # exclusive.
-    if entitlement_type in _STORE_EXPIRING_TYPES:
+    grant = require_seat_grant(entitlement_id, class_id, target_seat_id)
+    if grant.entitlement_type in _STORE_EXPIRING_TYPES:
         if entitlements_with_pending_action(class_id, [entitlement_id]):
             raise ValueError(f"Entitlement {entitlement_id} has a request waiting and cannot be ended")
     existing = get_entitlement_lineage_terminal_event(entitlement_id, class_id)
@@ -605,6 +650,7 @@ def expire_entitlement(
         )
     if hall_pass_use_log(entitlement_id, class_id) is not None:
         raise ValueError(f"Entitlement {entitlement_id} is a hall pass already used")
+    _require_boundary_reached(grant, effective_at)
 
     now = effective_at or canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
     event = EntitlementEvent(
@@ -639,8 +685,9 @@ def revoke_entitlement(
 ) -> EntitlementEvent:
     """Record a REVOKED terminal event for an entitlement.
 
-    This command performs the write only; the caller establishes that the
-    revocation is lawful. One terminal event per lineage (DOM-STORE-001
+    Refuses an entitlement the class did not grant to the target seat, one
+    already ended or past expiry, and insurance. The caller establishes the
+    authority to revoke. One terminal event per lineage (DOM-STORE-001
     §VIII), so a lineage that already terminated fails closed.
     """
     # The event row below always references target_seat_id and actor_seat_id
@@ -649,9 +696,9 @@ def revoke_entitlement(
     # races a payroll/reconciliation writer locking the same seats in order.
     for sid in sorted({target_seat_id, actor_seat_id}):
         lock_hall_pass_holder(sid, class_id)
-    if entitlement_type == "HALL_PASS":
-        if entitlements_with_pending_action(class_id, [entitlement_id]):
-            raise ValueError(f"Hall pass {entitlement_id} has a request waiting and cannot be ended")
+    grant = require_seat_grant(entitlement_id, class_id, target_seat_id)
+    if grant.entitlement_type == "INSURANCE":  # FEAT-STOR-002 §IX.C
+        raise ValueError("Insurance coverage is never revoked")
     terminal = get_entitlement_lineage_terminal_event(entitlement_id, class_id)
     if terminal is not None:
         raise ValueError(
@@ -660,6 +707,7 @@ def revoke_entitlement(
         )
     if hall_pass_use_log(entitlement_id, class_id) is not None:
         raise ValueError(f"Entitlement {entitlement_id} is a hall pass already used")
+    _require_endable_by_use_or_withdrawal(grant, payload)
 
     event = EntitlementEvent(
         class_id=class_id,
