@@ -9,8 +9,11 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Removed
+- <!-- notes: internal -->
 
-- Retired the standalone historical attendance assessment (FEAT-PROD-006). Payroll correction and its evidence checks remain available.
+  **The standalone historical attendance assessment is retired (FEAT-PROD-006).** No route or job
+  called it. The contract moves to `docs/archive/FEATURE-EXECUTION/`; payroll correction and its
+  evidence checks are unchanged. No schema change.
 
 ### Changed
 - <!-- notes: internal -->
