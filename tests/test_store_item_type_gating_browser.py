@@ -118,7 +118,8 @@ def test_create_form_shows_enables_and_submits_exactly_each_contract(client, pag
         assert state["disabledWhileShown"] == [], key
         illegal = {
             name for name in state["submitted"]
-            if name not in contract["legal_fields"] and name != "csrf_token"
+            # Transport fields, not item fields: the CSRF token and the class the page was rendered for.
+            if name not in contract["legal_fields"] and name not in ("csrf_token", "intended_class_id")
         }
         assert not illegal, (key, illegal)
         checked_states += 1

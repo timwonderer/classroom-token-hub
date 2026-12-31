@@ -135,6 +135,7 @@ the migration chain.
 | v2.8.1 | Released | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run | **Unverified** v2.8.0 (no migration, so the database is unchanged; not rehearsed) | **Unverified** v2.8.0 (same Alembic head; not rehearsed) | `e6f0a4b8c2d5` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
 | v2.9.0 | Released | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run. It resets every staff passkey; see [Upgrading from Passwordless.dev to local passkeys](#upgrading-from-passwordlessdev-to-local-passkeys) | **Unverified** v2.8.1 (not rehearsed on a self-hosted installation) | **None**: `fa23d9ce07a1` is forward-only | `fa23d9ce07a1` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
 | v2.9.1 | Released | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run. It fixes a security problem in v2.5.0 to v2.9.0; see [Security notices](#security-notices) and [Upgrading to v2.9.1](#upgrading-to-v291) | **Unverified** v2.9.0 (not rehearsed on a self-hosted installation) | **None**: `b4d9e2f7a1c6` is forward-only | `b4d9e2f7a1c6` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
+| v2.9.2 | Pending | **Not yet validated**: neither the fresh-install nor the upgrade rehearsal has run. It fixes security problems in v2.5.0 to v2.9.1; see [Security notices](#security-notices) and [Upgrading to v2.9.2](#upgrading-to-v292) | **Unverified** v2.9.1 (not rehearsed on a self-hosted installation) | **None**: `162fb79a0fc3` and `c3f8a1d6b920` are forward-only | `c3f8a1d6b920` | Restore a verified pre-upgrade backup onto a replacement target ([recovery](recovery.md)). |
 <!-- release-compatibility-matrix:end -->
 
 **Releases before v2.5.0** fall outside this handbook's documented upgrade
@@ -189,6 +190,19 @@ A notice here applies whether or not the release that fixes the problem has
 been validated for self-hosting. Each notice says who can reach the problem on
 a self-hosted installation, what you can do before upgrading, and how much of
 the upgrade has been rehearsed.
+
+### v2.5.0 to v2.9.1: fixed in v2.9.2 (pending)
+
+v2.9.2 fixes the problems in the table below. **It has not been published yet**;
+this notice will say when it is. It has two forward-only database migrations: read
+[Upgrading to v2.9.2](#upgrading-to-v292) first. **Its upgrade from v2.9.1 has
+not been rehearsed with this handbook**, and neither has a fresh installation
+followed by that upgrade.
+
+| Problem in v2.5.0 to v2.9.1 | Who can cause it on your installation | What could happen | Until you upgrade |
+| --- | --- | --- | --- |
+| Deleting a class asked for the confirmation phrase only, not for proof that the teacher was present. | Anyone using a browser where a teacher is still signed in, and only for that teacher's classes. Students cannot. | A class and its student records could be deleted. Deletion cannot be undone. | Sign out on shared computers. Keep a verified backup. |
+| The price checker on the rent, fine and Store item forms accepted the internal id of a class other than the one the teacher had open. | Anyone signed in as a teacher who sends a hand-made request and knows another class's internal id. The pages never show that id to other teachers. Students cannot. | The answer was worked out from the other class's pay settings, so it could reveal roughly what that class's students earn in a week. No student record or balance was returned, and nothing was changed. | Make sure only people you trust have teacher accounts or can reach `/admin/signup`. |
 
 ### v2.5.0 to v2.9.0: fixed in v2.9.1
 
@@ -300,6 +314,35 @@ none of the recovery below applies to it. If an installer stage fails, follow
 that stage's guidance in [Part 5](part-5-install-stages.md): rerunning a failed
 stage does not redo its work, and some failures leave state that means starting
 again on a fresh server.
+
+### Upgrading to v2.9.2
+
+v2.9.2 contains two forward-only migrations (`162fb79a0fc3`, then `c3f8a1d6b920`).
+Going back to v2.9.1 code afterwards is not a rollback. Take and verify the backup
+in step 5; restoring it is the way back.
+
+- **Class deletion now depends on temporary setup storage.** That is the
+  memory-only Redis the handbook already sets up for student accounts
+  (`STUDENT_SETUP_REDIS_URL`). While it is unreachable, class deletion is refused
+  and nothing is deleted.
+- **Teachers need their authenticator app to delete a class.** Tell them before
+  you upgrade.
+- **Grant the new tables** in step 6. v2.9.2 adds four tables for Jobs, a feature
+  that is not available yet. Nothing in v2.9.2 writes to them, but the scheduled
+  audit check reads them. This SQL has not been rehearsed with this handbook:
+
+  ```sql
+  BEGIN;
+  GRANT SELECT, INSERT ON TABLE public.job_postings, public.job_contracts,
+    public.job_contract_events, public.job_posting_releases TO cthapp;
+  GRANT UPDATE ON TABLE public.job_postings TO cthapp;
+  GRANT SELECT, USAGE ON SEQUENCE public.job_contracts_id_seq,
+    public.job_contract_events_id_seq TO cthapp;
+  COMMIT;
+  ```
+
+  The tables refuse changes to recorded rows, so the application needs no `DELETE`.
+  The other migration adds columns to tables the application can already use.
 
 ### Upgrading to v2.9.1
 
