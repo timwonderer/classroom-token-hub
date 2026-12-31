@@ -9,6 +9,29 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Added
+- <!-- notes: internal -->
+
+  **Intended-class assertion, governing text.** `DOM-IDEN-006` v1.5 adds §X.A: a
+  teacher request using a non-safe HTTP method states the class its page was
+  rendered for, and is refused when that is missing, malformed or different from
+  the active class. It never establishes or changes context. The older check on
+  a `class_id` field in a teacher request is removed: nothing read that field, so
+  it is no longer looked at, and the economy check endpoints answer for the
+  active class whatever a body names. Pages carry the class's public id for
+  this, and the server resolves it to the internal id before comparing; the
+  class selector and sign-out are declared outside the requirement. An id that
+  names no class is refused as a mismatch, also when the teacher has no active
+  class.
+
+  **Tests provision classrooms through the real pages.** The canonical test initializer
+  signs the teacher up, creates the class, uploads the roster, claims each seat and signs
+  in by sending the requests a browser sends; it writes no identity or settings row itself.
+  The test harness keeps two database templates, each built once per run and copied for
+  every test: migrated only, and migrated with canonical classrooms whose features, rent
+  and hall pass settings a teacher has already saved. Tests that need those prerequisites
+  carry the `preset_classroom` marker. The canonical fixture PIN is now `2580`, since the
+  application refuses sequential PINs.
+
 - <!-- notes: new -->
 
   **Read and close support tickets.** Teachers and students can open their
@@ -18,6 +41,15 @@ and this project follows semantic versioning principles.
   need teacher attention in the selected class. Ticket links, labeled decision
   controls, and requester status text make the workflow available without
   relying on badge color.
+
+- <!-- notes: internal -->
+
+  **Request context is handed down, not looked up.** Context is resolved once at the
+  request boundary; route handlers and hooks read it and pass it to every helper,
+  service and command as an argument (`DOM-IDEN-006` §IX–§X). Helpers no longer read
+  the session or `g` for class, seat or user. A principal context carries the
+  signed-in user for requests without a class, and the request trace records only what
+  the boundary established. `tests/guards/context_acquisition.py` holds the rule.
 
 - <!-- notes: internal -->
 
@@ -68,6 +100,50 @@ and this project follows semantic versioning principles.
   results. The time guard now reports a day count made by subtracting dates.
 
 ### Changed
+- **The class pickers are one plain card.** The teacher and student pages that ask which class to open now use
+  their sign-in page's layout: the wordmark, "Select a class to continue", the class list and **Continue**. The
+  teacher page also has **Create a new class**, and both have **Log out**. The text saying the last active class
+  could not be located is gone; for a teacher it was untrue after deleting a class.
+
+- <!-- notes: internal -->
+
+  **A teacher's name is read only from the class in context.** The admin layout
+  takes the name from the teacher's seat in the request's class context, scoped by
+  `class_id`, and shows no name when there is no class context. The lookup keyed
+  by user alone (`get_admin_display_name_cache`) is removed, along with name
+  fetches at sign-in, class selection and the class picker whose result was never
+  shown. No page showed a wrong name before this change; pages without a class
+  were nameless only because the layout swallowed a resolver error.
+
+- <!-- notes: internal -->
+
+  **Release levels are decided by deployment governance.** `SOP-DEP-002` v1.34 is now the only
+  document that classifies a release as PATCH, MINOR or MAJOR, by what users must newly understand,
+  decided by the release approver. `SOP-DB-004` v1.6 (renamed *Live-v2 Migration Contract*) keeps
+  every migration classification, evidence and recovery rule and no longer derives a version from
+  them; a release's operational risk is stated separately from its level. `SOP-DEP-002` §VII.E adds
+  a release requirement: user guides and contextual help are verified against the exact release,
+  and an incomplete or unverified guide blocks it. Owner rulings 2026-12-29.
+
+- <!-- notes: internal -->
+
+  **User guides match v2.9.2.** The teacher guides now cover deleting a class and the
+  authenticator code it asks for, the refusal of a page left open after switching
+  class, the recorded payout on decided insurance claims, and hall pass verification
+  of shared names. Run Payroll no longer describes a confirmation step, and the
+  Student Issues help lists the three statuses students see.
+
+- <!-- notes: internal -->
+
+  **The test initializer's specification describes the initializer that exists** (SPEC-TEST-001 1.3). It now states
+  that a classroom is provisioned through the application's real pages, that every test signs in afresh, how the
+  migrated and preset template databases work, and that custom scenarios go through helpers and never add rows
+  by hand. New §XI says what a test may put around the application: it may control conditions (time,
+  synchronization and pauses, compliant snapshots, observation) but must not substitute its own implementation of
+  application behavior. Deliberately invalid input needs owner authorization. SPEC-TEST-002 2.3 is brought into line: a test no longer
+  adds seat rows by hand, and its list of superseded helpers names the one that still exists. Registered in
+  SOP-DOC-001 3.98.
+
 - <!-- notes: internal -->
 
   **Database backups are written to the encrypted drive only** (SOP-DB-005 1.3, SOP-DEP-002 1.33). Scheduled and
@@ -102,6 +178,72 @@ and this project follows semantic versioning principles.
   retries and stored fingerprints are unchanged, and nothing uses the new paths yet.
 
 ### Fixed
+- <!-- notes: internal -->
+
+  **Teacher sign-in and signup check authenticator codes on one clock.** The sign-in
+  page judged a code twice, once against the server's wall clock and once against the
+  application's time authority, and signup judged its code against the wall clock.
+  All of these checks now use the time authority (`SPEC-TIME-001`). Nothing changes
+  for teachers; tests that set the clock can now sign a teacher up and in through the
+  real pages.
+
+- <!-- notes: internal -->
+
+  **A signed-in teacher with no class is sent to sign in.** A teacher account does not outlive its last class
+  (DOM-IDEN-005 §VI), so the class picker and the create-class page now redirect such a request to the teacher
+  sign-in page; they answered 403 before.
+
+- <!-- notes: fixed -->
+
+  **A class selection that no longer holds keeps you signed in.** A teacher whose
+  stored class selection cannot be confirmed is sent to class selection instead of
+  being signed out. Background requests are answered with
+  `CLASS_SELECTION_REQUIRED`.
+
+- <!-- notes: fixed -->
+
+  **Signing in no longer picks a class for you.** A teacher with no class
+  selected chooses one after signing in, even with only one class.
+
+- <!-- notes: fixed -->
+
+  **Teachers with no class selected can choose one.** A teacher who owns classes but
+  has none selected, for example after deleting the selected class, was returned to
+  sign-in by the class selection page. The page now opens for the signed-in teacher
+  (`DOM-IDEN-006` §VIII.3), and onboarding sends a teacher who already owns classes to
+  it instead of the create-class form.
+
+- <!-- notes: fixed -->
+
+  **A page left open after switching class now asks for a reload.** If you switch
+  class in one tab and then save, approve or preview something from a tab still
+  showing the other class, nothing is changed. You are asked to switch back and
+  reload the page.
+
+- <!-- notes: fixed -->
+
+  **Insurance claims stay within the coverage limit.** Approving two claims at the same
+  moment can no longer pay more than the coverage limit, and a claim is decided only once.
+
+- <!-- notes: fixed -->
+
+  **Decided insurance claims show the amount that was paid.** When you open an approved
+  claim, the page shows the recorded payout. It stays the same after later claims or a
+  pay rate change. Rejected claims show no payout. Claims awaiting your decision still
+  show an estimate. Benefits remaining are shown only while a claim awaits your decision.
+
+- <!-- notes: fixed -->
+
+  **Office hall pass verification shows the latest pass.** When a student has had more than
+  one pass today, the page now shows the most recent one. If it cannot find a result for a
+  name, it says no record was found and asks staff to contact the teacher.
+
+- <!-- notes: internal -->
+
+  **INV-ARC-019 v1.11 §X.** Several student profiles matching a hall pass verification name
+  never select a student, and the response is the same as not found. The clause previously
+  called this case ambiguous.
+
 - <!-- notes: fixed -->
 
   **"Bypass CWI Warnings" now works everywhere it applies.** The live warning on the rent
@@ -116,6 +258,21 @@ and this project follows semantic versioning principles.
 
   Enforce the Store-only reversal rule at the Ledger boundary for Support
   tickets and remove the obsolete student bug-reward promise.
+
+### Security
+- <!-- notes: security-reliability -->
+
+  **Deleting a class requires an authenticator code.** After the countdown,
+  enter the confirmation phrase and a fresh six-digit code, then hold the
+  button for 10 seconds. This also applies when removing the last students
+  deletes the class. The prompt announces the code requirement when the
+  countdown ends.
+
+- <!-- notes: security-reliability -->
+
+  **The economy checker answers only for the active class.** The validation endpoint (`/admin/api/economy/validate/<feature>`) now refuses any
+  `class_id` other than the teacher's active class (`INV-ARC-004` §V.1), with the same response
+  `/admin/api/economy/analyze` gives.
 
 ## [2.9.1] - 2026-12-26 — Reversal rules and class goals
 

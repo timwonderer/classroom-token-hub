@@ -48,7 +48,7 @@ from tests.test_insurance_purchase_feat import _setup as _setup_insurance_class
 from tests.test_insurance_purchase_feat import _student_ctx
 from tests.test_rent_lifecycle import _T_INITIAL, _setup_rent_class
 
-pytestmark = [pytest.mark.regression]
+pytestmark = [pytest.mark.regression, pytest.mark.preset_classroom]
 
 
 def _fund(student, class_id, amount, key):

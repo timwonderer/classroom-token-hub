@@ -47,7 +47,7 @@ def run():
                                      ('core', 'INVARIANT/CORE/INV-CORE-000_CORE_INVARIANTS/'),
                                      ('subject', 'INVARIANT/'), ('area', 'INVARIANT/ARCHITECTURE/'),
                                      ('glossary', 'REFERENCE/REF-TERM-001_DEVELOPER_VOCABULARY/'),
-                                     ('migration', 'STANDARD_OPERATING_PROCEDURES/DATABASE/SOP-DB-004_Live_V2_Migration_And_Versioning_Contract/')]:
+                                     ('migration', 'STANDARD_OPERATING_PROCEDURES/DATABASE/SOP-DB-004_Live_V2_Migration_Contract/')]:
                     response = page.goto(base + route, wait_until='networkidle')
                     assert response.ok, route
                     audit(f'{mode}:{label}')

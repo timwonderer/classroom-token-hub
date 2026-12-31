@@ -92,9 +92,9 @@ There is no control here for moving a student to a different class. A student wh
 
 ## Deleting a student
 
-**Delete** opens a confirmation showing what will be removed. Review the warning and follow the confirmation steps. Deleting the last student in a class also deletes that class. If it is your last class, your teacher account is deleted too.
+**Delete** opens a confirmation showing what will be removed. Review the warning and follow the confirmation steps. Deleting the last student in a class also deletes that class, and you are asked for a current six-digit code from your authenticator app. If it is your last class, your teacher account is deleted too.
 
-**Bulk Actions > Delete Students** uses the same preview. Wait for the countdown, type the displayed phrase by hand, and hold the confirmation button for ten seconds.
+**Bulk Actions > Delete Students** uses the same preview. Wait for the countdown, type the displayed phrase by hand, and hold the confirmation button for ten seconds. If the deletion would remove the class, you also enter a current six-digit code from your authenticator app. See [Deleting a class](class-setup.md#deleting-a-class).
 
 ## Exporting the roster
 

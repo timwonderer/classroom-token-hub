@@ -37,6 +37,7 @@ from urllib.parse import urlparse
 from sqlalchemy import desc, text, or_, and_, func
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 import sqlalchemy as sa
+from markupsafe import Markup
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 import pyotp
 import pytz
@@ -65,6 +66,7 @@ from app.models import (
     EntitlementEvent, InsuranceClaim, InsurancePolicy,
 )
 from app.auth import (
+    outside_class_scope,
     admin_required,
     end_signed_in_session,
     establish_teacher_session,
@@ -73,6 +75,7 @@ from app.auth import (
     get_current_user,
     security_active_tab,
     teacher_credential_gate_response,
+    _is_background_request,
 )
 from app.services.context_resolver import CanonicalContext
 from app.forms import (
@@ -337,10 +340,6 @@ def list_insurance_claims(*, class_id: str) -> list[InsuranceClaim]:
     )
 
 
-def get_insurance_claim(*, claim_id: str) -> InsuranceClaim | None:
-    """Resolve one canonical insurance claim by its UUID."""
-    return InsuranceClaim.query.filter(InsuranceClaim.claim_id == claim_id).first()
-
 _BANKING_REDIRECT_QUERY_KEYS = {
     "student",
     "account",
@@ -399,57 +398,6 @@ def _get_admin_class_context_redirect_endpoint() -> str:
     return 'admin.dashboard'
 
 
-def _get_requested_admin_class_id() -> str | None:
-    """Resolve request-scoped class_id from an explicit class selector."""
-    endpoint = request.endpoint or ''
-
-    if request.method == 'GET':
-        class_candidate = request.args.get('class_id')
-    elif request.is_json:
-        payload = request.get_json(silent=True) or {}
-        class_candidate = payload.get('class_id')
-    else:
-        class_candidate = request.form.get('class_id')
-
-    if class_candidate:
-        normalized_class_id = (class_candidate or '').strip()
-        if normalized_class_id:
-            return normalized_class_id
-
-    return None
-
-
-def _admin_write_has_join_code_conflict(canonical_context=None) -> bool:
-    if canonical_context is None or request.method == 'GET':
-        return False
-
-    requested_class_id = _get_requested_admin_class_id()
-    if not requested_class_id:
-        return False
-
-    session_class_id = (getattr(canonical_context, "class_id", None) or '').strip()
-    if not session_class_id:
-        return True
-
-    return requested_class_id != session_class_id
-
-
-def _admin_request_has_join_code_conflict(canonical_context=None) -> bool:
-    """Return True when request-supplied class selector disagrees with active class context."""
-    if canonical_context is None:
-        return False
-
-    requested_class_id = _get_requested_admin_class_id()
-    if not requested_class_id:
-        return False
-
-    session_class_id = (getattr(canonical_context, "class_id", None) or '').strip()
-    if not session_class_id:
-        return True
-
-    return requested_class_id != session_class_id
-
-
 def _route_uses_admin_class_context() -> bool:
     endpoint = request.endpoint or ''
     if not endpoint.startswith('admin.'):
@@ -488,31 +436,8 @@ def _resolve_admin_class_context(canonical_context=None) -> dict | None:
     }
 
 
-def _handle_mismatched_admin_class_context():
-    canonical_context = getattr(g, "canonical_context", None)
-    user_id = canonical_context.user_id if canonical_context else None
-    current_app.logger.error(
-        "Blocked admin write with mismatched class context",
-        extra={
-            'endpoint': request.endpoint,
-            'method': request.method,
-            'route': loggable_route(),
-            'session_join_code': _get_teacher_user_join_code(canonical_context),
-            'requested_class': class_log_ref(_get_requested_admin_class_id()),
-        },
-    )
-
-    message = "Switch to the selected class before making changes."
-    if request.is_json:
-        return jsonify({'status': 'error', 'message': message}), 400
-
-    flash(message, 'error')
-    return redirect(url_for(_get_admin_class_context_redirect_endpoint()))
-
-
-def _handle_missing_admin_class_context():
+def _handle_missing_admin_class_context(canonical_context):
     """Block class-scoped writes when the teacher has not selected an active class."""
-    canonical_context = getattr(g, "canonical_context", None)
     user_id = canonical_context.user_id if canonical_context else None
     if not user_id:
         return None
@@ -531,7 +456,7 @@ def _handle_missing_admin_class_context():
     )
 
     message = "Select a class before making changes."
-    if request.is_json:
+    if _is_background_request():
         return jsonify({'status': 'error', 'message': message}), 400
 
     flash(message, 'error')
@@ -636,14 +561,8 @@ def before_request():
             g.admin_class_context = context
             g.admin_join_code = context['join_code']
 
-        if _admin_request_has_join_code_conflict(canonical_context):
-            return _handle_mismatched_admin_class_context()
-
-        if _route_requires_admin_class_context() and _admin_write_has_join_code_conflict(canonical_context):
-            return _handle_mismatched_admin_class_context()
-
     if _route_requires_admin_class_context() and g.admin_class_context is None:
-        response = _handle_missing_admin_class_context()
+        response = _handle_missing_admin_class_context(canonical_context)
         if response is not None:
             return response
 
@@ -869,7 +788,7 @@ def _get_teacher_seat_for_class(class_id: str):
 # canonical class (g.canonical_context.class_id).
 
 
-def _build_payroll_preview_state(students):
+def _build_payroll_preview_state(students, context):
     """Aggregate payroll preview data from PROD attendance/payroll facts."""
     students_by_class_id: dict[str, dict[int, Seat]] = defaultdict(dict)
 
@@ -922,7 +841,7 @@ def _build_payroll_preview_state(students):
             # same module (FEAT-PROD-003), so the estimate and the payout cannot
             # price the same work differently (DOM-PROD-001 §XV.3).
             summary[seat.id] = estimate_payable_amount(
-                seat.id, class_id, ctx=g.canonical_context
+                seat.id, class_id, ctx=context
             )
 
         anchor_by_class_id[class_id] = anchor
@@ -942,30 +861,8 @@ def _build_payroll_preview_state(students):
     }
 
 
-def _seat_scope_subquery_for_class(class_id: str, *, include_unassigned: bool = False):
-    """Return a subquery of seat IDs scoped to one class by class_id."""
-    canonical_context = getattr(g, "canonical_context", None)
-    user_id = canonical_context.user_id if canonical_context else None
-    if not user_id or not class_id:
-        return sa.select(Seat.id).where(sa.false()).subquery()
-
-    query = (
-        db.session.query(Seat.id)
-        .join(ClassEconomy, ClassEconomy.class_id == Seat.class_id)
-        .filter(
-            ClassEconomy.teacher_user_id == user_id,
-            Seat.class_id == class_id,
-            Seat.role == "student",
-        )
-        .distinct()
-    )
-    if not include_unassigned:
-        query = query.filter(Seat.claimed_at.isnot(None))
-
-    return query.subquery()
-
-
 def _require_payroll_feature_scope_from_request(
+    context,
     class_id: str | None = None,
     seat_id: int | None = None,
     *,
@@ -986,9 +883,9 @@ def _require_payroll_feature_scope_from_request(
     # 1. Resolve canonical context variables from the active canonical context.
     resolved_class_id = class_id
     resolved_seat_id = seat_id
-    if (not resolved_class_id or not resolved_seat_id) and getattr(g, "canonical_context", None):
-        resolved_class_id = resolved_class_id or getattr(g.canonical_context, "class_id", None)
-        resolved_seat_id = resolved_seat_id or getattr(g.canonical_context, "seat_id", None)
+    if (not resolved_class_id or not resolved_seat_id) and context:
+        resolved_class_id = resolved_class_id or getattr(context, "class_id", None)
+        resolved_seat_id = resolved_seat_id or getattr(context, "seat_id", None)
 
     if not resolved_class_id:
         raise InvariantViolation("Missing canonical class_id context.")
@@ -1072,7 +969,7 @@ class _DeletionScopeChanged(Exception):
     """
 
 
-def _lock_class_destruction_scope(*, class_id, context):
+def _lock_class_destruction_scope(*, class_id, context, principal):
     from flask import has_request_context
     from app.services.teacher_destruction import lock_teacher_scope
     from app.services.identity_service import interactive_session_is_current
@@ -1080,14 +977,15 @@ def _lock_class_destruction_scope(*, class_id, context):
     if context.class_id != class_id or context.actor_role != "teacher":
         raise _DeletionScopeChanged("Teacher scope changed")
     owner = lock_teacher_scope(context.user_id, class_id=class_id)
-    if (not interactive_session_is_current(owner) or
+    if (not interactive_session_is_current(owner, principal) or
             (has_request_context() and (owner.last_active_class_id != class_id or
                                         owner.last_active_seat_id != context.seat_id))):
         raise _DeletionScopeChanged("Teacher authorization changed")
+    return owner
 
 
 @requires_feat_context("FEAT-CLASS-006")
-def _hard_delete_class_scope(*, class_id, canonical_context, correlation_id, idempotency_key):
+def _hard_delete_class_scope(*, class_id, canonical_context, principal, data, correlation_id, idempotency_key):
     """Public FEAT entry for single-class destruction (FEAT-CLASS-006).
 
     Envelope over the ``_destroy_class_scope_rows`` domain command. Callers that
@@ -1102,11 +1000,18 @@ def _hard_delete_class_scope(*, class_id, canonical_context, correlation_id, ide
     refused without mutation: that is FEAT-IDEN-007's command, and a principal
     holding no seat anywhere cannot exist (DOM-IDEN-005 §V.6, §VI).
     """
-    _lock_class_destruction_scope(class_id=class_id, context=canonical_context)
+    owner = _lock_class_destruction_scope(class_id=class_id, context=canonical_context, principal=principal)
     if _class_deletion_destroys_principal(canonical_context.user_id, class_id):
         raise _DeletionScopeChanged(
-            f"expected=class actual=account class_id={class_id}"
+            "expected=class actual=account"
         )
+    row = ClassEconomy.query.filter_by(class_id=class_id, teacher_user_id=owner.id).populate_existing().one()
+    if _validate_destruction_gate(data, expected_phrase=_class_delete_confirmation_phrase(row)):
+        raise DestructionDenied
+    verify_manual_destruction(
+        owner, context=canonical_context, session_nonce=principal.session_nonce,
+        data=data, entry="class",
+    )
     return _destroy_class_scope_rows(
         class_id=class_id,
         canonical_context=canonical_context,
@@ -1155,13 +1060,14 @@ def _execute_manual_destruction(context, authorize_locked):
 
 
 _ACCOUNT_DELETED = "Account deleted. External passkey cleanup is unverified."
+_CLASS_DENIED = "Class deletion did not complete. Review the confirmation and enter a fresh authenticator code."
 _ACCOUNT_DENIED = "Account deletion did not complete. Review the confirmation and enter a fresh authenticator code."
 _ACCOUNT_UNKNOWN = "Account deletion could not be confirmed."
 _ACCOUNT_FAILED = "Account deletion did not complete."
 
 
 def _charge_destruction_attempt():
-    """Budget authenticated submissions across all three terminal routes."""
+    """Share the teacher attempt budget across class and account destruction."""
     import hmac
 
     def teacher_key():
@@ -1360,11 +1266,11 @@ def _student_detail_nav_serializer() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(current_app.config["SECRET_KEY"], salt="cth-student-detail-nav-v1")
 
 
-def _issue_student_detail_nav_token(*, actor_public_id: str, class_id: str | None = None) -> str:
+def _issue_student_detail_nav_token(*, context, actor_public_id: str, class_id: str | None = None) -> str:
     payload = {
         "actor_public_id": str(actor_public_id),
         "class_id": str(class_id) if class_id else None,
-        "user_id": str(getattr(getattr(g, "canonical_context", None), "user_id", "") or ""),
+        "user_id": str(getattr(context, "user_id", "") or ""),
     }
     return _student_detail_nav_serializer().dumps(payload)
 
@@ -1383,7 +1289,7 @@ def _read_student_detail_nav_token(token: str) -> dict | None:
     return payload if isinstance(payload, dict) else None
 
 
-def _attendance_interval_page(intervals, *, seat_id, class_id, actor_public_id):
+def _attendance_interval_page(intervals, *, context, seat_id, class_id, actor_public_id):
     """Paginate completed PROD projections, never a truncated scan timeline.
 
     The signed chronological cursor is bound to the same principal and target
@@ -1393,7 +1299,7 @@ def _attendance_interval_page(intervals, *, seat_id, class_id, actor_public_id):
         current_app.config["SECRET_KEY"], salt="cth-attendance-detail-page-v1"
     )
     scope = {
-        "user_id": str(g.canonical_context.user_id),
+        "user_id": str(context.user_id),
         "class_id": str(class_id), "seat_id": int(seat_id),
     }
     cursor = request.args.get("attendance_cursor")
@@ -1431,7 +1337,7 @@ def _attendance_interval_page(intervals, *, seat_id, class_id, actor_public_id):
 
     remaining = [interval for interval in completed if boundary is None or before_cursor(interval)]
     page = remaining[:50]
-    nav = _issue_student_detail_nav_token(actor_public_id=actor_public_id, class_id=class_id)
+    nav = _issue_student_detail_nav_token(context=context, actor_public_id=actor_public_id, class_id=class_id)
     base_args = {"actor_public_id": actor_public_id, "nav": nav, "tab": "attendance"}
     older_url = None
     if len(remaining) > 50:
@@ -1442,8 +1348,8 @@ def _attendance_interval_page(intervals, *, seat_id, class_id, actor_public_id):
     return page, older_url, newest_url, len(completed)
 
 
-def _resolve_student_detail_seat(actor_public_id: str) -> Seat | None:
-    selected_class_id = (getattr(getattr(g, "canonical_context", None), "class_id", None) or "").strip()
+def _resolve_student_detail_seat(actor_public_id: str, context) -> Seat | None:
+    selected_class_id = (getattr(context, "class_id", None) or "").strip()
     # No class scope, no answer. The class filter used to be conditional, so a
     # request without canonical context fell back to the lowest-id seat holding
     # this public_id anywhere in the system — resolving a student out of a class
@@ -1458,28 +1364,55 @@ def _resolve_student_detail_seat(actor_public_id: str) -> Seat | None:
     ).first()
 
 
-def _build_student_detail_url(actor_public_id: str) -> str | None:
-    seat = _resolve_student_detail_seat(str(actor_public_id))
+def _build_student_detail_url(actor_public_id: str, context) -> str | None:
+    seat = _resolve_student_detail_seat(str(actor_public_id), context)
     if not seat or not seat.public_id:
         return None
     nav_token = _issue_student_detail_nav_token(
+        context=context,
         actor_public_id=seat.public_id,
         class_id=seat.class_id,
     )
     return url_for("admin.student_detail_public", actor_public_id=seat.public_id, nav=nav_token)
 
 
-def _redirect_to_student_detail(actor_public_id: str):
-    detail_url = _build_student_detail_url(actor_public_id)
+def _redirect_to_student_detail(actor_public_id: str, context):
+    detail_url = _build_student_detail_url(actor_public_id, context)
     if not detail_url:
         abort(404)
     return redirect(detail_url)
 
 
-@admin_bp.app_template_global("student_detail_url")
-def student_detail_url(actor_public_id: str) -> str:
-    detail_url = _build_student_detail_url(actor_public_id)
-    return detail_url or url_for("admin.students")
+@admin_bp.app_context_processor
+def inject_student_detail_url():
+    # A template hook the framework calls, so it may read the request's context.
+    context = getattr(g, "canonical_context", None)
+
+    def student_detail_url(actor_public_id: str) -> str:
+        detail_url = _build_student_detail_url(actor_public_id, context)
+        return detail_url or url_for("admin.students")
+
+    return {"student_detail_url": student_detail_url}
+
+
+def _active_class_public_id(class_id):
+    class_row = db.session.get(ClassEconomy, class_id) if class_id else None
+    return class_row.class_public_id if class_row else None
+
+
+@admin_bp.app_context_processor
+def inject_intended_class_input():
+    """The hidden input that states which class a teacher form was rendered for (DOM-IDEN-006 §X.A)."""
+    # A template hook the framework calls, so it may read the request's context.
+    context = getattr(g, "canonical_context", None)
+    class_id = getattr(context, "class_id", None)
+    # A page shows the public id only; the request boundary resolves it back to class_id.
+    public_id = _active_class_public_id(class_id) or ""
+    field = Markup('<input type="hidden" name="intended_class_id" value="{}">')
+    return {
+        "intended_class_input": field.format(public_id) if public_id else "",
+        "rendered_class_public_id": public_id,
+    }
 
 
 def _get_table_names() -> set[str]:
@@ -2228,22 +2161,30 @@ def _get_validated_teacher_class_options(user_id: int) -> list[dict]:
 
 
 @admin_bp.route('/select-class-context', methods=['GET', 'POST'])
+@outside_class_scope('class_selection')
 def select_class_context():
     """Explicit teacher class-selection gate before dashboard access."""
-    ctx = getattr(g, "canonical_context", None)
-    if not ctx:
+    # Reached on the signed-in teacher alone (DOM-IDEN-006 §VII, §VIII.3): this page
+    # is where a class is chosen, so it cannot require the class context it establishes.
+    ctx = getattr(g, "principal_context", None)
+    if not ctx or ctx.actor_role != "teacher":
         flash("Admin session is invalid. Please log in again.", "error")
         return redirect(url_for("admin.login"))
 
     # This surface is not behind @admin_required, so it takes the credential gate itself.
-    if ctx.actor_role == "teacher":
-        gated = teacher_credential_gate_response(ctx.user_id)
-        if gated is not None:
-            return gated
+    gated = teacher_credential_gate_response(ctx.user_id)
+    if gated is not None:
+        return gated
 
+    # The teacher's classes are listed with no class active, where a teacher sees
+    # only the classes they own (app/rls.py).
+    from app import rls
+    rls.set_class_context(db.session, None)
     raw_options = _get_validated_teacher_class_options(ctx.user_id)
     if not raw_options:
-        return redirect(url_for("admin.onboarding"))
+        # DOM-IDEN-005 §VI: a teacher account does not outlive its last class, so
+        # there is no account here to select or create a class for.
+        return redirect(url_for("admin.login"))
 
     if request.method == "POST":
         # Only the selection runs inside FEAT-IDEN-009; a FEAT commits on exit,
@@ -2251,9 +2192,7 @@ def select_class_context():
         return _apply_teacher_class_selection(ctx, raw_options)
 
     from app.services.identity.builders import build_admin_class_selection_view
-    from app.utils.display_name_session import get_admin_display_name_cache
-    admin_name = get_admin_display_name_cache(user_id=ctx.user_id)
-    class_selection_view = build_admin_class_selection_view(admin_name, raw_options)
+    class_selection_view = build_admin_class_selection_view(None, raw_options)
     return render_template(
         "admin_select_class_context.html",
         class_selection_view=class_selection_view,
@@ -2268,9 +2207,7 @@ def _apply_teacher_class_selection(ctx, raw_options):
     if not selected:
         flash("Invalid class selection.", "error")
         from app.services.identity.builders import build_admin_class_selection_view
-        from app.utils.display_name_session import get_admin_display_name_cache
-        admin_name = get_admin_display_name_cache(user_id=ctx.user_id)
-        class_selection_view = build_admin_class_selection_view(admin_name, raw_options)
+        class_selection_view = build_admin_class_selection_view(None, raw_options)
         return render_template(
             "admin_select_class_context.html",
             class_selection_view=class_selection_view,
@@ -2279,6 +2216,9 @@ def _apply_teacher_class_selection(ctx, raw_options):
     session["last_activity"] = canonical_temporal_resolver(
         SYSTEM_LEVEL_EVALUATION, primitive="current_time",
     ).canonical_now_utc.isoformat()
+    # The chosen class, one of the teacher's own, becomes the active class (app/rls.py).
+    from app import rls
+    rls.set_class_context(db.session, selected["class_id"])
     from app.services.identity_service import lock_session_target, session_is_current
     user = lock_session_target(
         ctx.user_id, class_id=selected["class_id"], seat_id=selected["seat_id"], role="teacher",
@@ -2296,20 +2236,11 @@ def _apply_teacher_class_selection(ctx, raw_options):
         select_teacher_class_fields(user, class_id=selected["class_id"], seat_id=selected["seat_id"])
         # A teacher has a distinct Seat + IdentityProfile per class, so
         # switching classes switches identity. Invalidate the session
-        # identity caches carried over from the previous class, then
-        # re-establish the display name from the newly selected class's
-        # teacher profile so the layout renders the correct identity on the
-        # next request (the canonical context is already re-pointed above).
+        # identity caches carried over from the previous class; the layout
+        # resolves the name from the newly selected class's seat on the next
+        # request (the canonical context is already re-pointed above).
         clear_admin_display_name_cache()
         clear_teacher_display_name_cache()
-        new_profile = IdentityProfile.query.filter_by(
-            seat_id=selected["seat_id"]
-        ).first()
-        if new_profile:
-            set_admin_display_name_cache(
-                user_id=user.id,
-                display_name=new_profile.full_name,
-            )
     return redirect(url_for("admin.dashboard"))
 
 @admin_bp.route('/')
@@ -2510,7 +2441,7 @@ def dashboard():
         })
 
     # --- Payroll Info (class-scoped via canonical seats) ---
-    payroll_preview = _build_payroll_preview_state(seats)
+    payroll_preview = _build_payroll_preview_state(seats, g.canonical_context)
     payroll_summary = payroll_preview["total_summary"]
     payroll_updated_at = payroll_preview["latest_updated_at"]
     total_payroll_estimate = sum(payroll_summary.values())
@@ -2663,10 +2594,10 @@ def login():
                 decrypted_secret = None
 
             if decrypted_secret:
-                try:
-                    totp_valid = pyotp.TOTP(decrypted_secret).verify(totp_code, valid_window=1)
-                except (TypeError, ValueError):
-                    totp_valid = False
+                # The same check, on the same clock, as the locked re-check below: the
+                # resolver's (SPEC-TIME-001). pyotp's own default reads the wall clock.
+                from app.services.credential_lifecycle import evaluate_totp_code
+                totp_valid = evaluate_totp_code(user, totp_code)
                 if totp_valid:
                     attempt_token = secrets.token_urlsafe(32)
                     user_id, generation = user.id, user.credential_generation
@@ -2677,21 +2608,12 @@ def login():
                     ):
                         from app.services.teacher_lifecycle import record_teacher_sign_in
                         from app.services.credential_lifecycle import evaluate_totp_code
-                        from app.services.identity_service import lock_principal, lock_session_target
+                        from app.services.identity_service import lock_principal
                         user = lock_principal(user_id, "teacher")
                         if (not user or user.credential_generation != generation
                                 or user.username_lookup_hash != lookup or not evaluate_totp_code(user, totp_code)):
                             flash("Invalid credentials or TOTP code.", "error")
                             return redirect(url_for("admin.login"))
-                        class_options = []
-                        if not (user.last_active_class_id and user.last_active_seat_id):
-                            class_options = _get_validated_teacher_class_options(user.id)
-                            if len(class_options) == 1:
-                                target = class_options[0]
-                                if not lock_session_target(user.id, role="teacher", class_id=target["class_id"],
-                                                           seat_id=target["seat_id"]) or not evaluate_totp_code(user, totp_code):
-                                    flash("Invalid credentials or TOTP code.", "error")
-                                    return redirect(url_for("admin.login"))
                         user = record_teacher_sign_in(user.id)
                         session.clear()
                         establish_teacher_session(user)
@@ -2701,32 +2623,15 @@ def login():
                         session["login_time"] = login_at
                         session["last_activity"] = login_at
                         session["admin_auth_username"] = username
-                        _login_display = user.get_display_username()
-                        if user.last_active_seat_id:
-                            _seat = db.session.get(Seat, user.last_active_seat_id)
-                            if _seat and _seat.identity_profile:
-                                _login_display = _seat.identity_profile.full_name
-                        set_admin_display_name_cache(user_id=user.id, display_name=_login_display)
                         flash("Admin login successful.")
                         next_url = safe_redirect_target(
                             request.args.get("next"), url_for("admin.dashboard")
                         )
-                        # If user already has a last_active_class_id, go straight to dashboard
+                        # A stored selection is kept; none is ever chosen here, not even
+                        # a teacher's only class (DOM-IDEN-006).
                         if user.last_active_class_id and user.last_active_seat_id:
                             return redirect(next_url)
-
-                        if not class_options:
-                            return redirect(url_for("admin.onboarding"))
-
-                        if len(class_options) == 1:
-                            only_class = class_options[0]
-                            from app.services.identity_service import select_teacher_class_fields
-                            select_teacher_class_fields(
-                                user, class_id=only_class["class_id"], seat_id=only_class["seat_id"],
-                            )
-                            return redirect(next_url)
-
-                        return redirect(url_for("admin.select_class_context"))
+                        return redirect(url_for("admin.onboarding"))
         flash("Invalid credentials or TOTP code.", "error")
         return redirect(url_for("admin.login", next=request.args.get("next")))
     return render_template("admin_login.html", form=form)
@@ -2925,8 +2830,8 @@ def signup():
         return _rerender_totp_step("Security verification failed. Please complete the check and try again.")
 
     # Verify TOTP
-    totp = pyotp.TOTP(totp_secret)
-    if not totp.verify(totp_code):
+    from app.services.credential_lifecycle import evaluate_staged_totp_code
+    if not evaluate_staged_totp_code(totp_secret, totp_code):
         return _rerender_totp_step("Invalid TOTP code. Please try again.")
 
     # Check ToS
@@ -3155,6 +3060,7 @@ def resume_credentials():
 
 @admin_bp.route('/setup-recovery', methods=['GET', 'POST'])
 @admin_required
+@outside_class_scope('account')
 def setup_recovery():
     """v2: recovery setup no longer collects DOB."""
     if request.method == 'POST':
@@ -3238,6 +3144,7 @@ def customizations():
 
 
 @admin_bp.route('/logout', methods=['POST'])
+@outside_class_scope('session')
 def logout():
     """Admin logout.
 
@@ -3356,6 +3263,7 @@ def students():
 
 @admin_bp.route('/current-class', methods=['POST'])
 @admin_required
+@outside_class_scope('class_selection')
 def set_current_class():
     """Set the current class using class_id as the backend session reference."""
     data = request.get_json(silent=True) or {}
@@ -3550,7 +3458,7 @@ def student_detail_public(actor_public_id):
     from app.services.ledger_balance_query_service import get_account_posting_boundary
     from app.utils.audit_verifier import verify_record_creation_lineage
     interval_page, attendance_older_url, attendance_newest_url, attendance_completed_count = _attendance_interval_page(
-        interval_projections, seat_id=seat_id, class_id=class_id, actor_public_id=actor_public_id,
+        interval_projections, context=g.canonical_context, seat_id=seat_id, class_id=class_id, actor_public_id=actor_public_id,
     )
     memberships = payroll_interval_memberships(seat_id, class_id, ctx=g.canonical_context)
     proofs = {}
@@ -3769,7 +3677,8 @@ def student_detail_public(actor_public_id):
         if interval.settlement_label == "Paid" and interval.payroll_event_id in visible_payroll_ids:
             interval.payroll_history_url = url_for("admin.student_detail_public",
                 actor_public_id=actor_public_id,
-                nav=_issue_student_detail_nav_token(actor_public_id=actor_public_id, class_id=class_id),
+                nav=_issue_student_detail_nav_token(
+                    context=g.canonical_context, actor_public_id=actor_public_id, class_id=class_id),
                 tab="payroll", _anchor=f"payroll-event-{interval.payroll_event_id}")
     scoped_total_earnings = float(
         sum(
@@ -3895,14 +3804,14 @@ def adjust_hall_pass_entitlements(seat_public_id):
 
     if quantity is None or quantity <= 0 or action not in {"add", "remove"}:
         flash("Choose Add or Remove and enter a positive hall-pass quantity.", "error")
-        return _redirect_to_student_detail(target_seat.public_id)
+        return _redirect_to_student_detail(target_seat.public_id, g.canonical_context)
 
     student_name = target_seat.identity_profile.full_name if target_seat.identity_profile else "Unnamed student"
 
     request_id = (request.form.get('request_id') or '').strip()
     if not request_id or len(request_id) > 128:
         flash("Reload the page before adjusting hall passes.", "error")
-        return _redirect_to_student_detail(target_seat.public_id)
+        return _redirect_to_student_detail(target_seat.public_id, g.canonical_context)
     try:
         execute_hall_pass_adjustment(
             canonical_context=canonical_context, target_seat_id=target_seat.id,
@@ -3914,7 +3823,7 @@ def adjust_hall_pass_entitlements(seat_public_id):
     else:
         verb = "Added" if action == "add" else "Removed"
         flash(f"{verb} {quantity} hall pass(es) for {student_name}.", "success")
-    return _redirect_to_student_detail(target_seat.public_id)
+    return _redirect_to_student_detail(target_seat.public_id, g.canonical_context)
 
 
 @admin_bp.route('/student/edit', methods=['POST'])
@@ -3956,7 +3865,7 @@ def edit_student():
     last_name_input = request.form.get('last_name', '').strip()
     if not new_first_name or not last_name_input:
         flash("First name and last name are required.", "error")
-        return _redirect_to_student_detail(student.public_id)
+        return _redirect_to_student_detail(student.public_id, g.canonical_context)
     notes_input = request.form.get('notes', '').strip()
     student_profile = student.identity_profile
     if student_profile is None:
@@ -3991,11 +3900,12 @@ def edit_student():
 
 
 def _reset_code_teacher_key():
-    return f"reset-code:teacher:{session.get('user_id')}"
+    return f"reset-code:teacher:{getattr(getattr(g, 'principal_context', None), 'user_id', None)}"
 
 
 def _reset_code_student_key():
-    return f"reset-code:teacher:{session.get('user_id')}:seat:{request.form.get('seat_id', '')}"
+    user_id = getattr(getattr(g, 'principal_context', None), 'user_id', None)
+    return f"reset-code:teacher:{user_id}:seat:{request.form.get('seat_id', '')}"
 
 
 @admin_bp.route('/student/reset-code', methods=['POST'])
@@ -4022,13 +3932,14 @@ def generate_student_reset_code():
         seat_id=seat_id,
         correlation_id=generate_correlation_id(),
         idempotency_key=f"identity:reset-code:{g.canonical_context.class_id}:{seat_id}:{uuid.uuid4().hex}",
+        principal=getattr(g, "principal_context", None),
     )
     if not result.success:
         flash(result.error_message, "error")
         if result.error_code == "INVALID_SEAT_STATE":
             seat = Seat.query.filter_by(id=seat_id, class_id=g.canonical_context.class_id).first()
             if seat is not None:
-                return _redirect_to_student_detail(seat.public_id)
+                return _redirect_to_student_detail(seat.public_id, g.canonical_context)
         return redirect(url_for('admin.students'))
 
     flash(f"Reset code generated for {result.display_name or 'this student'}: {result.code} — "
@@ -4038,7 +3949,7 @@ def generate_student_reset_code():
     seat = Seat.query.filter_by(id=seat_id, class_id=g.canonical_context.class_id).first()
     if seat is None:
         return redirect(url_for('admin.students'))
-    return _redirect_to_student_detail(seat.public_id)
+    return _redirect_to_student_detail(seat.public_id, g.canonical_context)
 
 
 def _student_deletion_plan(context, seat_ids):
@@ -4074,9 +3985,10 @@ def student_deletion_preview():
         abort(400)
     context = g.canonical_context
     plan = _student_deletion_plan(context, data.get('student_ids', []))
-    if plan['account_deleted']:
+    if plan['class_deleted']:
         plan['destruction_scope'] = destruction_scope(
             db.session.get(User, context.user_id), entry='roster', class_id=context.class_id,
+            feat_id='FEAT-IDEN-007' if plan['account_deleted'] else 'FEAT-CLASS-006',
             seat_ids=plan['student_ids'],
         )
     return jsonify(plan)
@@ -4103,7 +4015,7 @@ def _deletion_scope(plan):
     return _DELETION_SCOPE_SEATS
 
 
-def _locked_deletion_plan(context, seat_ids, *, expected_scope):
+def _locked_deletion_plan(context, seat_ids, *, principal, expected_scope):
     """Re-derive the deletion plan inside the executing transaction.
 
     DOM-CLASS-001 §Terminal Roster Deletion requires ownership, the selected
@@ -4118,14 +4030,14 @@ def _locked_deletion_plan(context, seat_ids, *, expected_scope):
     a wider scope than the FEAT attests to.
     """
     # Serialize roster-empty decisions and parent destruction with new membership.
-    _lock_class_destruction_scope(class_id=context.class_id, context=context)
+    owner = _lock_class_destruction_scope(class_id=context.class_id, context=context, principal=principal)
     plan = _student_deletion_plan(context, seat_ids)
     actual_scope = _deletion_scope(plan)
     if actual_scope != expected_scope:
         raise _DeletionScopeChanged(
             f"expected={expected_scope} actual={actual_scope}"
         )
-    return plan
+    return plan, owner
 
 
 def _deletion_result(plan):
@@ -4139,9 +4051,9 @@ def _deletion_result(plan):
 
 @requires_feat_context("FEAT-IDEN-006")
 def _execute_seat_deletion(*, context, seat_ids, data, require_gate,
-                           correlation_id, idempotency_key):
+                           principal, correlation_id, idempotency_key):
     """Remove the selected student seats. The class and the principal survive."""
-    plan = _locked_deletion_plan(context, seat_ids, expected_scope=_DELETION_SCOPE_SEATS)
+    plan, _ = _locked_deletion_plan(context, seat_ids, principal=principal, expected_scope=_DELETION_SCOPE_SEATS)
     if require_gate:
         error = _validate_destruction_gate(data, expected_phrase=plan['expected_phrase'])
         if error:
@@ -4158,13 +4070,17 @@ def _execute_seat_deletion(*, context, seat_ids, data, require_gate,
 
 @requires_feat_context("FEAT-CLASS-006")
 def _execute_class_scope_deletion(*, context, seat_ids, data, require_gate,
-                                  correlation_id, idempotency_key):
+                                  principal, correlation_id, idempotency_key):
     """Deleting the final seats destroys the class universe; the principal survives."""
-    plan = _locked_deletion_plan(context, seat_ids, expected_scope=_DELETION_SCOPE_CLASS)
+    plan, owner = _locked_deletion_plan(context, seat_ids, principal=principal, expected_scope=_DELETION_SCOPE_CLASS)
     # Class destruction is gated unconditionally, whatever the caller asked for.
     error = _validate_destruction_gate(data, expected_phrase=plan['expected_phrase'])
     if error:
         return error
+    verify_manual_destruction(
+        owner, context=context, session_nonce=principal.session_nonce,
+        data=data, entry="roster", seat_ids=plan["student_ids"],
+    )
     _destroy_class_scope_rows(class_id=context.class_id, canonical_context=context)
     return _deletion_result(plan)
 
@@ -4172,7 +4088,7 @@ def _execute_class_scope_deletion(*, context, seat_ids, data, require_gate,
 @records_destruction_failure("interactive")
 @requires_feat_context("FEAT-IDEN-007")
 def _execute_account_scope_deletion(*, context, seat_ids, data, require_gate,
-                                    correlation_id, idempotency_key):
+                                    principal, correlation_id, idempotency_key):
     """The final seats in the teacher's only class: the principal cannot survive it."""
     def authorize_locked(teacher):
         nonlocal plan
@@ -4201,24 +4117,26 @@ def _deletion_executor(scope, context):
     return _execute_seat_deletion, f"identity:roster-delete:{uuid.uuid4().hex}"
 
 
-def _dispatch_student_deletion(seat_ids, data, *, require_gate, form_response=False):
+def _dispatch_student_deletion(seat_ids, data, context, principal, *, require_gate, form_response=False):
     from app.feats.base import InvariantViolation
-    context = g.canonical_context
     # This preview holds no lock and authorizes nothing. It decides exactly one
     # thing: which FEAT opens. The executor re-derives the plan under lock and
     # refuses if the scope has moved (DOM-CLASS-001 §Terminal Roster Deletion).
     executor, idempotency_key = _deletion_executor(
         _deletion_scope(_student_deletion_plan(context, seat_ids)), context
     )
-    if executor is _execute_account_scope_deletion and data.get("destruction_scope"):
+    if executor is _execute_seat_deletion and data.get("destruction_scope"):
+        return jsonify(status="error", message="Roster changed. Review the deletion again."), 409
+    if executor is not _execute_seat_deletion and data.get("destruction_scope"):
         _charge_destruction_attempt()
     try:
         result = executor(
-            context=context, seat_ids=seat_ids, data=data, require_gate=require_gate,
+            context=context, principal=principal, seat_ids=seat_ids, data=data, require_gate=require_gate,
             correlation_id=generate_correlation_id(), idempotency_key=idempotency_key,
         )
     except DestructionDenied:
-        return jsonify(status="error", message=_ACCOUNT_DENIED), 400
+        message = _ACCOUNT_DENIED if executor is _execute_account_scope_deletion else _CLASS_DENIED
+        return jsonify(status="error", message=message), 400
     except _DeletionScopeChanged as change:
         db.session.rollback()
         current_app.logger.warning(
@@ -4282,7 +4200,7 @@ def unclaim_student():
             seat_id=seat_id, expected_generation=generation,
             first_name=data.get('first_name'), last_name=data.get('last_name'),
             correlation_id=generate_correlation_id(),
-            idempotency_key=f"identity:unclaim:{seat_id}:{generation}")
+            idempotency_key=f"identity:unclaim:{seat_id}:{generation}", principal=getattr(g, "principal_context", None))
     except (ValueError, TypeError) as error:
         message = (roster_action_message(error, 'Unclaim could not be completed.')
                    if isinstance(error, ValueError) else 'Select a valid seat.')
@@ -4298,7 +4216,10 @@ def bulk_delete_students():
     data = request.get_json(silent=True) or {}
     if not isinstance(data, dict):
         abort(400)
-    return _dispatch_student_deletion(data.get('student_ids', []), data, require_gate=True)
+    return _dispatch_student_deletion(
+        data.get('student_ids', []), data, g.canonical_context, getattr(g, "principal_context", None),
+        require_gate=True,
+    )
 
 
 # NOTE: The legacy `/students/delete-block` endpoint was removed. Block/section
@@ -4346,10 +4267,8 @@ def delete_join_code():
         return gate_error
 
     terminal = _class_deletion_destroys_principal(user_id, class_id)
-    if terminal and data.get("destruction_scope"):
+    if data.get("destruction_scope"):
         _charge_destruction_attempt()
-    if not terminal and data.get("destruction_scope"):
-        return jsonify(status="error", message="Class scope changed. Reload and confirm again."), 409
     try:
         if terminal:
             # This class holds the principal's last seat, so the principal cannot
@@ -4369,6 +4288,7 @@ def delete_join_code():
         _hard_delete_class_scope(
             class_id=class_id,
             canonical_context=g.canonical_context,
+            principal=g.principal_context, data=data,
             correlation_id=generate_correlation_id(),
             idempotency_key=f"class:destroy:{class_id}",
         )
@@ -4377,7 +4297,7 @@ def delete_join_code():
             "message": f"{display_label} and all scoped records were permanently deleted."
         })
     except DestructionDenied:
-        return jsonify(status="error", message=_ACCOUNT_DENIED), 400
+        return jsonify(status="error", message=_ACCOUNT_DENIED if terminal else _CLASS_DENIED), 400
     except _DeletionScopeChanged as change:
         # Between the pre-FEAT read and the locks, this became the principal's
         # last class. FEAT-CLASS-006 does not destroy principals, so nothing was
@@ -4407,18 +4327,13 @@ def delete_join_code():
         return jsonify(status="error", message=message), 500
 
 
-def _cle_context(class_id=None):
-    """Execution context for a CLE evaluation.
+def _cle_context(class_id):
+    """Execution context for a CLE evaluation of one class.
 
-    Defaults to the request's canonical context, which is what every route path
-    wants. `class_id` is accepted so these helpers can be called outside a
-    request — the temporal behaviour they encode is a property of the class, not
-    of the request, and a helper reachable only through `g` cannot be tested
-    directly.
+    The temporal behaviour these helpers encode is a property of the class, so
+    they need only its id.
     """
-    if class_id:
-        return SimpleNamespace(class_id=class_id)
-    return g.canonical_context
+    return SimpleNamespace(class_id=class_id)
 
 
 def _rent_cycles(class_id):
@@ -4442,19 +4357,19 @@ def _rent_cycles(class_id):
     return current, upcoming
 
 
-def _next_rent_boundary_date(class_id):
+def _next_rent_boundary_date(class_id, context):
     """Class-local date of the next rent coverage boundary, or ``None``."""
     current, upcoming = _rent_cycles(class_id)
     if upcoming is not None:
-        return canonical_temporal_resolver(CLASS_LEVEL_EVALUATION, canonical_execution_context=g.canonical_context, primitive="localize_timestamp", timestamp=upcoming.cycle_boundary_at).evaluation_date
+        return canonical_temporal_resolver(CLASS_LEVEL_EVALUATION, canonical_execution_context=context, primitive="localize_timestamp", timestamp=upcoming.cycle_boundary_at).evaluation_date
     if current is not None and current.next_assessment_at is not None:
-        return canonical_temporal_resolver(CLASS_LEVEL_EVALUATION, canonical_execution_context=g.canonical_context, primitive="localize_timestamp", timestamp=current.next_assessment_at).evaluation_date
+        return canonical_temporal_resolver(CLASS_LEVEL_EVALUATION, canonical_execution_context=context, primitive="localize_timestamp", timestamp=current.next_assessment_at).evaluation_date
     return None
 
 
 # -------------------- STORE MANAGEMENT --------------------
 
-def _local_date_of_end_of_day(instant, class_id=None):
+def _local_date_of_end_of_day(instant, class_id):
     """Recover the local date a stored end-of-class-day instant was written from.
 
     The day boundary's end is exclusive — the next local day's midnight — so the
@@ -4493,7 +4408,7 @@ def _rent_link_entitlement_type(item_type: str) -> str | None:
     return StorePolicyResolver._ITEM_TYPE_TO_ENTITLEMENT_TYPE.get(item_type)
 
 
-def _store_definition_from_form(form) -> dict:
+def _store_definition_from_form(form, context) -> dict:
     """Translate the store form into a product-version definition.
 
     Every field here is immutable once written; ``availability_state`` is
@@ -4521,12 +4436,12 @@ def _store_definition_from_form(form) -> dict:
         # midnight put the item on sale the previous local evening for any class
         # west of Greenwich; the delist date below is its CLE end-of-day counterpart.
         'activation_at': canonical_temporal_resolver(
-            CLASS_LEVEL_EVALUATION, canonical_execution_context=g.canonical_context,
+            CLASS_LEVEL_EVALUATION, canonical_execution_context=context,
             primitive="evaluation_day_boundaries", evaluation_date=form.activation_date.data,
         ).boundary_start_utc if form.activation_date.data else None,
         'auto_delist_date': (
             canonical_temporal_resolver(
-                CLASS_LEVEL_EVALUATION, canonical_execution_context=g.canonical_context,
+                CLASS_LEVEL_EVALUATION, canonical_execution_context=context,
                 primitive="evaluation_day_boundaries", evaluation_date=form.auto_delist_date.data,
             ).boundary_end_utc
             if form.auto_delist_date.data and (not form.is_rent_linked.data or form.direct_purchase_allowed.data)
@@ -4546,7 +4461,7 @@ def _store_definition_from_form(form) -> dict:
         'collective_goal_target': form.collective_goal_target.data if is_collective else None,
         'collective_goal_expires_at': (
             canonical_temporal_resolver(
-                CLASS_LEVEL_EVALUATION, canonical_execution_context=g.canonical_context,
+                CLASS_LEVEL_EVALUATION, canonical_execution_context=context,
                 primitive="evaluation_day_boundaries", evaluation_date=form.collective_goal_expires_at.data,
             ).boundary_end_utc
             if is_collective and form.collective_goal_expires_at.data else None
@@ -4619,7 +4534,7 @@ def _apply_rent_link_from_form(form, *, class_id: str, product_lineage_uuid: str
     )
 
 
-def _validate_rent_link_effective_date(form, class_id: str) -> None:
+def _validate_rent_link_effective_date(form, class_id: str, context) -> None:
     """Validate the Store rent-link date against the next Rent cycle boundary."""
     if form.is_rent_linked.data and form.item_type.data == 'collective':
         raise ValueError('Collective Goals cannot be rent-linked.')
@@ -4631,10 +4546,10 @@ def _validate_rent_link_effective_date(form, class_id: str) -> None:
     # Both sides are class-local calendar dates; the boundary is read from the
     # rent bill cycles Obligations has scheduled, never re-derived from policy
     # settings (DOM-OBL-001 §V.7).
-    next_cycle_date = _next_rent_boundary_date(class_id)
+    next_cycle_date = _next_rent_boundary_date(class_id, context)
     effective_date = form.activation_date.data
     local_today = canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION, canonical_execution_context=g.canonical_context,
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=context,
         primitive="current_evaluation_day",
     ).evaluation_date
     if effective_date < local_today or (next_cycle_date and effective_date > next_cycle_date):
@@ -4702,7 +4617,7 @@ def store_management():
 
     if form.validate_on_submit():
         try:
-            _validate_rent_link_effective_date(form, selected_scope['class_id'])
+            _validate_rent_link_effective_date(form, selected_scope['class_id'], g.canonical_context)
             _validate_essential_overdue_access(form, selected_scope['class_id'])
         except ValueError as exc:
             flash(str(exc), 'error')
@@ -4735,7 +4650,7 @@ def store_management():
                 new_item = publish_product(
                     actor_seat_id=resolve_teacher_seat_for_class(selected_scope["class_id"]).id,
                     class_id=selected_scope['class_id'],
-                    definition=_store_definition_from_form(form),
+                    definition=_store_definition_from_form(form, g.canonical_context),
                     availability_state=store_service.IN_USE,
                 )
                 _apply_rent_link_from_form(
@@ -4996,7 +4911,8 @@ def edit_store_item(product_lineage_uuid):
         # day for any class west of Greenwich, and a save then persisted that —
         # each edit walked the start date one day earlier.
         form.activation_date.data = None if item.activation_at is None else canonical_temporal_resolver(CLASS_LEVEL_EVALUATION, canonical_execution_context=g.canonical_context, primitive="localize_timestamp", timestamp=item.activation_at).evaluation_date
-        form.auto_delist_date.data = _local_date_of_end_of_day(item.auto_delist_date)
+        form.auto_delist_date.data = _local_date_of_end_of_day(
+            item.auto_delist_date, class_id=g.canonical_context.class_id)
         form.inventory.data = item.inventory_total
         form.holding_limit.data = item.holding_limit
         form.direct_purchase_allowed.data = bool(item.direct_purchase_allowed)
@@ -5005,7 +4921,8 @@ def edit_store_item(product_lineage_uuid):
         form.rent_linked_quantity.data = rent_link['quantity'] if rent_link else None
         # Convert stored datetimes to dates for the DateFields
         if item.collective_goal_expires_at:
-            form.collective_goal_expires_at.data = _local_date_of_end_of_day(item.collective_goal_expires_at)
+            form.collective_goal_expires_at.data = _local_date_of_end_of_day(
+                item.collective_goal_expires_at, class_id=g.canonical_context.class_id)
 
     edit_policy_profile = get_policy_profile(get_active_policy_mode_for_class(selected_scope['class_id']))
     edit_form_contract = StoreFormContract(
@@ -5023,7 +4940,7 @@ def edit_store_item(product_lineage_uuid):
 
     if form.validate_on_submit():
         try:
-            _validate_rent_link_effective_date(form, selected_scope['class_id'])
+            _validate_rent_link_effective_date(form, selected_scope['class_id'], g.canonical_context)
             _validate_essential_overdue_access(form, selected_scope['class_id'])
         except ValueError as exc:
             flash(str(exc), 'error')
@@ -5053,7 +4970,7 @@ def edit_store_item(product_lineage_uuid):
                 current = get_current_version(selected_scope['class_id'], product_lineage_uuid)
                 if current is None:
                     abort(404)
-                definition = _store_definition_from_form(form)
+                definition = _store_definition_from_form(form, g.canonical_context)
 
                 # A collective goal keeps its instance code across an edit;
                 # a fresh one is issued only when the goal is being restarted
@@ -6242,8 +6159,9 @@ def process_claim(claim_id):
     )
     from app.services.insurance_policy_service import normalize_insurance_type
 
-    claim = get_insurance_claim(claim_id=str(claim_id))
-    if claim is None or claim.class_id != g.canonical_context.class_id:
+    # INV-ARC-004 §V.1: class scope is part of the read, not a check after it.
+    claim = insurance_claim_service.get_claim(str(claim_id), class_id=g.canonical_context.class_id)
+    if claim is None:
         abort(404)
     form = AdminClaimProcessForm()
     claim_basis = claim.claim_basis or {}
@@ -6260,12 +6178,15 @@ def process_claim(claim_id):
 
     productivity = None
     hourly_rate = None
+    # A decided claim shows what was recorded, never today's rate or cap.
+    awaiting_decision = status == "SUBMITTED"
     if claim_type == "PRODUCTIVITY":
         productivity = build_productivity_review_context(claim, canonical_context=g.canonical_context)
-        try:
-            hourly_rate = productivity_hourly_rate(claim.class_id)
-        except Exception:  # payroll not configured: show hours without money
-            hourly_rate = None
+        if awaiting_decision:
+            try:
+                hourly_rate = productivity_hourly_rate(claim.class_id)
+            except Exception:  # payroll not configured: show hours without money
+                hourly_rate = None
 
     source_transaction = None
     source_id = claim_basis.get("transaction_id")
@@ -6280,7 +6201,7 @@ def process_claim(claim_id):
             (row.student_claimed_hours * hourly_rate * reimbursement for row in productivity.dates),
             Decimal("0"),
         ).quantize(Decimal("0.01"))
-    elif source_transaction is not None:
+    elif awaiting_decision and source_transaction is not None:
         estimated_payout = (abs(source_transaction.amount) * reimbursement).quantize(Decimal("0.01"))
     if estimated_payout is not None and contract.remaining_period_cap is not None:
         estimated_payout = min(estimated_payout, contract.remaining_period_cap)
@@ -6290,7 +6211,9 @@ def process_claim(claim_id):
         entitlement_id=claim.entitlement_id,
         target_seat_id=claim.target_seat_id,
     )
-    student_profile = IdentityProfile.query.filter_by(seat_id=claim.target_seat_id).first()
+    student_profile = IdentityProfile.query.filter_by(
+        seat_id=claim.target_seat_id, class_id=claim.class_id
+    ).first()
     student_name = (
         student_profile.full_name if student_profile
         else getattr(claim.target_seat, "public_id", "")
@@ -6406,6 +6329,7 @@ def process_claim(claim_id):
         reimbursement_percentage=policy.reimbursement_percentage,
         source_transaction=source_transaction,
         estimated_payout=estimated_payout,
+        recorded_payout=claim.result_amount if status == "APPROVED" else None,
         waiting_period_days=policy.waiting_period_days or 0,
         filing_window_exceeded=filing_window_exceeded,
         claims_stats=SimpleNamespace(
@@ -7168,8 +7092,7 @@ def _correction_source_id(value):
     return result
 
 
-def _attendance_correction_target(actor_public_id):
-    ctx = g.canonical_context
+def _attendance_correction_target(actor_public_id, ctx):
     nav = _read_student_detail_nav_token(request.args.get('nav',''))
     if (not ctx.class_id or not nav or str(nav.get('user_id')) != str(ctx.user_id)
         or nav.get('actor_public_id') != actor_public_id or nav.get('class_id') != ctx.class_id):
@@ -7188,7 +7111,7 @@ def attendance_interval_invalidation(actor_public_id):
     from app.feats.attendance_interval_invalidation_feat import preview_attendance_interval_invalidation, invalidate_attendance_interval
     from app.services.attendance_invalidation_service import AttendanceCorrectionDenied
     from app.services.ledger_recovery_service import RecoveryIntegrityError
-    target = _attendance_correction_target(actor_public_id)
+    target = _attendance_correction_target(actor_public_id, g.canonical_context)
     data = request.args if request.method == 'GET' else request.get_json(silent=True) or request.form
     try:
         allowed = {'nav','opening_event_id','closing_event_id','reason_code'} if request.method == 'GET' else {'opening_event_id','closing_event_id','reason_code','idempotency_key','expected_preview_identity','csrf_token'}
@@ -7306,9 +7229,9 @@ def payroll_history():
 @admin_required
 def run_payroll(*args, **kwargs):
     """Run attendance-based payroll through the PROD payroll event FEAT."""
-    return _run_payroll(*args, **kwargs)
+    return _run_payroll(g.canonical_context)
 
-def _run_payroll():
+def _run_payroll(context):
     """
     Run payroll by recording one boundary-bearing payroll event per student seat.
 
@@ -7318,7 +7241,7 @@ def _run_payroll():
     is_json = request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest"
     try:
         # Get the current canonical teacher for proper transaction scoping
-        user_id = g.canonical_context.user_id
+        user_id = context.user_id
 
         if not user_id:
             error_msg = "No canonical user in session"
@@ -7328,7 +7251,7 @@ def _run_payroll():
             flash(error_msg, "admin_error")
             return redirect(url_for('admin.dashboard'))
 
-        selected_scope = _require_payroll_feature_scope_from_request()
+        selected_scope = _require_payroll_feature_scope_from_request(context)
         class_id = selected_scope['class_id']
 
         # Manual payroll is one of two initiation mechanisms for the canonical
@@ -7337,7 +7260,7 @@ def _run_payroll():
         # seats or owns any payroll/interpretation/activation logic itself.
         evaluation = canonical_temporal_resolver(
             CLASS_LEVEL_EVALUATION,
-            canonical_execution_context=g.canonical_context,
+            canonical_execution_context=context,
             primitive="current_time",
         )
         boundary_utc = evaluation.canonical_now_utc
@@ -7355,7 +7278,7 @@ def _run_payroll():
             # The teacher started this run, so it is TEACHER: it settles work but
             # does not move the next payroll date (DOM-PROD-001 §XV.5).
             result = complete_payroll_cycle(
-                ctx=g.canonical_context,
+                ctx=context,
                 idempotency_key=idempotency_key,
                 cycle_started_at=cycle_started_at,
                 cycle_completed_at=cycle_completed_at,
@@ -7423,12 +7346,12 @@ def _format_unpaid_time(seconds: int) -> str:
     return f"{hours}h {minutes}m" if hours else f"{minutes} min"
 
 
-def _build_payroll_correction_view(proposal, class_label: str) -> dict:
+def _build_payroll_correction_view(proposal, class_label: str, context) -> dict:
     """Pre-formatted view of a class's correction proposal for the review page."""
     rows = []
     for row in proposal.rows:
         if row.status == CORRECTED:
-            status = build_correction_paid_label(g.canonical_context, row.corrected_at)
+            status = build_correction_paid_label(context, row.corrected_at)
         elif row.status == NEEDS_REVIEW:
             status = "Needs review: records do not match what was paid; use Manual Payment if pay is owed"
         else:
@@ -7500,7 +7423,7 @@ def payroll_correction():
     """
     if not incident_is_open(PROD_PAY_001):
         abort(404)
-    selected_scope = _require_payroll_feature_scope_from_request()
+    selected_scope = _require_payroll_feature_scope_from_request(g.canonical_context)
     class_id = selected_scope['class_id']
     if not verify_teacher_owns_class(class_id, g.canonical_context.user_id):
         abort(403)
@@ -7530,7 +7453,8 @@ def payroll_correction():
     class_label = (
         (class_row.display_name or class_row.section or class_row.class_id) if class_row else class_id
     )
-    view = _build_payroll_correction_view(build_class_correction_proposal(class_id), class_label)
+    view = _build_payroll_correction_view(
+        build_class_correction_proposal(class_id), class_label, g.canonical_context)
     return render_template(
         'admin_payroll_correction.html',
         view=view,
@@ -7601,7 +7525,7 @@ def payroll():
 
     # Recent payroll activity (class-scoped via canonical class_id)
     my_class_ids = [selected_class_id] if selected_class_id else []
-    payroll_preview = _build_payroll_preview_state(students)
+    payroll_preview = _build_payroll_preview_state(students, g.canonical_context)
     payroll_summary = payroll_preview["total_summary"]
     payroll_updated_at = payroll_preview["latest_updated_at"]
     payroll_summary_by_class_id = payroll_preview["summary_by_class_id"]
@@ -7818,6 +7742,7 @@ def payroll():
         # Overview tab
         recent_payrolls=recent_payrolls,
         class_label=class_label,
+        active_class_id=selected_class_id,
         next_payroll_date=next_payroll_date,  # Pass UTC timestamp
         next_payroll_estimate=next_payroll_estimate,
         display_next_payroll_estimate=display_next_payroll_estimate,
@@ -8117,7 +8042,7 @@ def payroll_manual_payment():
                 flash('Manual credits must use a positive amount.', 'error')
                 return redirect(url_for('admin.payroll'))
 
-            selected_scope = _require_payroll_feature_scope_from_request()
+            selected_scope = _require_payroll_feature_scope_from_request(g.canonical_context)
             selected_class_id = selected_scope['class_id']
 
             applied_count = 0
@@ -8150,10 +8075,10 @@ def payroll_manual_payment():
             # That covers a retry that crosses at most one boundary (up to
             # ~10 minutes worst case) without reaching back far enough to
             # mistake a genuinely new, later submission for a replay.
-            def _manual_credit_nonce(bucket: int) -> str:
+            def _manual_credit_nonce(bucket: int, teacher_user_id: int) -> str:
                 return hashlib.sha256(
                     "|".join([
-                        selected_class_id, g.canonical_context.user_id, description,
+                        selected_class_id, teacher_user_id, description,
                         format(amount, 'f'), form.account_type.data, payment_type,
                         str(bucket), ",".join(sorted(student_ids)),
                     ]).encode()
@@ -8162,10 +8087,10 @@ def payroll_manual_payment():
             current_bucket = int(canonical_temporal_resolver(
                 SYSTEM_LEVEL_EVALUATION, primitive="current_time",
             ).canonical_now_utc.timestamp() // 300)
-            request_nonce = _manual_credit_nonce(current_bucket)
-            previous_nonce = _manual_credit_nonce(current_bucket - 1)
+            request_nonce = _manual_credit_nonce(current_bucket, g.canonical_context.user_id)
+            previous_nonce = _manual_credit_nonce(current_bucket - 1, g.canonical_context.user_id)
             for actor_public_id in student_ids:
-                student = _resolve_student_detail_seat(str(actor_public_id))
+                student = _resolve_student_detail_seat(str(actor_public_id), g.canonical_context)
                 if student is None or student.class_id != selected_class_id:
                     continue
                 # The picker lists claimed seats only; a submitted unclaimed seat
@@ -8262,21 +8187,21 @@ def payroll_manual_payment():
     return redirect(url_for('admin.payroll'))
 
 
-def _fine_selection(form):
+def _fine_selection(form, context):
     """Class-scoped seats for the submitted students, or None when any is not in this class.
 
     A selected student who can't be resolved refuses the whole fine; it is never
     dropped silently from the selection.
     """
-    class_id = _require_payroll_feature_scope_from_request()['class_id']
+    class_id = _require_payroll_feature_scope_from_request(context)['class_id']
     public_ids = list(dict.fromkeys(request.form.getlist('student_ids')))
-    seats = [_resolve_student_detail_seat(str(pid)) for pid in public_ids]
+    seats = [_resolve_student_detail_seat(str(pid), context) for pid in public_ids]
     if not public_ids or any(seat is None or seat.class_id != class_id for seat in seats):
         return class_id, None
     return class_id, seats
 
 
-def _fine_review(form, class_id, seats, *, notice=None):
+def _fine_review(form, class_id, seats, context, *, notice=None):
     """Render the confirmation: requested fine, CWI band and each student's resolved outcome."""
     from app.services.class_configuration_query_service import get_banking_directive
     from app.services.economic_engine import resolve_overdraft_fine
@@ -8284,7 +8209,7 @@ def _fine_review(form, class_id, seats, *, notice=None):
 
     resolved = resolve_penalty_plans(
         class_id=class_id, seat_ids=[s.id for s in seats], amount=form.amount.data,
-        reason=form.reason.data, actor_seat_id=g.canonical_context.seat_id,
+        reason=form.reason.data, actor_seat_id=context.seat_id,
         banking_directive=get_banking_directive(class_id),
     )
     def money(value):
@@ -8334,12 +8259,12 @@ def payroll_fine_review():
     if not form.validate_on_submit():
         flash('Enter a reason and an amount of at least $0.01 for the fine.', 'error')
         return redirect(url_for('admin.payroll'))
-    class_id, seats = _fine_selection(form)
+    class_id, seats = _fine_selection(form, g.canonical_context)
     if seats is None:
         flash('Select students from your current class to fine. Reload the page if your '
               'active class changed in another tab.', 'warning')
         return redirect(url_for('admin.payroll'))
-    return _fine_review(form, class_id, seats)
+    return _fine_review(form, class_id, seats, g.canonical_context)
 
 
 @admin_bp.route('/payroll/fine', methods=['POST'])
@@ -8356,7 +8281,7 @@ def payroll_fine():
     if not form.validate_on_submit() or not token:
         flash('The fine could not be applied. Review it again.', 'error')
         return redirect(url_for('admin.payroll'))
-    class_id, seats = _fine_selection(form)
+    class_id, seats = _fine_selection(form, g.canonical_context)
     if seats is None:
         flash('No fine was applied. The selected students are not in your current class.', 'warning')
         return redirect(url_for('admin.payroll'))
@@ -8373,7 +8298,7 @@ def payroll_fine():
         )
     except PenaltyPreviewChanged:
         return _fine_review(
-            form, class_id, seats,
+            form, class_id, seats, g.canonical_context,
             notice='A balance changed since you reviewed this fine, so nothing was applied. '
                    'Check the updated outcome below and confirm again.',
         )
@@ -8449,6 +8374,7 @@ def upload_students():
             rows=rows,
             correlation_id=f"roster-import:{request_key}",
             idempotency_key=f"roster-import:{class_id}:{request_key}",
+            principal=getattr(g, "principal_context", None),
         )
     except ValueError as exc:
         message = roster_action_message(exc, "Student import could not be completed.")
@@ -9215,6 +9141,7 @@ def banking_settings_update():
 
 @admin_bp.route('/account-delete', methods=['GET', 'POST'])
 @admin_required
+@outside_class_scope('account')
 def account_delete():
     """
     Teacher-managed account deletion.
@@ -9283,7 +9210,7 @@ def account_delete():
     return render_template(
         'admin_account_delete.html',
         current_page="account_delete",
-        destruction_scope=destruction_scope(admin, entry='account'),
+        destruction_scope=destruction_scope(admin, feat_id='FEAT-IDEN-007', entry='account'),
         confirmation_phrase=confirmation_phrase,
     )
 
@@ -9319,7 +9246,8 @@ def class_delete():
         deletes_account=terminal,
         destruction_scope=destruction_scope(
             db.session.get(User, user_id), entry='class', class_id=active_class_id,
-        ) if terminal else '',
+            feat_id='FEAT-IDEN-007' if terminal else 'FEAT-CLASS-006',
+        ),
     )
 
 
@@ -10064,7 +9992,7 @@ def onboarding_status():
             # told "applied to 0 student(s)" with no cause named, and reasonably
             # concludes the feature is broken. Every admin page already polls this
             # endpoint, so returning the active class lets a stale page notice.
-            'active_class_id': active_class_id,
+            'active_class_public_id': _active_class_public_id(active_class_id),
         })
 
     except Exception as e:
@@ -10075,14 +10003,20 @@ def onboarding_status():
 @admin_bp.route('/onboarding', methods=['GET'])
 @admin_required
 def onboarding():
-    """Redirect to the standalone create-class form."""
-    return redirect(url_for('admin.create_new_class'))
+    """A missing selection requires an explicit choice (DOM-IDEN-006 §VIII.3)."""
+    return redirect(url_for('admin.select_class_context'))
 
 
 @admin_bp.route('/create-class', methods=['GET', 'POST'])
 @admin_required
+@outside_class_scope('class_creation')
 def create_new_class():
-    """Create a new class for an authenticated teacher."""
+    """Create an additional class for an existing teacher (FEAT-CLASS-001)."""
+    if not getattr(g.canonical_context, "class_id", None) and not _get_validated_teacher_class_options(
+        g.canonical_context.user_id
+    ):
+        # DOM-IDEN-005 §VI: no class means no teacher account; send them to sign in.
+        return redirect(url_for("admin.login"))
     if request.method == 'GET':
         return render_template(
             'admin_create_class.html',
@@ -10136,6 +10070,7 @@ def create_new_class():
                 class_timezone=class_timezone,
                 teacher_first_name=teacher_first_name,
                 teacher_last_name=teacher_last_name,
+                principal=getattr(g, "principal_context", None),
             )
     except PermissionError:
         flash("Your authorization changed. Sign in again.", "error")
@@ -10208,21 +10143,9 @@ def api_economy_analyze():
     try:
         user_id = g.canonical_context.user_id
         data = request.get_json() or {}
-        # Per DOM-CORE-001 canonical context resolution: scope MUST come
-        # from the server-resolved canonical_context, not client input.
-        # Only honor an explicit class_id from the payload if it matches
-        # the canonical context (defensive; the client should not send
-        # class_id at all).
-        canonical_class_id = getattr(g.canonical_context, 'class_id', None)
-        payload_class_id = (data.get('class_id') or '').strip() or None
-        if payload_class_id and canonical_class_id and payload_class_id != canonical_class_id:
-            return jsonify({
-                'status': 'error',
-                'message': 'Class scope mismatch. Switch class from the navigation to continue.',
-            }), 403
-        class_id = canonical_class_id or payload_class_id
-        if not class_id:
-            return jsonify({'status': 'error', 'message': 'No active class scope for economy analysis.'}), 400
+        # INV-ARC-004 §V.1: only the active class answers. A class_id in the body is not read;
+        # the request states its class through the intended-class assertion (DOM-IDEN-006 §X.A).
+        class_id = g.canonical_context.class_id
 
         try:
             payroll_settings = _resolve_admin_payroll_settings_for_class_id(g.canonical_context, class_id)
@@ -10317,7 +10240,6 @@ def api_economy_validate(feature):
         data = request.get_json()
 
         value = _quantize_currency(data.get('value', '0'))
-        explicit_class_id = (data.get('class_id') or '').strip() or None
         feature = feature.lower()
         # NOTE (SPEC-ECON-003 migration): insurance validation is retired from this
         # generic endpoint. Insurance recommendations/consequences are owned by the
@@ -10333,7 +10255,7 @@ def api_economy_validate(feature):
         try:
             payroll_settings = _resolve_admin_payroll_settings_for_class_id(
                 g.canonical_context,
-                explicit_class_id,
+                g.canonical_context.class_id,
             )
         except NotFound:
             from app.feats.base import get_correlation_id
@@ -10456,10 +10378,11 @@ def api_economy_validate(feature):
 
 @admin_bp.route('/passkey/register/start', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def passkey_register_start():
     """FEAT-IDEN-102: authorize with a fresh TOTP code, issue registration options."""
-    user = get_current_user()
+    user = get_current_user(getattr(g, "principal_context", None))
     if not user or getattr(user.user_role, "value", user.user_role) != "teacher":
         abort(404)
     return passkey_management.register_start(
@@ -10471,6 +10394,7 @@ def passkey_register_start():
 
 @admin_bp.route('/passkey/register/finish', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def passkey_register_finish():
     """FEAT-IDEN-102: verify the registration and complete the enrollment."""
@@ -10507,6 +10431,7 @@ def passkey_auth_finish():
 
 @admin_bp.route('/passkey/<int:passkey_id>/delete', methods=['DELETE'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def passkey_delete(passkey_id):
     """FEAT-IDEN-107: revoke one passkey after fresh TOTP."""
@@ -10517,6 +10442,7 @@ def passkey_delete(passkey_id):
 
 @admin_bp.route('/passkey/cancel', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def passkey_cancel():
     """FEAT-IDEN-102: cancel an unfinished passkey enrollment."""
@@ -10528,8 +10454,8 @@ def _totp_replacement_alias(user):
     return session.get("admin_auth_username") or f"user_{user.id}"
 
 
-def _teacher_for_totp_replacement():
-    user = db.session.get(User, g.canonical_context.user_id)
+def _teacher_for_totp_replacement(user_id):
+    user = db.session.get(User, user_id)
     if not user or getattr(user.user_role, "value", user.user_role) != "teacher":
         abort(404)
     return user
@@ -10537,24 +10463,27 @@ def _teacher_for_totp_replacement():
 
 @admin_bp.route('/totp/replace/challenge', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def totp_replace_challenge():
     """FEAT-IDEN-106: issue the challenge a fresh passkey assertion must answer."""
-    user = _teacher_for_totp_replacement()
+    user = _teacher_for_totp_replacement(g.canonical_context.user_id)
     return totp_replacement.challenge(user_id=user.id)
 
 
 @admin_bp.route('/totp/replace/start', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def totp_replace_start():
     """FEAT-IDEN-106: verify the passkey assertion and stage the replacement authenticator."""
-    user = _teacher_for_totp_replacement()
+    user = _teacher_for_totp_replacement(g.canonical_context.user_id)
     return totp_replacement.start(user_id=user.id, account_name=_totp_replacement_alias(user))
 
 
 @admin_bp.route('/totp/replace/confirm', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def totp_replace_confirm():
     """FEAT-IDEN-106: activate the replacement authenticator with its first code."""
@@ -10563,6 +10492,7 @@ def totp_replace_confirm():
 
 @admin_bp.route('/totp/replace/cancel', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 @limiter.limit("10 per minute")
 def totp_replace_cancel():
     """FEAT-IDEN-106: cancel an unfinished replacement."""
@@ -10615,7 +10545,7 @@ def _passkey_urls():
     # ==================== ISSUE RESOLUTION SYSTEM ====================
 
 
-def _resolve_issue_identity(actor_public_id, class_public_id):
+def _resolve_issue_identity(actor_public_id, class_public_id, context):
     """Resolve student display name and class label from public IDs.
 
     Returns (student_display_name, class_label).  Falls back to truncated
@@ -10632,7 +10562,7 @@ def _resolve_issue_identity(actor_public_id, class_public_id):
     # queue. With no canonical class scope the name simply stays as the
     # truncated public_id, which is the safe degradation this function already
     # documents.
-    canonical_class_id = getattr(getattr(g, "canonical_context", None), "class_id", None)
+    canonical_class_id = getattr(context, "class_id", None)
     if actor_public_id and canonical_class_id:
         seat = Seat.query.filter(
             Seat.public_id == actor_public_id,
@@ -10751,7 +10681,7 @@ def view_issue(issue_ref):
         id=issue_id, class_public_id=class_row.class_public_id,
     ).filter(student_authored_clause()).add_columns(transition_id_column()).first_or_404()
 
-    name, label = _resolve_issue_identity(issue.actor_public_id, issue.class_public_id)
+    name, label = _resolve_issue_identity(issue.actor_public_id, issue.class_public_id, canonical_context)
     issue_view = build_teacher_issue_view(canonical_context, issue, name, label)
     issue_view['resolution_actions'] = [
         build_resolution_action_view(canonical_context, a) for a in issue.resolution_actions

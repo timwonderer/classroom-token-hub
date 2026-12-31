@@ -8,6 +8,8 @@ from app.feats.identity_feat import activate_student_credentials, bind_authentic
 from app.models import AttendanceSession, ClassEconomy, IdentityProfile, Seat, Transaction, User
 from app.services.ledger_posting_service import create_pending_transaction
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.canonical_session import request_principal
+from tests.helpers.class_request import class_request
 
 
 def _unclaim(client, seat, **changes):
@@ -41,7 +43,7 @@ def test_unclaim_renames_the_seat_and_preserves_its_records_then_claim_works(cli
         db.session.add(attendance); db.session.flush()
         ids = tx.id, attendance.id
     original_notes = profile.notes
-    response = _unclaim(client, seat)
+    response = _unclaim(class_request(client, classroom.class_id), seat)
     assert response.status_code == 200, response.get_json()
     assert response.get_json()['account_deleted'] is True
     db.session.expire_all()
@@ -80,7 +82,7 @@ def test_unclaim_preserves_multi_class_user_and_allows_consolidation(client, app
             db.session.flush()
         from app.utils.student_deletion import delete_user_if_orphaned
         delete_user_if_orphaned(previous)
-    assert _unclaim(client, seat).get_json()['account_deleted'] is False
+    assert _unclaim(class_request(client, classroom.class_id), seat).get_json()['account_deleted'] is False
     assert db.session.get(User, old_user_id) is not None
     assert db.session.get(Seat, sibling_seat.id).user_id == old_user_id
     from flask import session
@@ -89,7 +91,7 @@ def test_unclaim_preserves_multi_class_user_and_allows_consolidation(client, app
                           seat_id=sibling_seat.id, role="student")
     result = bind_authenticated_student_to_class(user_id=old_user_id,
         join_code=classroom.join_code, first_name='Fresh', last_name='Claim',
-        correlation_id='corr_unclaim_bind', idempotency_key='unclaim:bind')
+        correlation_id='corr_unclaim_bind', idempotency_key='unclaim:bind', principal=request_principal())
     assert result.success and result.seat_id == seat.id
     db.session.refresh(seat)
     assert seat.user_id == old_user_id
@@ -101,7 +103,7 @@ def test_invalid_unclaim_does_not_change_binding(client, app, changes):
     classroom = initialize_as_teacher('chemistry_p1', client, app)
     seat = classroom.students[0].seat
     user_id = seat.user_id
-    response = _unclaim(client, seat, **changes)
+    response = _unclaim(class_request(client, classroom.class_id), seat, **changes)
     assert response.status_code == 400
     db.session.refresh(seat)
     assert seat.user_id == user_id and seat.claim_generation == 0
@@ -110,19 +112,19 @@ def test_invalid_unclaim_does_not_change_binding(client, app, changes):
 def test_foreign_or_teacher_seat_cannot_be_unclaimed(client, app):
     sibling = initialize('ap_csp_p3', app)
     classroom = initialize_as_teacher('chemistry_p1', client, app)
-    assert _unclaim(client, sibling.students[0].seat).status_code == 404
-    assert _unclaim(client, classroom.teacher_seat).status_code == 404
+    assert _unclaim(class_request(client, classroom.class_id), sibling.students[0].seat).status_code == 404
+    assert _unclaim(class_request(client, classroom.class_id), classroom.teacher_seat).status_code == 404
 
 
 def test_stale_claim_session_and_unclaim_form_cannot_act_on_new_generation(client, app):
     classroom = initialize_as_teacher('chemistry_p1', client, app)
     seat = classroom.students[0].seat
     old_generation = seat.claim_generation
-    assert _unclaim(client, seat).status_code == 200
+    assert _unclaim(class_request(client, classroom.class_id), seat).status_code == 200
     assert not _complete(seat.id, old_generation).success
     claim = resolve_seat_claim(join_code=classroom.join_code, first_name='Fresh', last_name='Claim')
     assert _complete(seat.id, claim.claim_generation).success
-    assert _unclaim(client, seat, claim_generation=old_generation).status_code == 400
+    assert _unclaim(class_request(client, classroom.class_id), seat, claim_generation=old_generation).status_code == 400
     db.session.refresh(seat)
     assert seat.user_id is not None
 
@@ -134,7 +136,7 @@ def test_unclaim_last_student_keeps_class_and_teacher(client, app):
         from app.utils.student_deletion import remove_student_from_teacher_scope
         for other in classroom.students[1:]:
             remove_student_from_teacher_scope(other.seat.id, classroom.teacher_user.id, classroom.class_id)
-    assert _unclaim(client, seat).status_code == 200
+    assert _unclaim(class_request(client, classroom.class_id), seat).status_code == 200
     assert db.session.get(ClassEconomy, classroom.class_id) is not None
     assert db.session.get(User, classroom.teacher_user.id) is not None
     assert db.session.get(Seat, classroom.teacher_seat.id) is not None
@@ -169,7 +171,7 @@ def test_unclaim_revokes_previous_teacher_recovery_confirmation(client, app):
     assert select_class_recipients(request_id=attempt['id'], attempt_nonce=attempt['nonce'], class_id=classroom.class_id, **common)
     selected = list_recovery_codes_for_request(attempt['id'])
     seat = db.session.get(Seat, selected[0].seat_id)
-    assert _unclaim(client, seat).status_code == 200
+    assert _unclaim(class_request(client, classroom.class_id), seat).status_code == 200
     assert get_recovery_request_by_id(attempt['id']).status == 'pending'
     remaining = list_recovery_codes_for_request(attempt['id'])
     assert len(remaining) == 1 and remaining[0].seat_id == selected[1].seat_id
@@ -178,7 +180,7 @@ def test_unclaim_revokes_previous_teacher_recovery_confirmation(client, app):
 def test_unclaim_route_claim_stores_new_generation_and_rejects_stale_session(client, app):
     classroom = initialize_as_teacher('chemistry_p1', client, app)
     seat = classroom.students[0].seat
-    assert _unclaim(client, seat).status_code == 200
+    assert _unclaim(class_request(client, classroom.class_id), seat).status_code == 200
     with client.session_transaction() as session:
         session.clear()
     response = client.post('/student/claim-account', data=dict(
@@ -194,11 +196,11 @@ def test_unclaim_route_claim_stores_new_generation_and_rejects_stale_session(cli
 def test_duplicate_claim_names_are_distinguished_by_system_codes(client, app):
     classroom = initialize_as_teacher('chemistry_p1', client, app)
     first, second = (student.seat for student in classroom.students[:2])
-    assert _unclaim(client, first).status_code == 200
+    assert _unclaim(class_request(client, classroom.class_id), first).status_code == 200
     db.session.refresh(first)
     assert first.dedupe_code is None  # alone under these names
     # A client-sent code is ignored; the second unclaim codes both seats.
-    assert _unclaim(client, second, dedupe_code='B').status_code == 200
+    assert _unclaim(class_request(client, classroom.class_id), second, dedupe_code='B').status_code == 200
     db.session.expire_all()
     first, second = db.session.get(Seat, first.id), db.session.get(Seat, second.id)
     assert first.dedupe_code and second.dedupe_code and first.dedupe_code != second.dedupe_code
@@ -231,7 +233,7 @@ def test_unclaim_leaves_the_roster_name_and_the_claim_key_naming_one_person(clie
     seat_id = seat.id
     previous_name = IdentityProfile.query.filter_by(seat_id=seat_id).one().full_name
 
-    assert _unclaim(client, seat, first_name='Robin', last_name='Vale').status_code == 200
+    assert _unclaim(class_request(client, classroom.class_id), seat, first_name='Robin', last_name='Vale').status_code == 200
     db.session.expire_all()
 
     # What the teacher sees on the roster.
@@ -272,7 +274,7 @@ def test_unclaim_keeps_notes_and_money_while_the_name_moves(client, app):
         db.session.flush()
         tx_id = tx.id
 
-    assert _unclaim(client, seat, first_name='Robin', last_name='Vale').status_code == 200
+    assert _unclaim(class_request(client, classroom.class_id), seat, first_name='Robin', last_name='Vale').status_code == 200
     db.session.expire_all()
 
     profile = IdentityProfile.query.filter_by(seat_id=seat_id).one()

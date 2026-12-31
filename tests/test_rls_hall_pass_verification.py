@@ -10,50 +10,43 @@ teacher_brian owns biology_block_a. Ava Chen is on all three rosters.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import pytest
 
 from app import rls
 from app.extensions import db
-from app.feats.base import FEATContext
 from tests.dom.attendance.test_hall_pass_verify import (
-    _current_utc,
     _issue_hall_pass,
     _mark_left,
-    _seed_hall_pass_settings,
-    _set_verify_token,
+    _verify_token,
 )
 from tests.helpers import temporal
 from tests.helpers.classroom_initializer import initialize
 
+pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3", "biology_block_a")
+
 
 @pytest.fixture(autouse=True)
-def _class_midday():
-    with temporal.pinned_clock(datetime(2026, 11, 4, 20, 0, tzinfo=timezone.utc)):
+def _class_midday(app):
+    """Noon class time a few days after the preset settings were saved (as the
+    hall pass verification tests pin it): the page shows only today's passes."""
+    class_id = initialize("chemistry_p1", app).class_id
+    day = temporal.class_date_of(
+        temporal.calendar_days_later(temporal.now(), 3, class_id=class_id), class_id)
+    with temporal.pinned_clock(temporal.class_wall_time(class_id, day, 12)):
         yield
-
-
-def _prepare(classroom, key):
-    with rls.class_context(db.session, classroom.class_id), \
-            FEATContext("FEAT-IDEN-001", idempotency_key=f"rls-hall-pass:settings:{key}"):
-        _seed_hall_pass_settings(classroom)
 
 
 @pytest.fixture
 def rooms(client):
+    """Three canonical classrooms, set up through the real pages; the token is rotated
+    by the chemistry teacher, who also teaches AP CSP. Biology is another teacher's."""
     chemistry = initialize("chemistry_p1", client.application)
     csp = initialize("ap_csp_p3", client.application)
     biology = initialize("biology_block_a", client.application)
-    for key, room in (("chem", chemistry), ("csp", csp), ("bio", biology)):
-        _prepare(room, key)
-    with rls.class_context(db.session, chemistry.class_id):
-        token = _set_verify_token(chemistry)
-    # Each classroom's join code, read inside its own class (plain strings survive commits).
-    codes = {}
-    for key, room in (("chem", chemistry), ("csp", csp), ("bio", biology)):
-        with rls.class_context(db.session, room.class_id):
-            codes[key] = room.economy.join_code
+    token = _verify_token(chemistry)
+    codes = {key: room.join_code for key, room in (("chem", chemistry), ("csp", csp), ("bio", biology))}
     return {"chem": chemistry, "csp": csp, "bio": biology, "token": token, "codes": codes}
 
 
@@ -77,10 +70,8 @@ def test_existing_token_resolves_to_its_teacher_and_lists_only_that_teachers_cla
 
 def test_a_class_of_another_teacher_is_rejected(client, rooms):
     bio = rooms["bio"]
-    with rls.class_context(db.session, bio.class_id):
-        log = _issue_hall_pass(bio, student_index=_ava(bio), hall_pass_id="HP-RLS-BIO")
-        _mark_left(bio, log, student_index=_ava(bio))
-        db.session.commit()
+    log = _issue_hall_pass(bio, student_index=_ava(bio))
+    _mark_left(bio, log, student_index=_ava(bio))
     response = _verify(client, rooms["token"], rooms["codes"]["bio"])
     assert response.status_code == 200
     html = response.data.decode()
@@ -90,12 +81,9 @@ def test_a_class_of_another_teacher_is_rejected(client, rooms):
 
 def test_same_name_in_other_classes_matches_only_inside_the_chosen_class(client, rooms):
     csp = rooms["csp"]
-    now = _current_utc()
-    with rls.class_context(db.session, csp.class_id):
-        log = _issue_hall_pass(csp, student_index=_ava(csp), hall_pass_id="HP-RLS-CSP",
-                               issued_at=now - timedelta(minutes=10))
-        _mark_left(csp, log, student_index=_ava(csp), at_time=now - timedelta(minutes=5))
-        db.session.commit()
+    now = temporal.now()
+    log = _issue_hall_pass(csp, student_index=_ava(csp), issued_at=now - timedelta(minutes=10))
+    _mark_left(csp, log, student_index=_ava(csp), at_time=now - timedelta(minutes=5))
 
     # Ava Chen is also on chemistry_p1 (same teacher) and biology_block_a (another
     # teacher). Only the class picked on the form is searched, so this is a clean

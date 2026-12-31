@@ -627,8 +627,8 @@ def view_doc(doc_path):
         from app.auth import get_current_seat, get_current_user
 
         user_role = None
-        current_user = get_current_user()
-        current_seat = get_current_seat()
+        current_user = get_current_user(getattr(g, "principal_context", None))
+        current_seat = get_current_seat(getattr(g, "canonical_context", None))
         
         if current_user and getattr(current_user.user_role, "value", current_user.user_role) == 'teacher':
             user_role = 'teacher'

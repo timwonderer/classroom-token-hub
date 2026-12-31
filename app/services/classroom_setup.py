@@ -96,7 +96,7 @@ def create_class(
     section: str | None = None,
     class_timezone: str | None = None,
     teacher_first_name: str | None = None,
-    teacher_last_name: str | None = None,
+    teacher_last_name: str | None = None, principal=None,
 ) -> ClassEconomy:
     """Create a class and wire the teacher's canonical context.
 
@@ -118,7 +118,7 @@ def create_class(
     if teacher is None:
         raise PermissionError("Teacher authorization changed.")
     if get_active_feat_name() == "FEAT-CLASS-001":
-        if not interactive_session_is_current(teacher):
+        if not interactive_session_is_current(teacher, principal):
             raise PermissionError("Teacher authorization changed.")
         if teacher.provisioning_expires_at is not None:
             now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time")

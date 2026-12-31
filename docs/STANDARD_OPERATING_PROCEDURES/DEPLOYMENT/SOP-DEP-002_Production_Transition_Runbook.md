@@ -2,11 +2,11 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DEP-002 | 1.34 | 2026-12-27 | 1.33 | Normative |
+| SOP-DEP-002 | 1.35 | 2026-12-30 | 1.34 | Normative |
 
 ## I. Purpose
 
-Define the operator workflow for recurring production releases: preparation, protected deployment, verification, rollback decisions, and release evidence.
+Define the operator workflow for recurring production releases: preparation, release classification and product versioning, user-facing documentation readiness, protected deployment, verification, rollback decisions, and release evidence.
 
 ## II. Scope
 
@@ -21,7 +21,7 @@ Normative (SOP Tier). Subordinate to `INV-CORE-000`.
 ## IV. Dependencies
 
 - `INV-CORE-000_CORE_INVARIANTS.md`
-- `SOP-DB-004_Live_V2_Migration_And_Versioning_Contract.md`
+- `SOP-DB-004_Live_V2_Migration_Contract.md`
 - `SOP-DEP-001_Live_Test_Runbook.md`
 
 ## V. Preconditions
@@ -117,7 +117,8 @@ advisory and are recorded as such, never as the independent verifier.
 
 **Before the window**
 
-1. **Release PR.** Move `[Unreleased]` in `CHANGELOG.md` under `## [X.Y.Z] - <UTC date> — <title>`, and check that
+1. **Release PR.** The release approver first decides `X.Y.Z` under §VII.D and records the rationale; the
+   documentation readiness of §VII.E is established before the window opens. Move `[Unreleased]` in `CHANGELOG.md` under `## [X.Y.Z] - <UTC date> — <title>`, and check that
    every PR merged since the previous tag has an entry (`git log --merges vPREV..origin/main`) and that every entry
    in the section belongs to a PR in that range (`git merge-base --is-ancestor <merge> vPREV` is false). Subsections
    appear only from this list, in this order, each once: Added, Changed, Deprecated, Removed, Fixed, Security,
@@ -172,7 +173,7 @@ advisory and are recorded as such, never as the independent verifier.
    drive it refuses before touching production. The source URL comes from `~/cth-backup/source_url`; no
    one types a credential. That URL names `cth_backup_reader` (read-only, BYPASSRLS) and carries
    `options=-c%20row_security%3Doff`, so steps 5-8 read every row, and a role that row-level security would
-   filter fails with an error instead of returning fewer rows (§VII.D). The application stays stopped until the release workflow restarts it.
+   filter fails with an error instead of returning fewer rows (§VII.F). The application stays stopped until the release workflow restarts it.
 6. **Point against live.** `bash infra/db-backup/prerelease.sh counts` must report `manifest == live`.
 7. **Restore check.** The owner copies the `age` key to the clipboard and runs
    `umask 077; pbpaste > ~/cth-backup/identity.txt`. Then `bash infra/db-backup/prerelease.sh restore` checks
@@ -236,7 +237,7 @@ advisory and are recorded as such, never as the independent verifier.
     revision published and served, **before** reopening, so no one sees new behavior with old instructions.
 11. **Reopen** by changing the Access policy (§VI).
 12. **Release record PR.** `docs/ops/audits/DEPLOY_<UTC date>_<short SHA>.md`, in the shape of the previous one:
-    identity table, contents, migrations, user-guide revisions published since the previous release (`SOP-DEP-003`), §VI checks (backup stem, `taken_at`, revision, `artifact_sha256`, both
+    identity table (with the release level, the approver's rationale and the operational-risk line of §VII.D.3–4), contents, migrations, the documentation verification evidence of §VII.E.4, user-guide revisions published since the previous release (`SOP-DEP-003`), §VI checks (backup stem, `taken_at`, revision, `artifact_sha256`, both
     restore results), the step 8 summary row, release run, §VIII results, rollback, follow-ups. Each follow-up is an issue on the
     [CTH Backlog](https://github.com/users/timwonderer/projects/6) project, opened before the record merges, and the record links it rather than
     describing open work in prose. In the same PR, update the
@@ -378,7 +379,98 @@ decision under §VII.A, not a stage of a credential migration.
 No retention rule, deadline, destruction mechanism or compatibility bridge may be
 introduced to accelerate a credential migration.
 
-### VII.D Database roles for row-level security (one time)
+### VII.D Release classification and product version
+
+1. **Authority.** This section is the sole governing authority for product release classification,
+   product semantic versioning and release tagging. No database procedure, migration class or other
+   document assigns or constrains a product version. The authority is over the product release
+   only: it confers none over the versions of domain contracts, of persisted semantic records
+   (`SOP-DB-004` §V.7, §VII.3), or of governing documents (`SOP-DOC-000`).
+2. **What a version identifies.** A version `MAJOR.MINOR.PATCH` identifies a release of the
+   application together with the set of Alembic revisions it carries. It is recorded as the Git tag
+   `vMAJOR.MINOR.PATCH` on the release SHA, a `CHANGELOG.md` section of the same number, and the
+   release record. The application does not report a version at runtime, and nothing here requires
+   it to.
+3. **The level is a judgment about the product.** The level says how much the people who use the
+   product must newly understand: what changes in supported behavior, functionality and
+   compatibility. The human release approver (§V) decides the level for the release as a whole and
+   records the rationale in the release record. A recommendation from an AI assistant is advisory.
+   The table, tests and examples below guide that judgment. They are not lookup rules, and no single
+   property of a change (a migration class, a changelog tag, a file count, the size of a diff, the
+   presence of a documentation change) fixes the level in either direction. Engineering effort is
+   not product significance: a PATCH may rewrite ten thousand lines, and a MAJOR may change one
+   foundational rule.
+
+   | Level | What changes | The user's experience |
+   |-------|--------------|-----------------------|
+   | PATCH | Correctness, security, documentation, presentation, performance | Everything works as previously intended. |
+   | MINOR | Capabilities, configurations, available interactions | I recognize this system, but there are new or different things I can do. |
+   | MAJOR | Fundamental interaction model, domain relationships, established workflows | I recognize the purpose of the system, but I need to relearn how to use it. |
+
+   - **PATCH** preserves or restores the product's intended behavior without requiring users to
+     develop a new conceptual understanding of how the system works. Visual changes, security
+     corrections and behavioral corrections may still need communication or a minor practical
+     adjustment. Examples: correcting rent assessment dates; fixing an insurance grace period;
+     improving query performance; redesigning the sign-in page without changing authentication
+     behavior; a security update; removing behavior the existing contract never authorized.
+   - **MINOR** leaves the system familiar and changes what can be done in it. Examples: introducing
+     a domain such as Jobs; a new rent configuration option; a new insurance benefit; a new teacher
+     dashboard. Adding or removing a configuration option or an interaction may be MINOR where the
+     domain and its fundamental interaction model remain familiar.
+   - **MAJOR** changes the conceptual interface, not merely the visual one: users must replace an
+     established understanding of how the system itself works. A removal that fundamentally changes
+     an established workflow may warrant MAJOR. Removing a capability is not MAJOR automatically.
+   - **Guiding questions.** Does the product now do what it was already supposed to do, with
+     nothing conceptual to learn? That points to PATCH. Must a user learn a new interaction or
+     configuration within a familiar system? MINOR. Must a user replace an established understanding
+     of how the system works? MAJOR.
+4. **The level and the operational risk are separate statements.** A version says how much a user
+   must learn. It does not say how dangerous the release is to deploy. For every release that
+   carries a change classified under `SOP-DB-004`, the release record and the release notes state,
+   in their own line and whatever the level: the highest applicable Migration Class; each
+   applicable Historical State, listed without ranking (the states are not ordered); the operational
+   risk; whether any revision is forward-only; and the recovery method (`SOP-DB-004` §IX.4). This is
+   what keeps a PATCH from understating a dangerous release and a difficult migration from
+   inflating a correction.
+5. **Migration assessments are consumed, not translated.** The classes, historical states, risk,
+   rollback boundary and recovery row of `SOP-DB-004` MUST be read and recorded, and they decide the
+   evidence, the window and the recovery method exactly as that document states. They are not
+   converted into a version increment. A high-risk or forward-only migration does not, by itself,
+   determine whether a release is PATCH, MINOR or MAJOR.
+6. **Tagging.** A release containing any migration is tagged. Only a release that is `M0` under
+   `SOP-DB-004` §VI.1 may ship untagged as a hotfix from the approved lineage ref; the next tagged
+   release's record names it. The absence of an Alembic revision does not establish that a change is
+   `M0`: a change that alters persisted meaning or begins writing a new semantic version with no
+   DDL is `M2`, and is tagged.
+7. **No retroactive renumbering.** A release already shipped keeps its number, and a published tag
+   is never moved. Records that cite the former `SOP-DB-004` §X stand as written, including its note
+   that v2.1.1 would have been a MINOR under the rule then in force; they are history and are not
+   re-judged.
+8. **No safeguard is relaxed.** Nothing in this section removes or weakens a step of §VI, §VII.A,
+   §VIII or §IX, or any evidence `SOP-DB-004`, `SOP-DB-003` or `SOP-TEST-004` requires.
+
+### VII.E User-facing documentation readiness
+
+1. **Requirement.** A MINOR or MAJOR release MUST include verified updates to the applicable user
+   guides (`docs/user-guides/`) and contextual help. A PATCH release MUST review whether its changes
+   affect any user guidance, and update the guidance that is affected.
+2. **Verification, not presence.** That a documentation change exists is not evidence that it is
+   correct. Verification establishes that the guidance is accurate, complete, and consistent with
+   the behavior and workflows of the exact release SHA being deployed: each affected procedure is
+   followed as written against that release and produces what the guidance says. A check run by an
+   AI assistant is advisory (§VII.A) and is recorded as such.
+3. **MAJOR releases.** The review also addresses how users' established understanding of the
+   system changes, and the release provides transition guidance for it.
+4. **Evidence.** The release record states which guides and help were reviewed, which were changed,
+   how each was verified and against which SHA, by whom, and the result. For a PATCH whose review
+   finds no guidance affected, the record says so and how that was established.
+5. **Blocker.** An incomplete or unverified user guide blocks the release, whatever the application
+   test results. It is resolved before the window opens. Publishing the guides (§VII.A step 10a,
+   `SOP-DEP-003`) is a separate, later step and is not this verification.
+6. **Not a classifier.** A documentation update does not determine the release level (§VII.D.3),
+   and the level does not excuse the review.
+
+### VII.F Database roles for row-level security (one time)
 
 Class isolation is enforced in the database by row-level security (migration `a7c3e1f9b2d4`). Policies bind every
 role that is neither the table owner nor BYPASSRLS. Before that release the application role `classroom_user` owns
@@ -472,6 +564,18 @@ Independent verifier:
 Rollback approver:
 Maintenance window:
 
+Release classification (§VII.D)
+- Version and level (PATCH / MINOR / MAJOR):
+- Decided by (release approver):
+- Rationale, in terms of what users must newly understand:
+- Operational risk line: highest migration class; applicable historical states; risk; forward-only (yes/no); recovery method:
+
+User-facing documentation readiness (§VII.E)
+- Guides and contextual help reviewed:
+- Changed:
+- Verified against SHA, how, and by whom:
+- Result:
+
 Pre-window confirmation
 - Backup/snapshot reference:
 - Restore procedure verified:
@@ -537,10 +641,21 @@ Record:
 
 Revisions to this document require incrementing the version number, updating the Effective Date, and populating the Supersedes field. Subordinate to CORE changes.
 
-**Version 1.34 (2026-12-27):** new §VII.D, the one-time database role separation for row-level security: an owner
+**Version 1.35 (2026-12-30):** new §VII.F, the one-time database role separation for row-level security: an owner
 role, the reviewed runtime grants, BYPASSRLS for the read-only backup reader, the owner URL for migrations, and
 verification as the runtime role. Step 5's `source_url` names the backup reader with `row_security=off`. Step 8's
 baseline must match the backup manifest's class and ledger counts. Owner direction, 2026-12-25 (RLS initiative).
+
+**Version 1.34 (2026-12-29):** adds §VII.D and §VII.E (owner rulings 2026-12-29). §VII.D makes this runbook the sole
+authority for product release classification, semantic versioning and tagging, an authority `SOP-DB-004` §X held
+until its v1.6. PATCH, MINOR and MAJOR are defined by what users must newly understand and are decided by the human
+release approver, with the table and examples as guidance; migration assessments are read and recorded but not
+translated into a level; the operational risk is stated separately from the level. The tagging, untagged `M0`
+hotfix, no-renumbering and where-recorded rules move here from `SOP-DB-004` unchanged in substance; its former
+§X.3, which derived the level from migration classes, is not carried over. §VII.E requires verified user guides
+and contextual help for MINOR and MAJOR releases and an applicability review for PATCH; an incomplete or
+unverified guide blocks the release. §VII.A steps 1 and 12 and the §X template record both. No existing step,
+check or evidence requirement is removed. `SOP-DB-004` is renamed `SOP-DB-004_Live_V2_Migration_Contract.md`.
 
 **Version 1.33 (2026-12-26):** §VII.A step 5: the pre-release point is written to the backup drive, never to the operator's
 computer (SOP-DB-005 1.3; owner ruling 2026-12-26).

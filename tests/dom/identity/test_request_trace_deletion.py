@@ -1,10 +1,12 @@
 """Ancillary request traces follow the lifetime of their canonical seat/class."""
 from app import rls
 from app import db
-from app.feats.base import FEATContext, generate_correlation_id
+from app.feats.base import FEATContext
 from app.models import ActorRequestTrace, Seat
-from app.services.context_resolver import CanonicalContext
-from tests.helpers.classroom_initializer import initialize
+from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
+from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.destruction import manual_proof
+from tests.helpers.class_request import class_request
 
 
 def _trace(seat, request_id):
@@ -20,22 +22,16 @@ def _trace(seat, request_id):
 
 
 def test_class_destruction_deletes_traces_and_spares_sibling(client):
-    from app.routes.admin import _hard_delete_class_scope
     sibling = initialize("ap_csp_p3", client.application)
-    first = initialize("chemistry_p1", client.application)
-    from flask import session
-    from tests.helpers.canonical_session import set_canonical_context
-    set_canonical_context(session, user_id=first.teacher_user_id, class_id=first.class_id,
-                          seat_id=first.teacher_seat_id, role="admin")
+    first = initialize_as_teacher("chemistry_p1", client, client.application)
     deleted_ids = [_trace(first.teacher_seat, "teacher-a"),
                    _trace(first.students[0].seat, "student-a")]
     kept_id = _trace(sibling.students[0].seat, "student-b")
-    _hard_delete_class_scope(
-        class_id=first.class_id,
-        canonical_context=CanonicalContext(user_id=first.teacher_user.id,
-            class_id=first.class_id, seat_id=first.teacher_seat.id, actor_role="teacher"),
-        correlation_id=generate_correlation_id(), idempotency_key="trace:destroy-class",
+    response = admin_delete_class(
+        class_request(client, first.class_id), **manual_proof(client, "class"),
+        **valid_destruction_gate(f"DELETE {first.economy.display_name}".upper()),
     )
+    assert response.status_code == 200
     db.session.expire_all()
     assert ActorRequestTrace.query.filter(ActorRequestTrace.id.in_(deleted_ids)).count() == 0
     assert db.session.get(ActorRequestTrace, kept_id) is not None

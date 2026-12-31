@@ -4,18 +4,20 @@ import pytest
 
 from app.extensions import db
 from app.feats.support_lifecycle import latest_transition_id
-from app.models import Issue, IssueStatusHistory, TicketCorrelationPack
+from app.models import ClassEconomy, Issue, IssueStatusHistory, TicketCorrelationPack
 from app.utils.opaque_refs import make_opaque_ref
+from tests.helpers.destruction import manual_proof
 from tests.dom.interpretation.helpers import create_sysadmin, login_sysadmin
 from tests.helpers.canonical_classroom import login_student, login_teacher
 from tests.helpers.support_domain import initialize_support_student, seed_support_issue_categories
 
 from tests.dom.support.test_sysadmin_escalation_boundary import _student_submits, _teacher_submits
+from tests.helpers.class_request import class_request
 
 
-def _post(client, path, issue, **data):
+def _post(client, path, issue, page_class_id=None, **data):
     data.setdefault("transition_id", str(latest_transition_id(issue)))
-    response = client.post(path, data=data)
+    response = class_request(client, page_class_id or ClassEconomy.query.filter_by(class_public_id=issue.class_public_id).one().class_id).post(path, data=data)
     db.session.expire_all()
     return response
 
@@ -31,7 +33,7 @@ def test_direct_teacher_can_return_then_accept_only_the_current_proposal(client)
     classroom, _ = initialize_support_student("chemistry_p1", client, client.application)
     login_teacher(client, classroom)
     seed_support_issue_categories()
-    issue = _teacher_submits(client, title="Direct ticket lifecycle")
+    issue = _teacher_submits(class_request(client, classroom.class_id), title="Direct ticket lifecycle")
     ref = make_opaque_ref("issue", issue.id)
     operator = _operator(client.application)
     resolve = f"/sysadmin/issues/{ref}/resolve"
@@ -144,18 +146,18 @@ def test_requester_ticket_scope_requires_the_exact_seat_and_class(client):
     sibling, _ = initialize_support_student("ap_csp_p3", client, client.application)
     assert client.get(student_path).status_code == 404
     login_teacher(client, sibling)
-    assert _post(client, f"/admin/issues/{ref}/return", issue, justification="Foreign class").status_code == 404
-    assert _post(client, f"/admin/issues/{ref}/close", issue, resolution_summary="Foreign class").status_code == 404
+    assert _post(client, f"/admin/issues/{ref}/return", issue, justification="Foreign class", page_class_id=sibling.class_id).status_code == 404
+    assert _post(client, f"/admin/issues/{ref}/close", issue, resolution_summary="Foreign class", page_class_id=sibling.class_id).status_code == 404
 
     login_teacher(client, classroom)
-    direct = _teacher_submits(client, title="Scoped teacher report")
+    direct = _teacher_submits(class_request(client, classroom.class_id), title="Scoped teacher report")
     direct_ref = make_opaque_ref("issue", direct.id)
     teacher_path = f"/admin/help-support/tickets/{direct_ref}"
     assert client.get(teacher_path).status_code == 200
     login_teacher(client, sibling)
     assert client.get(teacher_path).status_code == 404
     assert client.get(f"{teacher_path}/review").status_code == 404
-    assert _post(client, f"{teacher_path}/decision", direct, decision="close").status_code == 404
+    assert _post(client, f"{teacher_path}/decision", direct, decision="close", page_class_id=sibling.class_id).status_code == 404
     login_student(client, student)
     assert client.get(f"/student/help-support/tickets/{direct_ref}").status_code == 404
 
@@ -193,7 +195,7 @@ def test_legacy_teacher_ticket_keeps_internal_resolution_private(client):
 
     classroom, _ = initialize_support_student("chemistry_p1", client, client.application)
     login_teacher(client, classroom)
-    issue = _teacher_submits(client, title="Legacy resolved ticket")
+    issue = _teacher_submits(class_request(client, classroom.class_id), title="Legacy resolved ticket")
     with FEATContext("FEAT-SUP-001", idempotency_key="support:legacy-test"):
         issue.sysadmin_notes = "Legacy internal resolution"
         update_issue_status(issue, Issue.STATUS_DEV_RESOLVED, "sysadmin", None, notes=issue.sysadmin_notes)
@@ -213,7 +215,7 @@ def test_concurrent_proposals_and_adjudications_have_one_winner(client):
 
     classroom, _ = initialize_support_student("chemistry_p1", client, client.application)
     login_teacher(client, classroom)
-    issue = _teacher_submits(client, title="Concurrent review")
+    issue = _teacher_submits(class_request(client, classroom.class_id), title="Concurrent review")
     ref = make_opaque_ref("issue", issue.id)
     operator = _operator(client.application)
     app = client.application
@@ -229,7 +231,7 @@ def test_concurrent_proposals_and_adjudications_have_one_winner(client):
             worker = app.test_client()
             worker.set_cookie(session_name, cookie)
             barrier.wait(timeout=10)
-            return worker.post(path, data={**form, "transition_id": transition_id}).status_code
+            return class_request(worker, classroom.class_id).post(path, data={**form, "transition_id": transition_id}).status_code
 
         with ThreadPoolExecutor(max_workers=2) as workers:
             results = list(workers.map(submit, forms))
@@ -264,7 +266,7 @@ def test_class_destruction_removes_published_ticket_and_history(client):
     teacher_path = f"/admin/issues/{ref}"
 
     sibling = initialize_support_teacher("ap_csp_p3", client, app)
-    sibling_id = _teacher_submits(client, title="Sibling class issue").id
+    sibling_id = _teacher_submits(class_request(client, sibling.class_id), title="Sibling class issue").id
     login_teacher(client, classroom)
     assert _post(client, f"{teacher_path}/escalate", issue, escalation_reason="Investigate").status_code == 302
     operator = _operator(app)
@@ -278,7 +280,7 @@ def test_class_destruction_removes_published_ticket_and_history(client):
     assert issue.student_facing_resolution == "Reviewed outcome"
     assert issue.status_history.filter_by(developer_proposal="Reviewed outcome").count() == 1
     phrase = f"DELETE {classroom.economy.display_name}".upper()
-    result = admin_delete_class(client, **valid_destruction_gate(phrase))
+    result = admin_delete_class(class_request(client, classroom.class_id), **manual_proof(client, "class"), **valid_destruction_gate(phrase))
     assert result.status_code == 200
     db.session.expire_all()
     assert db.session.get(Issue, issue_id) is None
@@ -286,7 +288,9 @@ def test_class_destruction_removes_published_ticket_and_history(client):
     assert IssueStatusHistory.query.filter_by(issue_id=issue_id).count() == 0
     assert operator.get(f"/sysadmin/issues/{ref}").status_code == 404
     assert db.session.get(Issue, sibling_id) is not None
-    login_teacher(client, sibling)
+    # The surviving session has no active class. Select through the recovery page.
+    selected = client.post("/admin/select-class-context", data={"class_id": sibling.class_id})
+    assert selected.status_code == 302 and selected.location.endswith("/admin/")
     assert client.get(teacher_path).status_code == 404
 
 
@@ -360,7 +364,7 @@ def test_teacher_navigation_counts_only_active_class_student_issues_awaiting_tea
     ref = make_opaque_ref("issue", issue.id)
     issue_path = f"/admin/issues/{ref}"
     login_teacher(client, classroom)
-    _teacher_submits(client, title="Direct report excluded from student work")
+    _teacher_submits(class_request(client, classroom.class_id), title="Direct report excluded from student work")
 
     def dashboard_badges():
         response = client.get("/admin/")

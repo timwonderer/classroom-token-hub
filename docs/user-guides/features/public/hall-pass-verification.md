@@ -29,6 +29,8 @@ Keep the link and QR code private. Anyone with either can check a name against t
 2. Select **Class**. Enter **Student First Name** and **Student Last Name** as they appear on the roster.
 3. Complete the security check if prompted and select **Verify**.
 
+The result shows the student’s most recent pass today. For earlier passes, ask the teacher.
+
 Check the student, class, and destination on the result. Read **Status** to see whether the student has left.
 
 | Status | Meaning |
@@ -41,8 +43,7 @@ Select **Verify Another** to start a new check.
 
 ## If you can’t confirm a pass
 
-- **No hall pass record found for today** — Check the class and spelling. If they’re correct, contact the teacher.
-- **Unable to uniquely verify** — The lookup couldn’t identify a single match. Ask the teacher to confirm.
+- **No hall pass record found for today** — Check the class and spelling. If they’re correct, contact the teacher. You also see this when two students in the class share that name, because the page will not choose between them.
 - **Verification unavailable** — Ask the teacher for the current link.
 
 ## Replace a shared link

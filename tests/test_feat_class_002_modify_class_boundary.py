@@ -20,6 +20,7 @@ from app.feats.class_configuration.feat_class_002_modify_class_boundary import (
 )
 from app.feats.identity_feat import execute_provision_student_seat
 from tests.helpers.canonical_classroom import provision_classroom
+from tests.helpers.canonical_session import request_principal
 
 
 # ---------------------------------------------------------------------------
@@ -166,6 +167,7 @@ class TestProvisionStudentSeat:
                 has_received_rent_exemption=False,
                 correlation_id="test:iden:provision:new",
                 idempotency_key="test:iden:provision:new",
+                principal=request_principal(),
             )
 
             assert result.success is True
@@ -241,6 +243,7 @@ class TestRemoveStudentSeat:
                 has_received_rent_exemption=False,
                 correlation_id="test:iden:provision:remove",
                 idempotency_key="test:iden:provision:remove",
+                principal=request_principal(),
             )
             assert provision_result.success is True
             new_seat_id = provision_result.seat_id

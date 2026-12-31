@@ -16,6 +16,7 @@ from tests.dom.interpretation.helpers import create_sysadmin, login_sysadmin
 from tests.helpers.canonical_classroom import login_teacher
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.support_domain import seed_support_issue_categories, submit_support_ticket
+from tests.helpers.class_request import class_request
 
 TEACHER_TITLE = "TEACHER-DIRECT-TICKET-MARKER"
 STUDENT_TEXT = "STUDENT-TICKET-EXPLANATION-MARKER"
@@ -26,7 +27,7 @@ def _teacher_ticket_resolved_by_sysadmin(client, app):
     classroom = initialize_as_teacher("chemistry_p1", client, app)
     seed_support_issue_categories()
     response = submit_support_ticket(
-        client, issue_category="general", title=TEACHER_TITLE, description="It's broken",
+        class_request(client, classroom.class_id), issue_category="general", title=TEACHER_TITLE, description="It's broken",
     )
     assert response.status_code == 200
     issue = Issue.query.filter_by(title=TEACHER_TITLE).one()
@@ -67,9 +68,9 @@ def test_teacher_ticket_cannot_be_opened_or_acted_on_as_a_student_issue(client, 
     ref = make_opaque_ref("issue", issue.id)
 
     assert client.get(f"/admin/issues/{ref}").status_code == 404
-    assert client.post(f"/admin/issues/{ref}/resolve", data={"transition_id": str(latest_transition_id(issue)), "action_type": "deny_issue"}).status_code == 404
-    assert client.post(f"/admin/issues/{ref}/escalate", data={"transition_id": str(latest_transition_id(issue)), "escalation_reason": "x"}).status_code == 404
-    assert client.post(f"/admin/issues/{ref}/close", data={"transition_id": str(latest_transition_id(issue)), "resolution_summary": "x"}).status_code == 404
+    assert class_request(client, _.class_id).post(f"/admin/issues/{ref}/resolve", data={"transition_id": str(latest_transition_id(issue)), "action_type": "deny_issue"}).status_code == 404
+    assert class_request(client, _.class_id).post(f"/admin/issues/{ref}/escalate", data={"transition_id": str(latest_transition_id(issue)), "escalation_reason": "x"}).status_code == 404
+    assert class_request(client, _.class_id).post(f"/admin/issues/{ref}/close", data={"transition_id": str(latest_transition_id(issue)), "resolution_summary": "x"}).status_code == 404
     assert Issue.query.filter_by(id=issue.id).one().status == Issue.STATUS_DEV_RESOLVED
 
 

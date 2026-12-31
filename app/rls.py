@@ -140,10 +140,12 @@ def set_class_context(session, class_id) -> None:
 
 
 def set_signed_in_user(session, user_id, *, is_teacher: bool = False) -> None:
-    """Record a user whose session or credential has just been checked."""
+    """Record a user whose session or credential has just been checked.
+
+    Only a teacher may list their own classes while no class is active. Any other
+    user replaces a directory user an earlier check set in this request."""
     _set(session, USER_ID, user_id)
-    if is_teacher:
-        _set(session, DIRECTORY_USER, user_id)
+    _set(session, DIRECTORY_USER, user_id if is_teacher else None)
 
 
 def set_directory_user(session, user_id) -> None:

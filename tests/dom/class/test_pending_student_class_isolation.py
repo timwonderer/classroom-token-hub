@@ -20,6 +20,7 @@ from app.feats.base import FEATContext
 from app.hash_utils import hash_claim_name, hash_roster_fingerprint
 from app.models import IdentityProfile, Seat
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _add_pending_seat(class_id: str, first_name: str, last_name: str) -> int:
@@ -62,11 +63,11 @@ def _gate():
 def test_DOM_CLASS_001__bulk_delete_rejects_foreign_unclaimed_seat_id(client):
     """An unclaimed seat from a sibling class is refused, not deleted."""
     other = initialize("ap_csp_p3", client.application)
-    initialize_as_teacher("chemistry_p1", client, client.application)
+    active = initialize_as_teacher("chemistry_p1", client, client.application)
 
     other_pending = _add_pending_seat(other.class_id, "Otto", "Outsider")
 
-    response = client.post(
+    response = class_request(client, active.class_id).post(
         "/admin/students/bulk-delete",
         json={"student_ids": [other_pending], **_gate()},
     )
@@ -86,7 +87,7 @@ def test_DOM_CLASS_001__mixed_selection_with_a_foreign_seat_changes_nothing(clie
     active_pending = _add_pending_seat(active.class_id, "Penny", "Active")
     other_pending = _add_pending_seat(other.class_id, "Otto", "Outsider")
 
-    response = client.post(
+    response = class_request(client, active.class_id).post(
         "/admin/students/bulk-delete",
         json={"student_ids": [active_pending, other_pending], **_gate()},
     )

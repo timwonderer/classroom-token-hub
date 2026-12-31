@@ -39,7 +39,6 @@ from app.auth import (
     get_current_class_id,
     get_current_seat,
     get_current_user,
-    get_current_student_seat,
     find_canonical_user_by_auth_username,
     login_required,
     is_student_account_active,
@@ -374,7 +373,7 @@ def enforce_student_feature_gates():
     if not context:
         return None
 
-    if not is_feature_enabled(feature_name):
+    if not is_feature_enabled(feature_name, context):
         # Disabling a feature stops new obligations; it never makes existing
         # ones unreachable (DOM-OBL-001 §IX.16), so the pages that view and pay
         # them stay open while any survives.
@@ -412,9 +411,8 @@ def _find_linked_user_for_student(student: Seat | None) -> User | None:
     )
 
 
-def _get_canonical_student_from_context() -> Seat | None:
-    """Resolve the current seat directly from canonical context."""
-    context = resolve_canonical_context()
+def _get_canonical_student_from_context(context) -> Seat | None:
+    """Return the seat the request's canonical context names."""
     if not context or not getattr(context, "seat_id", None):
         return None
     return db.session.get(Seat, context.seat_id)
@@ -644,16 +642,18 @@ def _support_actor_public_id(class_context):
     return seat.public_id if seat else None
 
 
-def get_feature_settings_for_student():
+def get_feature_settings_for_student(context):
     """
     Get feature settings for the currently logged-in student.
 
     Returns the class-scoped feature settings for the student's current teacher/period context.
 
+    Args:
+        context: the request's canonical context, or None
+
     Returns:
         dict: Feature settings dictionary with enabled/disabled flags
     """
-    context = resolve_canonical_context()
     if not context:
         return ClassFeature.defaults_dict()
 
@@ -713,17 +713,17 @@ def _has_surviving_rent_state(context) -> bool:
     return seat_has_surviving_obligations(class_id, seat_id, ("RENT", "LATE_FEE"))
 
 
-def is_feature_enabled(feature_name):
+def is_feature_enabled(feature_name, context):
     """
     Check if a specific feature is enabled for the current student context.
 
     Args:
         feature_name: The feature to check (e.g., 'store', 'insurance', 'rent')
+        context: the request's canonical context, or None
 
     Returns:
         bool: True if feature is enabled, False otherwise
     """
-    context = resolve_canonical_context()
     if not context:
         return False
 
@@ -1099,6 +1099,7 @@ def add_class():
             dedupe_code=dedupe_code,
             correlation_id=f"corr_iden_bind_{uuid.uuid4().hex}",
             idempotency_key=f"feat:iden:bind-class:{context.user_id}:{display_join_code}",
+            principal=getattr(g, "principal_context", None),
         )
 
         if not result.success:
@@ -1120,7 +1121,13 @@ def add_class():
                 "FEAT-IDEN-005",
                 idempotency_key=f"feat:iden:activate-added-class:{context.user_id}:{new_seat.class_id}",
             ):
-                switch_student_session_context(student, class_id=new_seat.class_id, seat_id=new_seat.id)
+                switch_student_session_context(
+                    student,
+                    principal=getattr(g, "principal_context", None),
+                    class_id=new_seat.class_id,
+                    seat_id=new_seat.id,
+                    previous_class_id=context.class_id,
+                )
 
         flash("You're in! This class is now your active class.", "success")
         return redirect(url_for('student.dashboard'))
@@ -1171,14 +1178,14 @@ def _product_for_entitlement(
 @limiter.limit("120 per minute", key_func=student_seat_limit_key)
 def dashboard():
     """Student dashboard with balance, attendance, transactions, and quick actions."""
-    context = resolve_canonical_context()
-    if not context:
+    canonical_context = resolve_canonical_context()
+    if not canonical_context:
         raise AccessScopeDenied(reason_code="no_class_scope", message="Please select a class to continue.")
-    student = db.session.get(Seat, context.seat_id)
+    student = db.session.get(Seat, canonical_context.seat_id)
 
     try:
-        scope = resolve_scope(actor=student, selected_class_id=None)
-        if context and scope.class_id != context.class_id:
+        scope = resolve_scope(actor=student, context=canonical_context, selected_class_id=None)
+        if canonical_context and scope.class_id != canonical_context.class_id:
             raise AccessScopeDenied(reason_code="foreign_class_scope", message="Please switch to the selected class.")
         access_policy_service.assert_can_view_dashboard(scope)
     except ContextResolutionError:
@@ -1308,7 +1315,7 @@ def dashboard():
         ).remaining_seconds
 
     # --- Get feature settings for this student ---
-    feature_settings = get_feature_settings_for_student()
+    feature_settings = get_feature_settings_for_student(canonical_context)
 
     # --- Check for pending recovery request ---
     pending_recovery_code = get_pending_recovery_code_for_seat(student.id, sle_now, class_id=student.class_id)
@@ -1478,16 +1485,15 @@ def dashboard():
 @limiter.limit("120 per minute", key_func=student_seat_limit_key)
 def payroll():
     """Student payroll page with attendance record, productivity stats, and projected pay."""
+    context = resolve_canonical_context()
     # Check if payroll feature is enabled
-    if not is_feature_enabled('payroll'):
+    if not is_feature_enabled('payroll', context):
         abort(404)
 
-    seat = get_current_seat()
-    class_id = get_current_class_id()
-    _ = get_current_user()
-    student = _get_canonical_student_from_context()
+    seat = get_current_seat(context)
+    class_id = get_current_class_id(context)
+    student = _get_canonical_student_from_context(context)
 
-    context = resolve_canonical_context()
     if not context:
         flash("No class selected. Please select a class to continue.", "error")
         return redirect(url_for('student.dashboard'))
@@ -1564,7 +1570,7 @@ def payroll():
         last_payroll_event=last_payroll_event,
         time_displays=build_student_payroll_time_displays(context, attendance_events[:20], last_payroll_event),
         days_since_last_payroll=days_since_last_payroll,
-        feature_settings=get_feature_settings_for_student(),
+        feature_settings=get_feature_settings_for_student(context),
     )
 
 
@@ -1575,14 +1581,14 @@ def payroll():
 @limiter.limit("30 per minute", key_func=student_seat_limit_key)
 def transfer():
     """Transfer funds between checking and savings accounts."""
-    # Check if banking feature is enabled
-    if not is_feature_enabled('banking'):
-        abort(404)
-
-    student = _get_canonical_student_from_context()
-
     # CRITICAL FIX v2: Get full class context (class_id, seat_id, block)
     context = resolve_canonical_context()
+    # Check if banking feature is enabled
+    if not is_feature_enabled('banking', context):
+        abort(404)
+
+    student = _get_canonical_student_from_context(context)
+
     if not context:
         flash("No class selected. Please select a class to continue.", "error")
         return redirect(url_for('student.dashboard'))
@@ -1601,7 +1607,7 @@ def transfer():
             return redirect(url_for("student.transfer"))
 
         pin = request.form.get("pin")
-        user = get_current_user()
+        user = get_current_user(getattr(g, "principal_context", None))
         # User.pin_hash is nullable and recovery clears it. Without this branch,
         # verify_password(pin, '') rejects every PIN such a student can type and
         # the only feedback is "Incorrect PIN" — transfers become permanently
@@ -1799,11 +1805,11 @@ def insurance_marketplace():
     """Insurance marketplace - browse and manage policies."""
     # Disabled insurance stays reachable while a premium is owed (DOM-OBL-001
     # §IX.16), with nothing offered for sale.
-    insurance_for_sale = is_feature_enabled('insurance')
-    if not insurance_for_sale and not _has_surviving_premium_state(resolve_canonical_context()):
+    context = resolve_canonical_context()
+    insurance_for_sale = is_feature_enabled('insurance', context)
+    if not insurance_for_sale and not _has_surviving_premium_state(context):
         abort(404)
     from app.services.insurance_policy_service import MARKETING_BADGES, normalize_insurance_type
-    context = resolve_canonical_context()
     if not context:
         flash("No class selected. Please select a class to continue.", "error")
         return redirect(url_for('student.dashboard'))
@@ -1965,7 +1971,7 @@ def purchase_insurance(policy_uuid):
         return redirect(url_for('student.student_insurance'))
 
     passphrase = request.form.get('passphrase', '')
-    user = get_current_user()
+    user = get_current_user(getattr(g, "principal_context", None))
     if not user or not user.passphrase_hash or not verify_password(passphrase, user.passphrase_hash):
         flash("Enter your passphrase to confirm the insurance purchase.", "error")
         return redirect(url_for('student.student_insurance'))
@@ -2021,7 +2027,7 @@ def cancel_insurance(policy_uuid):
     # bare confirmation, so the two halves of one decision were held to
     # different standards.
     passphrase = request.form.get('passphrase', '')
-    user = get_current_user()
+    user = get_current_user(getattr(g, "principal_context", None))
     if not user or not user.passphrase_hash or not verify_password(passphrase, user.passphrase_hash):
         flash("Enter your passphrase to confirm the cancellation.", "error")
         return redirect(url_for('student.student_insurance'))
@@ -2064,7 +2070,7 @@ def pay_insurance_premium(policy_uuid):
         return redirect(url_for('student.student_insurance'))
 
     passphrase = request.form.get('passphrase', '')
-    user = get_current_user()
+    user = get_current_user(getattr(g, "principal_context", None))
     if not user or not user.passphrase_hash or not verify_password(passphrase, user.passphrase_hash):
         flash("Enter your passphrase to confirm the payment.", "error")
         return redirect(url_for('student.view_policy', policy_uuid=policy_uuid))
@@ -2551,17 +2557,15 @@ def view_policy(policy_uuid):
 @limiter.limit("120 per minute", key_func=student_seat_limit_key)
 def shop():
     """Student shop - browse and purchase items."""
-    # Check if store feature is enabled
-    if not is_feature_enabled('store'):
-        abort(404)
-
-    seat = get_current_seat()
-    class_id = get_current_class_id()
-    _ = get_current_user()
-    context = resolve_canonical_context()
-
     # CRITICAL FIX v2: Get full class context
     context = resolve_canonical_context()
+    # Check if store feature is enabled
+    if not is_feature_enabled('store', context):
+        abort(404)
+
+    seat = get_current_seat(context)
+    class_id = get_current_class_id(context)
+
     if not context:
         flash("No class selected. Please select a class to continue.", "error")
         return redirect(url_for('student.dashboard'))
@@ -2793,11 +2797,11 @@ def rent():
     """
     # Rent is reachable while enabled, and while the seat still has rent to
     # view or pay after it is disabled (DOM-OBL-001 §IX.16).
-    if not is_feature_enabled('rent') and not _has_surviving_rent_state(resolve_canonical_context()):
+    # Canonical context (MAP-UI-002 requirement)
+    context = resolve_canonical_context()
+    if not is_feature_enabled('rent', context) and not _has_surviving_rent_state(context):
         abort(404)
 
-    # Resolve canonical context (MAP-UI-002 requirement)
-    context = resolve_canonical_context()
     if not context:
         flash("No class selected. Please choose a class to continue.", "error")
         return redirect(url_for('student.dashboard'))
@@ -3100,7 +3104,10 @@ def _complete_student_login(form):
         has_claimed_seat = False
         if passphrase_valid:
             # The credential checked out: the user's own seats become readable (app/rls.py).
+            # A sign-in starts with no class active: a class that another session on this
+            # browser had active is not this user's.
             from app import rls
+            rls.set_class_context(db.session, None)
             rls.set_signed_in_user(db.session, user.id)
             has_claimed_seat = Seat.query.filter(
                 Seat.user_id == user.id,
@@ -3220,10 +3227,11 @@ def select_class_context():
     Not decorated with @login_required because that decorator calls
     resolve_canonical_context(), which raises ContextInvariantViolation when
     last_active_class_id is None — which is exactly the state this route is
-    designed to repair. Session authentication is verified via get_current_user()
-    (reads session["user_id"] directly) and the before_request nonce hook.
+    designed to repair. Session authentication is verified via the request's
+    principal context and the before_request nonce hook.
     """
-    linked_user = get_current_user()
+    principal = getattr(g, "principal_context", None)
+    linked_user = get_current_user(principal)
     if not linked_user:
         return redirect(url_for('student.login'))
 
@@ -3271,7 +3279,13 @@ def select_class_context():
             "FEAT-IDEN-009",
             idempotency_key=f"feat:iden:select-class-context:{linked_user.id}:{selected_class_id}",
         ):
-            switch_student_session_context(selected_seat, class_id=selected_class_id, seat_id=selected_seat.id)
+            switch_student_session_context(
+                selected_seat,
+                principal=principal,
+                class_id=selected_class_id,
+                seat_id=selected_seat.id,
+                previous_class_id=getattr(getattr(g, "canonical_context", None), "class_id", None),
+            )
 
         return redirect(url_for('student.dashboard'))
 
@@ -3308,7 +3322,8 @@ def switch_class(class_public_id):
     to class_id here, and authority is checked against that."""
     from app.models import Seat
 
-    student = _get_canonical_student_from_context()
+    context = resolve_canonical_context()
+    student = _get_canonical_student_from_context(context)
     # The target class is found among the student's own classes, with no class
     # active (discovery), then becomes the active class (app/rls.py).
     from app import rls
@@ -3331,7 +3346,11 @@ def switch_class(class_public_id):
     from werkzeug.exceptions import Forbidden
     try:
         switch_student_session_context(
-            student, class_id=resolved_switch.scope.class_id, seat_id=seat.id,
+            student,
+            principal=getattr(g, "principal_context", None),
+            class_id=resolved_switch.scope.class_id,
+            seat_id=seat.id,
+            previous_class_id=context.class_id,
         )
     except Forbidden:
         return jsonify(status="error", message="You don't have access to that class."), 403
@@ -3364,7 +3383,7 @@ def switch_class(class_public_id):
 @limiter.limit("120 per minute", key_func=student_seat_limit_key)
 def setup_complete():
     """Setup completion confirmation page."""
-    student = _get_canonical_student_from_context()
+    student = _get_canonical_student_from_context(resolve_canonical_context())
     _ip = student.identity_profile if hasattr(student, 'identity_profile') else None
     return render_template('student_setup_complete.html', student_name=(_ip.first_name if _ip else ""))
 
@@ -3654,7 +3673,7 @@ def verify_recovery(code_id):
                                  student=student)
 
         # Verify passphrase
-        user = get_current_user()
+        user = get_current_user(getattr(g, "principal_context", None))
         if not user or not user.passphrase_hash or not verify_password(passphrase, user.passphrase_hash):
             current_app.logger.warning("Recovery verification failed: incorrect passphrase for student %s", student.public_id)
             flash("Incorrect passphrase. Please try again.", "error")

@@ -183,7 +183,7 @@ def _process_claim(*, claim_type: str, claim, **extra):
             "claim": claim, "claim_type": claim_type, "policy": _policy(),
             "contract": extras.pop("contract", _contract()), "productivity": None, "hourly_rate": None,
             "reimbursement_percentage": 80.0, "source_transaction": None, "estimated_payout": None,
-            "waiting_period_days": 3, "filing_window_exceeded": False,
+            "recorded_payout": None, "waiting_period_days": 3, "filing_window_exceeded": False,
             "claim_dates": extras.pop("claim_dates", _claim_dates()),
             "claims_stats": SimpleNamespace(submitted=1, approved=2, rejected=0), "form": form,
         }
@@ -205,7 +205,7 @@ register("admin_process_claim.html", "transaction-decided", _process_claim(
     claim_type="TRANSACTION",
     claim=_claim("REJECTED", decision_note="Receipt did not match.",
                  filing_window_override_reason="Teacher allowed a late filing."),
-    source_transaction=_TRANSACTION, estimated_payout=Decimal("3.60"),
+    source_transaction=_TRANSACTION,
     claim_dates=_claim_dates(decided="Jan 14, 2030, 4:00 AM PST", purchase=_PURCHASE_AT)), path="/admin/insurance/claim/claim-a11y-1", actor="teacher")
 
 
@@ -231,9 +231,11 @@ def _claim_days(productivity):
 
 def _productivity_claim(status: str, *, decided=None, **claim_extra):
     productivity = _productivity()
+    money = (dict(hourly_rate=Decimal("10.00"), estimated_payout=Decimal("28.00")) if status == "SUBMITTED"
+             else dict(recorded_payout=Decimal("20.00")))
     return _process_claim(
         claim_type="PRODUCTIVITY", claim=_claim(status, **claim_extra),
-        productivity=productivity, hourly_rate=Decimal("10.00"), estimated_payout=Decimal("28.00"),
+        productivity=productivity, **money,
         contract=_contract(allowance_unit="date"),
         claim_dates=_claim_dates(decided=decided, days=_claim_days(productivity)))
 

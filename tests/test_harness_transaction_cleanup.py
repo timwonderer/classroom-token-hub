@@ -6,7 +6,7 @@ insert) previously left the session's transaction open and the DBAPI connection
 DROP SCHEMA CASCADE indefinitely.
 
 These tests pin the two guarantees behind the C1 fix:
-  1. provision_classroom seeds exactly one rent policy for a fresh class.
+  1. the preset classroom holds exactly one rent policy.
   2. After a setup exception + rollback, the session/connection is clean and
      immediately reusable (no lingering aborted transaction).
 
@@ -32,14 +32,18 @@ from app.services.class_configuration_query_service import get_rent_settings
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.class_domain import customize_rent_settings
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
 
-def test_provision_seeds_exactly_one_canonical_rent_settings(app):
-    """provision_classroom seeds exactly one RentSettings per class."""
+
+def test_preset_classroom_holds_exactly_one_canonical_rent_settings(app):
+    """The preset classroom has one RentSettings row; a newly created class has none
+    (tests/test_preset_classroom_template.py)."""
     classroom = initialize("chemistry_p1", app)
     with app.app_context():
         assert (
             RentSettings.query.filter_by(class_id=classroom.class_id).count() == 1
-        ), "provision_classroom must seed exactly one canonical rent policy"
+        ), "the preset classroom must hold exactly one canonical rent policy"
 
 
 def test_failed_setup_leaves_connection_clean_and_reusable(app):

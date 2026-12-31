@@ -40,11 +40,6 @@
             <p class="mb-0">Please contact the teacher.</p>
         {% endcall %}
 
-        {% elif result.outcome == 'ambiguous' %}
-        {% call cards.alert_card('warning', 'Unable to uniquely verify', icon='help', role='alert', heading_tag='h2', body_class='mb-4') %}
-            <p class="mb-0">Please contact the teacher.</p>
-        {% endcall %}
-
         {% elif result.outcome == 'match' %}
         <div class="card shadow-sm mb-4">
             <div class="card-body">

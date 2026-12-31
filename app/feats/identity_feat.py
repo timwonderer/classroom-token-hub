@@ -38,7 +38,7 @@ from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canon
 logger = logging.getLogger(__name__)
 
 
-def _lock_membership(ctx, *, target_id=None, names=()):
+def _lock_membership(ctx, *, target_id=None, names=(), principal=None):
     """Lock the complete known set once. Abort if discovery changed during the wait."""
     if not ctx or ctx.actor_role != "teacher" or not ctx.class_id or not ctx.seat_id:
         return {}
@@ -65,7 +65,7 @@ def _lock_membership(ctx, *, target_id=None, names=()):
     actor = seats.get(ctx.seat_id)
     if (not actor or actor.role != "teacher" or actor.user_id != ctx.user_id
             or not classroom or classroom.teacher_user_id != ctx.user_id
-            or not interactive_session_is_current(teacher)
+            or not interactive_session_is_current(teacher, principal)
             or (names and any(row.id not in seats for row in namesakes))):
         return {}
     return seats
@@ -77,10 +77,10 @@ def remove_pending_student_seat(
     canonical_context: CanonicalContext,
     seat_id: int,
     correlation_id: str,
-    idempotency_key: str,
+    idempotency_key: str, principal=None,
 ) -> str:
     """Delete an unclaimed roster seat and its class-scoped identity profile."""
-    seat = _lock_membership(canonical_context, target_id=seat_id).get(seat_id)
+    seat = _lock_membership(canonical_context, target_id=seat_id, principal=principal).get(seat_id)
     if not seat or seat.class_id != canonical_context.class_id:
         return "NOT_FOUND"
     if seat.role != "student" or seat.claimed_at is not None or seat.user_id is not None:
@@ -167,7 +167,7 @@ def execute_provision_student_seat(
     dedupe_code: str,
     has_received_rent_exemption: bool,
     correlation_id: str,
-    idempotency_key: str,
+    idempotency_key: str, principal=None,
 ) -> ProvisionStudentSeatResult:
     """Provision an unclaimed student seat and identity profile in a class."""
     corr_id = correlation_id
@@ -179,7 +179,7 @@ def execute_provision_student_seat(
     if getattr(canonical_context, "actor_role", None) != "teacher":
         return ProvisionStudentSeatResult(False, corr_id, error_code="UNAUTHORIZED", error_message="Only teachers can provision student seats")
 
-    teacher_seat = _lock_membership(canonical_context).get(canonical_context.seat_id)
+    teacher_seat = _lock_membership(canonical_context, principal=principal).get(canonical_context.seat_id)
     if not teacher_seat or teacher_seat.class_id != class_id or teacher_seat.role != "teacher" or teacher_seat.user_id != canonical_context.user_id:
         return ProvisionStudentSeatResult(False, corr_id, error_code="TEACHER_SEAT_NOT_FOUND", error_message="Teacher seat not found or not in class scope")
     if not get_class_economy(class_id):
@@ -453,7 +453,7 @@ def generate_teacher_reset_code(
     canonical_context: CanonicalContext,
     seat_id: int,
     correlation_id: str,
-    idempotency_key: str,
+    idempotency_key: str, principal=None,
 ) -> ResetCodeResult:
     """
     FEAT-IDEN-003: a teacher issues a reset code for a claimed student seat.
@@ -506,12 +506,12 @@ def generate_teacher_reset_code(
     # users row whose role is student.
     from app.services.student_recovery import issue_student_recovery_code
     original = (seat.user_id, seat.claim_generation)
-    locked = _lock_membership(ctx, target_id=seat_id)
+    locked = _lock_membership(ctx, target_id=seat_id, principal=principal)
     seat = locked.get(seat_id)
     student = lock_principal(original[0], "student") if seat else None
     if (not seat or seat.role != "student" or not seat.claimed_at
             or original != (seat.user_id, seat.claim_generation)
-            or not interactive_session_is_current(db.session.get(User, ctx.user_id))):
+            or not interactive_session_is_current(db.session.get(User, ctx.user_id), principal)):
         return ResetCodeResult(False, error_code="UNAUTHORIZED",
                                error_message="You do not have permission to recover accounts in this class.")
     code = issue_student_recovery_code(student.id) if student else None
@@ -584,7 +584,7 @@ def bind_authenticated_student_to_class(
     last_name: str,
     dedupe_code: str = "",
     correlation_id: str,
-    idempotency_key: str,
+    idempotency_key: str, principal=None,
 ) -> ClassBindingResult:
     """
     FEAT-IDEN-005: Authenticated student adds a new class.
@@ -626,8 +626,8 @@ def bind_authenticated_student_to_class(
                  .populate_existing().with_for_update().one_or_none())
     if class_row is None:
         return ClassBindingResult(False, error_code="INVALID_JOIN_CODE", error_message="Invalid join code.")
-    principal = lock_principal(user_id, "student")
-    if not interactive_session_is_current(principal):
+    locked_user = lock_principal(user_id, "student")
+    if not interactive_session_is_current(locked_user, principal):
         return ClassBindingResult(False, error_code="INVALID_PRINCIPAL", error_message="Sign in again before joining a class.")
     # One Seat per User per Class (DOM-IDEN-005 §VIII). Checked under the class and
     # principal locks, before any write, rather than left to uq_seats_user_class at
@@ -773,7 +773,7 @@ def roster_action_message(error, fallback):
 
 
 @requires_feat_context("FEAT-IDEN-006")
-def import_student_seats(*, canonical_context, rows, correlation_id, idempotency_key):
+def import_student_seats(*, canonical_context, rows, correlation_id, idempotency_key, principal=None):
     """Atomically provision a new seat per row; never infer identity from names.
 
     Every unclaimed seat sharing a claim name must stay independently claimable,
@@ -813,7 +813,7 @@ def import_student_seats(*, canonical_context, rows, correlation_id, idempotency
         })
 
     names = {(entry["first_hash"], entry["last_hash"]) for entry in prepared}
-    if not _lock_membership(ctx, names=names):
+    if not _lock_membership(ctx, names=names, principal=principal):
         raise ValueError("You cannot import students into this class.")
     for entry in prepared:
         create_roster_student_seat(
@@ -836,7 +836,7 @@ def import_student_seats(*, canonical_context, rows, correlation_id, idempotency
 
 @requires_feat_context("FEAT-IDEN-006")
 def unclaim_student_seat(*, canonical_context, seat_id, expected_generation,
-                         first_name, last_name, correlation_id, idempotency_key):
+                         first_name, last_name, correlation_id, idempotency_key, principal=None):
     """Detach a principal; the class-owned Seat and its records survive."""
     from app.utils.student_deletion import delete_user_if_orphaned
     from app.services.recovery_service import invalidate_recovery_participation_for_seat
@@ -850,7 +850,7 @@ def unclaim_student_seat(*, canonical_context, seat_id, expected_generation,
     first, last = first_name.strip(), last_name.strip()
     first_hash = hash_claim_name(first, class_id=ctx.class_id, field="first")
     last_hash = hash_claim_name(last, class_id=ctx.class_id, field="last")
-    locked = _lock_membership(ctx, target_id=seat_id, names={(first_hash, last_hash)})
+    locked = _lock_membership(ctx, target_id=seat_id, names={(first_hash, last_hash)}, principal=principal)
     if not locked:
         raise ValueError("The teacher does not own this class.")
     seat = locked.get(seat_id)
@@ -860,7 +860,7 @@ def unclaim_student_seat(*, canonical_context, seat_id, expected_generation,
     if old_user_id is None:
         raise ValueError("This seat is already unclaimed. Refresh the roster.")
     user = lock_principal(old_user_id, "student")
-    if user is None or not interactive_session_is_current(db.session.get(User, ctx.user_id)):
+    if user is None or not interactive_session_is_current(db.session.get(User, ctx.user_id), principal):
         raise ValueError("Refresh the roster before unclaiming this seat.")
     if (seat.user_id != old_user_id or type(expected_generation) is not int
             or seat.claim_generation != expected_generation):

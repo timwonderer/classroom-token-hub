@@ -4,6 +4,7 @@ from tests.helpers.support_domain import (
     seed_support_issue_categories,
     submit_support_ticket,
 )
+from tests.helpers.class_request import class_request
 
 
 def test_DOM_SUP_001__help_support_page_renders_support_ticket_form(client):
@@ -25,7 +26,7 @@ def test_DOM_SUP_001__teacher_can_submit_class_scoped_support_ticket_via_admin_r
     seed_support_issue_categories()
 
     response = submit_support_ticket(
-        client,
+        class_request(client, classroom.class_id),
         issue_category="general",
         title="Roster sync issue",
         description="Student roster did not sync after update.",

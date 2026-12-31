@@ -15,6 +15,7 @@ from app.utils.auth_username import build_hashed_username_fields
 from tests.helpers.classroom_initializer import initialize, initialize_as_student, initialize_as_teacher
 from tests.helpers.operation_routes import seed_sysadmin_session
 from tests.helpers.ledger import create_ledger_idempotent_transaction
+from tests.helpers.class_request import class_request
 
 
 def teacher_issue_lifecycle(client, app):
@@ -297,7 +298,7 @@ def sysadmin_escalated_issue_state(client, app):
         idempotency_key="sysadmin_escalated_issue:issue",
     )
     login_teacher(client, classroom)
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         f"/admin/issues/{make_opaque_ref('issue', issue.id)}/escalate",
         data={"transition_id": str(latest_transition_id(issue)), "escalation_reason": "Reproducible bug"},
     )

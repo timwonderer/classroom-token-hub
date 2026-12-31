@@ -19,6 +19,7 @@ from pathlib import Path
 
 from tests.guards.pii_in_log_calls import count_logger_calls, find_pii_in_log_calls
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 APP_ROOT = REPO_ROOT / "app"
@@ -33,7 +34,7 @@ def test_bulk_hall_pass_adjustment_logs_seat_and_class_not_name(client, app, cap
     student = classroom.students[0]
 
     with caplog.at_level(logging.INFO):
-        response = client.post(
+        response = class_request(client, classroom.class_id).post(
             "/admin/students/bulk-adjust-hall-pass-entitlements",
             json={"student_ids": [student.seat_id], "update_type": "add", "value": 2, "request_id": "pii-check"},
         )

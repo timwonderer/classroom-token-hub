@@ -9,7 +9,7 @@ and never infers or reconstructs context.
 import logging
 from dataclasses import dataclass
 
-from flask import session
+from flask import g, has_request_context, request, session
 from app.extensions import db
 from app.models import Seat, User, UserRole
 
@@ -77,9 +77,44 @@ class BoundaryContext:
         raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
 
 
-def resolve_canonical_context(require_class: bool = True) -> CanonicalContext | BoundaryContext:
+@dataclass(frozen=True)
+class PrincipalContext:
+    """Who the request authenticated as, with or without a class (DOM-IDEN-006 §VII).
+
+    A distinct context for authentication and credential maintenance, not a partial
+    ``CanonicalContext``: it carries no class or seat and confers no class authority.
+    ``class_pointer_present`` records that the sign-in cookie or the principal's row
+    holds a class or seat pointer, which request correlation needs to notice a system
+    administrator carrying one.
     """
-    Establish the canonical class context for the current actor.
+    user_id: str
+    actor_role: str  # "student", "teacher" or "sysadmin"
+    session_nonce: str | None = None
+    class_pointer: str | None = None
+    class_pointer_present: bool = False
+
+
+def _principal() -> PrincipalContext | None:
+    from app.utils.user_ids import parse_user_id
+    user_id = parse_user_id(session.get("user_id"))
+    user = db.session.get(User, user_id) if user_id is not None else None
+    if user is None:
+        return None
+    # Either carrier counts: the class the cookie names, or the pointer on the row.
+    pointer = session.get("class_id") or getattr(user, "last_active_class_id", None)
+    return PrincipalContext(
+        user_id=user_id,
+        actor_role=getattr(user.user_role, "value", user.user_role),
+        session_nonce=session.get("current_session_nonce"),
+        class_pointer=str(pointer) if pointer else None,
+        class_pointer_present=bool(pointer or getattr(user, "last_active_seat_id", None)),
+    )
+
+
+def _resolve(require_class: bool = False) -> CanonicalContext | BoundaryContext:
+    """
+    Resolve the canonical context for the current actor. Private: only
+    ``establish_request_context`` calls it, once per request.
     
     Args:
         require_class: If True, demands a full class context. If False, allows returning
@@ -88,7 +123,7 @@ def resolve_canonical_context(require_class: bool = True) -> CanonicalContext | 
     Raises:
         ContextForbidden: If the actor is a system administrator and require_class=True.
         ContextNotEstablished: If no valid class_id or seat_id is found (when require_class=True).
-        ContextMismatch: If the seat does not belong to the class, or the user does not own the seat.
+        ContextMismatch: If the user does not own the seat.
     """
     raw_user_id = session.get("user_id")
     if not raw_user_id:
@@ -103,17 +138,35 @@ def resolve_canonical_context(require_class: bool = True) -> CanonicalContext | 
     if not user:
         raise ContextNotEstablished("User not found.")
 
-    is_sysadmin = getattr(user.user_role, "value", user.user_role) == UserRole.SYSADMIN.value
+    role = getattr(user.user_role, "value", user.user_role)
 
-    if is_sysadmin:
+    if role == UserRole.SYSADMIN.value:
         if require_class:
             raise ContextForbidden("System administrators cannot possess Class Context.")
         return BoundaryContext(user_id=user_id, actor_role="sysadmin")
 
+    is_teacher = role == UserRole.TEACHER.value
+    if is_teacher and not require_class and not getattr(user, "last_active_class_id", None):
+        return BoundaryContext(user_id=user_id, actor_role="teacher")  # nothing selected: not a fault
+    try:
+        context = _class_context(user, user_id)
+        if is_teacher and context.actor_role != UserRole.TEACHER.value:
+            # No identifier: internal ids stay out of logs (DOM-OPS-001 §7).
+            logger.warning("Canonical seat pointer names a non-teacher seat")
+            raise ContextInvariantViolation("Teacher selection names a non-teacher seat.")
+    except (ContextInvariantViolation, ContextMismatch):
+        # A teacher whose stored selection yields no membership stays signed in with
+        # no class authority, and is sent to class selection (DOM-IDEN-006 §VII).
+        if require_class or not is_teacher:
+            raise
+        return BoundaryContext(user_id=user_id, actor_role="teacher")
+    return context
+
+
+def _class_context(user: User, user_id: str) -> CanonicalContext:
+    """The membership the principal's stored class and seat pointer name, or an error."""
     class_id = getattr(user, "last_active_class_id", None)
     if not class_id:
-        if not require_class and getattr(user.user_role, "value", user.user_role) == UserRole.TEACHER.value:
-            return BoundaryContext(user_id=user_id, actor_role="teacher")
         logger.warning("Canonical context missing class_id")
         raise ContextInvariantViolation("Missing canonical class_id in user context.")
 
@@ -125,14 +178,14 @@ def resolve_canonical_context(require_class: bool = True) -> CanonicalContext | 
         except (ValueError, TypeError):
             logger.warning("Invalid canonical seat pointer")
             raise ContextInvariantViolation("Invalid canonical seat pointer.")
-        seat = db.session.get(Seat, seat_id)
+        # DOM-IDEN-006 §VIII.5: the seat is read inside the candidate class, so a
+        # pointer into another class is indistinguishable from one to no seat.
+        seat = db.session.query(Seat).filter(Seat.id == seat_id, Seat.class_id == class_id).first()
         if not seat:
-            logger.warning("Canonical seat pointer resolves to no seat")
+            logger.warning("Canonical seat pointer names no seat in the active class")
             raise ContextInvariantViolation("Missing or deleted last_active_seat_id.")
-        if seat.class_id != class_id:
-            logger.warning("Canonical seat pointer crosses class boundary: seat=%s", seat.public_id)
-            raise ContextMismatch("last_active_seat_id does not belong to last_active_class_id.")
         if seat.user_id != user_id:
+            # Owner ruling 2026-12-29: stays signed in, no class authority, explicit selection.
             logger.warning("Canonical seat pointer belongs to another user: seat=%s", seat.public_id)
             raise ContextMismatch("last_active_seat_id does not belong to authenticated user.")
     else:
@@ -153,3 +206,39 @@ def resolve_canonical_context(require_class: bool = True) -> CanonicalContext | 
         seat_id=seat.id,
         actor_role=seat.role,
     )
+
+
+_REQUEST_OUTCOME = "cth.canonical_context"
+
+
+def establish_request_context() -> CanonicalContext | BoundaryContext | None:
+    """Resolve once at the request boundary and keep the outcome (DOM-IDEN-006 §IX).
+
+    The only caller of the resolution itself. Kept on the request, not ``g``, so it
+    can never carry over to another request.
+    """
+    try:
+        outcome = _resolve()
+    except ContextResolutionError as exc:
+        outcome = exc
+    request.environ[_REQUEST_OUTCOME] = outcome
+    g.principal_context = _principal()
+    g.canonical_context = outcome if isinstance(outcome, CanonicalContext) else None
+    return g.canonical_context
+
+
+def resolve_canonical_context(require_class: bool = True) -> CanonicalContext | BoundaryContext:
+    """The context this request carries. Consumes the boundary's outcome; never resolves.
+
+    A request the boundary did not establish carries no context and fails closed.
+    """
+    outcome = request.environ.get(_REQUEST_OUTCOME) if has_request_context() else None
+    if outcome is None:
+        raise ContextNotEstablished("No canonical context was established for this request.")
+    if isinstance(outcome, ContextResolutionError):
+        raise outcome
+    if require_class and isinstance(outcome, BoundaryContext):
+        if outcome.actor_role == "sysadmin":
+            raise ContextForbidden("System administrators cannot possess Class Context.")
+        raise ContextInvariantViolation("Missing canonical class_id in user context.")
+    return outcome

@@ -32,6 +32,9 @@ from tests.helpers import runtime_role
 from tests.helpers.classroom_initializer import initialize
 from tests.test_obligation_reads_class_scoped import CLASSROOMS, KEYS, _populate
 
+# The same three classrooms the class-scoped obligation reads use, with their rent settings saved.
+pytestmark = pytest.mark.preset_classroom(*CLASSROOMS.values())
+
 
 @pytest.fixture
 def world(app):

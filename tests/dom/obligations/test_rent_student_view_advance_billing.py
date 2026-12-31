@@ -19,6 +19,10 @@ from tests.dom.obligations.test_rent_disablement_surviving_state import (
     _pay,
     _rent_correlation,
 )
+import pytest
+
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
 
 
 def _card(classroom, seat_id):

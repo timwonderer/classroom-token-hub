@@ -21,13 +21,15 @@ Students file from their own insurance page against a policy they hold. You do n
 
 The top of the screen names the student, the policy, what kind of coverage it is, when the claim was filed, and one status: **Awaiting your decision**, **Approved**, or **Rejected**.
 
+Once a claim is decided, the page shows what was recorded. An approved claim shows **Amount paid**, the payout that was made. The **Decision** card shows when it was decided, and the payout estimate and **Benefits remaining** are no longer shown.
+
 **What the student is claiming** shows the claim itself, and it depends on the kind of coverage:
 
 - **Purchase protection:** the purchase the student lost money on (what it was, when, and how much), whether they filed inside the policy's filing window, and their own account of what happened.
 - **Lost-time protection:** one row per day claimed, with the hours claimed, the hours the student actually worked that day, and their explanation for that day. If worked plus claimed hours run past the class's expected hours for that week, a note tells you to look closer. It is a prompt, not a rule.
 - **Non-monetary coverage:** the student's account of what happened.
 
-Underneath is the payout. For lost time it is a breakdown that updates as you change hours: hours being approved, your class's pay rate, the lost wages, the policy's coverage share, and the final payout. If the payout would exceed the benefits remaining, it is limited to what remains. For a purchase, the page shows the amount lost times the coverage share, limited by the remaining benefits.
+Underneath, while the claim awaits your decision, is the payout. For lost time it is a breakdown that updates as you change hours: hours being approved, your class's pay rate, the lost wages, the policy's coverage share, and the final payout. If the payout would exceed the benefits remaining, it is limited to what remains. For a purchase, the page shows the amount lost times the coverage share, limited by the remaining benefits.
 
 **Policy terms, as purchased** shows the contract as it was sold to that student:
 
@@ -37,7 +39,7 @@ Underneath is the payout. For lost time it is a breakdown that updates as you ch
 | Pays back | The share of the loss the policy pays |
 | Filing window | Purchase protection only: how many days after the purchase the student had to file |
 | Claims used | How many claims or dates the student has filed against the allowance for the Monday–Sunday filing week. Rejected filings still count |
-| Benefits remaining | How much payout the student can still receive before the next coverage period starts, when it resets to the full amount |
+| Benefits remaining | Shown until you decide. How much payout the student can still receive before the next coverage period starts, when it resets to the full amount |
 
 The last card counts the student's claims on this policy: awaiting a decision, approved, and rejected.
 

@@ -53,7 +53,7 @@ def home():
     # Check for user session and redirect accordingly
     from app.auth import get_current_user
 
-    user = get_current_user()
+    user = get_current_user(getattr(g, "principal_context", None))
     if user:
         role = getattr(user.user_role, "value", user.user_role)
         if role == 'sysadmin':
@@ -286,10 +286,11 @@ def verify_hall_pass(teacher_public_token):
     profiles = match_hall_pass_profiles(
         class_id=selected_class_id, first_name=raw_first_name, last_name=raw_last_name,
     )
+    # A shared name never selects a student, and answers as not found (INV-ARC-019 §X).
     if len(profiles) != 1:
         return render_template(
             'hall_pass_verify.html', unavailable=False, token=teacher_public_token,
-            classes=classes, result={'outcome': 'ambiguous' if profiles else 'no_match'},
+            classes=classes, result={'outcome': 'no_match'},
         )
     matched_profile = profiles[0]
 
@@ -312,16 +313,14 @@ def verify_hall_pass(teacher_public_token):
         HallPassLog.timestamp < day_bounds.boundary_end_utc,
     ).order_by(HallPassLog.timestamp.desc(), HallPassLog.id.desc())
 
-    matched = passes_query.filter(
+    # Only the newest pass is shown; earlier ones today are a question for the teacher.
+    entry = passes_query.filter(
         HallPassLog.requested_by_seat_id == matched_profile["seat_id"]
-    ).limit(2).all()
+    ).first()
 
-    if len(matched) == 0:
+    if entry is None:
         result = {'outcome': 'no_match'}
-    elif len(matched) > 1:
-        result = {'outcome': 'ambiguous'}
     else:
-        entry = matched[0]
         class_label = _class_display_label(selected_class_row)
         lifecycle = resolve_hall_pass_lifecycle_status(
             class_id=entry.class_id,

@@ -30,11 +30,11 @@ from app.models import (
     PendingAction,
 )
 from app.auth import (
+    outside_class_scope,
     login_required,
     admin_required,
     get_current_seat,
 
-    get_current_user,
     get_current_class_id,
     SESSION_TIMEOUT_MINUTES,
 )
@@ -490,7 +490,7 @@ class _RedemptionDecisionRefused(Exception):
         self.status = status
 
 
-def _load_redemption_for_decision(data):
+def _load_redemption_for_decision(ctx, data):
     """Resolve and lock the waiting request a teacher is deciding.
 
     Accepts the request id (``request_id``, the pending action) or the
@@ -501,7 +501,6 @@ def _load_redemption_for_decision(data):
     second decision arriving at the same moment waits and then finds nothing
     left to decide.
     """
-    ctx = g.canonical_context
     try:
         active_class_id = ctx.class_id
     except AttributeError:
@@ -572,7 +571,7 @@ def approve_redemption():
     """
     data = request.get_json(silent=True) or {}
     try:
-        ctx, pending_action, entitlement, store_item = _load_redemption_for_decision(data)
+        ctx, pending_action, entitlement, store_item = _load_redemption_for_decision(g.canonical_context, data)
         _refuse_goal_request(entitlement)
     except _RedemptionDecisionRefused as refused:
         return jsonify({"status": "error", "message": refused.message}), refused.status
@@ -610,7 +609,7 @@ def reject_redemption():
     """
     data = request.get_json(silent=True) or {}
     try:
-        ctx, pending_action, entitlement, store_item = _load_redemption_for_decision(data)
+        ctx, pending_action, entitlement, store_item = _load_redemption_for_decision(g.canonical_context, data)
         _refuse_goal_request(entitlement)
     except _RedemptionDecisionRefused as refused:
         return jsonify({"status": "error", "message": refused.message}), refused.status
@@ -650,7 +649,7 @@ def return_redemption():
     """
     data = request.get_json(silent=True) or {}
     try:
-        ctx, pending_action, entitlement, store_item = _load_redemption_for_decision(data)
+        ctx, pending_action, entitlement, store_item = _load_redemption_for_decision(g.canonical_context, data)
     except _RedemptionDecisionRefused as refused:
         return jsonify({"status": "error", "message": refused.message}), refused.status
 
@@ -945,13 +944,12 @@ def handle_hall_pass_action(pass_id, action):
 
 
 
-def _enforce_hall_pass_student_context(student, log_entry):
+def _enforce_hall_pass_student_context(context, log_entry):
     """
     Enforce active student class context for hall-pass state mutations.
 
     Class context is required and must match the pass class/join scope.
     """
-    context = resolve_canonical_context()
     current_class_id = context.class_id if context else None
     if not current_class_id:
         return jsonify({
@@ -993,7 +991,7 @@ def checkout_hall_pass():
     
     if not student or log_entry.requested_by_seat_id != student.id:
         return jsonify({"status": "error", "message": "Unauthorized."}), 403
-    context_error = _enforce_hall_pass_student_context(student, log_entry)
+    context_error = _enforce_hall_pass_student_context(context, log_entry)
     if context_error:
         return context_error
 
@@ -1076,7 +1074,7 @@ def checkin_hall_pass():
     
     if not student or log_entry.requested_by_seat_id != student.id:
         return jsonify({"status": "error", "message": "Unauthorized."}), 403
-    context_error = _enforce_hall_pass_student_context(student, log_entry)
+    context_error = _enforce_hall_pass_student_context(context, log_entry)
     if context_error:
         return context_error
     
@@ -1319,7 +1317,6 @@ def hall_pass_history():
 @admin_required
 def get_hall_pass_setup():
     """Get teacher's hall pass configuration"""
-    _ = get_current_user()
     context = getattr(g, "canonical_context", None)
     current_class_id = context.class_id if context else None
     if not current_class_id:
@@ -1430,6 +1427,7 @@ def save_hall_pass_setup():
 
 @api_bp.route('/hall-pass/verify-token/rotate', methods=['POST'])
 @admin_required
+@outside_class_scope('account')
 def rotate_hall_pass_verify_token():
     """
     Rotate the teacher's hall pass public verification token.

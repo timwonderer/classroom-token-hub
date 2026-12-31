@@ -19,7 +19,7 @@ def seed(app):
     from app.services.ledger_command_service import create_idempotent_transaction
     from app.services.ledger_settlement_service import settle_balances
     from tests.helpers.canonical_identities import CLASSROOMS
-    from tests.helpers.canonical_session import set_canonical_context
+    from tests.helpers.canonical_session import request_principal, set_canonical_context
     from tests.helpers.classroom_initializer import initialize
 
     if User.query.first() or ClassEconomy.query.first() or Seat.query.first():
@@ -44,6 +44,7 @@ def seed(app):
             rows=[{"first_name": row["first_name"], "last_name": row["last_name"]}],
             correlation_id="corr_adversarial_roster",
             idempotency_key=f"feat:adv:roster:{a2.class_id}",
+            principal=request_principal(),
         )
     a1 = classrooms["ADVA1"]
     seat = a1.students[0].seat
