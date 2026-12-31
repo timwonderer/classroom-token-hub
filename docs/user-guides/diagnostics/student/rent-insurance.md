@@ -22,6 +22,7 @@ related:
 
 - Did your teacher enable "prevent purchases when late"?
 - If purchases are restricted, only items your teacher specifically allowed while rent is overdue can be bought. Being linked to rent does not make an item eligible.
+- Any rent bill past its due date with rent still unpaid counts, including during the grace period. A late fee owed on its own, after the rent is paid, does not.
 
 ## If you cannot buy insurance
 

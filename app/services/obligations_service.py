@@ -660,6 +660,21 @@ def is_obligation_past_due(
     ).is_later
 
 
+def seat_has_past_due_obligation(class_id: str, seat_id: int, obligation_type: str) -> bool:
+    """Whether any of the seat's assessments of this type is past due (DOM-OBL-001 §VIII).
+
+    Every assessment counts, not the one a page would show first. Late fees are
+    their own obligation type and are not included when asking about ``RENT``.
+    """
+    for event in get_assessment_events_for_seat_class(seat_id, class_id, obligation_type):
+        if event.event_type != "ASSESSMENT":
+            continue
+        state = get_obligation_state(event.correlation_id)
+        if state is not None and is_obligation_past_due(state):
+            return True
+    return False
+
+
 def get_assessment_events_for_seat_class(
     seat_id: int,
     class_id: str,

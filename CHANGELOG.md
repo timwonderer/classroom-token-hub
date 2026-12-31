@@ -8,6 +8,13 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: public -->
+
+  **The overdue-rent purchase restriction now checks every rent bill.** When a class blocks purchases while
+  rent is past due, any rent bill past its due date with rent still unpaid now applies it, including during
+  the grace period. Previously only one bill was consulted.
+
 ### Changed
 - <!-- notes: internal -->
 
