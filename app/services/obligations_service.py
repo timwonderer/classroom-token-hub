@@ -660,17 +660,33 @@ def is_obligation_past_due(
     ).is_later
 
 
-def seat_has_past_due_obligation(class_id: str, seat_id: int, obligation_type: str) -> bool:
-    """Whether any of the seat's assessments of this type is past due (DOM-OBL-001 §VIII).
+def seat_has_obligation_past_grace(class_id: str, seat_id: int, obligation_type: str) -> bool:
+    """Whether any of the seat's assessments of this type is unpaid past its grace end.
 
-    Every assessment counts, not the one a page would show first. Late fees are
-    their own obligation type and are not included when asking about ``RENT``.
+    Outstanding (DOM-OBL-001 §VIII) and now later than the bill cycle's persisted
+    ``grace_boundary_at``; a cycle with no grace boundary is never late. Every
+    assessment counts, not the one a page would show first. Late fees are their
+    own obligation type and are not included when asking about ``RENT``.
     """
+    now_utc = canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION,
+        canonical_execution_context=_class_ctx(class_id),
+        primitive="current_time",
+    ).canonical_now_utc
     for event in get_assessment_events_for_seat_class(seat_id, class_id, obligation_type):
         if event.event_type != "ASSESSMENT":
             continue
         state = get_obligation_state(event.correlation_id)
-        if state is not None and is_obligation_past_due(state):
+        if state is None or not state.is_outstanding or state.bill_cycle_id is None:
+            continue
+        cycle = db.session.get(BillCycle, state.bill_cycle_id)
+        if cycle is not None and cycle.grace_boundary_at is not None and canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION,
+            canonical_execution_context=_class_ctx(class_id),
+            primitive="later_than",
+            candidate=now_utc,
+            reference=cycle.grace_boundary_at,
+        ).is_later:
             return True
     return False
 

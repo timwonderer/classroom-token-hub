@@ -178,12 +178,14 @@ def test_seat_with_nothing_past_due_can_buy(app):
         assert result.success is True, result.error_message
 
 
-def test_rent_is_past_due_from_its_due_date_even_within_the_grace_period(app):
-    """DOM-OBL-001 §VIII: past due is OUTSTANDING and now > due_at."""
+def test_unpaid_rent_blocks_only_once_its_grace_period_has_ended(app):
     with app.app_context():
         yesterday = temporal.shifted(temporal.now(), hours=-24)
         rented = _rent_class(yesterday, late_penalty="10.00")
 
-        result = _buy(rented, "linked")
+        within_grace = _buy(rented, "linked")
+        assert within_grace.success is True, within_grace.error_message
 
-        assert result.error_code == "RENT_PAST_DUE_PURCHASE_BLOCKED"
+        with temporal.pinned_clock(temporal.shifted(yesterday, hours=24 * 7)):
+            after_grace = _buy(rented, "linked")
+        assert after_grace.error_code == "RENT_PAST_DUE_PURCHASE_BLOCKED"
