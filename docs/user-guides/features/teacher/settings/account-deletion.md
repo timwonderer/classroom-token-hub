@@ -13,7 +13,7 @@ You can permanently delete your own teacher account. Nobody reviews or approves 
 
 Deleting your account deletes **every class you own**, along with its students, transactions and purchase history. A student account that also belongs to another teacher's class is kept; a student who exists only in your classes is deleted too.
 
-To remove one class, open **Class Tools > Delete Class**. If it is your last class, deleting it also deletes your teacher account. Review the confirmation before continuing.
+To remove one class, open **Class Tools > Delete Class**. You need a current code from your authenticator app. If it is your only class, deleting it also deletes your teacher account. See [Deleting a class](../classroom/class-setup.md#deleting-a-class).
 
 ## Delete your account
 
@@ -23,10 +23,11 @@ To remove one class, open **Class Tools > Delete Class**. If it is your last cla
 4. Complete the confirmation steps.
 
     - wait for the 30-second countdown;
-    - complete any requested security verification and type the confirmation phrase shown on screen by hand;
+    - type the confirmation phrase shown on screen by hand;
+    - enter a current six-digit code from your authenticator app;
     - press and hold the button for ten seconds.
 
-    You can back out at any point before the hold completes.
+    You can back out at any point before the hold completes. You can try a teacher account or class deletion up to three times an hour.
 
 5. When deletion finishes you are signed out and returned to the sign-in page.
 

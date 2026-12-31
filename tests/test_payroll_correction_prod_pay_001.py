@@ -42,6 +42,7 @@ from app.services.payroll.settings import (
 from tests.helpers import temporal
 from tests.helpers.passkey import ensure_credential_compliance
 from tests.helpers.canonical_classroom import ProvisionedClassroom, ProvisionedStudent, login_student, login_teacher
+from tests.helpers.canonical_identities import CLASSROOMS, TEACHERS
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.class_request import class_request
 
@@ -127,6 +128,8 @@ def historical_incident_sources(app, request):
             teacher_seat=db.session.get(Seat, record["teacher_seat_id"]),
             teacher_user_id=teacher.id, teacher_seat_id=record["teacher_seat_id"],
             students=students,
+            # The predecessor's classroom record carried no username; it signed these canonical ones up.
+            teacher_username=TEACHERS[CLASSROOMS[record["key"]]["teacher"]]["username"],
         )
         for credit in record["credits"]:
             row = db.session.get(Transaction, credit["id"])

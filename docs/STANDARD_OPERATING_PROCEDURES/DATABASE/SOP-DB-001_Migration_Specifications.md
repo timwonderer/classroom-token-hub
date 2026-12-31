@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DB-001       | 1.9     | 2026-11-24     | 1.8 | Normative |
+| SOP-DB-001       | 1.10    | 2026-12-29     | 1.9 | Normative |
 
 > [!IMPORTANT]
 > This is the **Single Source of Truth** for all database migration policies, best practices, and workflows in the Classroom Economy project. All contributors must adhere to these standards.
@@ -274,8 +274,8 @@ precedent: resemblance to a listed correction is not evidence that a candidate q
 
 1. **Schema era.** A period of supported persistence continuity. It begins at an *era baseline*
    and includes every revision descended from it. Eras are independent of software version
-   numbering; a change is classified and numbered by `SOP-DB-004` whether or not it touches an era
-   boundary.
+   numbering; a change is classified by `SOP-DB-004`, and a release is versioned under `SOP-DEP-002`
+   §VII.D, whether or not it touches an era boundary.
 2. **Era baseline.** A validated, frozen, hashed schema artifact under `migrations/baseline/`, and
    the single Alembic revision (`down_revision = None`) that executes it after checking its
    SHA-256. It is the only root of the supported lineage.
@@ -635,5 +635,9 @@ for fk in inspector.get_foreign_keys('students'):
 > supported v2 lineage begins at the v2.0.0 launch baseline `d7a3e9b1c5f2`; the 171 pre-launch
 > revisions and the 2026-09-28 frozen SQL become provenance. §V.B is retired as an exception and kept
 > as provenance; Golden Rule 3 now names §V.A only.
+
+> v1.10 (2026-12-29): §V.C.1(1) said a change is "classified and numbered by `SOP-DB-004`". It is
+> classified there; a release is versioned under `SOP-DEP-002` §VII.D (owner ruling 2026-12-29). No
+> migration rule changes.
 
 Revisions to this document require incrementing the version number, updating the Effective Date, and populating the Supersedes field.

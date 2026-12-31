@@ -26,6 +26,7 @@ from tests.helpers.destruction import manual_proof
 from tests.helpers.jobs_domain import job_posting, record_job_row
 from tests.helpers.canonical_session import request_principal
 from tests.helpers.class_request import class_request
+from tests.helpers.destruction import account_gate_phrase
 
 
 def _bulk(client, seat_ids, phrase, **proof):
@@ -154,9 +155,11 @@ def test_destroying_a_class_is_lawful(client, app, entry):
     login_teacher(client, room)
 
     if entry == "class":
-        assert admin_delete_class(class_request(client, jobs.class_id), **valid_destruction_gate(_phrase(room))).status_code == 200
+        assert admin_delete_class(class_request(client, jobs.class_id), **manual_proof(client, "class"),
+                                  **valid_destruction_gate(_phrase(room))).status_code == 200
     else:
-        _bulk(class_request(client, room.class_id), [s.seat_id for s in room.students], "DELETE CLASS")
+        ids = [s.seat_id for s in room.students]
+        _bulk(class_request(client, room.class_id), ids, "DELETE CLASS", **manual_proof(class_request(client, room.class_id), "roster", ids))
 
     db.session.expire_all()
     assert db.session.get(ClassEconomy, room.class_id) is None
@@ -194,7 +197,7 @@ def test_destroying_a_teacher_leaves_evidence_and_nothing_else(client, app, capl
     with caplog.at_level(logging.DEBUG):
         if entry == "account":
             response = client.post("/admin/account-delete", data=dict(
-                request_type="account", **valid_destruction_gate("DELETE MY ACCOUNT"),
+                request_type="account", **valid_destruction_gate(account_gate_phrase(client)),
                 **manual_proof(client, "account")))
             assert response.location.endswith("/admin/login")
         elif entry == "class":

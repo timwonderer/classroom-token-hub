@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-TEST-002    | 2.2     | 2026-11-28     | 2.1        | Constitutional  |
+| SPEC-TEST-002    | 2.3     | 2026-12-30     | 2.2        | Constitutional  |
 
 ---
 
@@ -191,14 +191,15 @@ from tests.helpers.classroom_initializer import (
     initialize,             # DB state only; no session
     initialize_as_teacher,  # teacher session + context verified
     initialize_as_student,  # student session + context verified
+    initialize_custom,      # a one-off teacher and class, through the same pages and checks
 )
 ```
 
 ### Initialization order
 
-1. `provision_classroom()` — calls production code to build teacher + class + students
+1. `provision_classroom()` — sends the requests a person's browser sends to the application's real pages (teacher signup or add-class, roster upload, seat claim, credential setup) to build teacher + class + students. A test marked `preset_classroom` starts from a database in which this step has already been done the same way (`SPEC-TEST-001` §IV.A)
 2. **DB self-test** — re-queries every entity from the DB and verifies all constitutional invariants hold
-3. *(optional)* **Session** — `login_teacher()` or `login_student()` sets Flask session
+3. *(optional)* **Session** — `login_teacher()` or `login_student()` signs in on the production sign-in page. Every test signs in afresh; no helper writes a session field
 4. **Context self-test** — `resolve_canonical_context()` is called inside a real request context and its output is verified against the provisioned state
 
 ### Self-test contract
@@ -234,19 +235,28 @@ The following artifacts **must always** be created through production code paths
 
 Tests must never construct these objects directly unless the test is explicitly validating the lower-level component responsible for creating them.
 
-One legitimate exception: tests that require custom identity relationships beyond any single canonical scenario (e.g. a student enrolled in multiple classes simultaneously) may add extra `Seat` rows after calling `initialize`, but the base classroom identity must still come from the initializer.
+Tests that require custom identity relationships beyond any single canonical scenario (e.g. a student enrolled in multiple classes simultaneously) start from the initializer and extend the classroom through its helpers, which do what the person would do in the application (`SPEC-TEST-001` §VIII). They do not add `Seat` or other identity rows themselves.
+
+Deliberately invalid state, constructed to verify an invariant a governing document explicitly requires, is not provisioning. It is governed by `SPEC-TEST-001` §XI.C and requires explicit owner authorization for each use.
 
 ---
 
 ## X. Superseded Helpers
 
-The following helpers are superseded for any test that requires canonical identity. New tests must not use these paths. Existing tests should be migrated.
+The following helper is superseded for any test that requires canonical identity. New tests must not use it. A test that still uses it is deferred remediation; it is not compliant because it passes.
 
 | Superseded helper | Reason |
 | --- | --- |
-| `tests/helpers/v2_fixtures.py` — `seed_canonical_admin`, `make_admin` | No self-test; credentials constructed ad hoc |
-| `tests/helpers/class_scope.py` — `create_class_scope`, `make_student_identity`, `make_student_with_seat` | No self-test; DB state assembled manually |
-| `tests/helpers/admin_context.py` | Session set without DB or context verification |
-| `tests/helpers/canonical_session.py` — `set_canonical_context` | Session-only; no DB or context self-test |
+| `tests/helpers/canonical_session.py` — `set_canonical_context` | Writes session state directly: no sign-in, no DB or context self-test. The initializer does not use it |
+
+`tests/helpers/v2_fixtures.py`, `tests/helpers/class_scope.py` and `tests/helpers/admin_context.py`, superseded by earlier versions of this section, no longer exist.
 
 See `SPEC-TEST-001` for migration patterns.
+
+---
+
+## Revision History
+
+| Version | Date | Change |
+| --- | --- | --- |
+| 2.3 | 2026-12-30 | Aligned with `SPEC-TEST-001` v1.3 and the initializer that provisions through the application's real pages. §VIII: `initialize_custom`; provisioning and sign-in happen on real pages and no helper writes a session field. §IX: the exception that let a test add `Seat` rows by hand is removed; custom relationships go through the initializer's helpers, and deliberately invalid state is governed by `SPEC-TEST-001` §XI.C. §X: lists the one superseded helper that still exists. Owner ruling, 2026-12-30. |

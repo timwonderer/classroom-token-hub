@@ -114,6 +114,8 @@ body {
     color: var(--secondary-text);
 }
 
+
+
 /* Typography */
 h1, h2, h3, h4, h5, h6 {
     font-family: 'Atkinson Hyperlegible Next', sans-serif;
@@ -917,4 +919,11 @@ body.landing-page {
     clip: rect(0, 0, 0, 0) !important;
     white-space: nowrap !important;
     border: 0 !important;
+}
+
+.disclaimer {
+    font-size: 0.8rem;
+    color: var(--text-dark);
+    margin-top: 1rem;
+    font-style:italic;
 }

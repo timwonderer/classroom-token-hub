@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import logging
 import re
+import uuid
 
 import pytest
 
@@ -186,6 +187,11 @@ def test_DOM_IDEN_006__teacher_with_no_active_class_is_refused(client, app):
     for path in ("/admin/upload-students", "/admin/tap-in-students"):
         _assert_json_refused(class_request(client, class_id).post(path, json={}), 409, "MISMATCH")
         _assert_json_refused(client.post(path, json={}), 400, "MISSING")
+    # A well-formed id that names no class (a tab left open on a deleted class) is not agreement
+    # with "no active class". The last route is one a teacher without a class may otherwise use.
+    for path in ("/admin/upload-students", "/admin/tap-in-students", "/admin/onboarding/skip-task"):
+        unknown = class_request(client, str(uuid.uuid4())).post(path, json={})
+        _assert_json_refused(unknown, 409, "MISMATCH")
     feature_route = client.post("/admin/payroll/manual-payment", data={"amount": "5"}, headers=XHR)
     assert feature_route.status_code == 400 and feature_route.get_json()["status"] == "error"
     assert _state(class_id) == before

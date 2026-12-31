@@ -8,7 +8,7 @@ from app import db
 from app.feats.base import requires_feat_context
 from app.models import TeacherSignupAttempt
 from app.services.classroom_setup import create_teacher, create_class
-from app.services.credential_lifecycle import mint_totp_secret
+from app.services.credential_lifecycle import evaluate_staged_totp_code, mint_totp_secret
 from app.utils.auth_username import normalize_auth_username
 from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
 from app.utils.encryption import encrypt_totp, decrypt_totp
@@ -79,7 +79,7 @@ def complete_signup(*, nonce, username, totp_code, correlation_id, idempotency_k
     payload = json.loads(decrypt_totp(row.payload_encrypted))
     if (payload.get('username') != normalize_auth_username(username)
             or not payload.get('totp_secret')
-            or not pyotp.TOTP(payload['totp_secret']).verify(totp_code)):
+            or not evaluate_staged_totp_code(payload['totp_secret'], totp_code)):
         return False
     user = create_teacher(payload['username'], totp_secret=payload['totp_secret'])
     create_class(user.id, join_code=generate_join_code(),

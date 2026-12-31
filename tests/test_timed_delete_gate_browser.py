@@ -187,6 +187,7 @@ def test_teacher_destruction_adds_authenticator_step_and_clears_code(page):
     page.clock.run_for(1000)
     assert page.locator("#timed-delete-totp").is_disabled()
     finish_countdown(page)
+    assert "fresh six-digit code" in page.locator("#timed-delete-countdown-text").inner_text()
     page.keyboard.type("DELETE GOONER CLUB")
     page.keyboard.press("Tab")
     assert page.evaluate("document.activeElement.id") == "timed-delete-totp"

@@ -31,10 +31,14 @@ from app.extensions import db
 from app.feats.prod import record_attendance_session
 from app.models import AttendanceReasonCode, AttendanceSession, ClassEconomy, Seat
 from app.services.context_resolver import CanonicalContext
+from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.class_request import class_request
+
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3")
 
 
 def _teacher_ctx(classroom) -> CanonicalContext:
@@ -111,9 +115,10 @@ def _count(sql, **params):
 
 
 def _bulk_delete(client, seat_ids, phrase):
+    proof = manual_proof(client, "roster", seat_ids) if phrase == "DELETE CLASS" else {}
     return client.post(
         "/admin/students/bulk-delete",
-        json={"student_ids": list(seat_ids), **valid_destruction_gate(phrase)},
+        json={"student_ids": list(seat_ids), **valid_destruction_gate(phrase), **proof},
     )
 
 

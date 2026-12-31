@@ -463,7 +463,7 @@ def test_INV_ARC_013__an_acknowledged_class_can_be_destroyed(client, app):
     assert _acknowledged_at(classroom.class_id) is not None
 
     response = admin_delete_class(
-        class_request(client, classroom.class_id), **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
+        class_request(client, classroom.class_id), **manual_proof(client, "class"), **valid_destruction_gate(_class_delete_phrase(classroom.class_id))
     )
     assert response.status_code == 200, response.get_data(as_text=True)
     db.session.expire_all()

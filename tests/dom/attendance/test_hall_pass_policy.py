@@ -24,6 +24,9 @@ from app.services.class_configuration_query_service import get_hall_pass_setting
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.class_request import class_request
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
+
 
 _PAYLOAD = [{"pass_name": "Break", "max_queue": 2, "consume_pass": False}]
 

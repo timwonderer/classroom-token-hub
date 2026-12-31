@@ -82,3 +82,6 @@ iap-settings.yaml
 # Filled deployment checklists carry live host state. SOP-DEP-001 is the
 # tracked, namespaced procedure; a filled copy stays local.
 docs/TRACKING/PRODUCTION_FIRST_TEST_DEPLOYMENT_CHECKLIST_*.md
+
+artifacts/read-path-audit-2026-12-27/
+artifacts/remediation-2026-12-27/

@@ -6,6 +6,7 @@ from app import db
 from app.feats.base import FEATContext
 from app.models import ClassEconomy, User
 from tests.dom.identity.helpers import valid_destruction_gate
+from tests.helpers.destruction import account_gate_phrase
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.destruction import manual_proof
 from tests.helpers.passkey import make_passkey_missing, make_totp_noncompliant
@@ -22,7 +23,7 @@ def _submission(client, room, entry):
         return "/admin/join-code/delete", dict(
             **valid_destruction_gate(f"DELETE {room.economy.display_name}".upper()), **proof)
     return "/admin/account-delete", dict(
-        request_type="account", **valid_destruction_gate("DELETE MY ACCOUNT"), **proof)
+        request_type="account", **valid_destruction_gate(account_gate_phrase(client)), **proof)
 
 
 @pytest.mark.parametrize("entry", ["account", "roster", "class"])

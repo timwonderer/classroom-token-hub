@@ -21,7 +21,7 @@ from decimal import Decimal
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import Seat, Transaction
-from tests.helpers.canonical_classroom import _provision_roster_seat
+from tests.helpers.canonical_classroom import add_roster_seats
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 from tests.helpers.class_request import class_request
@@ -32,11 +32,8 @@ STRANDED = Decimal("77.77")
 
 def _unclaimed_seat_holding_money(classroom):
     """A roster seat with no principal, carrying a balance from before it was unclaimed."""
+    seat = add_roster_seats(classroom, [{"first_name": "Unclaimed", "last_name": "Namesake"}])[0]
     with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"unclaimed:{classroom.class_id}"):
-        seat = _provision_roster_seat(
-            classroom.class_id,
-            {"first_name": "Unclaimed", "last_name": "Namesake"},
-        )
         create_ledger_idempotent_transaction(
             idempotency_key=f"stranded:{seat.id}",
             seat_id=seat.id,

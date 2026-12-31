@@ -17,6 +17,9 @@ from tests.helpers.ledger import record_ledger_fixture
 from tests.helpers.store_products import publish_store_product
 from tests.helpers.class_request import class_request
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3")
+
 
 def _post(client, student, surface, key, action="add", quantity=1, page_class_id=None):
     client = class_request(client, page_class_id or student.seat.class_id)

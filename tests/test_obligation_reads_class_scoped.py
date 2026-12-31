@@ -45,6 +45,9 @@ from tests.helpers.canonical_classroom import login_student, login_teacher
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.class_request import class_request
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3", "biology_block_a")
+
 KEYS = ("A", "B", "C")
 CLASSROOMS = {"A": "chemistry_p1", "B": "ap_csp_p3", "C": "biology_block_a"}
 FOREIGN = {"A": ("B", "C"), "B": ("A", "C"), "C": ("A", "B")}

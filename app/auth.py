@@ -371,7 +371,8 @@ def _class_assertion_refusal(ctx):
         reason, status = "missing", 400
     elif len(set(asserted)) != 1 or not _is_class_id(asserted[0]):
         reason, status = "invalid", 400
-    elif _class_id_for_public_id(asserted[0]) != active:
+    elif (resolved := _class_id_for_public_id(asserted[0])) is None or resolved != active:
+        # An id that names no class agrees with nothing, a missing active class included.
         reason, status = "mismatch", 409
     else:
         return None
@@ -440,6 +441,12 @@ def admin_required(f):
 
         if isinstance(ctx, BoundaryContext):
             if request.endpoint not in _CLASSLESS_ADMIN_ENDPOINTS:
+                if _is_background_request():
+                    return jsonify(
+                        status="error",
+                        code="CLASS_SELECTION_REQUIRED",
+                        message="Select a class to continue.",
+                    ), 403
                 return redirect(url_for('admin.onboarding'))
 
         return f(*args, **kwargs)

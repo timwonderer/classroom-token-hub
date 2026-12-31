@@ -18,7 +18,7 @@ from app.feats.class_configuration.feat_class_005_economic_engine_evolution impo
 from app.models import ObligationAssessment, Seat, Transaction
 from app.services.context_resolver import CanonicalContext
 from app.services.ledger_balance_query_service import get_available_balances
-from tests.helpers.canonical_classroom import _provision_roster_seat, login_student, login_teacher, provision_classroom
+from tests.helpers.canonical_classroom import add_roster_seats, login_student, login_teacher, provision_classroom
 from tests.helpers.ledger import record_ledger_fixture
 from tests.helpers.class_request import class_request
 
@@ -186,11 +186,7 @@ def test_FEAT_LED_006__out_of_band_amount_warns_but_applies(client, app):
 def test_FEAT_LED_006__a_batch_with_an_unclaimed_seat_applies_to_nobody(client, app):
     classroom = _classroom(client, app)
     with app.app_context():
-        with FEATContext("FEAT-BYPASS-LEGACY", correlation_id=f"fine:unclaimed:{classroom.class_id}"):
-            unclaimed = _provision_roster_seat(
-                classroom.class_id, {"first_name": "Empty", "last_name": "Desk", "dedupe_code": None},
-            )
-        db.session.commit()
+        unclaimed = add_roster_seats(classroom, [{"first_name": "Empty", "last_name": "Desk"}])[0]
         public_ids = [s.seat.public_id for s in classroom.students[:2]] + [unclaimed.public_id]
 
     response = _fine(class_request(client, classroom.class_id), public_ids)

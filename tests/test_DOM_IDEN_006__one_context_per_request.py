@@ -9,32 +9,35 @@ from __future__ import annotations
 import re
 import threading
 
-from sqlalchemy import text
+import pytest
+from sqlalchemy import event, text
 
 from app import app as flask_app
 from app.extensions import db
 from app.feats.base import FEATContext
-from app.models import PayrollEvent, Transaction, User
+from app.models import ClassEconomy, PayrollEvent, Transaction, User
+from app.routes.admin import _class_delete_confirmation_phrase
 from app.services import context_resolver
+from tests.dom.identity.helpers import valid_destruction_gate
 from tests.dom.operation.test_sysadmin_grafana_auth import _create_sysadmin_via_cli
 from tests.helpers import temporal
 from tests.helpers.canonical_classroom import login_teacher, provision_classroom
-from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
-from tests.helpers.operation_routes import seed_sysadmin_session
+from tests.helpers.operation_routes import login_sysadmin
 from tests.helpers.class_request import class_request, public_class_id
+from tests.helpers.destruction import manual_proof
 
 XHR = {"X-Requested-With": "XMLHttpRequest"}
 MISMATCH = "CLASS_ASSERTION_MISMATCH"
 
 
+# Alice's two classes with every feature on, each enabled and configured on the real pages.
+_PAYROLL_CLASSES = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3")
+
+
 def _two_classes(client, app):
     a = initialize_as_teacher("chemistry_p1", client, app)
     b = provision_classroom("ap_csp_p3")
-    for classroom in (a, b):
-        for feature in ("payroll", "banking"):
-            enable_class_feature(class_id=classroom.class_id, feature=feature)
-    db.session.commit()
     # Finished, unpaid work in both classes: a payroll run landing in either one pays.
     for classroom in (a, b):
         seat_id = classroom.students[0].seat.id
@@ -119,6 +122,7 @@ def _page_class(client, path="/admin/payroll"):
     return re.search(r'name="rendered-class-id" content="([^"]*)"', page.get_data(as_text=True)).group(1)
 
 
+@_PAYROLL_CLASSES
 def test_DOM_IDEN_006__race_settings_write_stays_on_one_class(client, app, monkeypatch, tlcp_trace_enabled):
     a_id, b_id, _ = _two_classes(client, app)
     before = _engine_versions(a_id), _engine_versions(b_id)
@@ -134,6 +138,7 @@ def test_DOM_IDEN_006__race_settings_write_stays_on_one_class(client, app, monke
     assert _trace_class(response) == a_id
 
 
+@_PAYROLL_CLASSES
 def test_DOM_IDEN_006__race_run_payroll_pays_the_traced_class(client, app, monkeypatch, tlcp_trace_enabled):
     a_id, b_id, _ = _two_classes(client, app)
     before_a, before_b = _payroll_rows(a_id), _payroll_rows(b_id)
@@ -147,6 +152,7 @@ def test_DOM_IDEN_006__race_run_payroll_pays_the_traced_class(client, app, monke
     assert _trace_class(response) == a_id
 
 
+@_PAYROLL_CLASSES
 def test_DOM_IDEN_006__stale_tab_run_payroll_is_refused(client, app):
     a_id, b_id, _ = _two_classes(client, app)
     rendered = _page_class(client)  # page rendered for A
@@ -161,6 +167,7 @@ def test_DOM_IDEN_006__stale_tab_run_payroll_is_refused(client, app):
     assert (_payroll_rows(a_id), _payroll_rows(b_id)) == before
 
 
+@_PAYROLL_CLASSES
 def test_DOM_IDEN_006__stale_tab_manual_payment_is_refused(client, app):
     a_id, b_id, a = _two_classes(client, app)
     page = client.get("/admin/payroll").get_data(as_text=True)
@@ -178,6 +185,7 @@ def test_DOM_IDEN_006__stale_tab_manual_payment_is_refused(client, app):
     assert (_payroll_rows(a_id), _payroll_rows(b_id)) == before
 
 
+@_PAYROLL_CLASSES
 def test_DOM_IDEN_006__control_run_payroll_on_active_class(client, app):
     a_id, b_id, _ = _two_classes(client, app)
     before_a, before_b = _payroll_rows(a_id), _payroll_rows(b_id)
@@ -196,13 +204,14 @@ def test_DOM_IDEN_006__control_class_selection_succeeds(client, app):
 
 
 def test_DOM_IDEN_006__control_classless_teacher_is_sent_to_onboarding(client, app):
+    provision_classroom("ap_csp_p3")  # the class that survives, so the account does too
     a = initialize_as_teacher("chemistry_p1", client, app)
-    with FEATContext("FEAT-TEST-SETUP", idempotency_key="one-context:classless"):
-        user = db.session.get(User, a.teacher_user_id)
-        user.last_active_class_id = None
-        user.last_active_seat_id = None
-        db.session.flush()
-    db.session.commit()
+    deleted = class_request(client, a.class_id).post("/admin/join-code/delete", json={**manual_proof(client, "class"), **valid_destruction_gate(
+        _class_delete_confirmation_phrase(db.session.get(ClassEconomy, a.class_id)))})
+    assert deleted.status_code == 200, deleted.data
+    db.session.expire_all()
+    user = db.session.get(User, a.teacher_user_id)
+    assert (user.last_active_class_id, user.last_active_seat_id) == (None, None)
 
     assert client.get("/admin/onboarding/status").status_code == 200
     gated = client.get("/admin/payroll")
@@ -226,9 +235,9 @@ def test_DOM_IDEN_006__control_student_reaches_own_dashboard_only(client, app):
 
 
 def test_DOM_IDEN_006__control_sysadmin_reaches_own_dashboard_only(client, app):
-    sysadmin, _ = _create_sysadmin_via_cli("one_context")
+    _, secret = _create_sysadmin_via_cli("one_context")
     console = flask_app.test_client()
-    seed_sysadmin_session(console, user_id=sysadmin.id, username="one_context")
+    assert login_sysadmin(console, username="one_context", totp_secret=secret).status_code == 200
     db.session.commit()
 
     assert console.get("/sysadmin/dashboard").status_code == 200
@@ -237,7 +246,6 @@ def test_DOM_IDEN_006__control_sysadmin_reaches_own_dashboard_only(client, app):
 
 def test_DOM_IDEN_006__request_without_established_context_fails_closed(client, app):
     """A consumer never resolves for itself: no boundary outcome, no context."""
-    import pytest
     from flask import session
 
     classroom = initialize_as_teacher("chemistry_p1", client, app)
@@ -252,11 +260,10 @@ def test_DOM_IDEN_006__request_without_established_context_fails_closed(client, 
     assert not hasattr(context_resolver, "request_context")
 
 
+@pytest.mark.preset_classroom("chemistry_p1")
 def test_DOM_IDEN_006__each_request_resolves_exactly_once(client, app, monkeypatch):
     """§IX: one resolution per request, whatever the principal and however many consumers."""
     a = initialize_as_teacher("chemistry_p1", client, app)
-    enable_class_feature(class_id=a.class_id, feature="payroll")
-    db.session.commit()
     calls = []
     original = context_resolver._resolve
 
@@ -283,23 +290,34 @@ def test_DOM_IDEN_006__each_request_resolves_exactly_once(client, app, monkeypat
     assert resolutions(lambda: student_client.get("/student/dashboard")) == 1
 
 
-def test_INV_ARC_004__current_seat_is_read_inside_the_context_class(client, app):
+def test_DOM_IDEN_006__current_seat_is_the_seat_the_context_names(client, app):
     from app.auth import get_current_seat
     from app.services.context_resolver import CanonicalContext
 
+    from flask import session
+
     a = initialize_as_teacher("chemistry_p1", client, app)
-    b = provision_classroom("ap_csp_p3")
-    db.session.commit()
-    own = CanonicalContext(user_id=a.teacher_user.id, class_id=a.class_id,
-                           seat_id=a.teacher_seat.id, actor_role="teacher")
-    crossed = CanonicalContext(user_id=a.teacher_user.id, class_id=a.class_id,
-                               seat_id=b.teacher_seat.id, actor_role="teacher")
+    with client.session_transaction() as sess:
+        snapshot = dict(sess)
+    with app.test_request_context("/"):
+        session.update(snapshot)
+        context_resolver.establish_request_context()
+        own = context_resolver.resolve_canonical_context()
+    assert isinstance(own, CanonicalContext)
 
     assert get_current_seat(own).id == a.teacher_seat.id
-    assert get_current_seat(crossed) is None
 
 
 def test_DOM_IDEN_006__seat_pointer_into_another_class_is_refused(client, app):
+    """Deliberately invalid input (SPEC-TEST-001 §XI.C), owner-authorized 2026-12-30.
+
+    Obligation: DOM-IDEN-006 §VIII step 12, "If the referenced seat is outside the
+    candidate `class_id`, fail closed."
+    Why no workflow gives the evidence: the application always sets or clears
+    `last_active_class_id` and `last_active_seat_id` together, so no page produces a
+    seat pointer outside the active class. The one pointer write below is the only
+    manufactured state.
+    """
     a = initialize_as_teacher("chemistry_p1", client, app)
     b = provision_classroom("ap_csp_p3")  # the same teacher's other class
     login_teacher(client, a)  # provisioning made the new class active; return to the first
@@ -307,8 +325,24 @@ def test_DOM_IDEN_006__seat_pointer_into_another_class_is_refused(client, app):
         db.session.get(User, a.teacher_user.id).last_active_seat_id = b.teacher_seat.id
         db.session.flush()
     db.session.commit()
+    class_id, foreign_seat_id = a.class_id, b.teacher_seat.id
+    db.session.remove()  # a seat the test still held would be served without a read
+    lookups = []  # (statement, bound values, rows returned) of each read of that seat by id
 
-    response = client.get("/admin/students")
+    def record(conn, cursor, statement, parameters, context, executemany):
+        if "FROM seats" in statement and "seats.id = " in statement and foreign_seat_id in parameters.values():
+            lookups.append((statement, list(parameters.values()), cursor.rowcount))
+
+    event.listen(db.engine, "after_cursor_execute", record)
+    try:
+        response = client.get("/admin/students")
+    finally:
+        event.remove(db.engine, "after_cursor_execute", record)
 
     assert response.status_code in (302, 401)
     assert "/admin/students" not in response.headers.get("Location", "")
+    # §VIII step 5: the seat is looked up inside the active class, so the other class's seat never loads.
+    assert lookups
+    for statement, values, rows in lookups:
+        assert "seats.class_id = " in statement and class_id in values, statement
+        assert rows == 0

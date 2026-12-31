@@ -57,7 +57,7 @@ def test_detector_still_finds_the_known_forward_only_revisions():
 def test_sop_documents_point_at_the_register():
     for doc in (
         ROOT / "docs/STANDARD_OPERATING_PROCEDURES/DEPLOYMENT/SOP-DEP-001_Live_Test_Runbook.md",
-        ROOT / "docs/STANDARD_OPERATING_PROCEDURES/DATABASE/SOP-DB-004_Live_V2_Migration_And_Versioning_Contract.md",
+        ROOT / "docs/STANDARD_OPERATING_PROCEDURES/DATABASE/SOP-DB-004_Live_V2_Migration_Contract.md",
     ):
         assert "migrations/forward_only_register.txt" in doc.read_text(encoding="utf-8"), doc.name
 

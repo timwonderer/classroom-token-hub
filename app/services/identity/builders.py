@@ -450,8 +450,8 @@ def build_admin_layout_context_view(
     """Build AdminLayoutContextView for layout_admin.html.
 
     Args:
-        admin_display_name: Raw display name from session cache (may be None).
-            Comes from get_admin_display_name_cache() in context processor.
+        admin_display_name: The teacher's name on the seat in the canonical
+            class context; None when there is no class context.
         class_context: Raw class context dict from display_metadata.to_class_context()
             (may be None when no class is selected).
 
