@@ -179,7 +179,7 @@ Authority to execute, attribution of an operation, and its subject or beneficiar
 - **Attribution** is which Seat a record names as actor or counterparty. Naming a Seat in an attribution field does not confer or imply that Seat's authority.
 - **Subject or beneficiary** is whom an operation concerns or benefits. Being the subject or beneficiary does not by itself make a Seat the actor, and confers no authority to execute.
 
-System execution holds no principal and no teacher authority. It MUST NOT construct or present a teacher's, or any other principal's, `canonicalContext` or principal context in order to pass an authority check.
+System execution holds no principal and no teacher authority. It MUST NOT fabricate a session for a teacher or any other principal, and MUST NOT construct or present a teacher's, or any other principal's, `canonicalContext` or principal context in order to pass an authority check.
 
 System execution carries an explicit **system execution scope**, which establishes the applicable class boundary and the owning domain. It carries no principal and no actor Seat. A Seat that a record names under a domain's designation is attribution and is not part of the scope. The scope grants no authority to perform an operation: domain-owned authorization and class isolation requirements still apply.
 

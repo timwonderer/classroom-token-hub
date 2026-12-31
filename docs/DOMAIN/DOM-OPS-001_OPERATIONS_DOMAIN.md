@@ -312,6 +312,8 @@ and MUST NOT initiate queries, samplers, verifiers or mutations.
 
 Nightly database maintenance is platform-scoped system execution (`DOM-IDEN-006` §XII.A): it carries no class, no principal and no actor Seat, and no class context is fabricated for it.
 
+Audit chain verification is system execution. It handles each audit chain independently and has no teacher actor.
+
 ### Health Lifecycle
 *   **Record Health Check**: (System/Runner) -> Effect: Appends check result to `health_check_events`.
 
@@ -463,7 +465,7 @@ Operational jobs that consume policy (payroll, rent reconciliation, interest) re
 
 ### Revision History
 
-> **v2.22 (2026-12-31), owner rulings 2026-12-29.** §4 designates nightly database maintenance as platform-scoped system execution.
+> **v2.22 (2026-12-31), owner rulings 2026-12-29 and 2026-12-31.** §4 designates nightly database maintenance as platform-scoped system execution. Owner ruling 2026-12-31: audit chain verification is system execution, per chain, with no teacher actor.
 
 > **v2.21 (2026-12-22), owner-approved local WebAuthn cutover.** Apply Identity non-identifying outcomes to transient operation expiry.
 

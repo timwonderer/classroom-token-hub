@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-IDEN-003 | 2.20 | 2026-12-30 | 2.19 | Constitutional |
+| DOM-IDEN-003 | 2.20 | 2026-12-31 | 2.19 | Constitutional |
 
 ---
 
@@ -516,7 +516,9 @@ and removes every owned class, seat, support artifact, and orphaned student User
 A failed account transaction rolls back; a later sweep can retry.
 
 Scheduled destruction is system execution (`DOM-IDEN-006` §XII.A). The teacher
-principal is its target; it names no Seat as actor.
+principal is its target; it names no Seat as actor. Each eligible account is one
+atomic teacher account destruction, with classroom teardown subordinate to it.
+Scheduled retention destroys no class independently.
 
 
 ## X. Credential Summary
@@ -565,7 +567,7 @@ removes this state. SPEC-CLASS-001 is incorporated for artifact and execution bi
 
 ## XII. Amendment
 
-**2.20 (2026-12-30).** §IX.A records that scheduled destruction is system execution naming no actor Seat (owner ruling 2026-12-28, `DOM-IDEN-006` §XII.A).
+**2.20 (2026-12-31).** §IX.A records that scheduled destruction is system execution naming no actor Seat (owner ruling 2026-12-28, `DOM-IDEN-006` §XII.A), and is one atomic account destruction per eligible account with no independent class destruction (owner ruling 2026-12-31).
 
 
 **2026-12-22 amendment (owner-approved local WebAuthn cutover):** Use CTH-owned WebAuthn operations and atomic retirement with existing TOTP, SATAR and enrollment requirements.
