@@ -9,7 +9,7 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Fixed
-- <!-- notes: internal -->
+- <!-- notes: fixed -->
 
   **A waived rent bill no longer shows money owed.** After a teacher waived a bill that was past its grace
   period, the teacher's student page showed it as waived but still added a late fee to the amount due and
