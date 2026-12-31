@@ -18,6 +18,8 @@ and this project follows semantic versioning principles.
 
 ## [2.9.2] - 2026-12-31 — Class selection, class deletion and support tickets
 
+Released as `5b16732` on 2026-12-31 at 02:37 UTC by release run [52887653271](https://github.com/timwonderer/classroom-token-hub/actions/runs/52887653271). Migration `c3f8a1d6b920`. Record: [DEPLOY_2026-12-31_5b16732.md](docs/ops/audits/DEPLOY_2026-12-31_5b16732.md). The run also applied `162fb79a0fc3`; both migrations are forward-only.
+
 ### Added
 - <!-- notes: internal -->
 
@@ -110,7 +112,9 @@ and this project follows semantic versioning principles.
   results. The time guard now reports a day count made by subtracting dates.
 
 ### Changed
-- **The class pickers are one plain card.** The teacher and student pages that ask which class to open now use
+- <!-- notes: fixed -->
+
+  **The class pickers are one plain card (#2065).** The teacher and student pages that ask which class to open now use
   their sign-in page's layout: the wordmark, "Select a class to continue", the class list and **Continue**. The
   teacher page also has **Create a new class**, and both have **Log out**. The text saying the last active class
   could not be located is gone; for a teacher it was untrue after deleting a class.
