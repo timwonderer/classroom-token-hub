@@ -21,7 +21,7 @@ and this project follows semantic versioning principles.
   **System work carries its own scope, not a teacher's authority.** Authority to execute, attribution, and
   the subject or beneficiary of an operation are now stated as separate things. Scheduled and follow-on
   system work carries a system execution scope naming the class and owning domain, with no principal and
-  no seat (DOM-IDEN-006 §XII.A, FEAT-PROD-004). Domains designate their system operations (DOM-OBL-001,
+  no seat (DOM-IDEN-006 §XII.A; FEAT-PROD-001 to 004, FEAT-STOR-002, FEAT-OBL-002). Domains designate their system operations (DOM-OBL-001,
   DOM-STORE-001, DOM-PROD-001, DOM-IDEN-003, DOM-LED-001, DOM-OPS-001). Documents only; no behavior change.
 
 ## [2.9.2] - 2026-12-31 — Class selection, class deletion and support tickets

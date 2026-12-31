@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-PROD-001 | 1.6 | 2026-12-23 | 1.5 | Normative |
+| FEAT-PROD-001 | 1.7 | 2026-12-31 | 1.6 | Normative |
 
 ---
 
@@ -41,10 +41,10 @@ Normative; subordinate to INV-CORE-000 §III.1–6, INV-CORE-001 §III, VIII, DO
 
 ### 1. Required Inputs
 
-- `ctx`: `CanonicalContext`
+- `ctx`: `CanonicalContext`; for a due system closure run as system execution, a system execution scope (`DOM-IDEN-006` §XII.A) naming the class and the Productivity domain, with no principal and no Seat, and no `CanonicalContext` is constructed
 - `idempotency_key`: when the caller requires replay protection for the write
 - `reference_time_utc`: optional explicit timestamp for deterministic evaluation
-- `actor_seat_id`: the seat performing the action
+- `actor_seat_id`: the seat performing the action; for a system closure, the Seat `DOM-PROD-001` §XI designates, as attribution only
 - `target_seat_id`: the seat whose attendance state is being recorded
 - `mechanism`: `self`, `teacher`, or `system`
 
@@ -54,7 +54,7 @@ Normative; subordinate to INV-CORE-000 §III.1–6, INV-CORE-001 §III, VIII, DO
 - `ctx.seat_id` provides the actor/target seat for live requests
 - `ctx.actor_role` determines whether the action is a student or teacher attendance action
 
-The FEAT MUST fail closed if `ctx.class_id` or `ctx.seat_id` cannot be established.
+The FEAT MUST fail closed if `ctx.class_id` or `ctx.seat_id` cannot be established. A system execution scope carries no `seat_id`: a system closure fails closed without the class boundary and takes its target Seat explicitly.
 The FEAT MUST NOT infer authority from legacy identity sources.
 
 The FEAT MUST NOT infer class or seat authority from any legacy identity source.
@@ -111,7 +111,7 @@ Correction rule:
 
 Execution steps:
 
-1. Resolve `CanonicalContext` and confirm the request is lawful for the seat and class.
+1. Resolve `CanonicalContext` (or, for a system closure run as system execution, take the system execution scope) and confirm the request is lawful for the seat and class.
 2. Resolve `CLE` with `canonical_temporal_resolver("CLE", primitive="current_time", canonical_execution_context=ctx, reference_time_utc=reference_time_utc)`.
 3. Derive the canonical request timestamp in class-local time and normalize it to UTC for persistence.
 4. Determine the correct canonical row shape for the requested attendance action.
@@ -173,3 +173,7 @@ Version 1.4 (2026-10-03) supersedes v1.3's whole-payroll-only correction wording
 ### Version 1.5: prospective provenance foundation (2026-10-03)
 
 Supersedes 1.4's exclusive writer wording only for canonical due system closure. Incorporates DOM-PROD-001 §XV.7–8 and [SPEC-PROD-001](../SPEC/SPEC-PROD-001_ATTENDANCE_INTERVAL_ELIGIBILITY_AND_PAYROLL_CORRECTION.md) §VI: preserve pair IDs, freeze version-1 settlement inputs, protect complete payroll summaries, and expose pure evidence queries. Every attendance writer locks its class/target seat before selection. New payroll composes `close_due_attendance_intervals` within one FEAT transaction before pricing; class completion resolves completed-run replay first and locks eligible seats in stable order. Audit linkage initializes once within creation and cannot change after commit. No nested FEAT, historical backfill, or correction button is authorized by this foundation.
+
+### Version 1.7: system execution (2026-12-31)
+
+Owner rulings 2026-12-28 and 2026-12-29. A due system closure run as system execution carries a system execution scope instead of a `CanonicalContext` (§V, `DOM-IDEN-006` §XII.A). Closure attribution and live requests are unchanged. Runtime implementation is not included.
