@@ -8,6 +8,12 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: internal -->
+
+  **The Getting Started checklist reads only the active class.** "Personalize your class" counted a name on any
+  of the teacher's classes; it now checks the class in view, as the other class tasks do (INV-ARC-004 §V.1).
+
 ### Changed
 - <!-- notes: internal -->
 

@@ -183,7 +183,7 @@ from app.services.class_configuration_query_service import (
     get_rent_settings,
     get_current_economic_engine,
     get_hall_pass_settings,
-    has_personalized_class,
+    class_is_personalized,
 )
 from app.services.class_configuration_view_models import (
     build_economic_policy_dates_view,
@@ -9927,7 +9927,7 @@ def onboarding_status():
         active_class_id = (getattr(g.canonical_context, "class_id", None) or "").strip() or None
 
         if not active_class_id:
-            roster_done = payroll_done = store_done = banking_done = rent_done = hall_pass_done = insurance_done = False
+            roster_done = payroll_done = store_done = banking_done = rent_done = hall_pass_done = insurance_done = personalization_done = False
         else:
             # The first required task is "Create a class". onboarding_status only
             # resolves an active_class_id when the teacher actually owns/occupies
@@ -9951,6 +9951,7 @@ def onboarding_status():
             insurance_done = InsurancePolicy.query.filter(
                 InsurancePolicy.class_id == active_class_id
             ).first() is not None
+            personalization_done = class_is_personalized(active_class_id)
 
         completion = {
             'roster': roster_done,
@@ -9960,7 +9961,7 @@ def onboarding_status():
             'rent': rent_done,
             'insurance': insurance_done,
             'hall_pass': hall_pass_done,
-            'personalization': has_personalized_class(user_id),
+            'personalization': personalization_done,
             'passkey': admin_has_passkeys(user_id),
         }
 
