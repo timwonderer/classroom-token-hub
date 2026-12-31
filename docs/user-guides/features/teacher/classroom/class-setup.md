@@ -59,6 +59,8 @@ Each row becomes an unclaimed seat. When a student enters the join code and thei
 
 The choice sticks. It is saved to your account, not to the browser tab, so closing the app and signing back in later — on any device — puts you back in the class you were last working in. Creating a class also switches you into it.
 
+Because the choice belongs to your account, switching in one tab or on another device also changes it for pages you already have open. If you then save, approve or preview something from a page showing the other class, nothing is changed and you see *This page is for a different class than the one now active. Switch class from the navigation, then reload. Nothing was changed.* Switch back to the class you meant, reload the page, and try again. If you see *Reload the page and try again. Nothing was changed.*, reload and repeat the step.
+
 If the switch fails, a yellow warning appears directly beneath the dropdown reading *Unable to switch classes right now* or *Network error while switching classes*, and you stay where you are. Nothing is half-applied; try again.
 
 ## The "Select a class to continue" screen
@@ -70,6 +72,26 @@ Choose a class from the dropdown — each is listed as its name followed by its 
 ## Renaming a class
 
 **Class Name** and **Section** can both be changed later on **Class Tools > Customizations**. The time zone cannot — see below.
+
+## Deleting a class
+
+> [!CAUTION]
+> Deleting a class is permanent. It removes the class's students, transactions, payroll and purchase history. A student who belongs to another class keeps their account; a student who exists only in this class is deleted. There is no undo, so save anything you need first.
+
+You can delete only the class you are in, so switch to it first. Have your authenticator app ready.
+
+1. Open **Class Tools > Delete Class** and read the warning.
+2. Select **Delete** followed by the class name.
+3. In **Confirm Deletion**, wait for the 30-second countdown.
+4. Type the confirmation phrase shown on screen by hand.
+5. Enter a current six-digit code in **Current authenticator code**.
+6. Press and hold **Hold to Confirm** for 10 seconds. You can select **Cancel** before the hold completes.
+
+If you have other classes, your teacher account stays and you land on **Select a class to continue**.
+
+If it is your only class, deleting it deletes your teacher account too, and you are signed out. See [Account Deletion](../settings/account-deletion.md).
+
+If you see *Class deletion did not complete. Review the confirmation and enter a fresh authenticator code.*, check the phrase and enter a new code. You can try a class or teacher account deletion up to three times an hour.
 
 ## Important notes
 

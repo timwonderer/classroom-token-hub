@@ -42,6 +42,8 @@ const fetch = async (url, options) => {
   }
   return { status: 200, json: async () => ({status: 'success', message: 'Done'}) };
 };
+// The page sends through AppCore.csrfFetch, which adds the CSRF token and the rendered class.
+window.AppCore.csrfFetch = fetch;
 ''' + source + r'''
 (async () => {
   if (scenario === 'lost-response') {
