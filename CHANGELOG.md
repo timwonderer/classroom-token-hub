@@ -8,6 +8,13 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: fixed -->
+
+  **An expired privilege is no longer shown as active.** The roster and the student page could keep showing a
+  privilege's badge after it expired, until the hourly clean-up ran. The badge now goes away when the privilege
+  expires.
+
 ### Changed
 - <!-- notes: internal -->
 

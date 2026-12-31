@@ -3187,15 +3187,18 @@ def _get_rent_privileges_for_student(student, class_id, seat_id):
     if not granted:
         return rent_privileges
 
-    # Drop anything already consumed, expired, or revoked, and any hall pass a
-    # hall-pass log has used.
-    from app.services.entitlement_read_service import ended_entitlement_ids
+    # Drop anything already consumed, expired, or revoked, and any grant past
+    # its expiry that the sweep has not written EXPIRED for yet.
+    from app.services.entitlement_read_service import (
+        ended_entitlement_ids,
+        entitlement_past_expiry,
+    )
 
     terminal_ids = ended_entitlement_ids(class_id, [e.entitlement_id for e in granted])
 
     seen_lineages = set()
     for event in granted:
-        if event.entitlement_id in terminal_ids:
+        if event.entitlement_id in terminal_ids or entitlement_past_expiry(event):
             continue
         if event.product_id in seen_lineages:
             continue
