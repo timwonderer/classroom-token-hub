@@ -16,7 +16,13 @@ and this project follows semantic versioning principles.
   deleting a class needs a current authenticator code; the district brief also says a request from a page
   opened for another class is refused. The learn-more page says students can follow a support ticket.
 
-- Documentation: authority to execute and attribution of an operation are now stated as separate things. Scheduled and follow-on system work holds no teacher authority, and each domain names which seat its records carry (DOM-IDEN-006 §XII.A, DOM-OBL-001, DOM-STORE-001, DOM-PROD-001, DOM-IDEN-003). No behavior change.
+- <!-- notes: internal -->
+
+  **System work carries its own scope, not a teacher's authority.** Authority to execute, attribution, and
+  the subject or beneficiary of an operation are now stated as separate things. Scheduled and follow-on
+  system work carries a system execution scope naming the class and owning domain, with no principal and
+  no seat (DOM-IDEN-006 §XII.A, FEAT-PROD-004). Domains designate their system operations (DOM-OBL-001,
+  DOM-STORE-001, DOM-PROD-001, DOM-IDEN-003, DOM-LED-001, DOM-OPS-001). Documents only; no behavior change.
 
 ## [2.9.2] - 2026-12-31 — Class selection, class deletion and support tickets
 

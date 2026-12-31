@@ -2,13 +2,13 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-IDEN-006 | 1.6 | 2026-12-28 | 1.5 | Constitutional |
+| DOM-IDEN-006 | 1.6 | 2026-12-31 | 1.5 | Constitutional |
 
 ## I. Purpose
 This document defines the **Canonical Context Resolution** within Classroom Token Hub. It governs how the system determines the active class context for a given user, ensuring that all actions are performed within the correct classroom boundaries. It also defines how missing or malformed context is handled.
 
 ## II. Scope
-This document applies to all code that requires authenticated runtime context. All business logic and page-load requests MUST validate and resolve a canonical class context before performing class-scoped reads or writes. It serves as the authoritative reference for this critical cross-cutting capability.
+This document applies to all code that requires authenticated runtime context. All business logic and page-load requests MUST validate and resolve a canonical class context before performing class-scoped reads or writes. System execution (§XII.A) resolves no canonical context and carries a system execution scope instead. It serves as the authoritative reference for this critical cross-cutting capability.
 
 This document is about how the backend constructs the canonicalContext object and how the program consumes the object. It does not govern user account lifecycle, authentication, or identity display aliases.
 
@@ -106,7 +106,7 @@ The system SHALL NOT:
 
 ## X. Consumption Rules
 
-All class-scoped business logic SHALL consume `canonicalContext` as an explicit input.
+All class-scoped business logic SHALL consume `canonicalContext` as an explicit input, except under system execution, where it consumes the system execution scope (§XII.A).
 
 Helpers, services, and policy checks that require class-scoped authority SHALL accept `canonicalContext` or the specific fields derived from it. They SHALL NOT call the canonical context resolver themselves, and they SHALL NOT resolve class scope from globals after the authenticated request boundary.
 
@@ -173,14 +173,17 @@ The following patterns are prohibited in authenticated runtime code:
 
 ## XII.A System Execution and Attribution
 
-Authority to execute and attribution of an operation are distinct.
+Authority to execute, attribution of an operation, and its subject or beneficiary are distinct.
 
 - **Authority to execute** comes from an established canonical context at the authenticated request boundary (§VII, §IX), or from system execution lawfully started by its owning domain: a scheduled job, or a consequence of another lawful command.
 - **Attribution** is which Seat a record names as actor or counterparty. Naming a Seat in an attribution field does not confer or imply that Seat's authority.
+- **Subject or beneficiary** is whom an operation concerns or benefits. Being the subject or beneficiary does not by itself make a Seat the actor, and confers no authority to execute.
 
 System execution holds no principal and no teacher authority. It MUST NOT construct or present a teacher's, or any other principal's, `canonicalContext` or principal context in order to pass an authority check.
 
-Class-scoped system execution MUST carry its `class_id` explicitly, without a principal. Missing required scope fails closed, and every execution re-evaluates current domain authority (`INV-ARC-001` §V, *Principal and system execution scopes*).
+System execution carries an explicit **system execution scope**, which establishes the applicable class boundary and the owning domain. It carries no principal and no actor Seat. A Seat that a record names under a domain's designation is attribution and is not part of the scope. The scope grants no authority to perform an operation: domain-owned authorization and class isolation requirements still apply.
+
+Class-scoped system execution MUST carry its `class_id` explicitly, without a principal. Missing required scope fails closed, and every execution re-evaluates current domain authority (`INV-ARC-001` §V, *Principal and system execution scopes*). Genuinely platform-scoped maintenance carries no class, and no class context is fabricated for it.
 
 A domain whose class-scoped operations run under system execution, or post to a counterparty, MUST designate in its own DOM document the legitimate actor or counterparty for each such operation, and which Seat, if any, the record names.
 
@@ -206,4 +209,4 @@ Revisions to this document must:
 
 **1.5 (2026-12-28).** Adds §X.A, Intended-Class Assertion (owner ruling 2026-12-28). Canonical context resolution is unchanged.
 
-**1.6 (2026-12-28).** Adds §XII.A, System Execution and Attribution (owner ruling 2026-12-28). Canonical context resolution for requests is unchanged.
+**1.6 (2026-12-31).** Adds §XII.A, System Execution and Attribution (owner ruling 2026-12-28): authority to execute, attribution, and subject or beneficiary are distinct, and system execution carries a system execution scope naming the class and owning domain, with no principal and no Seat (owner rulings 2026-12-29). §II and §X except system execution from the canonical context requirement. Canonical context resolution for requests is unchanged.
