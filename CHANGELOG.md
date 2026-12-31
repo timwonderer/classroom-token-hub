@@ -8,6 +8,14 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Changed
+- <!-- notes: internal -->
+
+  **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
+  deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
+  deleting a class needs a current authenticator code; the district brief also says a request from a page
+  opened for another class is refused. The learn-more page says students can follow a support ticket.
+
 ## [2.9.2] - 2026-12-31 — Class selection, class deletion and support tickets
 
 ### Added
