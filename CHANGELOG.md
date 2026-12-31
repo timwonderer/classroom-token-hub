@@ -8,10 +8,12 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+## [2.9.2] - 2026-12-31 — Class selection, class deletion and support tickets
+
 ### Added
 - <!-- notes: internal -->
 
-  **Intended-class assertion, governing text.** `DOM-IDEN-006` v1.5 adds §X.A: a
+  **Intended-class assertion, governing text (#2056).** `DOM-IDEN-006` v1.5 adds §X.A: a
   teacher request using a non-safe HTTP method states the class its page was
   rendered for, and is refused when that is missing, malformed or different from
   the active class. It never establishes or changes context. The older check on
@@ -23,7 +25,7 @@ and this project follows semantic versioning principles.
   names no class is refused as a mismatch, also when the teacher has no active
   class.
 
-  **Tests provision classrooms through the real pages.** The canonical test initializer
+  **Tests provision classrooms through the real pages (#2063).** The canonical test initializer
   signs the teacher up, creates the class, uploads the roster, claims each seat and signs
   in by sending the requests a browser sends; it writes no identity or settings row itself.
   The test harness keeps two database templates, each built once per run and copied for
@@ -34,7 +36,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: new -->
 
-  **Read and close support tickets.** Teachers and students can open their
+  **Read and close support tickets (#2032).** Teachers and students can open their
   retained tickets, including closed ones. Teachers can accept a developer
   proposal or return it for review, and choose what explanation to share when
   closing a student ticket. The Classroom menu shows how many student issues
@@ -44,7 +46,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **Request context is handed down, not looked up.** Context is resolved once at the
+  **Request context is handed down, not looked up (#2049).** Context is resolved once at the
   request boundary; route handlers and hooks read it and pass it to every helper,
   service and command as an argument (`DOM-IDEN-006` §IX–§X). Helpers no longer read
   the session or `g` for class, seat or user. A principal context carries the
@@ -53,7 +55,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **Governing documents for v2 Jobs.** New `DOM-JOB-001` and `FEAT-JOB-001` define
+  **Governing documents for v2 Jobs (#2014).** New `DOM-JOB-001` and `FEAT-JOB-001` define
   contract-based classroom jobs, with matching amendments to the Ledger, Policies,
   Class Configuration, Operations, Economic Engine, Interpretation and portability
   contracts. Documentation only: Jobs is not implemented and nothing changes for
@@ -61,7 +63,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **Audit evidence for v2 Jobs.** The four Jobs tables are registered with the audit chain. A
+  **Audit evidence for v2 Jobs (#2041).** The four Jobs tables are registered with the audit chain. A
   contract can be checked against its signed records before a command acts on it, the nightly
   audit checks every class's Jobs records, and deleting a student or class records signed
   evidence of the destruction. The FEAT layer reads each domain's rows and combines the
@@ -69,14 +71,14 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **Contract rules for v2 Jobs.** `app/services/jobs/` derives a contract's state, the actions
+  **Contract rules for v2 Jobs (#2039).** `app/services/jobs/` derives a contract's state, the actions
   that state admits, the money each outcome owes, posting cycles and the acceptance rules Jobs
   answers (`DOM-JOB-001` §VI–§VIII). The rules refuse rows from outside the established context,
   read neither the database nor the clock, and grant no permission. Nothing calls them yet.
 
 - <!-- notes: internal -->
 
-  **Pricing calculations for v2 Jobs.** The Economic Engine gains the `SPEC-ECON-003` §4.10
+  **Pricing calculations for v2 Jobs (#2037).** The Economic Engine gains the `SPEC-ECON-003` §4.10
   formulas: recommended payout by economic mode and job type, recommended cooldown, the
   deposit warning and the per-period allowance. No page uses them yet. `SPEC-ECON-003` v2.8
   makes the payout reference rounded to cents the only one, so paying exactly the recommended
@@ -85,7 +87,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **Queries for v2 Jobs.** Class-scoped reads of posting cycles, spots, allowance, acceptance
+  **Queries for v2 Jobs (#2042).** Class-scoped reads of posting cycles, spots, allowance, acceptance
   gates, allowed actions and contracts due a deposit return. Students and teachers have separate
   history reads, and the student one withholds text from before the Seat's current claim. Reads
   that need several domains are composed in `app/feats/job_contract_reads.py`. No page uses them
@@ -93,7 +95,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **The temporal resolver counts calendar days.** `calendar_days_between` returns the number of
+  **The temporal resolver counts calendar days (#2042).** `calendar_days_between` returns the number of
   class-local dates between two timestamps, whatever the clock changes in between
   (`INV-ARC-015` v2.4, `SPEC-TIME-001` v1.4). The Jobs allowance, the pricing
   review's pay-period length and the payroll schedule's payday search use it, with the same
@@ -107,7 +109,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **A teacher's name is read only from the class in context.** The admin layout
+  **A teacher's name is read only from the class in context (#2065).** The admin layout
   takes the name from the teacher's seat in the request's class context, scoped by
   `class_id`, and shows no name when there is no class context. The lookup keyed
   by user alone (`get_admin_display_name_cache`) is removed, along with name
@@ -117,7 +119,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **Release levels are decided by deployment governance.** `SOP-DEP-002` v1.34 is now the only
+  **Release levels are decided by deployment governance (#2062).** `SOP-DEP-002` v1.34 is now the only
   document that classifies a release as PATCH, MINOR or MAJOR, by what users must newly understand,
   decided by the release approver. `SOP-DB-004` v1.6 (renamed *Live-v2 Migration Contract*) keeps
   every migration classification, evidence and recovery rule and no longer derives a version from
@@ -127,7 +129,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **User guides match v2.9.2.** The teacher guides now cover deleting a class and the
+  **User guides match v2.9.2 (#2067).** The teacher guides now cover deleting a class and the
   authenticator code it asks for, the refusal of a page left open after switching
   class, the recorded payout on decided insurance claims, and hall pass verification
   of shared names. Run Payroll no longer describes a confirmation step, and the
@@ -135,7 +137,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **The test initializer's specification describes the initializer that exists** (SPEC-TEST-001 1.3). It now states
+  **The test initializer's specification describes the initializer that exists (#2063)** (SPEC-TEST-001 1.3). It now states
   that a classroom is provisioned through the application's real pages, that every test signs in afresh, how the
   migrated and preset template databases work, and that custom scenarios go through helpers and never add rows
   by hand. New §XI says what a test may put around the application: it may control conditions (time,
@@ -146,7 +148,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **Database backups are written to the encrypted drive only** (SOP-DB-005 1.3, SOP-DEP-002 1.33). Scheduled and
+  **Database backups are written to the encrypted drive only (#2040)** (SOP-DB-005 1.3, SOP-DEP-002 1.33). Scheduled and
   pre-release backups no longer touch the operator's computer, and `prerelease.sh` refuses before stopping production
   when the drive is absent. A release no longer deletes the nightly backup: its own backup sits beside the nightly
   and is removed by the next verified scheduled one.
@@ -155,7 +157,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **The domain workflow now governs new domains as well as rebuilt ones.** `SOP-DEV-002`
+  **The domain workflow now governs new domains as well as rebuilt ones (#2033).** `SOP-DEV-002`
   v1.1 is renamed *Canonical Domain Construction and Reconstruction Workflow*. It adds the
   `IMPLEMENT` disposition for new pages, inventories proposed surfaces alongside existing
   ones, and lets legacy deletion be marked not applicable only on recorded evidence. Its
@@ -163,7 +165,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **Tables for v2 Jobs.** Adds `job_postings`, `job_contracts`, `job_contract_events` and
+  **Tables for v2 Jobs (#2038).** Adds `job_postings`, `job_contracts`, `job_contract_events` and
   `job_posting_releases`, three Jobs settings on `economic_engine`, and the `job_deposit`,
   `job_payout` and `job_deposit_return` Ledger types. The database refuses to rewrite a Jobs
   row, to delete one outside Seat or class destruction, or to save one without its audit
@@ -173,14 +175,14 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **Shared groundwork for v2 Jobs.** The Ledger plan path accepts credits as well as
+  **Shared groundwork for v2 Jobs (#2036).** The Ledger plan path accepts credits as well as
   debits, and the class weekly income can be read as of any instant. Existing debits,
   retries and stored fingerprints are unchanged, and nothing uses the new paths yet.
 
 ### Fixed
 - <!-- notes: internal -->
 
-  **Six test and staging harnesses follow the v2.9.2 changes.** The full suite on the combined `main`
+  **Six test and staging harnesses follow the v2.9.2 changes (#2068).** The full suite on the combined `main`
   failed 17 tests in five files that no release PR had touched; none was an application defect. The banking
   tests provisioned a classroom inside a setup context, which the real-page initializer cannot do. Three
   script harnesses (hall pass bulk adjustment, CWI warning, Store item form) predated the pages sending
@@ -190,7 +192,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **Teacher sign-in and signup check authenticator codes on one clock.** The sign-in
+  **Teacher sign-in and signup check authenticator codes on one clock (#2063).** The sign-in
   page judged a code twice, once against the server's wall clock and once against the
   application's time authority, and signup judged its code against the wall clock.
   All of these checks now use the time authority (`SPEC-TIME-001`). Nothing changes
@@ -199,25 +201,25 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **A signed-in teacher with no class is sent to sign in.** A teacher account does not outlive its last class
+  **A signed-in teacher with no class is sent to sign in (#2065).** A teacher account does not outlive its last class
   (DOM-IDEN-005 §VI), so the class picker and the create-class page now redirect such a request to the teacher
   sign-in page; they answered 403 before.
 
 - <!-- notes: fixed -->
 
-  **A class selection that no longer holds keeps you signed in.** A teacher whose
+  **A class selection that no longer holds keeps you signed in (#2055).** A teacher whose
   stored class selection cannot be confirmed is sent to class selection instead of
   being signed out. Background requests are answered with
   `CLASS_SELECTION_REQUIRED`.
 
 - <!-- notes: fixed -->
 
-  **Signing in no longer picks a class for you.** A teacher with no class
+  **Signing in no longer picks a class for you (#2055).** A teacher with no class
   selected chooses one after signing in, even with only one class.
 
 - <!-- notes: fixed -->
 
-  **Teachers with no class selected can choose one.** A teacher who owns classes but
+  **Teachers with no class selected can choose one (#2055).** A teacher who owns classes but
   has none selected, for example after deleting the selected class, was returned to
   sign-in by the class selection page. The page now opens for the signed-in teacher
   (`DOM-IDEN-006` §VIII.3), and onboarding sends a teacher who already owns classes to
@@ -225,54 +227,57 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: fixed -->
 
-  **A page left open after switching class now asks for a reload.** If you switch
+  **A page left open after switching class now asks for a reload (#2056).** If you switch
   class in one tab and then save, approve or preview something from a tab still
   showing the other class, nothing is changed. You are asked to switch back and
   reload the page.
 
 - <!-- notes: fixed -->
 
-  **Insurance claims stay within the coverage limit.** Approving two claims at the same
+  **Insurance claims stay within the coverage limit (#2054).** Approving two claims at the same
   moment can no longer pay more than the coverage limit, and a claim is decided only once.
 
 - <!-- notes: fixed -->
 
-  **Decided insurance claims show the amount that was paid.** When you open an approved
+  **Decided insurance claims show the amount that was paid (#2046).** When you open an approved
   claim, the page shows the recorded payout. It stays the same after later claims or a
   pay rate change. Rejected claims show no payout. Claims awaiting your decision still
   show an estimate. Benefits remaining are shown only while a claim awaits your decision.
 
 - <!-- notes: fixed -->
 
-  **Office hall pass verification shows the latest pass.** When a student has had more than
+  **Office hall pass verification shows the latest pass (#2047).** When a student has had more than
   one pass today, the page now shows the most recent one. If it cannot find a result for a
   name, it says no record was found and asks staff to contact the teacher.
 
 - <!-- notes: internal -->
 
-  **INV-ARC-019 v1.11 §X.** Several student profiles matching a hall pass verification name
+  **INV-ARC-019 v1.11 §X (#2047).** Several student profiles matching a hall pass verification name
   never select a student, and the response is the same as not found. The clause previously
   called this case ambiguous.
 
 - <!-- notes: fixed -->
 
-  **"Bypass CWI Warnings" now works everywhere it applies.** The live warning on the rent
+  **"Bypass CWI Warnings" now works everywhere it applies (#2035).** The live warning on the rent
   and store item forms ignored the checkbox. The pricing rebalance also offered to change
   prices you had opted out. Those prices now show their recommended range as **Review only**
   (`SPEC-ECON-003` §4.8). The accessibility checks found no issues.
   
-  **The current pay period is right before the first payday and around a payroll change.**
+  **The current pay period is right before the first payday and around a payroll change (#2036).**
   Before the first payday, the pay period shown with the class weekly income started in the
   future. It now contains today and never runs past the date a new payroll setting takes
   effect (`DOM-JOB-001` §VII.2). Paydays and pay amounts do not change.
 
-  Enforce the Store-only reversal rule at the Ledger boundary for Support
-  tickets and remove the obsolete student bug-reward promise.
+- <!-- notes: fixed -->
+
+  **Support ticket reversals follow the Store-only rule (#2032).** The Ledger now enforces the
+  Store-only reversal rule for Support tickets, and the obsolete promise of a student bug reward
+  is removed.
 
 ### Security
 - <!-- notes: security-reliability -->
 
-  **Deleting a class requires an authenticator code.** After the countdown,
+  **Deleting a class requires an authenticator code (#2065).** After the countdown,
   enter the confirmation phrase and a fresh six-digit code, then hold the
   button for 10 seconds. This also applies when removing the last students
   deletes the class. The prompt announces the code requirement when the
@@ -280,7 +285,7 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: security-reliability -->
 
-  **The economy checker answers only for the active class.** The validation endpoint (`/admin/api/economy/validate/<feature>`) now refuses any
+  **The economy checker answers only for the active class (#2045).** The validation endpoint (`/admin/api/economy/validate/<feature>`) now refuses any
   `class_id` other than the teacher's active class (`INV-ARC-004` §V.1), with the same response
   `/admin/api/economy/analyze` gives.
 
