@@ -164,8 +164,11 @@ def build_rent_policy_projection(
         candidate=now_utc,
         reference=grace_end,
     ).is_later
+    # DOM-OBL-001 §VIII: paid in full or waived is SATISFIED, so nothing remains
+    # and no late fee is projected.
+    is_satisfied = has_waiver or (total_paid >= amount_due)
     late_fee = Decimal('0.00')
-    if past_grace and total_paid < amount_due:
+    if past_grace and not is_satisfied:
         late_fee = Decimal(str(settings.late_penalty_amount)) if settings and settings.late_penalty_amount is not None else Decimal('0.00')
     # Satisfaction and the payable amount track the ASSESSED principal ONLY.
     # The v2 rent payment path (FEAT-OBL-001 / DOM-OBL-001 §V.1) satisfies the
@@ -175,8 +178,7 @@ def build_rent_policy_projection(
     # and made the Pay button overstate what the FEAT actually charges.
     # `late_fee`/`total_due` remain available for informational display only.
     total_due = amount_due + late_fee
-    remaining_amount = max(Decimal('0.00'), amount_due - total_paid)
-    is_satisfied = has_waiver or (total_paid >= amount_due)
+    remaining_amount = Decimal('0.00') if is_satisfied else amount_due - total_paid
     is_past_due = (not is_satisfied) and past_grace
     is_preview = (not is_satisfied) and bool(due_date) and canonical_temporal_resolver(
         CLASS_LEVEL_EVALUATION,
@@ -588,7 +590,7 @@ def build_student_obligation_view(
                     if assessment.timestamp else 'Unknown'
                 ),
                 'amount': amount_due,
-                'status': 'paid' if period_info['is_paid'] else ('waived' if has_waiver else 'outstanding'),
+                'status': 'waived' if has_waiver else ('paid' if period_info['is_paid'] else 'outstanding'),
                 'due_date': due_date,
                 'is_past_due': is_past_due,
             })

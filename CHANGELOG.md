@@ -8,6 +8,14 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: internal -->
+
+  **A waived rent bill no longer shows money owed.** After a teacher waived a bill that was past its grace
+  period, the teacher's student page showed it as waived but still added a late fee to the amount due and
+  listed the rent as remaining. A waived bill now shows nothing remaining and no added late fee, and the
+  student's rent page no longer lists a total due for it.
+
 ### Changed
 - <!-- notes: internal -->
 

@@ -5,9 +5,17 @@ Rent tab, and derived "overdue" from a hard-coded 5th-of-month due date even whe
 the class had rent disabled.
 """
 import re
+from datetime import date
+from decimal import Decimal
 
-from tests.helpers.canonical_classroom import login_teacher, provision_classroom
-from tests.helpers.class_domain import enable_class_feature
+import pytest
+
+from app.feats.reconcile_rent_feat import execute_reconcile_rent
+from app.models import ObligationAssessment
+from tests.helpers import temporal
+from tests.helpers.canonical_classroom import login_student, login_teacher, provision_classroom
+from tests.helpers.class_domain import customize_rent_settings, enable_class_feature
+from tests.helpers.class_request import class_request
 
 
 def _detail_html(client, public_id):
@@ -80,3 +88,38 @@ def test_rent_tab_shows_recorded_assessment_due_date(app, client):
     assert due, "rent tab has no due date row"
     # A recorded assessment carries a real due date, formatted rather than N/A.
     assert re.fullmatch(r"[A-Z][a-z]+ \d{2}, \d{4}", due.group(1).strip()), due.group(1)
+
+
+@pytest.mark.preset_classroom
+def test_waived_past_grace_bill_owes_nothing_on_either_rent_page(app, client):
+    """DOM-OBL-001 §VIII: a waived bill is SATISFIED, so no remainder or late fee is shown."""
+    with app.app_context():
+        classroom = provision_classroom("chemistry_p1")
+        class_id = classroom.class_id
+        student = classroom.students[0]
+        enable_class_feature(class_id=class_id, feature="rent")
+        due = temporal.class_wall_time(class_id, date(2026, 1, 1), 0)
+        customize_rent_settings(
+            class_id, frequency_type="monthly", due_day_of_month=1, first_rent_due_date=due,
+            grace_period_days=3, rent_amount=Decimal("50.00"), late_penalty_amount=Decimal("10.00"),
+        )
+        execute_reconcile_rent(class_id, reference_time_utc=due)
+        bill = ObligationAssessment.query.filter_by(
+            class_id=class_id, seat_id=student.seat.id, event_type="ASSESSMENT", obligation_type="RENT",
+        ).one().correlation_id
+
+        # The real clock: the January bill is long past grace.
+        login_teacher(client, classroom)
+        waived = class_request(client, class_id).post("/admin/rent-waiver/add", data={"correlation_ids": bill})
+        assert waived.status_code == 302
+        detail = _detail_html(client, student.seat.public_id)
+        login_student(client, student)
+        rent_page = client.get("/student/rent").get_data(as_text=True)
+
+    card = " ".join(re.sub(r"<[^>]+>", " ", detail.split("Rent Information", 1)[1]).split())
+    assert re.match(
+        r"Current rent period Status: Waived Due Date: January 01, 2026 "
+        r"Amount Due: \$50\.00 Paid: \$0\.00 Remaining: \$0\.00", card,
+    ), card[:250]
+    assert "Rent waived for this period" in rent_page
+    assert "Total due for this bill" not in rent_page  # nothing left to pay
