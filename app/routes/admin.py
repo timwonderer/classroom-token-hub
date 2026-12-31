@@ -6709,14 +6709,19 @@ def apply_economy_rebalance():
     rebalance_idempotency_key = (
         f"feat:class-005:rebalance:{selected_scope['class_id']}:{rebalance_fingerprint}"
     )
-    with FEATContext("FEAT-CLASS-005", idempotency_key=rebalance_idempotency_key):
-        applied_labels, scheduled_rows = execute_rebalance(
-            g.canonical_context.seat_id,
-            selected_scope['class_id'],
-            change_plan,
-            rent_settings=rent_settings,
-            canonical_context=g.canonical_context,
-        )
+    try:
+        with FEATContext("FEAT-CLASS-005", idempotency_key=rebalance_idempotency_key):
+            applied_labels, scheduled_rows = execute_rebalance(
+                g.canonical_context.seat_id,
+                selected_scope['class_id'],
+                change_plan,
+                rent_settings=rent_settings,
+                canonical_context=g.canonical_context,
+            )
+    except StoreServiceError as exc:
+        # A price change republishes the item, so a stored term publication now refuses surfaces here.
+        flash(f"The rebalance was not applied: {exc}", "error")
+        return redirect(url_for('admin.economic_engine', review_rebalance=1))
     current_app.logger.info(
         "Economy rebalance applied=%s scheduled_rent_rows=%s",
         applied_labels,

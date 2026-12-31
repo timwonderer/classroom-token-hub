@@ -14,6 +14,11 @@ and this project follows semantic versioning principles.
   **A failure in one class no longer stops two scheduled jobs for the others.** A Store item whose expiry
   boundary cannot be computed now fails that holding alone, and automatic daily-limit closure commits each
   class separately. Failures are logged, and counted in the job's completion line.
+- <!-- notes: internal -->
+
+  **Store item expiry is limited to 1 through 366 days.** Publishing or editing an item with any other value is
+  refused with a message; a blank value still means no expiry. `SPEC-STORE-001` v1.8. Items already stored are
+  not changed.
 
 ### Changed
 - <!-- notes: internal -->

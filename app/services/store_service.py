@@ -219,8 +219,9 @@ def _validate_definition(definition: dict) -> None:
     if auto_expiry_days is not None:
         if item_type in _NON_EXPIRING_ITEM_TYPES:
             raise InvalidDefinition(f"{item_type} items cannot have auto_expiry_days")
-        if auto_expiry_days <= 0:
-            raise InvalidDefinition("auto_expiry_days must be greater than zero if set")
+        # type() rather than isinstance(): True is an int and is not a day count.
+        if type(auto_expiry_days) is not int or not 1 <= auto_expiry_days <= 366:
+            raise InvalidDefinition("item expiry must be a whole number of days from 1 to 366, or left blank")
 
     if definition.get('bulk_discount_enabled') and item_type not in _BULK_DISCOUNT_ITEM_TYPES:
         raise InvalidDefinition(f"{item_type} items cannot be given a bulk discount")

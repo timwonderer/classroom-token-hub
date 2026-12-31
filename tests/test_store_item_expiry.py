@@ -12,8 +12,10 @@ import pytest
 
 from app.extensions import db
 from app.feats.base import FEATContext
-from app.models import EntitlementEvent
+from app.models import EntitlementEvent, StoreProduct
 from app.scheduled_tasks import run_store_item_expiry_job
+from app.services import entitlement_read_service
+from app.services.store_service import InvalidDefinition
 from app.services.entitlement_read_service import (
     derive_display_status,
     entitlement_expires_at,
@@ -334,8 +336,8 @@ def test_sweep_expires_items_whose_version_was_retired_by_an_edit(client, app, s
         assert EntitlementEvent.query.filter_by(entitlement_id=entitlement_id, event_type="EXPIRED").count() == 1
 
 
-def test_INV_ARC_004__one_class_failure_does_not_stop_another_classs_expiry(client, app, shop):
-    """S1-F4: a boundary no calendar can hold fails its own holding only."""
+def test_INV_ARC_004__one_class_failure_does_not_stop_another_classs_expiry(client, app, shop, monkeypatch):
+    """S1-F4: a boundary that cannot be computed fails its own holding only."""
     classroom, student, product = shop
     healthy_id = _buy(client, student, product)
 
@@ -352,9 +354,19 @@ def test_INV_ARC_004__one_class_failure_does_not_stop_another_classs_expiry(clie
                 type="payroll",
                 description="Store expiry test funding",
             )
-        unbounded = _publish(other, "Endless pass", auto_expiry_days=99_999_999)
+        broken = _publish(other, "Broken pass", auto_expiry_days=3)
         db.session.commit()
-    failing_id = _buy(client, other_student, unbounded)
+    failing_id = _buy(client, other_student, broken)
+
+    # Publication refuses any value that could overflow, so the failure is injected.
+    boundary = entitlement_read_service.entitlement_expires_at
+
+    def _boundary_or_fail(grant):
+        if grant.class_id == other.class_id:
+            raise OverflowError("injected boundary failure")
+        return boundary(grant)
+
+    monkeypatch.setattr(entitlement_read_service, "entitlement_expires_at", _boundary_or_fail)
 
     with app.app_context():
         expires_at = temporal.calendar_days_later(_BOUGHT_AT, 3, class_id=classroom.class_id)
@@ -367,3 +379,26 @@ def test_INV_ARC_004__one_class_failure_does_not_stop_another_classs_expiry(clie
         }
     assert healthy_id in expired
     assert failing_id not in expired
+
+
+@pytest.mark.parametrize("days", [1, 366])
+def test_SPEC_STORE_001__expiry_days_at_the_bounds_publish(client, app, shop, days):
+    classroom, _, _ = shop
+    with app.app_context():
+        published = _publish(classroom, f"Bound {days}", auto_expiry_days=days)
+        assert db.session.get(StoreProduct, published.policy_uuid).auto_expiry_days == days
+
+
+@pytest.mark.parametrize("days", [0, -1, 367, 1.5, "30", True])
+def test_SPEC_STORE_001__expiry_days_outside_the_bounds_are_refused(client, app, shop, days):
+    classroom, _, _ = shop
+    with app.app_context():
+        with pytest.raises(InvalidDefinition, match="from 1 to 366"):
+            _publish(classroom, "Refused pass", auto_expiry_days=days)
+
+
+def test_SPEC_STORE_001__blank_expiry_still_publishes(client, app, shop):
+    classroom, _, _ = shop
+    with app.app_context():
+        published = _publish(classroom, "Keepsake", auto_expiry_days=None)
+        assert db.session.get(StoreProduct, published.policy_uuid).auto_expiry_days is None
