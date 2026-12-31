@@ -23,4 +23,4 @@ Choose the guide that matches what you see.
 
 ## Direct Support Tickets
 
-Teachers can submit support tickets directly from **Help & Support** (`/admin/help-support`). The ticket is always filed under your active class — there is no separate scope picker, so switch classes first if the problem belongs to a different one — and it is delivered directly to system administration without a teacher triage step. If no class is selected, you are asked to select one first.
+Teachers can submit support tickets directly from **Help & Support** (`/admin/help-support`). The ticket is always filed under your active class — there is no separate scope picker, so switch classes first if the problem belongs to a different one — and it is delivered directly to system administration without a teacher triage step.
