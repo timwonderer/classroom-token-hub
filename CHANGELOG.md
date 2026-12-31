@@ -11,6 +11,14 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **Historical support resolutions, governing text.** `DOM-SUP-001` v1.14 and `FEAT-SUP-001` v1.4 correct
+  the assumption that every support note written before PR #2032 was private. The same field held both
+  general updates and developer resolutions meant for the teacher. Teacher-facing visibility is restored
+  only for a resolution that recorded status transitions prove to be one. Nothing is published in bulk, the
+  stored evidence is kept and student disclosure controls do not change. This entry changes documents only;
+  no ticket is recovered by it.
+- <!-- notes: internal -->
+
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
   deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
   deleting a class needs a current authenticator code; the district brief also says a request from a page
