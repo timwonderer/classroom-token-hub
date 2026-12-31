@@ -104,7 +104,8 @@ class StudentObligationView:
     # Phase 1 display formatting (audit violations: student_rent.html line 142)
     display_current_due_date: str | None = None  # Pre-formatted as "%B %d, %Y" or None
     display_amount_due: str | None = None  # Pre-formatted as "$X.XX"
-    display_total_due: str | None = None  # Pre-formatted as "$X.XX"
+    display_amount_assessed: str | None = None  # Rent plus its assessed late fees
+    display_amount_waived: str | None = None
     display_amount_paid: str | None = None  # Pre-formatted as "$X.XX"
     display_remaining_amount: str | None = None  # Pre-formatted as "$X.XX"
 
@@ -244,6 +245,7 @@ def _build_late_fee_rows(seat_id: int, class_id: str, now_utc) -> tuple[list, De
             'source_correlation_id': assessment.source_correlation_id,
             'amount_due': amount_due,
             'amount_paid': amount_paid,
+            'amount_waived': state.waived_amount,
             'remaining_amount': remaining,
             'is_paid': is_paid,
             'is_past_due': is_past_due,
@@ -553,6 +555,8 @@ def build_student_obligation_view(
             'amount_due': amount_due,
             'amount_paid': total_paid,
             'amount_waived': has_waiver,
+            'assessed_amount': state.assessed_amount,
+            'waived_amount': state.waived_amount,
             'balance': balance,
             'remaining_amount': remaining_amount,
             'total_paid': total_paid,
@@ -656,6 +660,15 @@ def build_student_obligation_view(
             current_period['late_fees_due'] = bill_fees_due
             current_period['group_remaining'] = group_remaining
             current_period['group_is_paid'] = group_remaining <= Decimal('0.00')
+            # An assessed late fee is part of the bill's one rent amount.
+            for total, own, fee_key in (
+                ('group_assessed', 'assessed_amount', 'amount_due'),
+                ('group_paid', 'amount_paid', 'amount_paid'),
+                ('group_waived', 'waived_amount', 'amount_waived'),
+            ):
+                current_period[total] = current_period[own] + sum(
+                    (row[fee_key] for row in bill_fees), Decimal('0.00')
+                )
 
     return StudentObligationView(
         obligation_type=obligation_type,
@@ -1078,29 +1091,21 @@ def add_display_formatting_to_student_obligation_view(
         amount = Decimal(str(view.current_period['amount_due']))
         display_amount_due = f"${amount:.2f}"
 
-    display_total_due = "$0.00"
-    if view.current_period and view.current_period.get('total_due') is not None:
-        amount = Decimal(str(view.current_period['total_due']))
-        display_total_due = f"${amount:.2f}"
+    # Whole-bill figures (rent and its late fees); a view without them shows zero.
+    period = view.current_period or {}
 
-    display_amount_paid = "$0.00"
-    if view.current_period and view.current_period.get('amount_paid') is not None:
-        amount = Decimal(str(view.current_period['amount_paid']))
-        display_amount_paid = f"${amount:.2f}"
-
-    display_remaining = "$0.00"
-    if view.current_period and view.current_period.get('remaining_amount') is not None:
-        amount = Decimal(str(view.current_period['remaining_amount']))
-        display_remaining = f"${amount:.2f}"
+    def money(key):
+        return f"${Decimal(str(period.get(key) or 0)):.2f}"
 
     # Create new view with display fields populated using dataclasses.replace
     return replace(
         view,
         display_current_due_date=display_due_date,
         display_amount_due=display_amount_due,
-        display_total_due=display_total_due,
-        display_amount_paid=display_amount_paid,
-        display_remaining_amount=display_remaining,
+        display_amount_assessed=money('group_assessed'),
+        display_amount_paid=money('group_paid'),
+        display_amount_waived=money('group_waived'),
+        display_remaining_amount=money('group_remaining'),
     )
 
 

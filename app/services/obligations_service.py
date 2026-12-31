@@ -324,6 +324,13 @@ class ObligationState:
         return self.status is ObligationStatusCode.OUTSTANDING
 
     @property
+    def waived_amount(self) -> Decimal:
+        """What a waiver forgave: the liability payments left unmet (DOM-OBL-001 §V.6)."""
+        if not self.is_waived or self.is_withdrawn:
+            return Decimal("0.00")
+        return max(self.assessed_amount - self.satisfied_amount, Decimal("0.00"))
+
+    @property
     def is_payable(self) -> bool:
         return self.status is ObligationStatusCode.OUTSTANDING
 
