@@ -26,12 +26,11 @@ def _snapshot(seat_id, class_id, account_type="checking"):
 
 def test_DOM_CLASS_001__ledger_flow_posts_pending_transaction(client, app):
     """Test full flow: Create PENDING -> Settle -> Verify Cache."""
-    with FEATContext("FEAT-TEST-SETUP", idempotency_key="banking-core:test-ledger-flow"):
-        classroom = initialize("chemistry_p1", app)
-        economy = classroom.economy
-        seat = classroom.students[0].seat
-        student_user = classroom.students[0].user
-        class_id, seat_id = classroom.class_id, seat.id
+    classroom = initialize("chemistry_p1", app)
+    economy = classroom.economy
+    seat = classroom.students[0].seat
+    student_user = classroom.students[0].user
+    class_id, seat_id = classroom.class_id, seat.id
 
     with FEATContext("FEAT-LED-001", idempotency_key="banking-core:test-ledger-flow"):
         tx = record_ledger_fixture(
@@ -71,8 +70,8 @@ def test_DOM_CLASS_001__ledger_flow_posts_pending_transaction(client, app):
 
 
 def test_DOM_LED_001__posting_sequence_is_class_scoped_across_seats(client, app):
+    classroom = initialize("chemistry_p1", app)
     with FEATContext("FEAT-TEST-SETUP", idempotency_key="banking-core:class-sequence"):
-        classroom = initialize("chemistry_p1", app)
         first = classroom.students[0].seat
         second = classroom.students[1].seat
 
@@ -104,12 +103,11 @@ def test_DOM_LED_001__posting_sequence_is_class_scoped_across_seats(client, app)
 
 def test_DOM_CLASS_001__pending_transaction_settles_without_void_filter(client, app):
     """A pending monetary transaction is posted; it cannot disappear via voiding."""
-    with FEATContext("FEAT-TEST-SETUP", idempotency_key="banking-core:test-void-pending"):
-        classroom = initialize("chemistry_p1", app)
-        economy = classroom.economy
-        seat = classroom.students[0].seat
-        student_user = classroom.students[0].user
-        class_id, seat_id = classroom.class_id, seat.id
+    classroom = initialize("chemistry_p1", app)
+    economy = classroom.economy
+    seat = classroom.students[0].seat
+    student_user = classroom.students[0].user
+    class_id, seat_id = classroom.class_id, seat.id
 
     with FEATContext("FEAT-LED-001", idempotency_key="banking-core:test-void-pending"):
         tx = record_ledger_fixture(
@@ -143,12 +141,11 @@ def test_DOM_CLASS_001__pending_transaction_settles_without_void_filter(client, 
 
 def test_DOM_CLASS_001__void_posted_transaction_creates_reversal(client, app):
     """Test voiding a POSTED transaction (creates reversal)."""
-    with FEATContext("FEAT-TEST-SETUP", idempotency_key="banking-core:test-void-posted"):
-        classroom = initialize("chemistry_p1", app)
-        economy = classroom.economy
-        seat = classroom.students[0].seat
-        student_user = classroom.students[0].user
-        class_id, seat_id = classroom.class_id, seat.id
+    classroom = initialize("chemistry_p1", app)
+    economy = classroom.economy
+    seat = classroom.students[0].seat
+    student_user = classroom.students[0].user
+    class_id, seat_id = classroom.class_id, seat.id
 
     with FEATContext("FEAT-LED-001", idempotency_key="banking-core:test-void-posted"):
         tx = record_ledger_fixture(
@@ -209,13 +206,12 @@ def test_DOM_CLASS_001__settlement_sweep_processes_each_pending_context_once(cli
     boundaries stay intact.
     """
     # --- Arrange: create pending activity through a FEAT (as production does) ---
-    with FEATContext("FEAT-TEST-SETUP", idempotency_key="banking-core:test-settlement-sweep"):
-        student_one_class = initialize("chemistry_p1", app)
-        student_two_class = initialize("biology_block_a", app)
-        student_one_seat_id = student_one_class.students[0].seat.id
-        student_two_seat_id = student_two_class.students[0].seat.id
-        class_id_one = student_one_class.class_id
-        class_id_two = student_two_class.class_id
+    student_one_class = initialize("chemistry_p1", app)
+    student_two_class = initialize("biology_block_a", app)
+    student_one_seat_id = student_one_class.students[0].seat.id
+    student_two_seat_id = student_two_class.students[0].seat.id
+    class_id_one = student_one_class.class_id
+    class_id_two = student_two_class.class_id
 
     with FEATContext("FEAT-LED-001", idempotency_key="banking-core:test-settlement-sweep"):
         db.session.add_all([

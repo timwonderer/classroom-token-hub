@@ -180,6 +180,16 @@ and this project follows semantic versioning principles.
 ### Fixed
 - <!-- notes: internal -->
 
+  **Six test and staging harnesses follow the v2.9.2 changes.** The full suite on the combined `main`
+  failed 17 tests in five files that no release PR had touched; none was an application defect. The banking
+  tests provisioned a classroom inside a setup context, which the real-page initializer cannot do. Three
+  script harnesses (hall pass bulk adjustment, CWI warning, Store item form) predated the pages sending
+  writes through `AppCore.csrfFetch` with the rendered class. The staging scheduler check now sends the
+  rendered class as a browser does and saves rent on the rent page, since a new class no longer starts with
+  rent settings. The CWI warning test now expects "This value was not checked" after a failed recheck.
+
+- <!-- notes: internal -->
+
   **Teacher sign-in and signup check authenticator codes on one clock.** The sign-in
   page judged a code twice, once against the server's wall clock and once against the
   application's time authority, and signup judged its code against the wall clock.
