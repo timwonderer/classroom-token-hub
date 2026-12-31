@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-DES-001 | 2.8 | 2026-12-22 | 2.7 | Normative |
+| SPEC-DES-001 | 2.9 | 2026-12-31 | 2.8 | Normative |
 
 > Supersedes `docs/archive/v1-docs/FEATURES/DESIGN/FEAT-DES-001_Design_System.md` (archived, non-normative). That document described the v1 token set and carries values that no longer match the implementation; it governs nothing and is retained as history only.
 
@@ -105,6 +105,7 @@ Defined on `:root`, identical in every role.
 | Layout | `--sidebar-width`, `--breakpoint-*` | Structural, role-agnostic |
 | Neutrals | `--neutral-50` … `--neutral-900` | Warm-tinted grayscale |
 | Surfaces | `--background`, `--surface`, `--border-color` | `--background` is `--neutral-100` |
+| Form controls | `--input-border`, `--input-focus` | §VIII.5 |
 | Text | `--text-primary`, `--text-secondary`, `--text-muted`, `--text-inverse` | |
 | Contrast-pinned text | `--accent-text-on-light`, `--alert-success-text`, `--alert-warning-text`, `--alert-danger-text`, `--alert-info-text`, `--text-on-dark-muted` | §VI.6 |
 
@@ -147,6 +148,7 @@ Every role theme MUST define the following complete set. Absence is a defect.
 | `--primary`, `--primary-hover`, `--primary-subtle` | Brand and main interaction |
 | `--secondary`, `--secondary-hover`, `--secondary-text`, `--secondary-subtle` | Accent |
 | `--accent` | Emphasis alias |
+| `--accent-text-on-primary` | Gold as body-size text on that theme's `--primary`; per-role because `--primary` is |
 | `--success`, `--success-hover`, `--success-subtle` | Status |
 | `--info`, `--info-hover`, `--info-subtle` | Status |
 | `--warning`, `--warning-hover`, `--warning-subtle` | Status |
@@ -166,6 +168,11 @@ These are the authoritative values. Where any other artifact disagrees, that art
 | `--secondary` | `#D4A857` | `#D4A857` | `#D4A857` |
 | `--secondary-hover` | `#c09840` | `#c09840` | `#c09840` |
 | `--secondary-text` | `--neutral-900` | `--neutral-900` | `--neutral-900` |
+| `--accent-text-on-primary` | `#d6ac60` | `#debc7d` | `--secondary` |
+| `--success` | `#2d7b5a` | `#387a59` | `#2d7b5a` |
+| `--danger` | `#c0392b` | `#c03b3b` | `#c0392b` |
+
+> **Prior values.** Through v2.8 `--success` was `#2e7d5b` (teacher, sysadmin) and `#3a7d5c` (student), and the student `--danger` was `#c44040`. Each fell just short of 4.5:1 on its own `--*-subtle` fill and is now the nearest shade of the same hue that clears it.
 
 > **The secondary triplet is role-agnostic, and that is load-bearing.** `--secondary` and `--secondary-text` are consumed together by shared components — `.bg-secondary`, `.btn-secondary`, and every badge built on them — so the pair has to satisfy §XI in whichever theme happens to be mounted. It cannot be satisfied per-role by accident. Gold is a *fill*: it carries `--neutral-900` at 8.71:1 and white at 2.12:1. A role theme therefore MUST NOT set a light `--secondary-text`, and MUST NOT darken `--secondary-hover` past the point where `--secondary-text` still clears AA on it — `#c09840` holds at 6.85:1, a brown such as `#725132` collapses to 2.58:1.
 >
@@ -186,7 +193,7 @@ A brand token and a *legible text* token are not the same thing. A role theme is
 | Token | Pinned against | Why the theme token fails |
 |---|---|---|
 | `--accent-text-on-light` `#735816` | `--surface` / white | Sysadmin `--secondary-hover` `#c09840` is 2.69:1 — fails even the 3:1 large-text threshold. Pinned value is 6.70:1. |
-| `--alert-success-text` `#1f5c42` | `--success-subtle` | `--success` `#2e7d5b` is 4.41:1 on `--success-subtle`, below AA for body-size text. Pinned value is 6.94:1. |
+| `--alert-success-text` `#1f5c42` | `--success-subtle` | `--success` clears AA on `--success-subtle` by almost nothing (4.52:1), so any change to either would break it. Pinned value is 6.94:1. |
 | `--alert-warning-text` `#5f3d00` | `--warning-subtle` | `--warning` `#D4A857` is a fill, not a text color |
 | `--alert-danger-text` `#8f1f1f` | `--danger-subtle` | ditto |
 | `--alert-info-text` `#1f4f73` | `--info-subtle` | ditto |
@@ -245,6 +252,8 @@ Per `INV-ARC-020` §VII.B, an icon-only control requires an `aria-label`.
 ### 5. Borders
 
 `border` uses `--border-color`. For semantic emphasis use `border-primary`, `border-danger`.
+
+`--border-color` is a divider and MUST NOT mark the edge of a form control: it is 1.23:1 on white. Text fields, selects and input-group add-ons take `--input-border` `#8e8e80` (3.32:1 on `--surface`, 3.04:1 on `--background`). Their focus state is a border and a solid 2px ring in `--input-focus` `#b5852e` (3.30:1 and 3.03:1). On a dark band `--input-focus` is re-pointed to `--secondary`, which clears 3:1 there and the darker gold does not.
 
 ---
 
@@ -466,4 +475,4 @@ Revisions MUST:
 3. Preserve or strengthen `INV-ARC-020` obligations; a revision MUST NOT weaken them.
 4. Update §VI.4 when a canonical brand value changes, and state what the prior value was.
 
-**Revision history.** v2.8 (2026-12-22): §IX adds Login page notice, presenting `DOM-OPS-001`'s sign-in page notice with the shared `alert_card`; a Reminder uses the existing `--steward-blue`, and the former guardian gray treatment is retired. No token, role or alert level changed. v2.7 (2026-12-09): §IX names `SPEC-DES-002` as the governing presentation contract for HTTP error pages. No token, role or alert level changed.
+**Revision history.** v2.9 (2026-12-31): contrast corrections, each the nearest compliant shade of the existing colour. New tokens `--input-border`, `--input-focus` and `--accent-text-on-primary`; `--success` and the student `--danger` darkened slightly (prior values in §VI.4). v2.8 (2026-12-22): §IX adds Login page notice, presenting `DOM-OPS-001`'s sign-in page notice with the shared `alert_card`; a Reminder uses the existing `--steward-blue`, and the former guardian gray treatment is retired. No token, role or alert level changed. v2.7 (2026-12-09): §IX names `SPEC-DES-002` as the governing presentation contract for HTTP error pages. No token, role or alert level changed.

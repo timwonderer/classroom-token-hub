@@ -223,8 +223,8 @@ a:hover {
     color: var(--text-inverse) !important;
 }
 
-/* Text uses the darkened success pair: --success is 4.32:1 on the tinted
-   card headers these buttons sit in, below AA for 14px text. */
+/* Text uses the darkened success pair: --success is below 4.5:1 on the tinted
+   card headers these buttons sit in at 14px, short of AA. */
 .btn-outline-success {
     color: var(--alert-success-text) !important;
     border-color: var(--success) !important;
@@ -654,7 +654,7 @@ a:hover {
 .form-control,
 .form-select {
     border-radius: var(--radius-sm);
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--input-border);
     padding: 0.6rem 0.85rem;
     font-size: 0.95rem;
     color: var(--text-primary);
@@ -664,16 +664,22 @@ a:hover {
 
 .form-control:focus,
 .form-select:focus {
-    border-color: var(--secondary);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--secondary) 20%, transparent);
+    border-color: var(--input-focus);
+    box-shadow: 0 0 0 2px var(--input-focus);
     outline: none;
 }
 
 .form-control:focus-visible,
 .form-select:focus-visible {
     outline: none !important;
-    border-color: var(--secondary) !important;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--secondary) 20%, transparent) !important;
+    border-color: var(--input-focus) !important;
+    box-shadow: 0 0 0 2px var(--input-focus) !important;
+}
+
+/* On a dark band the darkened gold falls below 3:1; the brand gold clears it. */
+.sidebar-switcher,
+.docs-hero-search {
+    --input-focus: var(--secondary);
 }
 
 .form-label {
@@ -685,7 +691,7 @@ a:hover {
 
 .input-group-text {
     background-color: var(--neutral-100);
-    border-color: var(--border-color);
+    border-color: var(--input-border);
     color: var(--text-secondary);
 }
 
@@ -2380,7 +2386,7 @@ body.sysadmin-shell code {
 
 .docs-hero-back:hover,
 .docs-hero-back:focus-visible {
-    color: var(--secondary);
+    color: var(--accent-text-on-primary);
     text-decoration: underline;
 }
 

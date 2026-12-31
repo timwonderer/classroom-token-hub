@@ -8,6 +8,14 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: accessibility -->
+
+  **Form fields are easier to see.** Text fields and dropdowns have a darker outline, and the one you are
+  using has a solid gold ring. Success green and the student red are very slightly darker, so messages in
+  those colours meet the contrast standard, as does the link back to the documentation on the help search page
+  (`SPEC-DES-001` v2.9).
+
 ### Changed
 - <!-- notes: internal -->
 
@@ -15,6 +23,18 @@ and this project follows semantic versioning principles.
   deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
   deleting a class needs a current authenticator code; the district brief also says a request from a page
   opened for another class is refused. The learn-more page says students can follow a support ticket.
+
+- <!-- notes: internal -->
+
+  **The status page stylesheet matches the public site again.** `status_service/static/cth-public.css` is a
+  byte-identical copy of `github-pages/style.css` once more; #2075 had changed only the original, which failed
+  the `SPEC-DES-001` copy check on `main`.
+
+### Removed
+- <!-- notes: internal -->
+
+  **The static design preview page.** `static/design-preview.html` was a February mock-up with its own copy of
+  the colours, which no longer matched `static/css/tokens.css`. Nothing linked to it.
 
 ## [2.9.2] - 2026-12-31 — Class selection, class deletion and support tickets
 
