@@ -20,7 +20,7 @@ jobs:
     services:
       postgres:
         # mirror-ci-postgres.yml currently mirrors only 15 and 16.
-        image: public.ecr.aws/docker/library/postgres:18
+        image: docker.io/library/postgres:18
         env:
           POSTGRES_USER: user
           POSTGRES_PASSWORD: password
