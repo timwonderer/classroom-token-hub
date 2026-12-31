@@ -270,6 +270,21 @@ def list_claims_for_entitlement(
     ).all()
 
 
+def seat_claims_query(*, class_id: str, target_seat_id: int):
+    """One seat's claims in one class, newest first with a stable tie-breaker.
+
+    Returned as a query so the history page can filter and paginate in the database.
+    """
+    return (
+        db.session.query(InsuranceClaim)
+        .filter(
+            InsuranceClaim.class_id == class_id,
+            InsuranceClaim.target_seat_id == target_seat_id,
+        )
+        .order_by(InsuranceClaim.submitted_at.desc(), InsuranceClaim.claim_id.desc())
+    )
+
+
 def decide_claim(
     *,
     claim_id: str,

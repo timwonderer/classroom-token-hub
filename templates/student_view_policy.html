@@ -5,7 +5,7 @@
 {% block page_icon %}policy{% endblock %}
 
 {% block contextual_help_body %}
-{{ help.panel_lead("The exact terms you bought on this policy, and every claim you have made against it.") }}
+{{ help.panel_lead("The exact terms you bought on this policy.") }}
 
 {% call help.topic('spol-frozen', 'lock_clock', 'These are your terms') %}
 <p class="mb-0">What you see here is the version of the policy as it was when you bought it. If your teacher has changed the policy since, this page still shows what you are actually owed — so this is the page to check before filing, not the marketplace listing.</p>
@@ -19,13 +19,13 @@
 </ul>
 {% endcall %}
 
-{% call help.topic('spol-claims', 'assignment_turned_in', 'Your claim history') %}
-<p class="mb-0">Each claim shows its status and, once decided, the amount approved. An approved amount smaller than what you asked for usually means a limit above was reached, not that you were disbelieved.</p>
+{% call help.topic('spol-claims', 'assignment_turned_in', 'Your claims history') %}
+<p class="mb-0"><strong>Claims history</strong> on the Insurance page lists your claims for every policy in this class. Each claim shows its status and, once decided, the amount approved. An approved amount smaller than what you asked for usually means a limit above was reached, not that you were disbelieved.</p>
 {% endcall %}
 {% endblock %}
 
 {% block content %}
-<p class="text-muted mb-4">Policy details and history.</p>
+<p class="text-muted mb-4">Policy details.</p>
 
 <div class="row">
     <div class="col-md-8">
@@ -130,109 +130,6 @@
             </div>
         </div>
 
-        <!-- Claims History -->
-        <div class="card mb-4">
-            <div class="card-header">
-                My Claims for This Policy
-            </div>
-            <div class="card-body">
-                {% if claims %}
-                <div class="table-responsive">
-                    <table class="table table-sm">
-                        <caption class="visually-hidden">Claims for this insurance policy</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">Incident Date</th>
-                                <th scope="col">Filed Date</th>
-                                <th scope="col">Amount</th>
-                                <th scope="col">Status</th>
-                                <th scope="col">Details</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for claim in claims %}
-                            <tr>
-                                <td>{{ claim.incident_date_display }}</td>
-                                <td>{{ claim.filed_date_display }}</td>
-                                <td>
-                                    {% if claim.approved_amount %}
-                                    ${{ "%.2f"|format(claim.approved_amount) }}
-                                    {% elif claim.claim_amount %}
-                                    ${{ "%.2f"|format(claim.claim_amount) }}
-                                    {% else %}
-                                    N/A
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    <span class="badge
-                                            {% if claim.status == 'pending' %}bg-warning text-dark
-                                            {% elif claim.status == 'approved' %}bg-success
-                                            {% elif claim.status == 'rejected' %}bg-danger
-                                            {% elif claim.status == 'paid' %}bg-info
-                                            {% endif %}">
-                                        {{ 'Waiting for review' if claim.status == 'pending' else claim.status|title }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal"
-                                        data-bs-target="#claimModal{{ claim.id }}">
-                                        View
-                                    </button>
-                                </td>
-                            </tr>
-
-                            <!-- Claim Details Modal -->
-                            <div class="modal fade" id="claimModal{{ claim.id }}" tabindex="-1" aria-labelledby="claimModalLabel{{ claim.id }}" aria-hidden="true">
-                                <div class="modal-dialog">
-                                    <div class="modal-content">
-                                        <div class="modal-header">
-                                            <h2 class="h5 modal-title" id="claimModalLabel{{ claim.id }}">Claim Details</h2>
-                                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close claim details"></button>
-                                        </div>
-                                        <div class="modal-body">
-                                            <p><strong>Incident Date:</strong> {{ claim.incident_date_display }}</p>
-                                            <p><strong>Description:</strong></p>
-                                            <p class="bg-light p-3 rounded">{{ claim.description }}</p>
-
-                                            {% if claim.status == 'rejected' and claim.rejection_reason %}
-                                            <p><strong>Rejection Reason:</strong></p>
-                                            <p class="bg-danger-subtle p-3 rounded text-danger">{{
-                                                claim.rejection_reason }}</p>
-                                            {% endif %}
-
-                                            {% if claim.teacher_notes %}
-                                            <p><strong>Teacher Notes:</strong></p>
-                                            <p class="bg-info-subtle p-3 rounded">{{ claim.teacher_notes }}</p>
-                                            {% endif %}
-                                        </div>
-                                        <div class="modal-footer">
-                                            <button type="button" class="btn btn-secondary"
-                                                data-bs-dismiss="modal">Close</button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                {% else %}
-                <p class="text-muted mb-0">No claims filed yet.</p>
-                {% endif %}
-
-                <div class="mt-3">
-                    {% set in_waiting_period = enrollment.in_waiting_period %}
-                    {% if in_waiting_period %}
-                    <button type="button" class="btn btn-primary" disabled
-                        title="Coverage not active yet - still in waiting period">File New Claim (Waiting
-                        Period)</button>
-                    {% else %}
-                    <a href="{{ url_for('student.file_claim', policy_uuid=enrollment.policy.id) }}"
-                        class="btn btn-primary">File New Claim</a>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
     </div>
 
     <div class="col-md-4">
@@ -254,6 +151,9 @@
                         File a Claim
                     </a>
                     {% endif %}
+                    <a href="{{ url_for('student.student_insurance', page=1, _anchor='claims') }}" class="btn btn-outline-secondary">
+                        Claims history
+                    </a>
                     <a href="{{ url_for('student.student_insurance') }}" class="btn btn-outline-secondary">
                         Back to Insurance
                     </a>

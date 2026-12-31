@@ -9,6 +9,12 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Changed
+- <!-- notes: public -->
+
+  **Your insurance claims are in one place.** The Claims history tab on the student Insurance page lists
+  your claims for every policy and coverage period in the class, with the policy terms each claim was filed
+  under, filters for policy and status, and pages for long histories. The separate claim lists on the policy
+  and claim pages are gone; filing and coverage controls are unchanged.
 - <!-- notes: internal -->
 
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed

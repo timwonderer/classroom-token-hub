@@ -56,8 +56,9 @@
 {% block content %}
 <div class="container-fluid claim-form-column">
 
-  <div class="mb-3">
+  <div class="mb-3 d-flex justify-content-between">
     <a href="{{ url_for('student.student_insurance') }}" class="text-decoration-none small">&larr; Back to insurance</a>
+    <a href="{{ url_for('student.student_insurance', page=1, _anchor='claims') }}" class="small">Claims history</a>
   </div>
 
   <div class="card shadow-sm mb-4">
@@ -135,30 +136,6 @@
     </div>
   </div>
 
-  {% if prior_claims %}
-  <div class="card shadow-sm">
-    <div class="card-body">
-      <h2 class="h6 mb-3">Your claims on this policy</h2>
-      <table class="table table-sm align-middle mb-0">
-        <caption class="visually-hidden">Your previous claims on this policy</caption>
-        <thead>
-          <tr><th scope="col">Filed</th><th scope="col">Status</th><th scope="col" class="text-end">Approved</th></tr>
-        </thead>
-        <tbody>
-          {% for claim in prior_claims %}
-          <tr>
-            <td>{{ claim.filed_date_display }}</td>
-            <td><span class="badge bg-secondary">{{ claim.status|capitalize }}</span></td>
-            <td class="text-end">
-              {% if claim.approved_amount is not none %}${{ "%.2f"|format(claim.approved_amount) }}{% else %}—{% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  {% endif %}
 
 </div>
 
