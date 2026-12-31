@@ -37,6 +37,7 @@ from tests.helpers.ledger import (
     create_ledger_idempotent_transaction,
     settle_ledger_balances,
 )
+from tests.helpers.class_request import class_request
 
 RATE = Decimal("0.1733")
 DAILY_RATE = RATE / Decimal("365")
@@ -68,7 +69,7 @@ def _next_monday(tz_name, *, after_days=3):
 
 def _configure_interest(client, classroom, *, payout, compound="never", calc="simple"):
     enable_class_feature(class_id=classroom.class_id, feature="banking")
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         "/admin/banking/settings",
         data={
             "interest_apy": str(RATE * 100),

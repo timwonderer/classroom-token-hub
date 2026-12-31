@@ -35,6 +35,7 @@ from tests.helpers.support_domain import (
     initialize_support_teacher,
     seed_support_issue_categories,
 )
+from tests.helpers.class_request import class_request
 
 
 def _submit_issue(classroom, student, *, explanation="Balance looks wrong."):
@@ -167,7 +168,7 @@ def test_DOM_SUP_001__escalation_stamps_reviewer_public_id(client):
     # would mint a second class, and the route's class filter would then
     # (correctly) refuse to find the ticket.
     login_teacher(client, classroom)
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         f"/admin/issues/{make_opaque_ref('issue', issue_id)}/escalate",
         data={"transition_id": str(latest_transition_id(issue)), "escalation_reason": "Needs developer diagnosis."},
         follow_redirects=False,

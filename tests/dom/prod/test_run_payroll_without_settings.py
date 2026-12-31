@@ -16,6 +16,7 @@ from app.models import PayrollEvent, Transaction
 from app.services.payroll.settings import class_has_payroll_settings
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _no_payroll_recorded(class_id: str) -> bool:
@@ -31,7 +32,7 @@ def test_run_payroll_without_settings_returns_409_with_guidance(client):
     enable_class_feature(class_id=classroom.class_id, feature="payroll")
     assert not class_has_payroll_settings(classroom.class_id)
 
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         "/admin/run_payroll",
         json={},
         headers={"X-Requested-With": "XMLHttpRequest"},
@@ -49,7 +50,7 @@ def test_run_payroll_form_post_without_settings_redirects_with_guidance(client):
     classroom = initialize_as_teacher("chemistry_p1", client, app, with_payroll_settings=False)
     enable_class_feature(class_id=classroom.class_id, feature="payroll")
 
-    response = client.post("/admin/run_payroll", follow_redirects=True)
+    response = class_request(client, classroom.class_id).post("/admin/run_payroll", follow_redirects=True)
 
     assert response.status_code == 200
     assert b"Save your payroll settings" in response.data

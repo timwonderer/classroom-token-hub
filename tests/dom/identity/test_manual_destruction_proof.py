@@ -6,14 +6,16 @@ from app import db
 from app.feats.base import FEATContext
 from app.models import ClassEconomy, User
 from tests.dom.identity.helpers import valid_destruction_gate
+from tests.helpers.destruction import account_gate_phrase
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.destruction import manual_proof
 from tests.helpers.passkey import make_passkey_missing, make_totp_noncompliant
+from tests.helpers.class_request import class_request
 
 
 def _submission(client, room, entry):
     ids = [student.seat.id for student in room.students]
-    proof = manual_proof(client, entry, ids)
+    proof = manual_proof(class_request(client, room.class_id), entry, ids)
     if entry == "roster":
         return "/admin/students/bulk-delete", dict(
             student_ids=ids, **valid_destruction_gate("DELETE TEACHER ACCOUNT"), **proof)
@@ -21,7 +23,7 @@ def _submission(client, room, entry):
         return "/admin/join-code/delete", dict(
             **valid_destruction_gate(f"DELETE {room.economy.display_name}".upper()), **proof)
     return "/admin/account-delete", dict(
-        request_type="account", **valid_destruction_gate("DELETE MY ACCOUNT"), **proof)
+        request_type="account", **valid_destruction_gate(account_gate_phrase(client)), **proof)
 
 
 @pytest.mark.parametrize("entry", ["account", "roster", "class"])
@@ -44,7 +46,7 @@ def test_manual_destruction_requires_fresh_proof_for_exact_scope(client, app, en
         result = client.post(url, data=payload)
         assert result.status_code == 302 and result.location.endswith("/admin/account-delete")
     else:
-        result = client.post(url, json=payload)
+        result = class_request(client, cid).post(url, json=payload)
         assert result.status_code == 400
         assert "did not complete" in result.get_json()["message"]
     db.session.expire_all()

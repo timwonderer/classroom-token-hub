@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+from tests.helpers.class_request import public_class_id
 from tests.helpers.classroom_initializer import initialize_as_teacher
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -55,7 +56,8 @@ def test_onboarding_status_reports_the_active_class(app, client):
     payload = client.get("/admin/onboarding/status").get_json()
 
     assert payload["status"] == "success"
-    assert payload["active_class_id"] == classroom.class_id
+    assert "active_class_id" not in payload
+    assert payload["active_class_public_id"] == public_class_id(classroom.class_id) != classroom.class_id
 
 
 def test_a_credit_that_paid_nobody_is_not_flashed_as_success(app, client):

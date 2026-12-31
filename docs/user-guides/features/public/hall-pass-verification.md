@@ -43,7 +43,7 @@ Select **Verify Another** to start a new check.
 
 ## If you can’t confirm a pass
 
-- **No hall pass record found for today** — Check the class and spelling. If they’re correct, contact the teacher.
+- **No hall pass record found for today** — Check the class and spelling. If they’re correct, contact the teacher. You also see this when two students in the class share that name, because the page will not choose between them.
 - **Verification unavailable** — Ask the teacher for the current link.
 
 ## Replace a shared link

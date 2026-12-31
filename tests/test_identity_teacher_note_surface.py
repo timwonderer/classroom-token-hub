@@ -34,6 +34,7 @@ from app.models import IdentityProfile
 from app.services.context_resolver import CanonicalContext
 from app.utils.display_metadata import DisplayMetadata, resolve_display_metadata
 from tests.helpers.canonical_classroom import login_teacher, provision_classroom
+from tests.helpers.class_request import class_request
 
 CHEM_AVA_NOTE = "Excellent lab partner"
 CSP_AVA_NOTE = "Always finishes early"
@@ -194,7 +195,7 @@ def test_edit_student_persists_the_note(app, client):
         class_id = classroom.class_id
         login_teacher(client, classroom)
 
-    resp = client.post("/admin/student/edit", data={
+    resp = class_request(client, class_id).post("/admin/student/edit", data={
         "seat_id": seat_id,
         "first_name": "Ava",
         "last_name": "Chen",
@@ -219,7 +220,7 @@ def test_edit_student_cannot_write_a_note_outside_the_active_class(app, client):
         csp_class_id = csp.class_id
         login_teacher(client, chemistry)
 
-    resp = client.post("/admin/student/edit", data={
+    resp = class_request(client, chemistry.class_id).post("/admin/student/edit", data={
         "seat_id": csp_seat_id,
         "first_name": "Ava",
         "last_name": "Chen",

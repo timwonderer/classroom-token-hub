@@ -36,6 +36,7 @@ from tests.helpers.canonical_classroom import login_student
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_student, initialize_as_teacher
 from tests.helpers.store_products import publish_store_product
+from tests.helpers.class_request import class_request
 
 
 def _utc(*args):
@@ -73,7 +74,7 @@ def test_INV_ARC_015__announcement_expires_at_the_end_of_the_chosen_class_day(cl
         "class_id": classroom.class_id, "title": "Field trip", "message": "Bring lunch",
         "priority": "normal", "is_active": "y", "expires_at": CHOSEN_DAY.isoformat(),
     }
-    assert client.post("/admin/announcements/create", data=fields).status_code == 302
+    assert class_request(client, classroom.class_id).post("/admin/announcements/create", data=fields).status_code == 302
     announcement = Announcement.query.filter_by(class_id=classroom.class_id, title="Field trip").one()
     assert announcement.expires_at == END_OF_CHOSEN_DAY_PACIFIC
 

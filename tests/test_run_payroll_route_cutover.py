@@ -24,6 +24,7 @@ from app.models import (
 from app.services.payroll.cycle_completion import resolve_completed_run
 from app.utils.canonical_temporal_resolver import utc_now
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _seed(classroom):
@@ -53,7 +54,7 @@ def test_manual_run_payroll_drives_full_lifecycle_and_replay_is_inert(client):
     cid = _seed(classroom)
     token = "tok-http-1"
 
-    response = client.post("/admin/run_payroll", data={"idempotency_token": token})
+    response = class_request(client, cid).post("/admin/run_payroll", data={"idempotency_token": token})
     assert response.status_code in (200, 302), response.data
     assert b"Database error" not in response.data
 
@@ -75,7 +76,7 @@ def test_manual_run_payroll_drives_full_lifecycle_and_replay_is_inert(client):
     # --- Replay the SAME manual command: it must reproduce nothing. ---
     events_before = PayrollEvent.query.filter_by(class_id=cid).count()
 
-    replay = client.post("/admin/run_payroll", data={"idempotency_token": token})
+    replay = class_request(client, cid).post("/admin/run_payroll", data={"idempotency_token": token})
     assert replay.status_code in (200, 302), replay.data
 
     assert PayrollEvent.query.filter_by(class_id=cid).count() == events_before

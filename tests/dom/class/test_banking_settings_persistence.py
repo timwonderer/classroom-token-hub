@@ -17,6 +17,7 @@ from decimal import Decimal
 from app.services.class_configuration_query_service import get_current_economic_engine
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 def _post_banking_settings(client, **form):
@@ -29,7 +30,7 @@ def test_DOM_CLASS_001__banking_settings_persist_interest_and_overdraft(client):
     enable_class_feature(class_id=class_id, feature="banking")
 
     response = _post_banking_settings(
-        client,
+        class_request(client, classroom.class_id),
         interest_apy="4.00",
         interest_calculation_type="compound",
         compound_frequency="weekly",
@@ -58,7 +59,7 @@ def test_DOM_CLASS_001__simple_interest_forces_never_compounding(client):
     enable_class_feature(class_id=class_id, feature="banking")
 
     response = _post_banking_settings(
-        client,
+        class_request(client, classroom.class_id),
         interest_apy="2.50",
         interest_calculation_type="simple",
         # A stray compound_frequency must be ignored when type is simple.
@@ -94,7 +95,7 @@ def test_DOM_CLASS_001__interest_apy_over_100_is_rejected(client):
     enable_class_feature(class_id=class_id, feature="banking")
 
     response = _post_banking_settings(
-        client,
+        class_request(client, classroom.class_id),
         interest_apy="150",
         interest_calculation_type="simple",
         interest_payout_frequency="monthly",

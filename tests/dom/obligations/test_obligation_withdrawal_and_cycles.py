@@ -46,6 +46,9 @@ from tests.helpers.class_domain import customize_rent_settings
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 
+# Rent and hall pass settings are prerequisites here: start from the preset classroom database.
+pytestmark = pytest.mark.preset_classroom
+
 
 # chemistry_p1 is America/Los_Angeles (UTC-8 in winter): local midnight = 08:00 UTC.
 def _local_midnight(month, day):

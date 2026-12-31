@@ -33,7 +33,7 @@ related:
 **Rate limiting active**
 
 - **Check:** Did you fail login multiple times in a row?
-- **Fix:** Too many attempts trigger a short rate limit. Wait 5-10 minutes before trying again.
+- **Fix:** Too many attempts trigger a short rate limit. Wait 5-10 minutes before trying again. Submitting the same authenticator code twice within two minutes is also refused, so wait for your app to show a new code.
 
 ## Signed out after an hour
 

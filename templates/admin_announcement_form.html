@@ -38,6 +38,7 @@
             </div>
             <div class="card-body">
                 <form method="POST" action="">
+                    {{ intended_class_input }}
                     {{ form.csrf_token }}
 
                     {% if action == 'Create' %}

@@ -120,7 +120,8 @@
   <p class="mb-0">Hall pass settings replace this class’s destinations. Store items and insurance policies are added as new offerings.</p>
 </div>
 <div class="card-footer d-flex flex-wrap gap-2">
-  <form method="post" class="d-inline">{% if form.csrf_token is defined %}{{ form.csrf_token(id="confirm_csrf_token") }}{% endif %}
+  <form method="post" class="d-inline">
+    {{ intended_class_input }}{% if form.csrf_token is defined %}{{ form.csrf_token(id="confirm_csrf_token") }}{% endif %}
     <input type="hidden" name="action" value="confirm">
     <input type="hidden" name="artifact" value="{{ raw }}"><input type="hidden" name="confirmation" value="{{ preview.token }}">
     <button class="btn btn-primary" type="submit">Confirm import into this class</button>
@@ -132,6 +133,7 @@
 {% elif stage == 'choose' %}
 {% call cards.top_card('Choose what to import', icon='checklist', body_class='mb-4', heading_tag='h2') %}
 <form method="post">
+  {{ intended_class_input }}
   <div class="card-body">
     {% if form.csrf_token is defined %}{{ form.csrf_token(id="selection_csrf_token") }}{% endif %}
     <input type="hidden" name="action" value="preview">
@@ -153,6 +155,7 @@
   <div class="col-lg-6">
     {% call cards.top_card('Export this class', icon='download', body_class='h-100', heading_tag='h2') %}
     <form method="post" class="d-flex flex-column h-100">
+      {{ intended_class_input }}
       <div class="card-body">
         {% if form.csrf_token is defined %}{{ form.csrf_token(id="selection_csrf_token") }}{% endif %}
         <input type="hidden" name="action" value="export">
@@ -169,6 +172,7 @@
   <div class="col-lg-6">
     {% call cards.top_card('Import into this class', icon='upload', body_class='h-100', heading_tag='h2') %}
     <form method="post" enctype="multipart/form-data" class="d-flex flex-column h-100">
+      {{ intended_class_input }}
       <div class="card-body">
         {% if form.csrf_token is defined %}{{ form.csrf_token(id="upload_csrf_token") }}{% endif %}
         <input type="hidden" name="action" value="upload">

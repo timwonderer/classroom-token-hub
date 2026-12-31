@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---| --- | --- | --- |
-| FEAT-CLASS-006 | 1.2 | 2026-12-23 | 1.1 | Normative |
+| FEAT-CLASS-006 | 1.3 | 2026-12-29 | 1.2 | Normative |
 
 ---
 
@@ -167,6 +167,22 @@ tears down each class owned by a principal it is destroying.
 Routes own the destruction gate (30-second countdown, exact typed phrase,
 10-second press-and-hold) and the confirmation presentation. They SHALL NOT
 delete class or identity rows inline.
+
+### Manual step-up (owner decision 2026-12-29)
+
+Both direct deletion and removal of the entire student roster SHALL require
+fresh local TOTP on final submission in addition to the timed confirmation.
+Use the existing teacher destruction attempt limit and Identity verifier
+(DOM-IDEN-003 §VII, SPEC-IDEN-002 §VIII). After the lock waits, recheck the
+confirmation, current teacher session and expiry, credential generation,
+active class and teacher Seat, and the exact class-only consequence.
+Authenticate the displayed scope server-side, binding FEAT-CLASS-006,
+entry path, teacher, session, generation, target class, affected Seat
+identities, bindings and claim generations, and any selected roster IDs.
+Never accept account destruction proof here or grant account destruction
+from this proof. Refuse changes without mutation. Only commit consumes
+authority. Do not log proof material, extend validity or introduce a grant.
+Removing fewer than all student Seats remains FEAT-IDEN-006.
 
 This workflow SHALL NOT destroy the owning principal, any Seat outside the
 target class, or any other class owned by the same principal. Sibling classes

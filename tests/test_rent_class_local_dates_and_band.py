@@ -23,6 +23,7 @@ from tests.helpers.class_domain import (
     update_expected_weekly_hours,
 )
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
 
 
 # Class timezone is immutable once set, so the zone is chosen at provisioning
@@ -41,7 +42,7 @@ def _prepare_rent_class(client, app, tz_name: str):
         enable_class_feature(class_id=classroom.class_id, feature="rent")
     # CWI needs expected weekly hours; without them `calculate_cwi` returns None
     # and every pricing recommendation is correctly withheld.
-    update_expected_weekly_hours(client, expected_weekly_hours=10)
+    update_expected_weekly_hours(class_request(client, classroom.class_id), expected_weekly_hours=10)
     return classroom
 
 
@@ -92,7 +93,7 @@ def _post_rent(client, **overrides):
 def test_first_rent_due_date_is_stored_as_class_local_midnight(app, client, tz_name, expected_utc):
     classroom = _prepare_rent_class(client, app, tz_name)
 
-    response = _post_rent(client)
+    response = _post_rent(class_request(client, classroom.class_id))
     assert response.status_code == 302, response.data
 
     with app.app_context():
@@ -113,9 +114,9 @@ def test_the_page_shows_back_the_date_the_teacher_typed(app, client, tz_name):
     the stored instant in UTC and printed October 20, while the student page
     derived from ``cycle_boundary_at`` in class-local time and printed the 19th.
     """
-    _prepare_rent_class(client, app, tz_name)
+    classroom = _prepare_rent_class(client, app, tz_name)
 
-    _post_rent(client)
+    _post_rent(class_request(client, classroom.class_id))
     page = client.get("/admin/rent-settings").data.decode()
 
     assert "October 20, 2026" in page, f"{tz_name}: the typed date is not shown back"
@@ -129,12 +130,12 @@ def test_reopening_and_resaving_does_not_move_the_date(app, client):
     """Round-trip stability: the form's own value must survive a resubmit."""
     classroom = _prepare_rent_class(client, app, "Asia/Tokyo")
 
-    _post_rent(client)
+    _post_rent(class_request(client, classroom.class_id))
     with app.app_context():
         first = get_rent_settings(classroom.class_id).first_rent_due_date
 
     # Re-save exactly what the page would repopulate.
-    _post_rent(client)
+    _post_rent(class_request(client, classroom.class_id))
     with app.app_context():
         second = get_rent_settings(classroom.class_id).first_rent_due_date
 
@@ -179,10 +180,10 @@ def test_economy_validate_resolves_payroll_from_the_session(app, client):
     finding 24's two causes, and the one that stopped the client retry from
     rescuing the first.
     """
-    _prepare_rent_class(client, app, "America/Los_Angeles")
+    classroom = _prepare_rent_class(client, app, "America/Los_Angeles")
 
     # Exactly what static/js/economy-balance.js sends: no class_id.
-    response = client.post(
+    response = class_request(client, classroom.class_id).post(
         "/admin/api/economy/validate/rent",
         json={"value": "50.00", "frequency": "monthly", "frequency_type": "monthly"},
     )
