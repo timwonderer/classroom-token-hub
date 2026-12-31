@@ -167,7 +167,11 @@ Released as `5b16732` on 2026-12-31 at 02:37 UTC by release run [52887653271](ht
   id is refused. Five places that put the internal id in page source without
   any reader are removed: attributes on the Students and Payroll pages, a
   script constant on the student dashboard, and the hidden class fields of the
-  announcement form and the unpaid-work notice (`DOM-OPS-001` §7).
+  announcement form and the unpaid-work notice (`DOM-OPS-001` §7). The signed
+  tokens a browser holds (the student-detail link, the attendance page cursor
+  and the configuration import confirmation) now carry the public id, and the
+  attendance history response no longer carries the internal id. A link or
+  confirmation issued before the update must be opened or previewed again.
 
 - <!-- notes: internal -->
 

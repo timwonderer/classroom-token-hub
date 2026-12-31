@@ -9,6 +9,7 @@ from tests.helpers import temporal
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.destruction import manual_proof
 from tests.helpers.class_request import class_request
+from tests.helpers.class_request import public_class_id
 
 
 @pytest.mark.parametrize("entry", ["class", "roster"])
@@ -59,7 +60,7 @@ def test_class_only_proof_expires_and_cannot_follow_a_class_switch(app, client):
 
     with temporal.pinned_clock(temporal.shifted(temporal.now(), minutes=3)):
         assert class_request(client, room.class_id).post(path, json={**gate(room), **proof}).status_code == 400
-        assert client.post("/admin/select-class-context", data={"class_id": sibling.class_id}).status_code == 302
+        assert client.post("/admin/select-class-context", data={"class_public_id": public_class_id(sibling.class_id)}).status_code == 302
         current = manual_proof(client, "class")
         client = class_request(client, sibling.class_id)
         stale = {**gate(sibling), **current, "destruction_scope": proof["destruction_scope"]}

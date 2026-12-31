@@ -8,6 +8,7 @@ from tests.helpers.class_request import class_request
 from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gate
 from tests.helpers import passkey
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
+from tests.helpers.class_request import public_class_id
 
 
 def _delete_temporary_class(app, client, entry):
@@ -86,11 +87,11 @@ def test_FEAT_CLASS_006__DOM_IDEN_006__teacher_selects_a_surviving_class_after_d
     assert b"TEMPORARY INSTRUCTOR" not in page.data.upper()
     assert b"ALICE TEACHER" not in page.data.upper()
     for class_id, _ in survivors:
-        assert f'value="{class_id}"'.encode() in page.data
+        assert f'value="{public_class_id(class_id)}"'.encode() in page.data
     db.session.expire_all()
     assert (teacher.last_active_class_id, teacher.last_active_seat_id) == (None, None)
     chosen, seat = survivors[0]
-    dashboard = client.post("/admin/select-class-context", data={"class_id": chosen}, follow_redirects=True)
+    dashboard = client.post("/admin/select-class-context", data={"class_public_id": public_class_id(chosen)}, follow_redirects=True)
     assert dashboard.status_code == 200 and dashboard.request.path == "/admin/"
     db.session.expire_all()
     assert (teacher.last_active_class_id, teacher.last_active_seat_id) == (chosen, seat)

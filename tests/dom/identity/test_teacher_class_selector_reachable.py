@@ -7,6 +7,7 @@ from app.models import Seat, User
 from tests.helpers import temporal
 from tests.helpers.canonical_classroom import login_teacher, provision_classroom
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import public_class_id
 from tests.helpers.passkey import (
     finish_sign_in, give_totp_seed, make_passkey_missing, record_passkey, start_sign_in, totp_code,
 )
@@ -31,13 +32,13 @@ def test_DOM_IDEN_006__teacher_with_no_class_selected_reaches_the_selector(clien
 
     assert response.status_code == 200
     for classroom in (first, second):
-        assert f'value="{classroom.class_id}"'.encode() in response.data
+        assert f'value="{public_class_id(classroom.class_id)}"'.encode() in response.data
 
 
 def test_DOM_IDEN_006__teacher_with_no_class_selected_can_select_one(client, app):
     first, second = _teacher_of_two_classes_with_none_selected(client, app)
 
-    response = client.post("/admin/select-class-context", data={"class_id": second.class_id})
+    response = client.post("/admin/select-class-context", data={"class_public_id": public_class_id(second.class_id)})
 
     assert response.status_code == 302
     assert "/admin/login" not in response.headers["Location"]
@@ -51,7 +52,7 @@ def test_DOM_IDEN_006__teacher_with_no_class_selected_can_select_one(client, app
 def test_DOM_IDEN_006__selector_refuses_a_class_the_teacher_does_not_own(client, app):
     first, _ = _teacher_of_two_classes_with_none_selected(client, app)
 
-    response = client.post("/admin/select-class-context", data={"class_id": "not-a-class"})
+    response = client.post("/admin/select-class-context", data={"class_public_id": "not-a-class"})
 
     assert response.status_code == 400
     db.session.expire_all()
@@ -82,7 +83,7 @@ def test_DOM_IDEN_006__selecting_a_class_replaces_a_seat_pointer_from_another_cl
     db.session.commit()
     assert client.get("/admin/select-class-context").status_code == 200
 
-    client.post("/admin/select-class-context", data={"class_id": first.class_id})
+    client.post("/admin/select-class-context", data={"class_public_id": public_class_id(first.class_id)})
 
     db.session.expire_all()
     user = db.session.get(User, first.teacher_user.id)
@@ -105,8 +106,10 @@ def test_DOM_IDEN_006__selector_neither_lists_nor_accepts_another_teachers_class
     foreign = provision_classroom("biology_block_a")  # another teacher's class; session untouched
     db.session.commit()
 
-    assert foreign.class_id.encode() not in client.get("/admin/select-class-context").data
-    response = client.post("/admin/select-class-context", data={"class_id": foreign.class_id})
+    page = client.get("/admin/select-class-context").data
+    assert foreign.class_id.encode() not in page
+    assert public_class_id(foreign.class_id).encode() not in page
+    response = client.post("/admin/select-class-context", data={"class_public_id": public_class_id(foreign.class_id)})
 
     assert response.status_code == 400
     db.session.expire_all()
@@ -171,7 +174,7 @@ def test_DOM_IDEN_006__unusable_selection_reaches_the_selector_signed_in(client,
     assert client.get("/admin/select-class-context").status_code == 200
     assert _signed_in(client) == first.teacher_user.id
 
-    client.post("/admin/select-class-context", data={"class_id": second.class_id})
+    client.post("/admin/select-class-context", data={"class_public_id": public_class_id(second.class_id)})
     assert client.get("/admin/students").status_code == 200
 
 

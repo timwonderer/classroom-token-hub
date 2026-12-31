@@ -49,6 +49,7 @@ from app.models import (
 )
 from tests.helpers import temporal
 from tests.helpers.canonical_identities import CLASSROOMS, TEACHERS
+from tests.helpers.class_request import public_class_id
 
 # The hall-pass destinations a provisioned teacher has saved. Test data only:
 # the application has no built-in destination set.
@@ -460,10 +461,10 @@ def _select_class(client, user_id, class_id: str) -> None:
     if user.last_active_class_id == class_id:
         return
     if user.last_active_class_id and user.last_active_seat_id:
-        response = _post(client, "/admin/current-class", json={"class_id": class_id})
+        response = _post(client, "/admin/current-class", json={"class_public_id": public_class_id(class_id)})
         _expect(response.status_code == 200, "class selection", response)
         return
-    response = _post(client, "/admin/select-class-context", data={"class_id": class_id})
+    response = _post(client, "/admin/select-class-context", data={"class_public_id": public_class_id(class_id)})
     db.session.expire_all()
     _expect(response.status_code == 302 and db.session.get(User, user_id).last_active_class_id == class_id,
             "class selection", response)

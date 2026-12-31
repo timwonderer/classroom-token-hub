@@ -1266,7 +1266,8 @@ def _student_detail_nav_serializer() -> URLSafeTimedSerializer:
 def _issue_student_detail_nav_token(*, context, actor_public_id: str, class_id: str | None = None) -> str:
     payload = {
         "actor_public_id": str(actor_public_id),
-        "class_id": str(class_id) if class_id else None,
+        # The token travels in a URL and is readable there (DOM-OPS-001 §7).
+        "class_public_id": _active_class_public_id(class_id),
         "user_id": str(getattr(context, "user_id", "") or ""),
     }
     return _student_detail_nav_serializer().dumps(payload)
@@ -1283,7 +1284,11 @@ def _read_student_detail_nav_token(token: str) -> dict | None:
         )
     except (BadSignature, SignatureExpired):
         return None
-    return payload if isinstance(payload, dict) else None
+    if not isinstance(payload, dict):
+        return None
+    # The token names the class by public id; callers compare the resolved class_id.
+    named = get_class_by_public_id(str(payload.get("class_public_id") or ""))
+    return {**payload, "class_id": named.class_id} if named else None
 
 
 def _attendance_interval_page(intervals, *, context, seat_id, class_id, actor_public_id):
@@ -1297,7 +1302,7 @@ def _attendance_interval_page(intervals, *, context, seat_id, class_id, actor_pu
     )
     scope = {
         "user_id": str(context.user_id),
-        "class_id": str(class_id), "seat_id": int(seat_id),
+        "class_public_id": _active_class_public_id(class_id), "seat_id": int(seat_id),
     }
     cursor = request.args.get("attendance_cursor")
     boundary = None

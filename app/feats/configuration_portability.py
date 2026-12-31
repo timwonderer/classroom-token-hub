@@ -7,7 +7,7 @@ from app.services import configuration_identity as identity, configuration_recei
 from app.services.configuration_artifact import ConfigurationError, StrictJSON, sign, verify, digest, instant, MAX_ENTRIES
 from app.services.configuration_fields import SCHEMAS, SCHEDULES, project, decode
 from app.services.configuration_policy_inventory import policy_inventory
-from app.services.class_configuration_query_service import get_current_economic_engine, get_class_features
+from app.services.class_configuration_query_service import get_class_by_public_id, get_current_economic_engine, get_class_features
 from app.services.economic_configuration_commands import evolve_economic_engine, _validate_engine_field, validate_banking_schedule
 from app.services.insurance_configuration import create_tier_group, submit_insurance_definition, _validate_and_build_definition
 from app.services.store_service import HIDDEN, IN_USE, publish_product, _validate_definition
@@ -302,7 +302,7 @@ def preview_import(context, session_nonce, raw, selection=None, schedules=None):
     groups = {key: value for key, value in groups.items() if key not in skipped}
     decoded = _validate(groups, context)
     timing = _preview_timing(context, decoded)
-    token = {"operation_id": str(uuid4()), "class_id": context.class_id, "seat_id": context.seat_id,
+    token = {"operation_id": str(uuid4()), "class_public_id": classroom.class_public_id, "seat_id": context.seat_id,
         "digest": digest(raw), "reference": envelope["reference"], "expires_at": envelope["expires_at"],
         "selection": selection, "schedules": schedules or {}, "state": state}
     return {"token": sign(token, "confirmation").decode("utf-8"), "groups": groups,
@@ -311,10 +311,11 @@ def preview_import(context, session_nonce, raw, selection=None, schedules=None):
 
 def confirm_import(context, session_nonce, raw, confirmation):
     token = verify(confirmation, "confirmation")
-    expected = {"operation_id", "class_id", "seat_id", "digest", "reference", "expires_at", "selection", "schedules", "state"}
+    expected = {"operation_id", "class_public_id", "seat_id", "digest", "reference", "expires_at", "selection", "schedules", "state"}
     if not isinstance(token, dict) or set(token) != expected:
         raise ConfigurationError("Invalid confirmation")
-    if token["class_id"] != context.class_id or token["seat_id"] != context.seat_id or token["digest"] != digest(raw):
+    named = get_class_by_public_id(token["class_public_id"])
+    if named is None or named.class_id != context.class_id or token["seat_id"] != context.seat_id or token["digest"] != digest(raw):
         raise ConfigurationError("Confirmation does not match this class, actor or file")
     fingerprint = digest(StrictJSON.dumps(token))
     operation_id = token["operation_id"]

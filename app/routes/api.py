@@ -1623,9 +1623,8 @@ def attendance_history():
             student_name = " ".join(part for part in [row.first_name, row.last_name] if part).strip() or "Unknown"
             seats[row.id] = {
                 "name": student_name,
-                "class_id": row.class_id,
                 "period": row.section or "",
-                "class_label": row.display_name or row.join_code or row.class_id,
+                "class_label": row.display_name or row.join_code,
             }
 
         # Entries whose class day ran past the daily limit in force when they
@@ -1639,12 +1638,10 @@ def attendance_history():
         for record in records:
             seat_info = seats.get(record.target_seat_id, {
                 'name': 'Unknown',
-                'class_id': record.class_id,
                 'period': '',
-                'class_label': record.class_id,
+                'class_label': 'Unknown',
             })
-            student_class_id = seat_info['class_id']
-            student_class_label = seat_info['class_label'] or student_class_id or 'Unknown'
+            student_class_label = seat_info['class_label']
 
             from app.services.payroll.builders import build_attendance_record_times
             record_times = build_attendance_record_times(context, record.timestamp)

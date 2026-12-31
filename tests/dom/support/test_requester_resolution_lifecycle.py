@@ -13,6 +13,7 @@ from tests.helpers.support_domain import initialize_support_student, seed_suppor
 
 from tests.dom.support.test_sysadmin_escalation_boundary import _student_submits, _teacher_submits
 from tests.helpers.class_request import class_request
+from tests.helpers.class_request import public_class_id
 
 
 def _post(client, path, issue, page_class_id=None, **data):
@@ -289,7 +290,7 @@ def test_class_destruction_removes_published_ticket_and_history(client):
     assert operator.get(f"/sysadmin/issues/{ref}").status_code == 404
     assert db.session.get(Issue, sibling_id) is not None
     # The surviving session has no active class. Select through the recovery page.
-    selected = client.post("/admin/select-class-context", data={"class_id": sibling.class_id})
+    selected = client.post("/admin/select-class-context", data={"class_public_id": public_class_id(sibling.class_id)})
     assert selected.status_code == 302 and selected.location.endswith("/admin/")
     assert client.get(teacher_path).status_code == 404
 

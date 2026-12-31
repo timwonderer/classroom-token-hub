@@ -636,7 +636,7 @@ def test_two_surviving_class_commands_cannot_orphan_the_teacher(app, client, rev
 
     def close(room):
         ctx = _ctx(room)
-        selected = client.post("/admin/select-class-context", data={"class_id": ctx.class_id})
+        selected = client.post("/admin/select-class-context", data={"class_public_id": public_class_id(ctx.class_id)})
         assert selected.status_code == 302
         data = {**manual_proof(client, "class"),
                 **valid_destruction_gate(f"DELETE {room.economy.display_name}".upper())}
