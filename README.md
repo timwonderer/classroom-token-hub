@@ -30,7 +30,7 @@ before upgrading or rolling back.
 
 **Supported fresh-install release:** [v2.7.0](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.7.0) is the last validated fresh-install baseline and is affected by the warning above.
 
-**Recommended release for running installations:** [v2.9.1](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.9.1). Follow the [upgrade notes](docs/self-hosting/upgrades.md#upgrading-to-v291) for its forward-only migration and validation limits.
+**Recommended release for running installations:** [v2.9.2](https://github.com/timwonderer/classroom-token-hub/releases/tag/v2.9.2). Follow the [upgrade notes](docs/self-hosting/upgrades.md#upgrading-to-v292) for its forward-only migrations and validation limits.
 
 ## Contributing and support
 
