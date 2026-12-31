@@ -15,6 +15,18 @@ and this project follows semantic versioning principles.
   rent is past due, any rent bill with rent still unpaid past its grace period now applies it. Previously only one
   bill was consulted.
 
+- <!-- notes: fixed -->
+
+  **A waived rent bill no longer shows money owed.** After a teacher waived a bill that was past its grace
+  period, the teacher's student page showed it as waived but still added a late fee to the amount due and
+  listed the rent as remaining. A waived bill now shows nothing remaining and no added late fee, and the
+  student's rent page no longer lists a total due for it.
+
+- <!-- notes: changed -->
+
+  **The student page's rent card shows what was assessed, paid, waived and remaining.** It now lists Amount
+  Assessed (rent plus any late fee already charged), Paid, Waived (shown even when zero) and Remaining.
+
 ### Changed
 - <!-- notes: internal -->
 

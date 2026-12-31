@@ -404,8 +404,10 @@ def _detail_context(*, populated: bool = True) -> dict:
         "rent_privileges": [SimpleNamespace(name="Window seat", description="Choose a seat by the window.",
                                             source="Rent")],
         "rent_view": SimpleNamespace(
-            current_period=SimpleNamespace(is_paid=False, is_past_due=True, is_waived=False),
-            display_current_due_date="Jan 10, 2030", display_total_due="$50.00", display_amount_paid="$20.00",
+            current_period=SimpleNamespace(group_is_paid=False, is_past_due=True, is_waived=False,
+                                           late_fees_due=0),
+            display_current_due_date="Jan 10, 2030", display_amount_assessed="$50.00", display_amount_paid="$20.00",
+            display_amount_waived="$0.00",
             display_remaining_amount="$30.00"),
     }
     if not populated:

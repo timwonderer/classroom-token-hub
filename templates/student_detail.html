@@ -626,11 +626,11 @@
                             <tr>
                                 <td class="fw-bold">Status:</td>
                                 <td>
-                                    {% if rent_period.is_waived %}
+                                    {% if rent_period.is_waived and rent_period.group_is_paid %}
                                     <span class="badge bg-secondary">Waived</span>
-                                    {% elif rent_period.is_paid %}
+                                    {% elif rent_period.group_is_paid %}
                                     <span class="badge bg-success">Paid</span>
-                                    {% elif rent_period.is_past_due %}
+                                    {% elif rent_period.is_past_due or rent_period.late_fees_due %}
                                     <span class="badge bg-danger">Past due</span>
                                     {% else %}
                                     <span class="badge bg-warning text-dark">Due</span>
@@ -642,12 +642,16 @@
                                 <td>{{ rent_view.display_current_due_date or 'N/A' }}</td>
                             </tr>
                             <tr>
-                                <td class="fw-bold">Amount Due:</td>
-                                <td>{{ rent_view.display_total_due }}</td>
+                                <td class="fw-bold">Amount Assessed:</td>
+                                <td>{{ rent_view.display_amount_assessed }}</td>
                             </tr>
                             <tr>
                                 <td class="fw-bold">Paid:</td>
                                 <td>{{ rent_view.display_amount_paid }}</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold">Waived:</td>
+                                <td>{{ rent_view.display_amount_waived }}</td>
                             </tr>
                             <tr>
                                 <td class="fw-bold">Remaining:</td>
