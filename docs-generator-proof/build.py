@@ -9,14 +9,17 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import time
 
 import yaml
 from jinja2 import Environment, FileSystemLoader
 
+HERE = Path(__file__).resolve().parent
+# Tests load this file by path, which does not put its directory on sys.path.
+sys.path.insert(0, str(HERE))
 from document_layout import arrange_document
 
-HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 DOCS = ROOT / 'docs'
 CACHE = HERE / '.cache'

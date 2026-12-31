@@ -11,6 +11,13 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **An exported `TEST_DATABASE_URL` now wins over `.env` in the test harness.** The selected database is checked
+  before anything runs, and the run aborts without trying another URL. The `post-checkout` hook no longer
+  rewrites a `DATABASE_URL` that `.env` already has. Tests that load the developer-doc build by file path can
+  import its `document_layout` module again.
+
+- <!-- notes: internal -->
+
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
   deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
   deleting a class needs a current authenticator code; the district brief also says a request from a page

@@ -52,8 +52,9 @@ Install the repository hooks once after clone:
 ./scripts/setup-hooks.sh
 ```
 
-`hooks/post-checkout` rewrites `DATABASE_URL` in `.env` on every checkout. Check it before relying
-on a custom database URL.
+`hooks/post-checkout` adds a `DATABASE_URL` to `.env` only when it has none; it never changes one
+already there. An older copy in `.git/hooks/` rewrites it on every checkout: run the script above
+again to switch to the tracked hooks.
 
 ## Current State (2026-11-03)
 

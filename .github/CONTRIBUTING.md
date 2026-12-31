@@ -247,12 +247,13 @@ don't need to do anything beyond getting their pull request merged.
 ## Running Tests
 
 Tests run against a real PostgreSQL database named by `TEST_DATABASE_URL` (read from
-`.env`, then from the environment). There is no SQLite path. `tests/conftest.py` drops
+the environment first, then from `.env`). There is no SQLite path. `tests/conftest.py` drops
 the schema and rebuilds it through the real migration chain, so **point
 `TEST_DATABASE_URL` at a dedicated test database, never at one whose data you want to
 keep.** If `TEST_DATABASE_URL` is unset, `conftest.py` falls back to `DATABASE_URL`
 (that is how CI configures it), which locally would mean your development database
-gets wiped, so always set `TEST_DATABASE_URL` explicitly.
+gets wiped, so always set `TEST_DATABASE_URL` explicitly. Whichever URL is selected, the
+run aborts unless it is a local database named as a test database; no other URL is tried.
 
 ```bash
 pytest tests/test_x.py -q      # one file
