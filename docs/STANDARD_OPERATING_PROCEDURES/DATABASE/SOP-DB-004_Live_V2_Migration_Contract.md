@@ -124,7 +124,7 @@ What happens to rows that already exist, answered per table touched.
 | `H0 UNAFFECTED` | No existing row is read differently, rewritten or removed. |
 | `H1 PRESERVED` | Existing rows keep their stored meaning and the current reader understands them as stored; no new semantic version exists. |
 | `H2 VERSIONED` | Existing rows keep an explicit semantic version and are interpreted by that version (§VII.3). Applies to protected rows, which are not rewritten. |
-| `H3 REWRITTEN` | A migration rewrites existing rows once, to the new representation. Allowed only for unprotected rows, with the evidence in §IX.2, and only if rollback does not require rewriting them back (§VII.6). A downgrade permitted by the third row of §IX.4 that writes rows back does not by itself disqualify the rewrite. |
+| `H3 REWRITTEN` | A migration rewrites existing rows once, to the new representation. Allowed only for unprotected rows, with the evidence in §IX.2, and only if rollback does not require rewriting them back (§VII.6). |
 | `H5 UNRESOLVED` | Existing rows have no explicit semantic version and their meaning would have to be inferred. Blocked for an owner ruling (§VII.7). |
 | `H4 RETIRED` | Existing rows are deleted, within a lifetime an `INV-*` or `DOM-*` document authorizes (cite it). |
 
@@ -234,7 +234,7 @@ without further change (idempotent per `SOP-DB-001` §VI).
 |-----------|--------------------|
 | Release is `M0`, or `M1` and the previous SHA is shown (before the window) to boot and pass `/health` against the upgraded schema | Redeploy the previous SHA, which must also interpret every row written after cutover without any row being rewritten. |
 | Anything else, including every release containing a forward-only revision or an `M2` rewrite that cannot be reversed | Snapshot restore, or a reviewed fix-forward. `flask db downgrade` is never an automatic recovery. |
-| A migration named in the release record, whose downgrade was rehearsed on a production-like clone and shown to lose nothing, in a release containing no forward-only revision | As an alternative to restore, an operator may run that downgrade, with the application stopped, under named approval for that release. Never automatic, and not carried to a later release. Snapshot restore remains the contingency. |
+| A migration named in the release record, whose downgrade was rehearsed on a production-like clone and shown to lose nothing | As an alternative to restore, an operator may run that downgrade, with the application stopped, under named approval for that release. Never automatic, and not carried to a later release. Snapshot restore remains the contingency. |
 
 The record states which row applies and names the rollback boundary before the window opens.
 
@@ -296,7 +296,7 @@ the operational-risk statement are recorded under `SOP-DEP-002` §VII.D.
 
 > v1.7 (2026-12-31): §IX.4 adds a third recovery row, a downgrade of a named migration that was
 > rehearsed and shown to lose nothing, and defines lossless for the active-seat pointer retirement;
-> §VI.2 and §XI follow. Restore remains the contingency and no downgrade is automatic. Owner rulings
+> §XI follows. Restore remains the contingency and no downgrade is automatic. Owner rulings
 > 2026-12-29.
 
 > v1.6 (2026-12-29): authority boundary corrected (owner ruling 2026-12-29). Product release
