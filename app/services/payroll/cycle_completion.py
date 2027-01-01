@@ -107,6 +107,27 @@ def resolve_completed_run(class_id: str, idempotency_key: str) -> str | None:
     return row.payroll_cycle_id if row else None
 
 
+def list_completion_times_excluding(class_id: str, payroll_cycle_ids, *, limit: int) -> list:
+    """``completed_at`` of completed runs whose cycle id is not listed, newest first.
+
+    Pure read, scoped by ``class_id``. A run older than the completion anchor has
+    no row here, so it is never returned.
+    """
+    if not class_id:
+        return []
+    rows = (
+        db.session.query(PayrollCycleCompletion.completed_at)
+        .filter(
+            PayrollCycleCompletion.class_id == class_id,
+            PayrollCycleCompletion.payroll_cycle_id.notin_(list(payroll_cycle_ids)),
+        )
+        .order_by(PayrollCycleCompletion.completed_at.desc())
+        .limit(limit)
+        .all()
+    )
+    return [row.completed_at for row in rows]
+
+
 def record_run_completion(
     class_id: str, idempotency_key: str, payroll_cycle_id: str
 ) -> RunCompletionResult:

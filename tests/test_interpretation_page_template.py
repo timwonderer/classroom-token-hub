@@ -18,15 +18,21 @@ from __future__ import annotations
 
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 from bs4 import BeautifulSoup
+from sqlalchemy import event
 
+import app.feats.complete_payroll_cycle as orch
 from app.extensions import db
 from app.feats.base import FEATContext
-from app.models import InterpretationCycleRecord
+from app.models import InterpretationCycleRecord, PayrollEvent
+from app.services.context_resolver import CanonicalContext
 from app.utils.canonical_temporal_resolver import utc_now
-from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.class_request import class_request
+from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.test_accessibility import _audit_html_accessibility
+from tests.test_run_payroll_route_cutover import _seed
 
 _TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "admin_analytics_dashboard.html"
 _REF = {"schema_version": 1, "economic_engine": {}, "policy": {}}
@@ -135,3 +141,86 @@ def test_empty_history_state_has_no_generate_cue(client):
     # No on-demand "generate analytics" mental model, no reflection panel.
     assert "generate" not in text.lower()
     assert "Questions to consider" not in text
+
+
+_NOTICE = "Something went wrong when the payroll run on"
+
+
+def _fail(**kwargs):
+    raise RuntimeError("ITR fail")
+
+
+def _run_payroll(client, cid, token):
+    response = class_request(client, cid).post("/admin/run_payroll", data={"idempotency_token": token})
+    db.session.rollback()
+    assert response.status_code == 302, response.data
+    assert PayrollEvent.query.filter_by(class_id=cid).count() >= 1
+
+
+def _page_text(client):
+    response = client.get("/admin/interpretation/")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    _audit_html_accessibility(html)
+    region = BeautifulSoup(html, "html.parser").select_one(".interpretation-page")
+    return " ".join(region.get_text(" ", strip=True).split())
+
+
+def test_missed_cycle_is_reported_and_the_get_writes_nothing(client, monkeypatch):
+    classroom = initialize_as_teacher("chemistry_p1", client, client.application)
+    cid = _seed(classroom)
+    monkeypatch.setattr(orch, "materialize_interpretation_cycle", _fail)
+    _run_payroll(client, cid, "tok-missed")
+
+    writes = []
+
+    def _spy(conn, cursor, statement, *args):
+        if statement.lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE")):
+            writes.append(statement)
+
+    event.listen(db.engine, "before_cursor_execute", _spy)
+    try:
+        text = _page_text(client)
+    finally:
+        event.remove(db.engine, "before_cursor_execute", _spy)
+
+    assert writes == []
+    assert text.count(_NOTICE) == 1
+    assert "will not become available. Payroll for the cycle was paid normally." in text
+    assert "after the first payroll cycle" not in text
+    assert "after your next payroll cycle" in text
+
+
+def test_recorded_cycle_and_another_class_missed_cycle_show_no_notice(client, monkeypatch):
+    app = client.application
+    other = initialize("chemistry_p1", app)
+    other_cid = _seed(other)
+    ctx = CanonicalContext(user_id=other.teacher_user_id, class_id=other_cid,
+                           seat_id=other.teacher_seat_id, actor_role="teacher")
+    now = utc_now()
+    with monkeypatch.context() as patch:
+        patch.setattr(orch, "materialize_interpretation_cycle", _fail)
+        orch.run_payroll_cycle(ctx=ctx, idempotency_key="run:other",
+                               cycle_started_at=now - timedelta(hours=1), cycle_completed_at=now,
+                               run_mechanism="TEACHER")
+
+    classroom = initialize_as_teacher("chemistry_p1", client, app)
+    cid = _seed(classroom)
+    _run_payroll(client, cid, "tok-ok")
+
+    assert InterpretationCycleRecord.query.filter_by(class_id=cid).count() == 1
+    assert _NOTICE not in _page_text(client)
+
+
+def test_cycle_older_than_the_completion_anchor_shows_no_notice(client, monkeypatch):
+    """Pre-materialization history has payroll events but no completion anchor
+    (DOM-ITR-001 §VII: not replayable, and not a failure)."""
+    classroom = initialize_as_teacher("chemistry_p1", client, client.application)
+    cid = _seed(classroom)
+    monkeypatch.setattr(orch, "record_run_completion", lambda *a: SimpleNamespace(created=True))
+    monkeypatch.setattr(orch, "materialize_interpretation_cycle", _fail)
+    _run_payroll(client, cid, "tok-old")
+
+    text = _page_text(client)
+    assert _NOTICE not in text
+    assert "after the first payroll cycle is completed" in text

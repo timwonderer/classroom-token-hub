@@ -72,6 +72,10 @@ A new class shows **No completed interpretation yet**, with a note that interpre
 
 Nothing is broken. Interpretation is written from completed cycles only, so there is nothing to report until you have run and completed a payroll cycle. See [Payroll Settings](payroll-settings.md) for how cycles are configured and completed.
 
+## If a cycle's results could not be calculated
+
+If something goes wrong while a payroll cycle is closing, the page shows a notice with the date of that payroll run. The results for that cycle could not be calculated and will not become available. Payroll for the cycle was paid normally, and you do not need to run it again. Later cycles are not affected. The page lists the five most recent cycles this happened to.
+
 ## Important notes
 
 **Interpretation is per class.** The report always covers the class currently selected in the top navigation bar. Switch classes there to see another class's report.

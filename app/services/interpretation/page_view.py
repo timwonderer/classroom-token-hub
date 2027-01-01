@@ -24,10 +24,14 @@ from app.services.interpretation.read_service import (
     get_latest_cycle_view,
     list_cycle_summaries,
 )
+from app.services.payroll.cycle_completion import list_completion_times_excluding
 from app.utils.temporal_display import format_date
 
 STATE_HAS_HISTORY = "has_history"
 STATE_AWAITING_FIRST_CYCLE = "awaiting_first_completed_cycle"
+
+# A missed record is permanent, so the notices accumulate: show only the newest.
+MISSED_CYCLE_NOTICE_LIMIT = 5
 
 
 @dataclass(frozen=True)
@@ -48,6 +52,9 @@ class InterpretationPageView:
     selected_cycle_id: str | None
     history_options: tuple[CycleOption, ...] = ()
     latest_cycle_completed_display: str | None = None
+    # Completed payroll runs that have no record, dated in class-local text.
+    missed_cycle_dates: tuple[str, ...] = ()
+    has_earlier_missed_cycles: bool = False
 
 
 def build_interpretation_page_view(
@@ -72,6 +79,11 @@ def build_interpretation_page_view(
     state = STATE_HAS_HISTORY if history else STATE_AWAITING_FIRST_CYCLE
     # Dates render in the class's own timezone (CLE), as the page always has.
     temporal_context = SimpleNamespace(class_id=class_id)
+    missed = list_completion_times_excluding(
+        class_id,
+        [s.payroll_cycle_id for s in history],
+        limit=MISSED_CYCLE_NOTICE_LIMIT + 1,
+    )
     return InterpretationPageView(
         state=state,
         latest_cycle=latest_cycle,
@@ -84,4 +96,8 @@ def build_interpretation_page_view(
         latest_cycle_completed_display=(
             format_date(temporal_context, latest_cycle.cycle.cycle_completed_at) if latest_cycle else None
         ),
+        missed_cycle_dates=tuple(
+            format_date(temporal_context, at) for at in missed[:MISSED_CYCLE_NOTICE_LIMIT]
+        ),
+        has_earlier_missed_cycles=len(missed) > MISSED_CYCLE_NOTICE_LIMIT,
     )
