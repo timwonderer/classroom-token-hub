@@ -9,11 +9,13 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Fixed
-- <!-- notes: public -->
+- <!-- notes: fixed -->
 
-  **The overdue-rent purchase restriction now checks every rent bill.** When a class blocks purchases while
-  rent is past due, any rent bill with rent still unpaid past its grace period now applies it. Previously only one
-  bill was consulted.
+  **Past-due rent now applies from the due date, to the whole bill.** When a class blocks purchases while
+  rent is past due, the restriction now starts at the due date (the grace period delays only the late fee),
+  checks every rent bill, and lifts only when the rent and any late fee are paid in full or the unpaid rent is
+  waived before a fee is added. Rent perks are granted only once the whole bill is paid. Items already held
+  stay redeemable.
 
 - <!-- notes: fixed -->
 

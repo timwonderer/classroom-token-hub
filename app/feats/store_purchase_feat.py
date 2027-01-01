@@ -38,7 +38,7 @@ from app.models import Seat, EntitlementEvent, ClassEconomy
 from app.services.context_resolver import CanonicalContext
 from app.services.class_configuration_query_service import get_banking_directive
 from app.services.class_configuration_query_service import get_rent_settings
-from app.services.obligations_service import seat_has_obligation_past_grace
+from app.services.obligations_service import seat_has_past_due_obligation
 from app.services.store_policy_resolver import StorePolicyResolver, PolicyNotFound, PolicyParseError, PolicyValidationError
 from app.utils.canonical_temporal_resolver import (
     canonical_temporal_resolver,
@@ -246,10 +246,10 @@ def _execute_store_purchase_impl(
             error_message=f"Policy UUID {policy_uuid} belongs to different class ({policy_config.class_id} vs {canonical_context.class_id})",
         )
 
-    # Rent policy owns the late-purchase consequence. Whether rent is late
-    # (unpaid past its grace period) is the Obligations domain's answer over
-    # every rent bill of the seat; while it is, only a product the teacher explicitly
-    # marked as available despite overdue rent may be bought (SPEC-STORE-001
+    # Rent policy owns the late-purchase consequence. Whether rent is past due
+    # (rent or its late fee unpaid after the due instant) is the Obligations
+    # domain's answer over every bill of the seat; while it is, only a product
+    # the teacher explicitly marked as available despite overdue rent may be bought (SPEC-STORE-001
     # §IV.D). Being rent-linked is not that authorization: a rent perk is granted
     # through its own path and never reaches this FEAT (FEAT-OBL-003 §IV.4). The
     # check is server-side so a hidden or disabled UI control cannot bypass the
@@ -259,7 +259,9 @@ def _execute_store_purchase_impl(
         rent_settings
         and rent_settings.prevent_purchase_when_late
         and not policy_config.available_with_overdue_obligations
-        and seat_has_obligation_past_grace(canonical_context.class_id, canonical_context.seat_id, "RENT")
+        and seat_has_past_due_obligation(
+            canonical_context.class_id, canonical_context.seat_id, ("RENT", "LATE_FEE")
+        )
     ):
         return StorePurchaseResult(
             success=False,

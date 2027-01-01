@@ -372,7 +372,7 @@ def _grant_period_start_perks(class_id: str, cycle) -> int:
     awarded = 0
     for assessment in obligations_service.get_assessments_for_bill_cycle(cycle.id, obligation_type="RENT"):
         state = obligations_service.get_obligation_state(assessment.correlation_id)
-        if state is None or not state.is_satisfied or state.is_waived:
+        if state is None or state.is_waived or not obligations_service.is_rent_bill_satisfied(assessment.correlation_id):
             continue
         if perks_already_granted(class_id, assessment.correlation_id):
             continue

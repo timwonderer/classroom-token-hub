@@ -9,7 +9,7 @@ not purchase authorization.
 """
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 import pytest
@@ -18,12 +18,13 @@ from app.extensions import db
 from app.feats.base import FEATContext
 from app.feats.reconcile_rent_feat import execute_reconcile_rent
 from app.feats.rent_payment_feat import execute_rent_bill_payment
+from app.feats.satisfy_obligation_feat import execute_satisfy_obligation_waiver
 from app.feats.store_purchase_feat import execute_store_purchase
-from app.models import EntitlementEvent, ObligationAssessment, Transaction
+from app.models import EntitlementEvent, ObligationAssessment, PendingAction, Transaction
 from app.services.context_resolver import CanonicalContext
-from app.services.obligation_view_model import build_student_obligation_view
+from app.services.obligation_view_model import build_class_obligation_summary, build_student_obligation_view
 from tests.helpers import temporal
-from tests.helpers.canonical_classroom import provision_classroom
+from tests.helpers.canonical_classroom import login_student, provision_classroom
 from tests.helpers.class_domain import customize_rent_settings, enable_class_feature
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 from tests.helpers.store_products import publish_store_product
@@ -140,52 +141,114 @@ def test_product_marked_available_when_overdue_can_be_bought_while_late(app, lat
         assert result.quantity_granted == 1
 
 
+def _bill(rented, kind="RENT"):
+    context = rented["context"]
+    return ObligationAssessment.query.filter_by(
+        class_id=context.class_id, seat_id=context.seat_id,
+        obligation_type=kind, event_type="ASSESSMENT",
+    )
+
+
 def _pay_first_bill(rented, amount):
     context = rented["context"]
-    bill = ObligationAssessment.query.filter_by(
-        class_id=context.class_id, seat_id=context.seat_id,
-        obligation_type="RENT", event_type="ASSESSMENT",
-    ).one()
-    execute_rent_bill_payment(
-        context.class_id, context.seat_id, bill.correlation_id,
+    return execute_rent_bill_payment(
+        context.class_id, context.seat_id, _bill(rented).one().correlation_id,
         idempotency_key=f"overdue-gate-pay:{uuid.uuid4().hex}", payment_amount=amount,
     )
 
 
-def test_later_past_due_rent_blocks_while_an_older_bill_owes_only_its_late_fee(app):
+def _reconcile_at(rented, instant):
+    execute_reconcile_rent(rented["context"].class_id, reference_time_utc=instant)
+    db.session.commit()
+
+
+def _perks(rented):
+    context = rented["context"]
+    return EntitlementEvent.query.filter_by(
+        class_id=context.class_id, target_seat_id=context.seat_id,
+        acquisition_type="PERK", event_type="GRANTED",
+    ).count()
+
+
+def test_later_past_due_rent_blocks_after_an_older_bill_is_paid_in_full(app):
+    with app.app_context():
+        rented = _rent_class(_FIRST_DUE, late_penalty="10.00")
+        _reconcile_at(rented, datetime(2026, 1, 10, 12, tzinfo=timezone.utc))
+        _pay_first_bill(rented, Decimal("60.00"))
+        _reconcile_at(rented, datetime(2026, 2, 1, 12, tzinfo=timezone.utc))
+
+        assert _buy(rented, "linked").error_code == "RENT_PAST_DUE_PURCHASE_BLOCKED"
+
+
+def test_restriction_starts_at_the_due_instant_and_the_fee_waits_for_grace(app):
     with app.app_context():
         rented = _rent_class(_FIRST_DUE, late_penalty="10.00")
         class_id = rented["context"].class_id
-        execute_reconcile_rent(class_id, reference_time_utc=datetime(2026, 1, 10, 12, tzinfo=timezone.utc))
-        db.session.commit()
-        _pay_first_bill(rented, Decimal("50.00"))
-        execute_reconcile_rent(class_id, reference_time_utc=datetime(2026, 2, 1, 12, tzinfo=timezone.utc))
-        db.session.commit()
+        due = temporal.class_wall_time(class_id, date(2026, 1, 1), 0)
 
-        result = _buy(rented, "linked")
+        with temporal.pinned_clock(due):
+            assert _buy(rented, "linked").success is True
+        inside_grace = temporal.shifted(due, hours=24)
+        _reconcile_at(rented, inside_grace)
+        assert _bill(rented, "LATE_FEE").count() == 0
+        with temporal.pinned_clock(inside_grace):
+            assert _buy(rented, "linked").error_code == "RENT_PAST_DUE_PURCHASE_BLOCKED"
+            period = build_student_obligation_view(
+                rented["context"].seat_id, class_id, "RENT").current_period
+            assert period["is_past_due"] is True and period["is_late"] is False
+            summary = build_class_obligation_summary(class_id, "RENT")
+            assert "past_due_grace" in {row["status"] for row in summary.student_rows}
 
-        assert result.success is False
-        assert result.error_code == "RENT_PAST_DUE_PURCHASE_BLOCKED"
+
+def test_principal_alone_does_not_lift_but_the_whole_bill_does(app):
+    with app.app_context():
+        rented = _rent_class(_FIRST_DUE, late_penalty="10.00")
+        _reconcile_at(rented, datetime(2026, 1, 10, 12, tzinfo=timezone.utc))
+
+        first = _pay_first_bill(rented, Decimal("50.00"))
+        assert first.passes_awarded == 0 and _perks(rented) == 0
+        assert _buy(rented, "linked").error_code == "RENT_PAST_DUE_PURCHASE_BLOCKED"
+        period = build_student_obligation_view(
+            rented["context"].seat_id, rented["context"].class_id, "RENT").current_period
+        assert period["is_paid"] is False and period["is_past_due"] is True
+
+        rest = _pay_first_bill(rented, Decimal("10.00"))
+        assert rest.passes_awarded == 2 and _perks(rented) == 2
+        assert _buy(rented, "linked").error_code != "RENT_PAST_DUE_PURCHASE_BLOCKED"
 
 
-def test_seat_with_nothing_past_due_can_buy(app):
+def test_waiving_the_unpaid_rent_lifts_the_restriction(app):
     with app.app_context():
         rented = _rent_class(_FIRST_DUE)
-        _pay_first_bill(rented, Decimal("50.00"))
+        context = rented["context"]
+        assert _buy(rented, "linked").success is False
+
+        execute_satisfy_obligation_waiver(
+            _bill(rented).one().correlation_id, context.class_id, context.seat_id,
+            idempotency_key=f"overdue-gate-waive:{uuid.uuid4().hex}",
+        )
 
         result = _buy(rented, "linked")
-
         assert result.success is True, result.error_message
 
 
-def test_unpaid_rent_blocks_only_once_its_grace_period_has_ended(app):
+def test_item_already_held_can_still_be_redeemed_while_past_due(app, client):
     with app.app_context():
-        yesterday = temporal.shifted(temporal.now(), hours=-24)
-        rented = _rent_class(yesterday, late_penalty="10.00")
+        rented = _rent_class(_FIRST_DUE)
+        student = rented["classroom"].students[0]
+        context = rented["context"]
+        due = temporal.class_wall_time(context.class_id, date(2026, 1, 1), 0)
+        with temporal.pinned_clock(due):
+            assert _buy(rented, "linked").success is True
+        held = EntitlementEvent.query.filter_by(
+            class_id=context.class_id, target_seat_id=context.seat_id, event_type="GRANTED",
+        ).one().entitlement_id
 
-        within_grace = _buy(rented, "linked")
-        assert within_grace.success is True, within_grace.error_message
+        login_student(client, student)
+        response = client.post(
+            "/api/use-item",
+            json={"entitlement_id": held, "passphrase": student.passphrase, "details": "now"},
+        )
 
-        with temporal.pinned_clock(temporal.shifted(yesterday, hours=24 * 7)):
-            after_grace = _buy(rented, "linked")
-        assert after_grace.error_code == "RENT_PAST_DUE_PURCHASE_BLOCKED"
+        assert response.status_code == 200, response.data
+        assert PendingAction.query.filter_by(entitlement_id=held).count() == 1

@@ -27,6 +27,7 @@ Below it, a status card headed **Class: [your period]** shows one bill and a bad
 | --- | --- |
 | Rent will be due in N days / Rent due in N days | The bill is out and you can pay it now. Its period has not started yet |
 | Due, pay soon | Fewer than three days until it is due |
+| Past due, no late fee yet | The due date has passed. Pay within the grace period to avoid a late fee |
 | Past due, pay now | The grace period ended and a late fee was added |
 | Paid | Paid in full, including any late fees |
 | Waived | Your teacher cancelled this bill, with a reason |
@@ -40,6 +41,8 @@ The card also shows the rent amount with its real frequency (**Weekly Rent**, **
 3. Confirm when asked.
 
 Payment is applied to the rent first, then to late fees. When that bill is settled, the card moves on to your next bill.
+
+Unpaid rent is past due from its due date. If your class limits purchases for past-due rent, that starts then, not when the grace period ends, and lasts until the rent and any late fee are paid in full. Things you already hold can still be redeemed. Rent perks are given once the whole bill is paid.
 
 If your checking balance is short, the button is replaced by **Insufficient Funds** telling you exactly how much more you need.
 

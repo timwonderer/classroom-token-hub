@@ -15,7 +15,7 @@
 
 {% call help.topic('rent-due', 'event', 'Due date, then grace period') %}
 <p>Rent is due on the date shown. After that you still have a grace period, listed at the bottom of the page, to pay without a penalty.</p>
-<p class="mb-0">The bill is only late once the grace period ends. That is when a late fee is added — not on the due date itself.</p>
+<p class="mb-0">Unpaid rent is past due from the due date, and your class may limit Store purchases until it and any late fee are paid. The grace period only delays the late fee.</p>
 {% endcall %}
 
 {% call help.topic('rent-late', 'gavel', 'A late fee does not go away') %}
@@ -94,6 +94,11 @@
     {% set card_header_bg = "bg-dark text-white" %}
     {% set status_icon = "cancel" %}
     {% set status_text = "Past due, pay now" %}
+{% elif status.is_past_due %}
+    {% set card_border = "border-danger" %}
+    {% set card_header_bg = "bg-danger text-white" %}
+    {% set status_icon = "warning" %}
+    {% set status_text = "Past due, no late fee yet" %}
 {% elif not status.rent_is_active %}
     {% set card_border = "border-primary" %}
     {% set card_header_bg = "bg-primary text-white" %}
@@ -165,11 +170,11 @@
         </div>
 
         <div class="mb-3">
-            <p class="mb-1 text-muted"><strong>{% if status.is_late %}Overdue Since:{% elif status.is_preview_period
+            <p class="mb-1 text-muted"><strong>{% if status.is_past_due %}Overdue Since:{% elif status.is_preview_period
                     %}Upcoming Due Date:{% else %}Due Date:{% endif %}</strong></p>
             <p class="mb-0">
                 {% if status.due_date %}{{ status.due_date_display }}{% else %}TBD{% endif %}
-                {% if status.is_late %}
+                {% if status.is_past_due %}
                 <span class="text-danger fw-semibold ms-2">Overdue</span>
                 {% elif status.is_preview_period %}
                 <span class="text-info fw-semibold ms-2">Preview period</span>
@@ -201,11 +206,11 @@
             <p class="mb-0">Great work! You have paid your rent{% if status.late_fees %} and any late fees{% endif %}
             for <strong>Period {{ current_block|upper }}</strong>.</p>
         {% endcall %}
-        {% elif status.amount_paid > 0 %}
+        {% elif status.group_paid > 0 %}
         {% call cards.alert_card('warning', 'Partial payment made', icon='payments', body_class='mb-3') %}
-            <p class="mb-0">${{ "%.2f"|format(status.amount_paid) }} of ${{
-            "%.2f"|format(status.amount_due) }}
-            <br>Remaining: <strong>${{ "%.2f"|format(status.remaining_amount) }}</strong></p>
+            <p class="mb-0">${{ "%.2f"|format(status.group_paid) }} of ${{
+            "%.2f"|format(status.group_assessed) }}
+            <br>Remaining: <strong>${{ "%.2f"|format(status.group_remaining) }}</strong></p>
         {% endcall %}
         {% if status.is_late %}
         {% call cards.alert_card('danger', 'Rent is late', icon='error', body_class='mb-3') %}

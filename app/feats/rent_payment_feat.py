@@ -480,14 +480,17 @@ def pay_rent(
     #     transitions the obligation from underpaid to fully paid.
     fully_paid = (paid_before + this_payment) >= assessed_amount
     newly_fully_paid = fully_paid and (paid_before < assessed_amount) and _created
-    # Satisfaction PERKs are a RENT benefit only; settling a LATE_FEE grants none.
+    # Satisfaction PERKs are a RENT benefit, earned only when the whole bill
+    # (rent and its assessed late fees) is satisfied, whichever slice is last.
+    bill_id = correlation_id if assessment.obligation_type == "RENT" else assessment.source_correlation_id
     # A period paid in advance grants nothing before it begins (DOM-OBL-001
     # §IX.13); reconciliation grants its perks once the period is current.
     passes_awarded = (
-        _award_satisfaction_perks(settings, seat, correlation_id)
+        _award_satisfaction_perks(settings, seat, bill_id)
         if newly_fully_paid
-        and assessment.obligation_type == "RENT"
         and _period_has_begun(class_id, state)
+        and obligations_service.is_rent_bill_satisfied(bill_id)
+        and not obligations_service.get_obligation_state(bill_id).is_waived
         else 0
     )
 

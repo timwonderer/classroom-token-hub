@@ -2646,10 +2646,13 @@ def shop():
             # Paid (not waived) for the rent period in effect now, as Obligations
             # derives it (DOM-OBL-001 §VIII); a billed future period does not count.
             if seat_id:
-                from app.services.obligations_service import get_seat_current_period_state
+                from app.services.obligations_service import (
+                    get_seat_current_period_state, is_rent_bill_satisfied,
+                )
                 period_state = get_seat_current_period_state(class_id, f"rent:{class_id}", seat_id)
                 has_paid_rent = bool(
-                    period_state and period_state.is_satisfied and not period_state.is_waived
+                    period_state and not period_state.is_waived
+                    and is_rent_bill_satisfied(period_state.correlation_id)
                 )
 
             # Which products this class's rent currently grants on payment.
