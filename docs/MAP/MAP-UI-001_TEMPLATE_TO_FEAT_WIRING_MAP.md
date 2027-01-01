@@ -2,9 +2,11 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| MAP-UI-001 | 1.0 | 2026-10-14 | 0.9 | Informative |
+| MAP-UI-001 | 1.1 | 2026-12-31 | 1.0 | Informative |
 
 > [!IMPORTANT]
+> **v1.1 (2026-12-31).** The hall-pass adjustment notes named `FEAT-STOR-001` and `MANUAL_GRANT` for teacher grants, against this document's own capability rows. Corrected to `FEAT-STOR-004` with `acquisition_type = GRANT`.
+>
 > **v1.0 (2026-10-14), review correction.** v0.9's own `REWIRED` capability rows for the redemption workflow (`Student requests item redemption`, `Teacher approves redemption request`, `Teacher rejects redemption request`, and the store-dashboard read row) were themselves stale, carrying this document's superseded `redemption_events`/`entitlement_consumptions` terminology instead of the live `PendingAction`/`EntitlementEvent` model (`DOM-STORE-001` §VI; `app/feats/entitlement_lifecycle_feat.py`). The rejection row was also substantively wrong: `api.reject_redemption` → `execute_deny_redemption` writes a terminal `REVOKED` `EntitlementEvent` and ends the entitlement, not "preserves" it as the row claimed — that preserving behavior belongs to the separate, not-yet-tabled `api.return_redemption` → `execute_return_redemption` action. Rewrote all four rows' FEAT/Domain, Persistence, and Current State cells against the live code; no row's `REWIRED` status changed.
 >
 > **v0.9 (2026-10-14), documentation modernization.** Two self-contained defects, left over from earlier edits:
@@ -263,7 +265,7 @@ Recommended issue groups for the Store and Entitlements slice:
 3. Student store read model: `student_shop.html` GET — present exact `policy_uuid_by_item_id` in the template contract and render owned items through `entitlements`
 4. Purchase command path: `api.purchase_item` through `FEAT-STOR-001` — exact-UUID purchase flow from `student_shop.html`, create per-unit entitlement grant rows, eliminate `uses_remaining`/`bundle_remaining` mutable counters, verify idempotency replay
 5. Redemption command path: `api.use_item`, `api.approve_redemption`, `api.reject_redemption` through `FEAT-STOR-002` — `student_shop.html` posts `entitlement_id`, write `entitlement_consumptions` terminal events on approval only, fix rejection to preserve entitlement (no refund, no terminal event), resolve Ledger domain boundary
-6. Entitlement adjust command path: `adjust_hall_pass_entitlements` and `bulk_adjust_hall_pass_entitlements` — fix FEAT labels to `FEAT-STOR-001`/`FEAT-STOR-002`
+6. Entitlement adjust command path: `adjust_hall_pass_entitlements` and `bulk_adjust_hall_pass_entitlements` — fix FEAT labels to `FEAT-STOR-004`/`FEAT-STOR-002`
 7. Insurance acquisition: restore `student.insurance_marketplace` and `student.purchase_insurance` against `FEAT-STOR-001` for initial purchase; wire Obligations for renewal assessment/satisfaction → `OBLIGATION` entitlement grant
 8. Insurance claims: restore `student.file_claim` against `FEAT-STOR-003` for submission; restore `admin.process_claim` for teacher approval/rejection with type-specific compensation (Ledger for transaction-insurance, `DOM-PROD` for productivity-insurance)
 9. Insurance catalog and policy read: restore `admin.insurance_management` and `admin.edit_insurance_policy` for Class Configuration catalog definition and Obligations renewal schedule; restore `student.view_policy` for entitlement/coverage read model
@@ -294,7 +296,7 @@ Each issue should include:
 7. Legacy mutable counters like `uses_remaining` and `bundle_remaining` are prohibited by DOM-STORE-001. Remaining uses must be derived from entitlement grant count minus `entitlement_consumptions` terminal event count. These columns must be removed or deprecated.
 8. Legacy redemption action enums must use uppercase values (`REQUEST`, `APPROVED`, `REJECTED`) matching DOM-STORE-001, not lowercase.
 9. Store FEATs must not create `Transaction` records directly. Ledger writes must go through lawful Ledger FEAT with a shared `correlation_id`. ✅ **RESOLVED (2026-08-03)**: Redemption disposition FEAT was deleted during store domain rebuild. Insurance claim lifecycle (FEAT-STOR-003) and entitlement transitions (FEAT-STOR-002) now correctly coordinate with Ledger domain through FEAT-LED-001 for all financial writes.
-10. Hall-pass entitlement grants by teacher are `MANUAL_GRANT` under `FEAT-STOR-001`; removals are `revoke_entitlement()` under `FEAT-STOR-002`.
+10. Hall-pass entitlement grants by teacher are `acquisition_type = GRANT` under `FEAT-STOR-004`; removals are `revoke_entitlement()` under `FEAT-STOR-002`.
 11. Store item catalog CRUD (create, edit, deactivate) is Class Configuration, not a Store FEAT. `store_items` and `store_item_visibility` are catalog definition tables. The current code's `FEATContext("FEAT-STOR-001")` and `FEATContext("FEAT-STOR-003")` labels on these routes are wrong.
 12. Insurance initial acquisition is a Store purchase through `FEAT-STOR-001`. Renewal assessment and satisfaction belong to the Obligations domain. When an obligation is satisfied (e.g., recurring premium paid), Obligations creates an `OBLIGATION` entitlement grant — Store does not own the renewal cycle. Insurance capabilities are surviving surfaces that must be rewired, not deleted.
 13. Insurance claim lifecycle is governed by `FEAT-STOR-003`. Claim activity does not consume the insurance entitlement. Transaction-insurance compensation goes through lawful Ledger FEAT; productivity-insurance compensation goes through `DOM-PROD` as a `payroll_event` with `payroll_type = MANUAL_CREDIT`. Store must not directly create payroll events or Ledger transactions for insurance compensation.

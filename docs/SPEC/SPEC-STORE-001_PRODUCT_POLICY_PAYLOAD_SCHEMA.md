@@ -76,9 +76,9 @@ Closed enum; exactly one of:
 
 ```
 IMMEDIATE_USE     - Granted and consumed in the same action (no expiry)
-DELAYED_USE       - Granted now, consumed later (requires auto_expiry_days)
+DELAYED_USE       - Granted now, consumed later; auto_expiry_days optional (Section V.A)
 HALL_PASS         - Teacher-grantable; externally consumed by Productivity domain
-PRIVILEGE         - Non-counted state (e.g., seat selection); expires by revocation only
+PRIVILEGE         - Non-counted state (e.g., seat selection); ends by expiry or revocation, never consumed (Section V.A)
 INSURANCE         - Recurring premium liability (coordinates with Obligations)
 COLLECTIVE_GOAL   - Threshold/deadline purchase (group goal completion)
 ```
@@ -442,7 +442,7 @@ If any validation step fails, raise an exception immediately. Do not attempt rec
 | 1.5 | 2026-10-03 | Removed bundles (`bundle_quantity`). A bundle and a bulk purchase already stored the same way, as N entitlements under one charge, and the verdicts of DOM-STORE-001 §VIII.E.4 move no money for either, so a bundle added a concept with no distinct behavior; a pack of N is a purchase of N at a bulk price. Bulk discount now pairs with collective goal in Section V.B. Migration: production held no bundle product on 2026-10-03 (no row with the bundle flag set or a bundle quantity), so no policy needs upgrading; payloads carrying the field are rejected as unknown |
 | 1.6 | 2026-10-07 | A collective goal is one buy-in per student (owner ruling 2026-10-07): holding limit hard-set to 1 and purchase quantity exactly one, enforced source-independently like PRIVILEGE. Production evidence: on 2026-10-07 one student bought 32 units of a whole-class goal |
 | 1.7 | 2026-10-28 | An unlinked product may be non-purchasable while HIDDEN, so a configuration import can carry a grant-only rent perk without its rent link (owner ruling 2026-10-28). The on-sale rule is unchanged. |
-| 1.8 | 2026-12-31 | Only hall passes support independent teacher grants (owner ruling 2026-12-31): `supports_direct_grants` is true only for `HALL_PASS`, so PRIVILEGE changes from true to false, as do Examples 1 and 2. Section V.A records how a student's acquisition takes effect. No stored payload changes: the field is derived, never written (Section IV.D) |
+| 1.8 | 2026-12-31 | Only hall passes support independent teacher grants (owner ruling 2026-12-31): `supports_direct_grants` is true only for `HALL_PASS`, so PRIVILEGE changes from true to false, as do Examples 1 and 2. Section V.A records how a student's acquisition takes effect. No stored payload changes: the field is derived, never written (Section IV.D). Section IV.B is also corrected to agree with DOM-STORE-001 §VIII.E.2 (a privilege ends by `EXPIRED` or `REVOKED`) and with Section V.A (`auto_expiry_days` is optional for DELAYED_USE); no rule changes |
 
 ## IX. Amendment Process
 
