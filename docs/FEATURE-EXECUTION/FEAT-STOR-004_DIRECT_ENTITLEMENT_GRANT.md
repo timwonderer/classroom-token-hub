@@ -150,12 +150,19 @@ SHALL NOT suppress later intentional grants.
 
 ## X. Failure Contract
 
-Representative failures include:
+A refused adjustment writes nothing. The FEAT defines no failure codes; each refusal is a
+`ValueError` carrying one of these messages:
 
-- `TEACHER_AUTHORITY_REQUIRED`
-- `TARGET_SEAT_NOT_FOUND` (no claimed student seat in the class)
-- `QUANTITY_OUT_OF_RANGE`
-- `IDEMPOTENCY_KEY_REUSED`
+| Refusal | Message |
+| :--- | :--- |
+| `operation` is neither add nor remove | `Unsupported hall-pass adjustment operation` |
+| `quantity` is not a whole number from 1 to 100 | `Hall-pass quantity must be between 1 and 100 per adjustment` |
+| `idempotency_key` is missing or blank | `An adjustment request identifier is required` |
+| the actor is not the current teacher of the class, acting from its teacher seat | `Teacher authority is required` |
+| the target or actor seat is not in the class | `Hall-pass holder must be a seat in the class.` |
+| the target is not a claimed student seat | `A claimed student seat is required` |
+| the request identifier was already used with a different quantity, action or actor | `This adjustment request was already used with different inputs` |
+| removal: too few unused teacher-granted passes (`FEAT-STOR-002`) | `Not enough unused teacher-granted hall passes. Purchased passes, rent perks, and passes with a request waiting cannot be removed here.` |
 
 ## XI. Amendment
 
@@ -163,4 +170,4 @@ Revisions must remain consistent with `DOM-STORE-001`, `FEAT-STOR-001`, `FEAT-ST
 
 ### Revision History
 
-> **v1.2 (2027-01-01), teacher hall-pass adjustment only (owner rulings 2026-12-31 and 2027-01-01).** Only hall passes support independent teacher grants. The product-backed direct grant is removed from §I and §III–§X: the owner ruled that it "was never a feature" (2026-12-31). With it go the direct privilege grant, the grant of any other type a policy allows, the `policy_uuid` input, product policy validation and the product failure codes. The owner confirmed that the bulk adjustment on the Students page is allowed. §I records how a student's acquisition takes effect (owner ruling 2026-12-31).
+> **v1.2 (2027-01-01), teacher hall-pass adjustment only (owner rulings 2026-12-31 and 2027-01-01).** Only hall passes support independent teacher grants. The product-backed direct grant is removed from §I and §III–§X: the owner ruled that it "was never a feature" (2026-12-31). With it go the direct privilege grant, the grant of any other type a policy allows, the `policy_uuid` input, product policy validation and the product failure codes. The owner confirmed that the bulk adjustment on the Students page is allowed. §I records how a student's acquisition takes effect (owner ruling 2026-12-31). §X lists the refusals the adjustment makes, in place of representative code names that no implementation raised.
