@@ -418,7 +418,7 @@
                             </td>
                             <td>{{ payment.type }}</td>
                             <td>
-                                {{ ui.status_badge('waived' if payment.type == 'WAIVED' else 'paid', payment.status) }}
+                                {{ ui.status_badge('waived' if payment.type == 'WAIVED' else 'paid') }}
                             </td>
                         </tr>
                         {% endfor %}

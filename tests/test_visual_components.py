@@ -100,7 +100,7 @@ def test_contrast_check_reports_a_regressed_shade(theme, old, new, pair):
 
 
 def test_theme_colour_matches_each_role_primary():
-    macro = Environment(loader=FileSystemLoader(TEMPLATES)).get_template("macros/theme_color.html").module.theme_color
+    macro = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=True).get_template("macros/theme_color.html").module.theme_color
     for role, selector in THEMES.items():
         primary = _declarations(TOKENS, selector)["--primary"]
         assert f'content="{primary}"' in macro(role), role
