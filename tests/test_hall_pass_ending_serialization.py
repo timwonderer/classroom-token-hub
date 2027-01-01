@@ -32,6 +32,7 @@ from app.services.entitlement_service import (
     remove_hall_passes,
     revoke_entitlement,
 )
+from tests.helpers import temporal
 from tests.helpers.canonical_classroom import provision_classroom
 from tests.helpers.ledger import record_ledger_fixture
 from tests.helpers.store_products import publish_store_product
@@ -201,7 +202,7 @@ def test_rent_perk_expiry_waits_on_the_seat(app, holder):
         def write():
             with FEATContext("FEAT-TEST-ENTITLEMENT", idempotency_key="ser-expire"):
                 expire_rent_perks(correlation_id="ser-rent-cycle", class_id=holder["class_id"],
-                                  actor_seat_id=holder["teacher"].seat_id)
+                                  actor_seat_id=holder["teacher"].seat_id, boundary_at=temporal.now())
 
         _assert_waits_on_the_seat(holder["seat_id"], write)
 

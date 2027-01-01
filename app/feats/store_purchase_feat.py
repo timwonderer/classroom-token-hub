@@ -564,9 +564,9 @@ def _execute_store_purchase_impl(
 
     if instant_use:
         # Create CONSUMED event for each granted entitlement in the same transaction
+        from app.services.entitlement_service import consume_entitlement
         for entitlement_id in entitlement_ids:
-            consumed_event = EntitlementEvent(
-                event_id=str(uuid.uuid4()),
+            consume_entitlement(
                 entitlement_id=entitlement_id,
                 class_id=canonical_context.class_id,
                 target_seat_id=canonical_context.seat_id,
@@ -574,18 +574,14 @@ def _execute_store_purchase_impl(
                 product_id=policy_config.product_id,  # From resolved policy
                 entitlement_type=policy_config.entitlement_type,  # From resolved policy
                 acquisition_type="PURCHASE",
-                event_type="CONSUMED",
                 correlation_id=corr_id,
                 payload={
                     "consumed_at_purchase": True,
                     "purchase_instant_use": True,
                     "policy_uuid": policy_config.policy_uuid,
                 },
-                timestamp=timestamp_utc,
+                consumed_at=timestamp_utc,
             )
-            db.session.add(consumed_event)
-
-        db.session.flush()
 
         # DOM-STORE-001 §VIII.E.3: each immediate-use unit is also queued for
         # the teacher, who may still have to deliver it in class. The row is

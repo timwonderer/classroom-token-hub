@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-STOR-002 | 2.7 | 2026-12-24 | 2.6 | Normative |
+| FEAT-STOR-002 | 2.8 | 2026-12-31 | 2.7 | Normative |
 
 ## I. Purpose
 
@@ -205,7 +205,7 @@ Existing coverage remains valid until its configured coverage boundary and then 
 
 ### D. Obligations-derived perks
 
-An entitlement with acquisition provenance `PERK` SHALL NOT be revoked by this FEAT unless the owning policy explicitly allows it.
+An entitlement with acquisition provenance `PERK` SHALL NOT be revoked by this FEAT unless the owning policy explicitly allows it. Denial of a delayed-use redemption request is excepted: it records `REVOKED` whatever the acquisition provenance (§X.B; `DOM-STORE-001` §VIII.E.4).
 
 Any correction to the originating obligation lifecycle must follow the lawful Obligations contract and SHALL NOT erase the historical entitlement event through this FEAT.
 
@@ -317,6 +317,8 @@ On successful Store-owned termination:
 5. any required cross-domain coordinated effect has completed atomically.
 
 ## XVI. Amendment
+
+**2.8 (2026-12-31)** §IX.D excepts denial of a delayed-use redemption request, as `DOM-STORE-001` §VIII.E.4 records `REVOKED` for any denied request.
 
 **2.7 (2026-12-24)** §VI and §VIII record the class-level outcome of a goal, settle claimed contributors with it, and settle an unclaimed contributor after the seat is claimed again (owner ruling 2026-12-24).
 

@@ -91,20 +91,33 @@ def _require_endable_by_use_or_withdrawal(grant: EntitlementEvent, payload: dict
         raise ValueError(f"Entitlement {grant.entitlement_id} has a request waiting and cannot be ended")
 
 
-def _require_boundary_reached(grant: EntitlementEvent, effective_at) -> None:
+def _boundary_reached(boundary_at, reference_time_utc=None) -> bool:
+    """A caller-supplied boundary exists and is not after the reference instant."""
+    return boundary_at is not None and not canonical_temporal_resolver(
+        SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=boundary_at,
+        reference=canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="current_time",
+            reference_time_utc=reference_time_utc).canonical_now_utc,
+    ).is_later
+
+
+def _require_boundary_reached(
+    grant: EntitlementEvent, effective_at, rent_boundary_at=None, reference_time_utc=None,
+) -> None:
     """EXPIRED needs a finite boundary that has been reached (FEAT-STOR-002 §VIII)."""
-    if grant.entitlement_type == "COLLECTIVE_GOAL":
+    if rent_boundary_at is not None:
+        # DOM-OBL-001 §IX.9. The rent boundary is Obligations' fact, so the caller supplies it.
+        if grant.acquisition_type != "PERK":
+            raise ValueError(f"Entitlement {grant.entitlement_id} is not a rent perk")
+        reached = _boundary_reached(rent_boundary_at, reference_time_utc)
+    elif grant.entitlement_type == "COLLECTIVE_GOAL":
         from app.services.store.collective_goals import goal_outcomes
 
         outcomes = goal_outcomes(grant.class_id, [grant.product_id]).get(grant.product_id, set())
         reached = "EXPIRED" in outcomes
     elif grant.entitlement_type == "INSURANCE":
         # The coverage boundary is Obligations' fact, so the caller supplies it.
-        reached = effective_at is not None and not canonical_temporal_resolver(
-            SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=effective_at,
-            reference=canonical_temporal_resolver(
-                SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc,
-        ).is_later
+        reached = _boundary_reached(effective_at)
     else:
         reached = entitlement_past_expiry(grant)
     if not reached:
@@ -542,12 +555,16 @@ def consume_entitlement(
     acquisition_type: str,
     correlation_id: str,
     payload: dict | None = None,
+    consumed_at=None,
 ) -> EntitlementEvent:
     """Record a CONSUMED terminal event for a generic entitlement.
 
     Per DOM-STORE-001 §VIII: terminal events reuse the grant's entitlement_id
     to preserve lineage. Refuses an entitlement the class did not grant to the
     target seat, one already ended or past expiry, and hall passes and insurance.
+
+    ``consumed_at`` is the instant a coordinating purchase gave its grant, so an
+    immediate-use item is granted and consumed at one time.
     """
     # Seat-then-class (INV-LED-015, DOM-LED-001 §VII): see expire_entitlement's
     # own comment -- the event this always flushes below carries a foreign key
@@ -569,7 +586,7 @@ def consume_entitlement(
         )
     _require_endable_by_use_or_withdrawal(grant, payload)
 
-    now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
+    now = consumed_at or canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
     event = EntitlementEvent(
         class_id=class_id,
         target_seat_id=target_seat_id,
@@ -600,6 +617,8 @@ def expire_entitlement(
     correlation_id: str,
     payload: dict | None = None,
     effective_at=None,
+    rent_boundary_at=None,
+    reference_time_utc=None,
 ) -> EntitlementEvent:
     """Record an EXPIRED terminal event for an entitlement (FEAT-STOR-002 §VIII/§XV).
 
@@ -608,6 +627,10 @@ def expire_entitlement(
     may reach late); the event is stamped with it so usability "at or before a
     reference time" reads the boundary, not the moment the job ran. Omitted,
     the canonical current time.
+
+    ``rent_boundary_at`` is the end of a rent perk's period, judged against
+    ``reference_time_utc`` (the rent run's instant; omitted, the current time).
+    It proves the boundary only and does not set the event's timestamp.
 
     Expiration is the lawful terminal disposition when a coverage/validity boundary
     has been reached (FEAT-STOR-002 §VIII). Refuses an entitlement the class did
@@ -650,7 +673,7 @@ def expire_entitlement(
         )
     if hall_pass_use_log(entitlement_id, class_id) is not None:
         raise ValueError(f"Entitlement {entitlement_id} is a hall pass already used")
-    _require_boundary_reached(grant, effective_at)
+    _require_boundary_reached(grant, effective_at, rent_boundary_at, reference_time_utc)
 
     now = effective_at or canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
     event = EntitlementEvent(
@@ -764,6 +787,8 @@ def expire_rent_perks(
     correlation_id: str,
     class_id: str,
     actor_seat_id: int,
+    boundary_at,
+    reference_time_utc=None,
 ) -> int:
     """Expire every perk granted for a rent obligation at its cycle boundary.
 
@@ -774,7 +799,8 @@ def expire_rent_perks(
     rent-linkable type, not only hall passes.
 
     Finds all active PERK grants sharing the correlation_id from the rent
-    obligation and writes EXPIRED events for each.
+    obligation and records EXPIRED for each through ``expire_entitlement``.
+    ``boundary_at`` is the end of that rent period, from Obligations.
 
     Returns the count of entitlements expired.
     """
@@ -811,7 +837,6 @@ def expire_rent_perks(
         .all()
     )
 
-    now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
     expired_count = 0
     ids = [grant.entitlement_id for grant in grants]
     # A used pass is already spent, and a pass with a request waiting cannot be
@@ -821,24 +846,19 @@ def expire_rent_perks(
         # A used pass is already spent; expiring it would end it twice.
         if grant.entitlement_id in ended:
             continue
-        event = EntitlementEvent(
+        expire_entitlement(
+            entitlement_id=grant.entitlement_id,
             class_id=class_id,
             target_seat_id=grant.target_seat_id,
             actor_seat_id=actor_seat_id,
-            entitlement_id=grant.entitlement_id,
             product_id=grant.product_id,
             entitlement_type=grant.entitlement_type,
-            acquisition_type="PERK",
-            event_type="EXPIRED",
+            acquisition_type=grant.acquisition_type,
             correlation_id=correlation_id,
-            payload={
-                "source": "expire_rent_perks",
-            },
-            timestamp=now,
+            payload={"source": "expire_rent_perks"},
+            rent_boundary_at=boundary_at,
+            reference_time_utc=reference_time_utc,
         )
-        db.session.add(event)
         expired_count += 1
 
-    if expired_count:
-        db.session.flush()
     return expired_count

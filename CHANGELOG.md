@@ -18,7 +18,9 @@ and this project follows semantic versioning principles.
   (FEAT-STOR-002 §V, §VIII, §IX): expiry needs a reached boundary; use and revocation refuse an expired item,
   and an item with a waiting request unless the verdict on that request ends it; hall passes and insurance
   are not consumed by Store, and insurance is never revoked. Removing teacher-granted hall passes skips
-  expired ones.
+  expired ones. Rent-perk expiry and the immediate-use purchase now record through the same commands; rent-perk
+  expiry refuses a rent boundary that has not been reached. FEAT-STOR-002 §IX.D (v2.8) states that denying a
+  redemption request revokes a rent perk too, as DOM-STORE-001 §VIII.E.4 already required.
 - <!-- notes: internal -->
 
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
