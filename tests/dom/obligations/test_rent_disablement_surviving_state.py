@@ -226,14 +226,14 @@ def test_disabling_rent_partway_through_a_partly_paid_preview_period(app):
         for late_correlation_id in fees_before_payoff:
             assert obligations_service.get_obligation_state(late_correlation_id).is_outstanding
 
-        # Separately: paying the rent principal in full stops further late fees
-        # from accruing against it (only the still-unsatisfied principal keeps
-        # drawing penalties) — no new correlations appear after reconciling
-        # further on the same pinned timeline.
+        # The bill is one amount (DOM-OBL-001 §IX.8): while those fees are
+        # unpaid, this class's recurring penalty keeps applying.
         later = temporal.calendar_days_later(past_grace, 3, class_id=classroom.class_id)
         with temporal.pinned_clock(later):
             _reconcile(classroom, later)
-        assert late_fee_correlations() == fees_before_payoff
+        accrued = late_fee_correlations()
+        assert accrued[:len(fees_before_payoff)] == fees_before_payoff
+        assert len(accrued) > len(fees_before_payoff)
 
 
 def test_period_paid_in_advance_grants_perks_when_it_begins_even_while_disabled(app):

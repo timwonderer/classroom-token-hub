@@ -105,8 +105,8 @@ def _card_text(html):
         ("0", False, True, "Waived", ("600.00", "0.00", "600.00", "0.00")),
         ("200", False, True, "Waived", ("600.00", "200.00", "400.00", "0.00")),
         ("200", True, False, "Past due", ("650.00", "200.00", "0.00", "450.00")),
-        # A waiver is rent-only (DOM-OBL-001 §IX.8): an already assessed fee stays owed.
-        ("0", True, True, "Past due", ("650.00", "0.00", "600.00", "50.00")),
+        # The fee is part of its bill (DOM-OBL-001 §IX.8), so the waiver covers it.
+        ("0", True, True, "Waived", ("650.00", "0.00", "650.00", "0.00")),
     ],
 )
 def test_rent_card_shows_assessed_paid_waived_and_remaining(

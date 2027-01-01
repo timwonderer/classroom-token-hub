@@ -177,7 +177,7 @@ def build_rent_policy_projection(
         late_fee = Decimal(str(settings.late_penalty_amount)) if settings and settings.late_penalty_amount is not None else Decimal('0.00')
     total_due = amount_due + late_fee
     remaining_amount = Decimal('0.00') if principal_settled else amount_due - total_paid
-    # Past due from the due instant (§VIII); "late" once grace has ended too.
+    # Past due once the due date has ended (§VIII); "late" once grace has ended.
     due_is_later, due_has_passed = False, False
     if due_date:
         due_is_later = canonical_temporal_resolver(
@@ -192,7 +192,7 @@ def build_rent_policy_projection(
             canonical_execution_context=SimpleNamespace(class_id=class_id),
             primitive="later_than",
             candidate=now_utc,
-            reference=due_date,
+            reference=obligations_service.past_due_after(class_id, "RENT", due_date),
         ).is_later
     is_past_due = (not is_satisfied) and due_has_passed
     is_late = (not is_satisfied) and past_grace
@@ -536,7 +536,8 @@ def build_student_obligation_view(
 
         # Whole elapsed days, measured by the resolver (is_preview / is_past_due
         # already establish the sign, so neither measurement can go negative).
-        days_until_due = None
+        # Zero on the due date itself: due, and not yet past due.
+        days_until_due = 0 if due_date and not (is_satisfied or is_past_due) else None
         if is_preview and due_date:
             days_until_due = canonical_temporal_resolver(
                 CLASS_LEVEL_EVALUATION,
@@ -861,7 +862,7 @@ def get_outstanding_rent_by_seat(class_id: str) -> list[dict]:
                     'assessment_id': int,
                     'due_at': datetime,
                     'assessed_amount': Decimal,
-                    'remaining_amount': Decimal, # assessed - total_paid
+                    'remaining_amount': Decimal, # rent and late fees still owed
                     'is_past_due': bool,
                 },
                 ...
@@ -870,9 +871,9 @@ def get_outstanding_rent_by_seat(class_id: str) -> list[dict]:
 
     Per DOM-OBL-001 §V.6: waiver is a one-time satisfaction of a
     specific already-assessed liability. This projection surfaces the
-    exact set of assessments a teacher can lawfully waive right now
-    (i.e. `is_outstanding = not is_satisfied`). Assessments already
-    satisfied — either by payment or by prior waiver — are excluded.
+    exact set of bills a teacher can lawfully waive right now: the rent or a
+    late fee added to it is still outstanding (§IX.8). Bills settled by
+    payment or by prior waiver are excluded.
 
     Sorted by student_name ascending. Empty list if no student has any
     outstanding rent.
@@ -894,7 +895,29 @@ def get_outstanding_rent_by_seat(class_id: str) -> list[dict]:
     with obligations_service.class_obligation_snapshot(class_id):
         for seat in seats:
             assessments = get_rent_assessments_for_seat_class(seat.id, class_id)
-            outstanding = [a for a in assessments if a.is_outstanding]
+            # A bill is one amount (§IX.8): it is listed, and waivable, while the
+            # rent or any late fee assessed on it is unpaid.
+            fees = [
+                (event.source_correlation_id,
+                 obligations_service.get_obligation_state(event.correlation_id))
+                for event in obligations_service.get_assessment_events_for_seat_class(
+                    seat.id, class_id, "LATE_FEE")
+                if event.event_type == "ASSESSMENT"
+            ]
+            outstanding = []
+            for a in assessments:
+                unpaid = [
+                    state for source, state in fees
+                    if source == a.correlation_id and state.is_outstanding
+                ]
+                if a.is_outstanding or unpaid:
+                    owed = a.assessed_amount - a.total_paid if a.is_outstanding else Decimal('0.00')
+                    outstanding.append((
+                        a,
+                        owed + sum((state.remaining_amount for state in unpaid), Decimal('0.00')),
+                        a.is_past_due or any(
+                            obligations_service.is_obligation_past_due(state) for state in unpaid),
+                    ))
             if not outstanding:
                 continue
             profile = db.session.query(IdentityProfile).filter_by(seat_id=seat.id).first()
@@ -908,7 +931,7 @@ def get_outstanding_rent_by_seat(class_id: str) -> list[dict]:
                 'student_name': student_name,
                 'outstanding_count': len(outstanding),
                 'outstanding_total': sum(
-                    (a.assessed_amount - a.total_paid for a in outstanding),
+                    (owed for _a, owed, _late in outstanding),
                     Decimal('0.00'),
                 ),
                 'assessments': [
@@ -919,10 +942,10 @@ def get_outstanding_rent_by_seat(class_id: str) -> list[dict]:
                         'due_at_iso': _utc_iso(a.due_at),
                         'due_on_display': format_date(SimpleNamespace(class_id=class_id), a.due_at) if a.due_at else None,
                         'assessed_amount': a.assessed_amount,
-                        'remaining_amount': a.assessed_amount - a.total_paid,
-                        'is_past_due': a.is_past_due,
+                        'remaining_amount': owed,
+                        'is_past_due': past_due,
                     }
-                    for a in outstanding
+                    for a, owed, past_due in outstanding
                 ],
             })
 

@@ -689,6 +689,18 @@ def pay_rent_bill(
             ),
             banking_directive=get_banking_directive(class_id),
         )
+        # Rent and its late fees are one amount: without incremental payment the
+        # command must cover all of it, not the rent principal alone.
+        terms = (
+            RentSettings.query.filter_by(policy_uuid=obligations[0].policy_uuid, class_id=class_id).first()
+            if obligations[0].policy_uuid else None
+        ) or get_rent_settings(class_id)
+        if budget < group_remaining and not (terms and terms.allow_incremental_payment):
+            return RentBillPaymentResult(
+                success=False, rent_correlation_id=rent_correlation_id,
+                error_code="PARTIAL_NOT_ALLOWED",
+                error_message="Partial rent payments are not enabled for this class",
+            )
         if funding.checking_after < 0:
             return RentBillPaymentResult(
                 success=False, rent_correlation_id=rent_correlation_id,

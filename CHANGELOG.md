@@ -12,13 +12,19 @@ and this project follows semantic versioning principles.
 - <!-- notes: fixed -->
 
   **Past-due rent now applies from the due date, to the whole bill.** When a class blocks purchases while
-  rent is past due, the restriction now starts at the due date (the grace period delays only the late fee),
-  checks every rent bill, and lifts only when the rent and any late fee are paid in full or the unpaid rent is
-  waived before a fee is added. Rent perks are granted only once the whole bill is paid, only while that rent
-  period is still running, and only once per bill. Rent perks a student already holds now end at the due
-  instant of any unpaid rent, and no perk is granted while any rent is past due; the current period's perks
+  rent is past due, the restriction now starts when the due date ends (24:00 class time; the grace period delays only the late fee),
+  checks every rent bill, and lifts only when the whole bill, rent and any late fee, is paid or waived. Rent perks are granted only once the whole bill is paid, only while that rent
+  period is still running, and only once per bill. Rent perks a student already holds now end when
+  the due date of any unpaid rent ends, and a later waiver does not bring them back; and no perk is granted while any rent is past due; the current period's perks
   arrive once it is all paid. Purchased items already held stay redeemable, as does a request already
-  waiting for the teacher. `SPEC-STORE-001` 1.8 records the rule.
+  waiting for the teacher. `DOM-OBL-001` 3.6, `DOM-STORE-001` 5.14 and `SPEC-STORE-001` 1.8 record the rule.
+
+- <!-- notes: fixed -->
+
+  **A late fee is now part of its rent bill.** Waiving a bill also covers the late fees added to it, a bill
+  whose rent is paid but whose fee is not can still be waived, recurring late fees keep being added while any
+  part of the bill is unpaid, and a class without partial payments can no longer take a payment of the rent
+  alone that leaves the fee behind.
 
 - <!-- notes: fixed -->
 

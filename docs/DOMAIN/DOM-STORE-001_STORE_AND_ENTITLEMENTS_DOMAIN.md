@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-STORE-001 | 5.13 | 2026-12-24 | 5.12 | Constitutional |
+| DOM-STORE-001 | 5.14 | 2026-12-31 | 5.13 | Constitutional |
 
 ## I. Purpose
 
@@ -320,7 +320,7 @@ An individual insurance claim is not a consumption event (§VIII.E.1). No except
 
 `EXPIRED` records that the entitlement ceased to be exercisable because the configured validity period or goal boundary ended without further lawful exercise.
 
-Rent-granted entitlements expire at the rent-period boundary. Purchased rent-linked entitlements do not automatically expire just because the rent cycle rolled unless the product contract explicitly says so.
+Rent-granted entitlements expire at the rent-period boundary, and also when the seat's rent becomes past due (`DOM-OBL-001` §IX.9), after which they are not reissued or restored. Purchased rent-linked entitlements do not automatically expire just because the rent cycle rolled unless the product contract explicitly says so.
 
 For insurance, the lawful coverage-end boundaries are the end of the last period when renewal stops, and the nonpayment deadline of a `CANCEL_AFTER_X_DAYS` policy (§VIII.E.1). An expiry at the nonpayment deadline is recorded as `EXPIRED` with a nonpayment cause in its payload. It is not a revocation.
 
@@ -648,6 +648,8 @@ This domain guarantees:
 ---
 
 ## XIII. Amendment
+
+> **v5.14 (2026-12-31), owner ruling 2026-12-31.** §VIII.C: rent-granted entitlements also expire when the seat's rent becomes past due, and are not reissued or restored (`DOM-OBL-001` §IX.9).
 
 > **v5.13 (2026-12-24), class-owned collective-goal outcomes (owner ruling 2026-12-24).** §VII.E adds `collective_goal_events`. §VIII.E.5 replaces the derived states of v5.12 with recorded outcomes, lets a change of terms or roster complete a goal before its deadline, makes the deadline and not the scheduled process decide an unmet goal, and replaces the rule that one unclaimed contributor blocked the class with settlement after the seat is claimed again.
 

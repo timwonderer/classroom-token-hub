@@ -22,8 +22,8 @@ related:
 
 - Did your teacher enable "prevent purchases when late"?
 - If purchases are restricted, only items your teacher specifically allowed while rent is overdue can be bought. Being linked to rent does not make an item eligible.
-- Any rent bill counts from its due date until the rent and any late fee are paid in full. The grace period only delays the late fee.
-- Rent perks also end at the due date of unpaid rent. Once all of it is paid, the current period's perks are given if that bill is paid and has not given them already.
+- Any rent bill counts from the end of its due date (class time) until the rent and any late fee are paid in full. The grace period only delays the late fee.
+- Rent perks also end when the due date of unpaid rent ends, and neither paying nor a waiver brings them back. Once all of it is paid, the current period's perks are given if that bill is paid and has not given them already.
 
 ## If you cannot buy insurance
 

@@ -66,7 +66,7 @@
     enabled).</li>
   <li><strong>Bill preview:</strong> shows upcoming rent to students a set number of days early.</li>
   <li><strong>Incremental payments:</strong> allows partial payments instead of a single full payment.</li>
-  <li><strong>Block purchases when late:</strong> limits Store purchases from the due date until rent and any late fee are paid in full.</li>
+  <li><strong>Block purchases when late:</strong> limits Store purchases from the end of the due date until rent and any late fee are paid or waived.</li>
 </ul>
 {% call cards.alert_card('info', 'Changes start at the next cycle', icon='info', body_class='mt-3 mb-0') %}
   <strong>A rent period already underway is never altered.</strong> Whatever you save here
@@ -615,7 +615,7 @@
                       </label>
                     </div>
                     <small class="text-muted d-block" id="prevent_purchase_description">
-                      From the due date until rent and any late fee are paid in full, students can buy only items
+                      From the end of the due date until rent and any late fee are paid or waived, students can buy only items
                       marked &ldquo;Essential: allow purchase when rent is overdue&rdquo;. Items they already hold stay
                       redeemable. The grace period only delays the late fee.
                     </small>

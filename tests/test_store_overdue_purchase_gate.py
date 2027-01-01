@@ -24,7 +24,12 @@ from app.feats.store_purchase_feat import execute_store_purchase
 from app.models import EntitlementEvent, ObligationAssessment, PendingAction, Transaction
 from app.services.context_resolver import CanonicalContext
 from app.services.entitlement_read_service import derive_display_status
-from app.services.obligation_view_model import build_class_obligation_summary, build_student_obligation_view
+from app.services.obligation_view_model import (
+    build_class_obligation_summary,
+    build_student_obligation_view,
+    get_outstanding_rent_by_seat,
+)
+from app.services.obligations_service import is_rent_bill_satisfied
 from tests.helpers import temporal
 from tests.helpers.canonical_classroom import login_student, provision_classroom
 from tests.helpers.class_domain import customize_rent_settings, enable_class_feature
@@ -37,7 +42,7 @@ _FIRST_DUE = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
 _PAST_GRACE = datetime(2026, 1, 10, 12, tzinfo=timezone.utc)
 
 
-def _rent_class(first_due, late_penalty="0.00", **rent_settings):
+def _rent_class(first_due, late_penalty="0.00", allow_incremental_payment=True, **rent_settings):
     classroom = provision_classroom("chemistry_p1")
     student = classroom.students[0]
     enable_class_feature(class_id=classroom.class_id, feature="rent")
@@ -71,7 +76,7 @@ def _rent_class(first_due, late_penalty="0.00", **rent_settings):
         grace_period_days=3,
         rent_amount=Decimal("50.00"),
         late_penalty_amount=Decimal(late_penalty),
-        allow_incremental_payment=True,
+        allow_incremental_payment=allow_incremental_payment,
         prevent_purchase_when_late=True,
         **rent_settings,
         satisfaction_benefits=[
@@ -184,22 +189,30 @@ def test_later_past_due_rent_blocks_after_an_older_bill_is_paid_in_full(app):
         assert _buy(rented, "linked").error_code == "RENT_PAST_DUE_PURCHASE_BLOCKED"
 
 
-def test_restriction_starts_at_the_due_instant_and_the_fee_waits_for_grace(app):
+def _due_day_end(rented, on):
+    """24:00 class-local on ``on``; the class is in Los Angeles, so UTC is already the next day."""
+    return temporal.class_day_bounds(rented["context"].class_id, on)[1]
+
+
+def test_restriction_starts_when_the_due_date_ends_and_the_fee_waits_for_grace(app):
     with app.app_context():
         rented = _rent_class(_FIRST_DUE, late_penalty="10.00")
-        class_id = rented["context"].class_id
-        due = temporal.class_wall_time(class_id, date(2026, 1, 1), 0)
+        context = rented["context"]
+        class_id = context.class_id
+        day_end = _due_day_end(rented, date(2026, 1, 1))
 
-        with temporal.pinned_clock(due):
+        def period():
+            return build_student_obligation_view(context.seat_id, class_id, "RENT").current_period
+
+        with temporal.pinned_clock(temporal.shifted(day_end, seconds=-1)):
             assert _buy(rented, "linked").success is True
-        inside_grace = temporal.shifted(due, hours=24)
+            assert period()["is_past_due"] is False and period()["days_until_due"] == 0
+        inside_grace = temporal.shifted(day_end, seconds=1)
         _reconcile_at(rented, inside_grace)
         assert _bill(rented, "LATE_FEE").count() == 0
         with temporal.pinned_clock(inside_grace):
             assert _buy(rented, "linked").error_code == "RENT_PAST_DUE_PURCHASE_BLOCKED"
-            period = build_student_obligation_view(
-                rented["context"].seat_id, class_id, "RENT").current_period
-            assert period["is_past_due"] is True and period["is_late"] is False
+            assert period()["is_past_due"] is True and period()["is_late"] is False
             summary = build_class_obligation_summary(class_id, "RENT")
             assert "past_due_grace" in {row["status"] for row in summary.student_rows}
 
@@ -317,25 +330,113 @@ def _second_period(app):
     return rented
 
 
-def test_held_perk_ends_at_the_due_instant_not_the_grace_end(app):
+def _first_period_perks_held(**settings):
+    """January paid on its due date, February's bill advance-assessed and unpaid."""
+    rented = _rent_class(
+        _FIRST_DUE, late_penalty="10.00", bill_preview_enabled=True, bill_preview_days=7, **settings,
+    )
+    with temporal.pinned_clock(_FIRST_DUE):
+        _pay_first_bill(rented, Decimal("50.00"))
+        assert _open_perks(rented) == 2
+    _reconcile_at(rented, datetime(2026, 1, 31, 12, tzinfo=timezone.utc))
+    return rented
+
+
+def test_held_perk_ends_when_the_due_date_ends_not_at_the_grace_end(app):
+    with app.app_context():
+        rented = _first_period_perks_held()
+        day_end = _due_day_end(rented, date(2026, 2, 1))
+        with temporal.pinned_clock(temporal.shifted(day_end, seconds=-1)):
+            assert _open_perks(rented) == 2
+            assert _buy(rented, "linked").success is True
+        # Before the job has run: over for reads, nothing written.
+        with temporal.pinned_clock(temporal.shifted(day_end, seconds=1)):
+            assert _open_perks(rented) == 0
+            assert _buy(rented, "linked").error_code == "RENT_PAST_DUE_PURCHASE_BLOCKED"
+
+
+def _waive(rented, bill):
+    context = rented["context"]
+    execute_satisfy_obligation_waiver(
+        bill.correlation_id, context.class_id, context.seat_id,
+        idempotency_key=f"overdue-gate-waive:{uuid.uuid4().hex}",
+    )
+
+
+def test_waiver_does_not_bring_back_perks_ended_before_the_job_ran(app):
+    with app.app_context():
+        rented = _first_period_perks_held()
+        with temporal.pinned_clock(temporal.shifted(_due_day_end(rented, date(2026, 2, 1)), seconds=1)):
+            _waive(rented, _bills_in_order(rented)[1])
+
+            assert _buy(rented, "linked").success is True
+            assert _open_perks(rented) == 0 and _perks(rented) == 2
+
+
+def test_DOM_OBL_001__waiver_covers_the_late_fee_and_grants_no_perks(app):
+    with app.app_context(), temporal.pinned_clock(_PAST_GRACE):
+        rented = _rent_class(_FIRST_DUE, late_penalty="10.00")
+        _reconcile_at(rented, _PAST_GRACE)
+        bill = _bill(rented).one()
+
+        _waive(rented, bill)
+        _reconcile_at(rented, _PAST_GRACE)
+
+        assert is_rent_bill_satisfied(bill.correlation_id)
+        assert _bill(rented, "LATE_FEE").count() == 1 and _perks(rented) == 0
+        assert _buy(rented, "linked").success is True
+
+
+def test_DOM_OBL_001__a_bill_with_only_its_fee_left_can_be_waived(app):
+    with app.app_context(), temporal.pinned_clock(_PAST_GRACE):
+        rented = _rent_class(_FIRST_DUE, late_penalty="10.00")
+        _reconcile_at(rented, _PAST_GRACE)
+        _pay_first_bill(rented, Decimal("50.00"))
+        context = rented["context"]
+
+        def waivable():
+            return [
+                row for row in get_outstanding_rent_by_seat(context.class_id)
+                if row["seat_id"] == context.seat_id
+            ]
+
+        [row] = waivable()
+        assert row["outstanding_total"] == Decimal("10.00")
+        assert row["assessments"][0]["remaining_amount"] == Decimal("10.00")
+
+        _waive(rented, _bill(rented).one())
+
+        assert waivable() == []
+
+
+def test_DOM_OBL_001__recurring_fees_continue_while_only_a_fee_is_unpaid(app):
     with app.app_context():
         rented = _rent_class(
-            _FIRST_DUE, late_penalty="10.00", bill_preview_enabled=True, bill_preview_days=7,
+            _FIRST_DUE, late_penalty="10.00",
+            late_penalty_type="recurring", late_penalty_frequency_days=2,
         )
-        context = rented["context"]
-        due = temporal.class_wall_time(context.class_id, date(2026, 1, 1), 0)
-        with temporal.pinned_clock(due):
+        _reconcile_at(rented, datetime(2026, 1, 4, 12, tzinfo=timezone.utc))
+        with temporal.pinned_clock(datetime(2026, 1, 4, 12, tzinfo=timezone.utc)):
             _pay_first_bill(rented, Decimal("50.00"))
-            assert _open_perks(rented) == 2
+        before = _bill(rented, "LATE_FEE").count()
 
-        # February's bill is advance-assessed and left unpaid.
-        _reconcile_at(rented, datetime(2026, 1, 31, 12, tzinfo=timezone.utc))
-        next_due = temporal.class_wall_time(context.class_id, date(2026, 2, 1), 0)
-        with temporal.pinned_clock(next_due):
-            assert _open_perks(rented) == 2
-        # Before the job has run: over for reads, nothing written.
-        with temporal.pinned_clock(temporal.shifted(next_due, seconds=1)):
-            assert _open_perks(rented) == 0
+        _reconcile_at(rented, _PAST_GRACE)
+
+        assert before == 1 and _bill(rented, "LATE_FEE").count() > before
+
+
+def test_rent_cannot_be_paid_without_its_fee_when_part_payment_is_off(app):
+    with app.app_context(), temporal.pinned_clock(_PAST_GRACE):
+        rented = _rent_class(_FIRST_DUE, late_penalty="10.00", allow_incremental_payment=False)
+        _reconcile_at(rented, _PAST_GRACE)
+
+        refused = _pay_first_bill(rented, Decimal("50.00"))
+        assert refused.error_code == "PARTIAL_NOT_ALLOWED"
+        assert Transaction.query.filter_by(
+            class_id=rented["context"].class_id, type="rent_payment").count() == 0
+
+        paid = _pay_first_bill(rented, Decimal("60.00"))
+        assert paid.fully_paid is True and paid.amount_paid == Decimal("60.00")
 
 
 def test_job_ends_a_held_perk_while_other_rent_is_past_due(app, client):

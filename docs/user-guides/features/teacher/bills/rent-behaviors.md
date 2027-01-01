@@ -32,16 +32,16 @@ Expand **Student Payment Options**. Three switches, each independent.
 
 - **Enable Bill Preview** — *Each rent bill goes out early, and students can pay it before its period starts.* Turning it on reveals **Preview Days Before Due**: how many days before the due date each bill goes out. With preview off, bills go out on the due date itself.
 - **Allow Incremental Payment** — *Students can pay partial rent throughout the period before due date.*
-- **Prevent Purchases When Rent Is Past Due** — From the due date until the rent and any late fee are paid in full, a direct purchase requires **Essential: allow purchase when rent is overdue** on the store item. Linking the item to rent alone doesn’t qualify it. Items students bought stay redeemable. The grace period doesn’t delay this; it delays only the late fee. Perks for paying rent are given only once the rent and any late fee are paid, and not after that rent period has ended. Whether or not this switch is on, rent perks a student holds end at the due date of any unpaid rent, and none are given while any rent is past due; a redemption request already waiting for you stays open.
+- **Prevent Purchases When Rent Is Past Due** — From the end of the due date (class time) until the rent and any late fee are paid or waived, a direct purchase requires **Essential: allow purchase when rent is overdue** on the store item. Linking the item to rent alone doesn’t qualify it. Items students bought stay redeemable. The grace period doesn’t delay this; it delays only the late fee. Perks for paying rent are given only once the rent and any late fee are paid, and not after that rent period has ended. Whether or not this switch is on, rent perks a student holds end when the due date of any unpaid rent ends, a waiver does not bring them back, and none are given while any rent is past due; a redemption request already waiting for you stays open.
 
 Paying early does not start a period early. Perks tied to rent begin when the paid period begins, and a student who pays next period's bill during the preview is still billed for, and still owes, the current one. Students always see their oldest unpaid bill first.
 
 ## Important notes
 
 > [!IMPORTANT]
-> **A recurring penalty does not stop on its own.** It keeps applying every N days until the rent is paid or waived. If a student has fallen far enough behind that the penalty is outrunning their income, [waiving the assessment](rent-waivers.md) is the only way to break the cycle.
+> **A recurring penalty does not stop on its own.** It keeps applying every N days until the whole bill, rent and late fees, is paid, or the bill is waived. If a student has fallen far enough behind that the penalty is outrunning their income, [waiving the assessment](rent-waivers.md) is the only way to break the cycle.
 
-**Grace delays only the late fee.** Unpaid rent is past due from the due date: the purchase restriction applies then. With a three-day grace period, the late fee is added on day four.
+**Grace delays only the late fee.** Unpaid rent is past due once the due date ends: the purchase restriction applies then. With a three-day grace period, the late fee is added on day four.
 
 **Preview also decides when your changes land.** A policy is fixed to a period when that period's bills go out, so with a seven-day preview a change you save in the last seven days of a period starts one period later than you might expect. See [When a change takes effect](rent-settings.md#when-a-change-takes-effect).
 

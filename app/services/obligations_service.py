@@ -586,7 +586,14 @@ def get_obligation_state(
     satisfied_amount = Decimal("0.00")
     is_waived = False
     cutoff = as_of
-    for event in get_satisfaction_events(correlation_id):
+    events = get_satisfaction_events(correlation_id)
+    if assessment.obligation_type == "LATE_FEE" and assessment.source_correlation_id:
+        # The fee is part of its rent bill, so a waiver of that bill covers it (§IX.8).
+        events = list(events) + [
+            e for e in get_satisfaction_events(assessment.source_correlation_id)
+            if e.event_type == "WAIVED"
+        ]
+    for event in events:
         if cutoff is not None and canonical_temporal_resolver(
             CLASS_LEVEL_EVALUATION,
             canonical_execution_context=_class_ctx(assessment.class_id),
@@ -640,12 +647,30 @@ def get_obligation_state(
     )
 
 
+def past_due_after(class_id: str, obligation_type: str, due_at: datetime) -> datetime:
+    """The instant after which an unpaid assessment due at ``due_at`` is past due.
+
+    Rent and its late fees have the whole class-local due date: until 24:00 that day.
+    """
+    if obligation_type not in ("RENT", "LATE_FEE"):
+        return due_at
+    context = _class_ctx(class_id)
+    due_day = canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=context,
+        primitive="localize_timestamp", timestamp=due_at,
+    ).evaluation_date
+    return canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=context,
+        primitive="evaluation_day_boundaries", evaluation_date=due_day,
+    ).boundary_end_utc
+
+
 def is_obligation_past_due(
     state: ObligationState,
     *,
     reference_time_utc: datetime | None = None,
 ) -> bool:
-    """Past due = OUTSTANDING and the reference time is after ``due_at``.
+    """Past due = OUTSTANDING and the reference time is after ``past_due_after``.
 
     "After" is evaluated through the canonical temporal resolver in the class's
     authority (INV-ARC-015 §VII), never against a database or process clock.
@@ -663,7 +688,7 @@ def is_obligation_past_due(
             primitive="current_time",
             reference_time_utc=reference_time_utc,
         ).canonical_now_utc,
-        reference=state.due_at,
+        reference=past_due_after(state.class_id, state.obligation_type, state.due_at),
     ).is_later
 
 

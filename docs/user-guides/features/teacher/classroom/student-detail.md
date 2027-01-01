@@ -88,7 +88,7 @@ The tab appears when rent is turned on for the class. **Rent Information** descr
 | **Waived** | What a waiver forgave. Shows $0.00 when nothing was waived |
 | **Remaining** | Amount Assessed, less Paid, less Waived |
 
-A waiver forgives rent only. A late fee added before the waiver stays owed. See [Rent Waivers](../bills/rent-waivers.md).
+A late fee is part of its bill, so waiving the bill covers it too. See [Rent Waivers](../bills/rent-waivers.md).
 
 ## Settings tab
 

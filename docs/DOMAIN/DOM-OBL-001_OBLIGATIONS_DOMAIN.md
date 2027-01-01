@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-OBL-001 | 3.5 | 2026-12-23 | 3.4 | Constitutional |
+| DOM-OBL-001 | 3.6 | 2026-12-31 | 3.5 | Constitutional |
 
 ---
 
@@ -329,7 +329,7 @@ For one assessment:
 
 ```text
 paid_amount = sum(authoritative Ledger amounts referenced by PAYMENT events for the same correlation_id)
-has_waiver = exists(WAIVED for the same correlation_id)
+has_waiver = exists(WAIVED for the same correlation_id, or, for a late fee, for the rent bill it was added to)
 is_withdrawn = exists(WITHDRAWN for the same correlation_id)
 
 if is_withdrawn:
@@ -354,6 +354,8 @@ Past due is derived as:
 status == OUTSTANDING and canonical_now > due_at
 ```
 
+For rent and its late fees the whole class-local calendar day of `due_at` is inside the term: `canonical_now > due_at` is read against 24:00 of that day in the class timezone.
+
 ---
 
 ## IX. Operational Rules
@@ -365,8 +367,8 @@ status == OUTSTANDING and canonical_now > due_at
 5. A lawful assessment SHALL NOT be deleted, reversed, or retroactively rewritten.
 6. Monetary correction after settlement SHALL occur through Ledger, not by editing obligation history.
 7. Insurance cancellation or termination prevents future recurring assessments; it does not rewrite prior obligation events.
-8. Rent waiver is lawful only for rent assessments.
-9. At a rent boundary, previously granted rent perks expire regardless of whether the current policy UUID remains the same.
+8. Rent waiver is lawful only for rent assessments. An assessed late fee is part of the rent bill it was added to, and the two are one amount owed: a waiver of that bill covers the fee, the bill is satisfied only when the fee is satisfied, and late fees keep applying while any part of it is unpaid.
+9. At a rent boundary, previously granted rent perks expire regardless of whether the current policy UUID remains the same. They also expire when the seat's rent becomes past due (§VIII: the end of the class-local day of the due date). A perk ended this way is not issued again, and a waiver grants no perk and restores none.
 10. Current rent is determined by the cycle whose period contains the reference time (§V.7), not by the latest cycle and not by a mutable current flag.
 11. A qualifying rent outcome MAY coordinate a Store entitlement grant, but the
     grant is a separate cross-domain effect with `acquisition_type = GRANT`.
@@ -406,6 +408,8 @@ resulting Store event.
 ---
 
 ## XI. Amendment
+
+> **v3.6 (2026-12-31), owner ruling 2026-12-31.** §VIII and §IX.8: an assessed late fee is part of its rent bill, so a waiver of the bill covers it, the bill is satisfied only with the fee, and fees keep applying while any part is unpaid. §VIII and §IX.9: rent is past due from the end of the class-local day of the due date, rent perks end then, an ended perk is not reissued, and a waiver grants none.
 
 > **v3.5 (2026-12-23).** §II.C: a historical NSF fee is no longer reversible, because fees are not among the operations listed in `FEAT-LED-002` §VI.1.2 (owner ruling 2026-12-23). It is still not an obligation.
 

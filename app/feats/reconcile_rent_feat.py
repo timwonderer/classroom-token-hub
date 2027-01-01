@@ -219,9 +219,8 @@ def _assess_late_fees(settings: RentSettings, class_id: str, cycle, now) -> int:
       - the class configures a positive ``late_penalty_amount`` (the enable
         signal, matching v1 where amount > 0 turned penalties on);
       - the cycle's persisted ``grace_boundary_at`` has lapsed by ``now``;
-      - the seat's rent obligation for this cycle is still UNSATISFIED (once the
-        rent principal is paid or waived, no further penalties accrue — already
-        assessed late fees stand as their own debts).
+      - the seat's rent bill for this cycle is still UNSATISFIED: the rent or
+        an assessed late fee is unpaid, and the bill is not waived.
     """
     penalty_amount = settings.late_penalty_amount
     if penalty_amount is None or Decimal(str(penalty_amount)) <= Decimal('0.00'):
@@ -241,9 +240,10 @@ def _assess_late_fees(settings: RentSettings, class_id: str, cycle, now) -> int:
         if rent_assessment is None:
             continue
 
-        # No new penalties once the rent principal is no longer outstanding
-        # (paid or waived), per the canonical Obligations state.
-        if not obligations_service.get_obligation_state(rent_correlation_id).is_outstanding:
+        # The bill is one amount: fees keep accruing while any part of it is
+        # unpaid, and stop once it is paid, waived or withdrawn.
+        if (obligations_service.get_obligation_state(rent_correlation_id).is_withdrawn
+                or obligations_service.is_rent_bill_satisfied(rent_correlation_id)):
             continue
 
         late_internal_ref = f"rent:{class_id}:{seat.id}:late"
