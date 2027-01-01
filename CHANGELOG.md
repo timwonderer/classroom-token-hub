@@ -8,6 +8,12 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Removed
+- <!-- notes: fixed -->
+
+  **The Store Statistics card is gone from the teacher Store page.** The Overview tab no longer shows Total Items,
+  Active Items and Total Purchases. Redemption requests, item management and purchase history are unchanged.
+
 ### Changed
 - <!-- notes: internal -->
 
