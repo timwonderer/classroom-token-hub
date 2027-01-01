@@ -203,34 +203,61 @@ def _student_login_hard_fail(*, student_id: int, reason: str, is_json: bool, sta
     return redirect(url_for("student.login", next=request.args.get("next")))
 
 
-def _list_insurance_claims(*, class_id: str, target_seat_id: int, entitlement_id: str | None = None):
-    """The seat's insurance claims in this class, newest first, for display.
+CLAIMS_PER_PAGE = 20
+_CLAIM_STATUS_BY_FILTER = {"pending": "SUBMITTED", "approved": "APPROVED", "rejected": "REJECTED"}
 
-    Reads ``insurance_claims`` — where FEAT-STOR-003 records every claim and its
-    decision. This previously read a legacy pending-action queue that nothing
-    writes any more, so students never saw a claim, its status, or its payout.
+
+def _insurance_claims_history(*, class_id: str, target_seat_id: int, policy: str, status: str, page: int):
+    """One page of the seat's claims in this class, across all policies and periods.
+
+    Each claim shows the policy version its entitlement froze at purchase
+    (FEAT-STOR-003). The policy filter groups a policy's versions by their
+    successor links. Unrecognised filter values are ignored.
     """
-    from app.models import InsuranceClaim
+    from app.models import EntitlementEvent, InsuranceClaim
+    from app.services.insurance_claim_service import seat_claims_query
 
-    query = InsuranceClaim.query.filter(
-        InsuranceClaim.class_id == class_id,
-        InsuranceClaim.target_seat_id == target_seat_id,
+    query = seat_claims_query(class_id=class_id, target_seat_id=target_seat_id)
+    total = query.count()
+    definitions = {
+        d.policy_uuid: d for d in insurance_defs.list_insurance_definitions(class_id=class_id)
+    }
+    frozen = {
+        grant.entitlement_id: definitions.get((grant.payload or {}).get("policy_uuid"))
+        for grant in EntitlementEvent.query.filter_by(
+            class_id=class_id, target_seat_id=target_seat_id,
+            entitlement_type="INSURANCE", event_type="GRANTED",
+        )
+    }
+
+    def lineage(definition):
+        seen = set()
+        while definition.supersedes_policy_uuid in definitions and definition.policy_uuid not in seen:
+            seen.add(definition.policy_uuid)
+            definition = definitions[definition.supersedes_policy_uuid]
+        return definition.policy_uuid
+
+    claimed = {row[0] for row in query.with_entities(InsuranceClaim.entitlement_id)}
+    claimed_versions = sorted(
+        (d for d in {frozen.get(ent) for ent in claimed} if d is not None),
+        key=lambda d: (d.created_at, d.policy_uuid),
     )
-    if entitlement_id is not None:
-        query = query.filter(InsuranceClaim.entitlement_id == entitlement_id)
+    # Newest claimed version names the policy.
+    policy_options = {lineage(d): d.title or "Insurance" for d in claimed_versions}
+    if policy in policy_options:
+        query = query.filter(InsuranceClaim.entitlement_id.in_([
+            ent for ent, d in frozen.items() if d is not None and lineage(d) == policy
+        ]))
+    else:
+        policy = ""
+    if status in _CLAIM_STATUS_BY_FILTER:
+        query = query.filter(InsuranceClaim.status == _CLAIM_STATUS_BY_FILTER[status])
+    else:
+        status = ""
+    pagination = query.paginate(page=page, per_page=CLAIMS_PER_PAGE)
 
-    titles: dict = {}
-
-    def policy_title(ent_id):
-        if ent_id not in titles:
-            grant = insurance_coverage.get_insurance_grant(class_id, ent_id)
-            policy_uuid = ((grant.payload or {}) if grant is not None else {}).get("policy_uuid")
-            definition = (
-                insurance_defs.get_insurance_definition(policy_uuid, class_id=class_id)
-                if policy_uuid else None
-            )
-            titles[ent_id] = (definition.title if definition is not None else None) or "Insurance"
-        return titles[ent_id]
+    def policy_at_filing(ent_id):
+        return frozen.get(ent_id) or SimpleNamespace(title="Insurance")
 
     def incident_at(claim, basis):
         """When the loss happened: the first claimed day (class-local start) or
@@ -266,7 +293,7 @@ def _list_insurance_claims(*, class_id: str, target_seat_id: int, entitlement_id
         return None
 
     rows = []
-    for claim in query.order_by(InsuranceClaim.submitted_at.desc()).all():
+    for claim in pagination.items:
         basis = claim.claim_basis or {}
         status = {"SUBMITTED": "pending", "APPROVED": "approved", "REJECTED": "rejected"}.get(
             claim.status, (claim.status or "").lower()
@@ -274,7 +301,7 @@ def _list_insurance_claims(*, class_id: str, target_seat_id: int, entitlement_id
         rows.append(SimpleNamespace(
             id=claim.claim_id,
             claim_id=claim.claim_id,
-            policy=SimpleNamespace(title=policy_title(claim.entitlement_id)),
+            policy=policy_at_filing(claim.entitlement_id),
             status=status,
             approved_amount=claim.result_amount if status == "approved" else None,
             claim_amount=basis.get("amount"),
@@ -284,7 +311,11 @@ def _list_insurance_claims(*, class_id: str, target_seat_id: int, entitlement_id
             incident_at=incident_at(claim, basis),
             submitted_at=claim.submitted_at,
         ))
-    return rows
+    return SimpleNamespace(
+        rows=rows, pagination=pagination, total=total,
+        policy_options=sorted(policy_options.items(), key=lambda item: (item[1].casefold(), item[0])),
+        policy=policy, status=status,
+    )
 
 
 def _list_available_insurance_entitlements(*, target_seat_id: int, class_id: str, policy_uuid: str | None = None):
@@ -1934,6 +1965,12 @@ def insurance_marketplace():
             )
         )
 
+    claims_history = _insurance_claims_history(
+        class_id=class_id, target_seat_id=seat_id,
+        policy=request.args.get("policy", ""), status=request.args.get("status", ""),
+        page=request.args.get("page", 1, type=int),
+    )
+
     return render_template(
         'student_insurance_marketplace.html',
         student=(
@@ -1946,9 +1983,9 @@ def insurance_marketplace():
         owned_coverage=owned_coverage,
         insurance_for_sale=insurance_for_sale,
         marketing_badges=MARKETING_BADGES,
-        my_claims=build_insurance_claim_rows(
-            context, _list_insurance_claims(class_id=class_id, target_seat_id=seat_id)
-        ),
+        claims_history=claims_history,
+        my_claims=build_insurance_claim_rows(context, claims_history.rows),
+        claims_requested=any(key in request.args for key in ("policy", "status", "page")),
         now=now_utc,
     )
 
@@ -2407,10 +2444,6 @@ def file_claim(policy_uuid):
         payout_multiple=policy.payout_multiple,
         claim_window_days=policy.claim_window_days,
     )
-    prior_claims = build_insurance_claim_rows(
-        context,
-        _list_insurance_claims(class_id=class_id, target_seat_id=seat_id, entitlement_id=entitlement_id),
-    )
     return render_template(
         'student_file_claim.html',
         student=student_name,
@@ -2419,7 +2452,6 @@ def file_claim(policy_uuid):
         is_transaction_type=is_transaction_type,
         is_productivity_type=is_productivity_type,
         claimable=claimable,
-        prior_claims=prior_claims,
         claim_date_max=build_claim_date_max(context),
         claim_nonce=uuid.uuid4().hex,
     )
@@ -2429,7 +2461,7 @@ def file_claim(policy_uuid):
 @login_required
 @limiter.limit("120 per minute", key_func=student_seat_limit_key)
 def view_policy(policy_uuid):
-    """View policy details and claims history."""
+    """View the terms and status of one policy."""
     from app.services.insurance_policy_service import normalize_insurance_type
     context = resolve_canonical_context()
     if not context:
@@ -2532,14 +2564,6 @@ def view_policy(policy_uuid):
         'student_view_policy.html',
         student=student_name,
         enrollment=enrollment,
-        claims=build_insurance_claim_rows(
-            context,
-            _list_insurance_claims(
-                class_id=context.class_id,
-                target_seat_id=context.seat_id,
-                entitlement_id=getattr(entitlement, "entitlement_id", None),
-            ),
-        ),
     )
 
 

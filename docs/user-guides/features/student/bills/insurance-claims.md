@@ -48,7 +48,7 @@ Then press **Submit claim**.
 
 ## After you file
 
-You get *Insurance claim submitted.* and land back on the insurance page, where the claim appears on the **My claims** tab as **Waiting for review**. When your teacher decides, the status becomes **Approved** (with the amount paid to you) or **Rejected** (with your teacher's reason). The claim form for that policy also keeps its own **Your claims on this policy** table.
+You get *Insurance claim submitted.* and land back on the insurance page, where the claim appears on the **Claims history** tab as **Waiting for review**. When your teacher decides, the status becomes **Approved** (with the amount paid to you) or **Rejected** (with your teacher's reason). **Claims history** covers every policy and coverage period you have had in this class; see [Insurance Coverage](insurance-coverage.md#claims-history).
 
 Approved payouts go to **checking**.
 

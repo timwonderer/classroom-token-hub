@@ -23,7 +23,15 @@ The page has three tabs:
 
 1. **My coverage** — the policies you hold. Each card shows one badge — **Active**, **Waiting period**, **Premium overdue**, **Cancelled**, **Plan changing**, **Ending**, or **Starts [date]** — and four facts: the **Premium**, the **Premium status** (Paid or Overdue), when **Claims** open, and the date of your **Next premium** (or, once you have cancelled, the day it is **Covered through**). The buttons on the right are **File a claim** (or *Claims open [date]* while you wait, or **Pay overdue premium** when a premium is unpaid), **View policy**, and **Cancel coverage**.
 2. **Buy coverage** — everything you could buy. The page opens here when you hold no coverage yet.
-3. **My claims** — every claim you have filed, with the date of the loss, when you filed it, its status (**Waiting for review**, **Approved**, or **Rejected**, with your teacher's reason), and what it paid you.
+3. **Claims history** — every claim you have filed in this class. See [Claims history](#claims-history).
+
+## Claims history
+
+The **Claims history** tab lists your claims for every policy and coverage period in the class you are viewing, newest first. Each row shows the policy as it was for that claim (open **Terms** to read them), the date of the loss, when you filed, the status (**Waiting for review**, **Approved**, or **Rejected**, with your teacher's reason), your description, and what it paid you.
+
+Choose a **Policy** or a **Status** and press **Apply filters** to narrow the list. Long histories are split into pages of 20; **Older claims** and **Newer claims** keep your filters.
+
+**View policy** and the claim form show terms and filing controls, and link to **Claims history**.
 
 ## Tier groups: pick one, not all
 
