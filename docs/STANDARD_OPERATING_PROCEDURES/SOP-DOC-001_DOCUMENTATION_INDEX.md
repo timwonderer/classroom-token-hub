@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.101 | 2026-12-30 | 3.100 | Normative |
+| SOP-DOC-001 | 3.102 | 2026-12-31 | 3.101 | Normative |
 
 ---
 
@@ -293,6 +293,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.102 (2026-12-31):**
+- Register the owner ruling of 2026-12-31 that `DOM-ITR-001` INV-ITR-008 prevails over `FEAT-PROD-004`: FEAT-PROD-004 v1.5 (payroll settles and commits before Interpretation runs) and FEAT-CORE-000 v1.7 (§VI.2 names that post-commit step). No recovery mechanism or unavailable state is added.
 
 **Version 3.101 (2026-12-30):**
 - Register owner rulings 2026-12-29 (product versioning authority; documentation readiness): SOP-DEP-002 v1.34 (§VII.D, sole authority for product release classification, semantic versioning and tagging, with PATCH, MINOR and MAJOR decided by the release approver from what users must newly understand; §VII.E, verified user guides as a release requirement) and SOP-DB-004 v1.6 (retitled Live-v2 Migration Contract and renamed; §X no longer assigns a version; §VIII.3 clarified as governing contraction only; classification, evidence and recovery rules unchanged). SOP-DB-001 v1.10, SOP-DB-003 v1.5, SOP-DEP-001 v2.18 and SOP-TEST-004 v1.2 follow the reference.
