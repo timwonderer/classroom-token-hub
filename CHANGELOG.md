@@ -14,8 +14,11 @@ and this project follows semantic versioning principles.
   **Governing text for routine reads.** `INV-ARC-022` v1.2 adds §V.10, covering authenticated and public
   HTML, fragments, JSON and polling: a routine read is read-only, bounded and purpose-specific; accumulating
   historical lists are paginated; current collections are bounded; each surface sets a server-enforced
-  maximum; and search, filtering and sorting cover the whole authorized matching set before a page is
-  retrieved. Necessary aggregates remain allowed and materialization is not mandatory.
+  maximum; search, filtering and sorting cover the whole authorized matching set before a page is
+  retrieved, and changing any of them returns to page one. Necessary aggregates remain allowed, each
+  historical one with an explicit, justified scope. Constant-time queries are not required,
+  materialization is not mandatory, and no materialized state or redundant persistence is added merely
+  for performance.
 - <!-- notes: internal -->
 
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed

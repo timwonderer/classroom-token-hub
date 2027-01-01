@@ -235,7 +235,9 @@ A routine read is defined by its purpose. This rule applies across authenticated
 
 A routine read MUST be read-only, bounded and purpose-specific. It MUST NOT perform authoritative mutation, unrelated verification or maintenance.
 
-Necessary calculations, joins and aggregates remain allowed. The metric determines the aggregation scope, including complete authorized history when necessary. Materialization is not mandatory.
+Necessary calculations, joins and aggregates remain allowed. The metric determines the aggregation scope, including complete authorized history when necessary. A historical aggregation MUST have an explicit, justified scope. Materialization is not mandatory.
+
+This rule does not require constant-time queries regardless of database size. Materialized state or redundant persistence MUST NOT be introduced merely to satisfy a performance requirement.
 
 Lists and collections:
 
@@ -244,7 +246,7 @@ Lists and collections:
 - Each surface MUST set a server-enforced maximum.
 - Search, filtering and sorting MUST be applied server-side to the entire authorized matching set, with a stable tie-breaker, before a page is retrieved.
 - The sort field, sort direction, search and filters MUST be preserved across pages.
-- A change of sort or filter MUST reset to page one.
+- A change of search, filter or sort MUST reset to page one.
 - Records MUST NOT all be loaded into application memory merely to paginate.
 
 Domain reads, application composition and presentation remain distinct. Page View Models consume lawful reads for rendered surfaces. There is no universal JSON view model.
@@ -279,7 +281,7 @@ Future abstractions MUST fit within this pipeline rather than introducing parall
 
 ### Revision History
 
-*Revision 1.2 (2026-12-31; owner ruling of 2026-12-31 on read boundaries): §V.10 adds the routine-read rule, covering authenticated and public HTML, fragments, JSON and polling (§II).*
+*Revision 1.2 (2026-12-31; owner ruling of 2026-12-31 on read boundaries): §V.10 adds the routine-read rule, covering authenticated and public HTML, fragments, JSON and polling (§II). It keeps the 2026-12-29 read rulings that the later ruling does not contradict (explicit, justified aggregation scope; no constant-time requirement; no materialized state or redundant persistence merely for performance). Search is a filter: changing it also resets to page one.*
 
 > [!IMPORTANT]
 > **v1.1 (2026-10-14), developer-documentation modernization pass.** Corrected a mislabeled Authority Level: this is a Tier 1 (`INV-ARC`) document and must read **Constitutional**, not Foundational -- "Foundational" is reserved for `INV-CORE` (Tier 0). No substantive rule in this document changed.
