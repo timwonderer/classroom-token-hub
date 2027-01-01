@@ -130,6 +130,7 @@ jobs:
           FLASK_ENV: testing
           # conftest.py supplies the app keys under pytest; see Initialize Database.
           DATABASE_URL: postgresql://user:password@localhost:5432/classroom_test_db
+          TEST_DATABASE_URL: postgresql://user:password@localhost:5432/classroom_test_db
           ACCESSIBILITY_TEMPLATE_PATHS: ${{ steps.changed_templates.outputs.templates }}
         run: |
           echo "♿ Running template-scoped accessibility audit..."
@@ -138,6 +139,7 @@ jobs:
       - name: Check username retention interaction in Chromium, sandboxed
         env:
           DATABASE_URL: postgresql://user:password@localhost:5432/classroom_test_db
+          TEST_DATABASE_URL: postgresql://user:password@localhost:5432/classroom_test_db
         run: pytest -q tests/test_username_retention_check_browser.py tests/test_browser_launch_guard.py
 
       # Hard stop: axe-core runs in Chromium on every PR that touches templates or

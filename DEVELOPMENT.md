@@ -37,7 +37,8 @@
   rebuilds it through the migration chain. Check previous results in `pytest_result/`, then run a targeted selection.
   The full suite runs nightly in [full-suite.yml](.github/workflows/full-suite.yml); request an
   owner-run full suite when broader validation is needed. Always set `TEST_DATABASE_URL` to a
-  disposable local test database; see [CONTRIBUTING.md](CONTRIBUTING.md).
+  disposable local test database (`DATABASE_URL` is never used to select it); see
+  [CONTRIBUTING.md](CONTRIBUTING.md).
 - The supported migration lineage starts at the v2.0.0 launch baseline, revision `d7a3e9b1c5f2`, which
   executes the frozen, hashed `migrations/baseline/d7a3e9b1c5f2_v2_launch_schema.sql`
   (`SOP-DB-001` §V.C). The 171 pre-launch revisions are provenance in
@@ -52,8 +53,9 @@ Install the repository hooks once after clone:
 ./scripts/setup-hooks.sh
 ```
 
-`hooks/post-checkout` rewrites `DATABASE_URL` in `.env` on every checkout. Check it before relying
-on a custom database URL.
+`hooks/post-checkout` adds a `DATABASE_URL` to `.env` only when it has none; it never changes one
+already there. An older copy in `.git/hooks/` rewrites it on every checkout: run the script above
+again to switch to the tracked hooks.
 
 ## Current State (2026-11-03)
 

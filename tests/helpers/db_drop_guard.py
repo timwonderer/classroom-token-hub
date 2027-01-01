@@ -1,4 +1,4 @@
-"""Which database the test harness may DROP (tests/conftest.py's template-clone reset).
+"""Which database the test harness runs against and may DROP (tests/conftest.py).
 
 Pure, so tests/test_conftest_drop_guard.py can prove each refusal fires without a database.
 """
@@ -8,6 +8,15 @@ import sqlalchemy as sa
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 _RESERVED_DATABASES = {"postgres", "template0", "template1"}
+
+
+def selected_test_database_url(environ, dotenv):
+    """TEST_DATABASE_URL, from the environment, then `.env`. Nothing else selects the test database (SOP-DEP-001).
+
+    A value that is present but empty stays selected, so the run aborts instead of using another.
+    """
+    values = {**dotenv, **environ}
+    return values.get("TEST_DATABASE_URL")
 
 
 def droppable_test_database_refusal(test_db_url, name, pid):

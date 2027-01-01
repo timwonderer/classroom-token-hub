@@ -1,18 +1,19 @@
 #!/bin/bash
-# Post-checkout hook to keep DATABASE_URL pinned to the classroom economy DB.
+# Post-checkout hook: give .env a DATABASE_URL when it has none.
+# It never changes a connection that .env already names.
 
 CLASSROOM_ECONOMY_URL="postgresql://postgres:postgres@localhost:5432/classroom_economy"
 ENV_FILE=".env"
 
 if [ ! -f "$ENV_FILE" ]; then
+  echo "Warning: .env file not found"
   exit 0
 fi
 
-if grep -q "^DATABASE_URL=" "$ENV_FILE"; then
-  sed -i.bak "s|^DATABASE_URL=.*|DATABASE_URL=$CLASSROOM_ECONOMY_URL|" "$ENV_FILE"
-  rm -f "$ENV_FILE.bak"
-else
-  echo "DATABASE_URL=$CLASSROOM_ECONOMY_URL" >> "$ENV_FILE"
+if grep -Eq "^[[:space:]]*(export[[:space:]]+)?DATABASE_URL[[:space:]]*=" "$ENV_FILE"; then
+  exit 0
 fi
 
-echo "✓ DATABASE_URL pinned to classroom_economy"
+# Leading newline: .env may not end with one.
+printf '\nDATABASE_URL=%s\n' "$CLASSROOM_ECONOMY_URL" >> "$ENV_FILE"
+echo "✓ Added DATABASE_URL (classroom_economy) to .env"

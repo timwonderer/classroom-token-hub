@@ -22,15 +22,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DOTENV_PATH = PROJECT_ROOT / ".env"
 load_dotenv(dotenv_path=DOTENV_PATH)
 
-# Read TEST_DATABASE_URL directly from .env so tests can use the dedicated test DB
 dotenv_config = dotenv_values(DOTENV_PATH)
-test_database_url = (
-    dotenv_config.get("TEST_DATABASE_URL")
-    or os.environ.get("TEST_DATABASE_URL")
-    or os.environ.get("DATABASE_URL")  # CI sets DATABASE_URL; accept it when TEST_DATABASE_URL is absent
-)
-if not test_database_url:
-    raise RuntimeError("TEST_DATABASE_URL must be set in .env for tests.")
 
 # tests/simulated/ needs a persistent, local-only seeded database
 # (SIMULATED_DB_URL) that CI never configures -- a bare `pytest` (as
@@ -42,6 +34,22 @@ if not test_database_url:
 # ever entering the subdirectory, is the mechanism that actually works.
 if not (dotenv_config.get("SIMULATED_DB_URL") or os.environ.get("SIMULATED_DB_URL")):
     collect_ignore_glob = ["simulated"]
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from tests.helpers.db_drop_guard import (
+    droppable_test_database_refusal,
+    schema_reset_refusal,
+    selected_test_database_url,
+)
+
+test_database_url = selected_test_database_url(os.environ, dotenv_config)
+if not test_database_url:
+    raise RuntimeError(
+        "TEST_DATABASE_URL is not set. Export it or add it to .env, naming a disposable local test database; "
+        "DATABASE_URL is never used to select it."
+    )
+if refusal := schema_reset_refusal(test_database_url):
+    raise RuntimeError(f"Refusing to run tests against the selected database: {refusal}.")
 
 # Override env vars for testing
 os.environ["SECRET_KEY"] = "test-secret"
@@ -62,9 +70,6 @@ os.environ.setdefault("AUDIT_HMAC_KEY", "test-audit-hmac-key-for-tests-only-not-
 # Use a synthetic deployment origin for local WebAuthn tests.
 os.environ["PASSKEY_EXPECTED_ORIGIN"] = "https://cth.test"
 
-
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-
 import pytest
 import sqlalchemy as sa
 from sqlalchemy import event, text
@@ -73,7 +78,6 @@ from flask_migrate import upgrade
 from app import app as flask_app, db
 from flask import current_app
 from app.extensions import limiter
-from tests.helpers.db_drop_guard import droppable_test_database_refusal, schema_reset_refusal
 from app.models import Transaction, Seat, IdentityProfile
 
 
