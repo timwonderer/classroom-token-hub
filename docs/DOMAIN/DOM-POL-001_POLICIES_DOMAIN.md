@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-POL-001 | 2.11 | 2026-11-04 | 2.10 | Constitutional |
+| DOM-POL-001 | 2.12 | 2026-12-31 | 2.11 | Constitutional |
 
 ## I. Purpose
 
@@ -240,11 +240,11 @@ This means Class Configuration decides whether a capability exists in the class,
 
 ### X.1 Bounded historical payroll-setting inputs
 
-Policies owns `get_historical_payroll_setting_inputs(*, ctx, class_id, limit=500)`, exposed through the existing payroll-setting domain query boundary. This pure bounded query returns immutable retained class/policy identity, effective/created UTC instants and original rate inputs with availability limitations; no current/default rate or missing field is synthesized. FEAT-PROD-006/005/003 supply these owned DTOs to PROD for candidate historical setting selection. Policies incorporates [SPEC-PROD-002](../SPEC/SPEC-PROD-002_HISTORICAL_ATTENDANCE_PROOF_ASSESSMENT.md) §V–VI for bounds, pure reads, original configuration and descriptor limitations. Retained values and dates supply historical configuration for §X.2–3; they do not establish canonical signed-field coverage or lawful historical creation. No policy write, active selection behavior or deletion rule changes.
+Policies owns `get_historical_payroll_setting_inputs(*, ctx, class_id, limit=500)`, exposed through the existing payroll-setting domain query boundary. This pure bounded query returns immutable retained class/policy identity, effective/created UTC instants and original rate inputs with availability limitations; no current/default rate or missing field is synthesized. FEAT-PROD-005/003 supply these owned DTOs to PROD for candidate historical setting selection. Policies incorporates [SPEC-PROD-002](../SPEC/SPEC-PROD-002_HISTORICAL_ATTENDANCE_PROOF_ASSESSMENT.md) §V–VI for bounds, pure reads, original configuration and descriptor limitations. Retained values and dates supply historical configuration for §X.2–3; they do not establish canonical signed-field coverage or lawful historical creation. No policy write, active selection behavior or deletion rule changes.
 
 ### X.2 Original payroll-setting reconstruction inputs
 
-Policies incorporates SPEC-PROD-002 §VI.1 through FEAT-PROD-006/005/003. Its existing bounded
+Policies incorporates SPEC-PROD-002 §VI.1 through FEAT-PROD-005/003. Its existing bounded
 immutable setting inputs support original rule-based selection for historical windows. Separate
 original signed visibility proof is not an additional requirement when complete retained immutable
 versioned settings determine that selection. Missing, malformed, foreign or tied ambiguous settings
@@ -293,6 +293,8 @@ path rather than invent membership. This is a forward-only cutover, not a dual w
 
 
 ## XI. Amendment
+
+**Version 2.12 (2026-12-31)** Retires the standalone attendance assessment per owner decision. Domain evidence queries and the correction requirements of FEAT-PROD-005/003 remain unchanged.
 
 Version 2.11 (2026-11-04) removes the reward and fine catalogs from the payroll policy family. Policies holds no reward or fine definitions: a teacher enters each credit's or fine's amount and reason (owner ruling 2026-11-04, issue #1701; `FEAT-LED-006`).
 

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-LED-001 | 2.20 | 2026-12-23 | 2.19 | Constitutional |
+| DOM-LED-001 | 2.21 | 2026-12-31 | 2.20 | Constitutional |
 
 ---
 
@@ -332,7 +332,7 @@ to provide scoped bounded source records for FEAT-to-Operations composition only
 provide an unscoped table read or resolve business membership.
 
 Ledger owns `assess_historical_payroll_money(*, ctx, class_id, target_seat_id, business_input,
-records, audit_observations=(), creation_evidence=())`: a pure bounded query through FEAT-PROD-006
+records, audit_observations=(), creation_evidence=())`: a pure bounded Ledger query
 that resolves uniquely scoped credit locators, compares original recorded monetary amounts with
 explicit original-rule replay inputs, identifies unsupported compensation evidence and reports
 current strict proof eligibility separately.
@@ -431,6 +431,8 @@ linkage is rewritten.
 **2.7 (2026-10-03)** specifies immutable posting-sequence allocation at effect creation and cursor-only reconciliation. Supersedes lifecycle assignment of signed fields; explicitly incorporates SPEC-LED-001 with fail-closed independent boundary defaults.
 
 ## XI. Amendment
+
+**Version 2.21 (2026-12-31)** Retires the standalone attendance assessment per owner decision. Domain evidence queries and the correction requirements of FEAT-PROD-005/003 remain unchanged.
 
 Revisions to this document must:
 1. Increment the version number.

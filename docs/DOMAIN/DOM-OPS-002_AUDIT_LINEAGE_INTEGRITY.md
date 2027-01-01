@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |:---|:---|:---|:---|:---|
-| DOM-OPS-002 | 1.18 | 2026-12-23 | 1.17 | Constitutional |
+| DOM-OPS-002 | 1.19 | 2026-12-31 | 1.18 | Constitutional |
 
 ---
 
@@ -419,7 +419,7 @@ supply no alternate path for creating new state, and do not persist a competing 
 
 
 Operations owns `diagnose_historical_audit_coverage(table, row, class_id, *, source_descriptor=None,
-emitter_provenance=None, max_chain_events=1000)`, composed through FEAT-PROD-006 and directly
+emitter_provenance=None, max_chain_events=1000)`, composed directly
 through FEAT-PROD-005/003 reconstruction coordination. Incorporates
 [SPEC-PROD-002](../SPEC/SPEC-PROD-002_HISTORICAL_ATTENDANCE_PROOF_ASSESSMENT.md) §V, VII–VIII for
 exact original envelope/field coverage and bounded pure diagnostics.
@@ -553,6 +553,8 @@ This taxonomy is defined as canonical in `INV-ARC-016`. The operational semantic
 ---
 
 ## 9. Amendment
+
+**Version 1.19 (2026-12-31)** Retires the standalone attendance assessment per owner decision. Domain evidence queries and the correction requirements of FEAT-PROD-005/003 remain unchanged.
 
 Version 1.18 (2026-12-23; owner rulings on Jobs) registers four Jobs tables in §5.4, adds signed destruction evidence (§2.6) and the completeness query (§6.2D), and applies it nightly (§6.3). The canonical payload, HMAC message, signature versions and emit path are unchanged, and no existing event is reinterpreted. Records the limits of detection. Contract only; no runtime registry change is included.
 

@@ -2,19 +2,19 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| SPEC-PROD-002 | 1.4 | 2026-10-06 | 1.3 | Normative |
+| SPEC-PROD-002 | 1.5 | 2026-12-31 | 1.4 | Normative |
 
 ## I. Purpose
 
-Define a bounded, pure assessment separating reconstructable historical attendance, arithmetic replay, original signed coverage, and correction eligibility.
+Define bounded, pure domain observations separating reconstructable historical attendance, arithmetic replay, original signed coverage, and correction eligibility.
 
 ## II. Scope
 
-One class and target seat, with bounded payroll-event selection and bounded complete source evidence. The assessment itself is pure. The separately incorporated reconstruction supplies owning-domain inputs for FEAT-PROD-005/003 atomic correction; no original-row mutation, historical adoption, migration or new teacher surface is authorized by this SPEC alone.
+One class and target seat, with bounded payroll-event selection and bounded complete source evidence. The domain queries confer no standalone assessment authority. The separately incorporated reconstruction supplies owning-domain inputs for FEAT-PROD-005/003 atomic correction; no original-row mutation, historical adoption, migration or new teacher surface is authorized by this SPEC alone.
 
 ## III. Authority Level
 
-Technical contract, binding only through incorporation by the owning DOM contracts and FEAT-PROD-006. Subordinate to INV-CORE-000 §III.1–6 and INV-ARC-006/007/009/016/021; informative source history cannot grant execution authority.
+Technical contract, binding only through incorporation by the owning DOM contracts and FEAT-PROD-005/003. Subordinate to INV-CORE-000 §III.1–6 and INV-ARC-006/007/009/016/021; informative source history cannot grant execution authority.
 
 ## IV. Dependencies
 
@@ -116,7 +116,7 @@ Envelope authentication alone never proves unsigned timestamp, amount_cents, pos
 
 ## VIII. Execution and verification
 
-FEAT-PROD-006 assessment remains pure; reconstruction supplies internally validated evidence to FEAT-PROD-005/003, not an executable client permission. Modern exact creation proof and recognized legacy reconstruction are distinct per-source modes. Unknown original fields alone do not deny a supported legacy reconstruction; actual INVALID scope/payload/HMAC/chain evidence does. Unavailable cryptographic infrastructure prevents required evidence and new lawful audit emission. Every new effect and business decision uses current lineage, command reservation and immutability guards.
+Reconstruction supplies internally validated evidence to FEAT-PROD-005/003, not an executable client permission. Modern exact creation proof and recognized legacy reconstruction are distinct per-source modes. Unknown original fields alone do not deny a supported legacy reconstruction; actual INVALID scope/payload/HMAC/chain evidence does. Unavailable cryptographic infrastructure prevents required evidence and new lawful audit emission. Every new effect and business decision uses current lineage, command reservation and immutability guards.
 
 Targeted acceptance includes genuine ad957 predecessor-created and forward-migrated original
 evidence; successful aggregate replay/cent allocation without fabricated old fields; legacy
@@ -132,6 +132,8 @@ Consult pytest_result first; targeted tests only. Synthetic observations must be
 genuine predecessor fixtures.
 
 ## IX. Amendment
+
+**Version 1.5 (2026-12-31)** Retires the standalone attendance assessment per owner decision. Domain evidence queries and the correction requirements of FEAT-PROD-005/003 remain unchanged.
 
 Version 1.4 (2026-10-06) clarifies that §VII diagnostics and reconstruction write nothing themselves and add no compatibility path, consistent with the owner's compatibility ruling in `SOP-DB-004` §VII–VIII, and fixes §VI's shape-based descriptor selection as a closed set of the two pinned writers, per the owner ruling of 2026-10-06 under `SOP-DB-004` §VII.7. Supersedes no assessment dimension, descriptor or monetary boundary.
 

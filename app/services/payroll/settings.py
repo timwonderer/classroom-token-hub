@@ -279,7 +279,7 @@ class HistoricalPayrollSettingInput:
 
 
 def get_historical_payroll_setting_inputs(*, ctx, class_id, limit=500):
-    """Bounded retained settings for FEAT-PROD-006 candidate reconstruction."""
+    """Bounded retained settings for historical payroll reconstruction."""
     if (not class_id or not getattr(ctx,'seat_id',None) or not getattr(ctx,'user_id',None)
             or getattr(ctx, 'class_id', None) != class_id
             or getattr(ctx, 'actor_role', None) != 'teacher'):

@@ -8,7 +8,6 @@ import pytest
 
 from app.extensions import db
 from app.models import AttendanceSession, AuditEvent, PayrollEvent, Transaction
-from app.services.context_resolver import CanonicalContext
 from app.services.historical_attendance_assessment import (
     HistoricalAssessmentDenied, get_historical_attendance_business_evidence,
 )
@@ -17,7 +16,7 @@ from app.services.ledger_historical_assessment import (
     HistoricalPayrollMoneyInput, HistoricalPricingInput, assess_historical_payroll_money,
     get_historical_payroll_credit_records,
 )
-from app.feats.historical_attendance_proof_feat import assess_historical_attendance_proof
+from app.feats.attendance_interval_invalidation_feat import _historical_settlement
 from tests.dom.prod.test_attendance_invalidation_lineage import _sources
 from tests.dom.prod.test_attendance_invalidation_command import _paid_sources
 
@@ -46,7 +45,7 @@ def _business_snapshot(app,monkeypatch,change=None,events=None,**source_options)
     return ctx,target,pairs,event,result
 
 
-def test_current_assessment_is_pure_preserves_creation_proof_and_returns_frozen_dtos(app,monkeypatch):
+def test_reconstruction_preserves_creation_proof_and_domain_query_is_pure(app,monkeypatch):
     _,ctx,target,pairs,event=_paid_sources(app)
     from app.utils.audit_verifier import verified_creation_evidence, diagnose_historical_audit_coverages
     from app.services.ledger_evidence import LedgerCreationEvidence
@@ -56,26 +55,28 @@ def test_current_assessment_is_pure_preserves_creation_proof_and_returns_frozen_
     coverage=diagnose_historical_audit_coverages('ledger_transaction',(credit,),ctx.class_id)
     counts=tuple(model.query.count() for model in (AttendanceSession,AuditEvent,PayrollEvent,Transaction))
     signature=(credit.lineage_event_id,credit.lineage_token,credit.lineage_version)
-    # Even an unrelated pending object cannot make this assessment flush.
+    settlement, observations, _ = _historical_settlement(ctx, target)
+    assert settlement == _historical_settlement(ctx, target)[0]
+    # Even an unrelated pending object cannot make the domain query flush.
     pending=AttendanceSession(class_id=ctx.class_id,target_seat_id=target,actor_seat_id=ctx.seat_id,
         status='active',timestamp=datetime(2026,10,3,15,tzinfo=timezone.utc),reason_code='start_work')
     db.session.add(pending)
     monkeypatch.setattr(db.session,'flush',lambda *a,**k:pytest.fail('assessment flushed'))
     monkeypatch.setattr(db.session,'commit',lambda *a,**k:pytest.fail('assessment committed'))
-    first=assess_historical_attendance_proof(ctx=ctx,target_seat_id=target)
-    second=assess_historical_attendance_proof(ctx=ctx,target_seat_id=target)
-    assert first==second and first.business.events[0].membership_completeness=='UNAVAILABLE'
-    assert first.current_execution_eligibility=='RECONSTRUCTION_VALIDATED'
-    assert isinstance(first.reconstruction,ReconstructedSettlement)
-    assert not isinstance(first.reconstruction,LedgerCreationEvidence)
-    assert first.reconstruction_reason is None
-    assert tuple(o.event_id for o in first.reconstruction.origins)==(event.id,)
-    assert tuple(o for o in first.audit_coverage if o.row_pk==str(credit.id))==coverage
-    with pytest.raises(FrozenInstanceError):first.reconstruction.material=()
-    assert dict(first.money)[event.id].arithmetic_comparison=='MATCH'
-    assert dict(first.money)[event.id].observed_credit_cents==credit.amount_cents
+    business = get_historical_attendance_business_evidence(
+        ctx=ctx, class_id=ctx.class_id, target_seat_id=target,
+    )
+    assert business.events[0].membership_completeness == 'UNAVAILABLE'
+    with pytest.raises(FrozenInstanceError):
+        business.source_visibility = 'PROVEN'
+    assert isinstance(settlement, ReconstructedSettlement)
+    assert not isinstance(settlement, LedgerCreationEvidence)
+    assert tuple(o.event_id for o in settlement.origins) == (event.id,)
+    assert settlement.origins[0].proof.status == 'VERIFIED'
+    assert tuple(o for o in observations if o.row_pk == str(credit.id)) == coverage
+    with pytest.raises(FrozenInstanceError):
+        settlement.material = ()
     assert pending in db.session.new
-    with pytest.raises(FrozenInstanceError):first.business.source_visibility='PROVEN'
     with db.session.no_autoflush:
         assert counts==tuple(model.query.count() for model in (AttendanceSession,AuditEvent,PayrollEvent,Transaction))
         assert signature==(credit.lineage_event_id,credit.lineage_token,credit.lineage_version)
@@ -83,34 +84,28 @@ def test_current_assessment_is_pure_preserves_creation_proof_and_returns_frozen_
     db.session.expunge(pending)
 
 
-@pytest.mark.parametrize('invalid',[0,True,-1,'1',None])
-def test_malformed_scope_fails_before_any_evidence(app,monkeypatch,invalid):
-    import app.feats.historical_attendance_proof_feat as feat
-    monkeypatch.setattr(feat,'get_historical_payroll_setting_inputs',lambda **k:pytest.fail('read sources'))
-    with pytest.raises(HistoricalAssessmentDenied,match='INVALID_INPUT'):
-        assess_historical_attendance_proof(ctx=None,target_seat_id=invalid)
-
-
-def test_cross_class_and_non_teacher_fail_before_source_queries(app,monkeypatch):
-    _,ctx,target,_=_sources(app)
-    import app.feats.historical_attendance_proof_feat as feat
-    monkeypatch.setattr(feat,'get_historical_payroll_setting_inputs',lambda **k:pytest.fail('read sources'))
-    for badctx,badtarget in ((ctx,999999),(replace(ctx,class_id='foreign'),target),
-            (replace(ctx,actor_role='student'),target),(replace(ctx,user_id='00000000-0000-0000-0000-000000000000'),target)):
-        with pytest.raises(HistoricalAssessmentDenied,match='UNAUTHORIZED_SCOPE'):
-            assess_historical_attendance_proof(ctx=badctx,target_seat_id=badtarget)
-
-
 @pytest.mark.parametrize('ids,limit',[([True],50),([1,1],50),([0],50),([1],True),([1],101),('1',50)])
-def test_bad_selection_is_denied_before_read(app,ids,limit):
-    with pytest.raises(HistoricalAssessmentDenied,match='INVALID_INPUT'):
-        assess_historical_attendance_proof(ctx=None,target_seat_id=1,payroll_event_ids=ids,limit=limit)
+def test_domain_query_rejects_invalid_selection(app, ids, limit):
+    _, ctx, target, _ = _sources(app)
+    with pytest.raises(HistoricalAssessmentDenied, match='INVALID_INPUT'):
+        get_historical_attendance_business_evidence(
+            ctx=ctx, class_id=ctx.class_id, target_seat_id=target,
+            payroll_event_ids=ids, limit=limit,
+        )
 
 
-def test_unknown_selected_event_denies_without_foreign_details(app):
-    _,ctx,target,_=_sources(app)
-    with pytest.raises(HistoricalAssessmentDenied,match='UNAUTHORIZED_SCOPE'):
-        assess_historical_attendance_proof(ctx=ctx,target_seat_id=target,payroll_event_ids=[999999])
+def test_domain_query_rejects_unknown_event_and_foreign_scope(app):
+    _, ctx, target, _ = _sources(app)
+    for caller, selection in (
+        (ctx, [999999]),
+        (replace(ctx, class_id='foreign'), None),
+        (replace(ctx, actor_role='student'), None),
+    ):
+        with pytest.raises(HistoricalAssessmentDenied, match='UNAUTHORIZED_SCOPE'):
+            get_historical_attendance_business_evidence(
+                ctx=caller, class_id=ctx.class_id, target_seat_id=target,
+                payroll_event_ids=selection,
+            )
 
 
 def test_attendance_budget_fails_before_pairing_not_truncated_sources(app):

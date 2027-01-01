@@ -135,6 +135,17 @@ def get_historical_attendance_business_evidence(*, ctx, class_id, target_seat_id
             if str(exc) == 'EVIDENCE_LIMIT_EXCEEDED':
                 raise HistoricalAssessmentDenied('EVIDENCE_LIMIT_EXCEEDED') from None
             raise
+        # Replay also reads the class timezone. Keep that lookup inside the
+        # same no-autoflush boundary as the source queries (SPEC-PROD-002 §V).
+        return _project_business_evidence(
+            ctx=ctx, class_id=class_id, target_seat_id=target_seat_id,
+            events=events, rows=rows, intervals=intervals, requested=requested,
+            setting_inputs=setting_inputs, limit=limit,
+        )
+
+
+def _project_business_evidence(*, ctx, class_id, target_seat_id, events, rows,
+                               intervals, requested, setting_inputs, limit):
     known = {e.id for e in events}
     if requested is not None and not set(requested) <= known:
         raise HistoricalAssessmentDenied('UNAUTHORIZED_SCOPE')
