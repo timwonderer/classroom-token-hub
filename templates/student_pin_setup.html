@@ -1,3 +1,5 @@
+{% from 'macros/theme_color.html' import theme_color %}
+{% import 'macros/ui.html' as ui %}
 {% from "macros/auth_brand.html" import auth_brand %}
 {% import 'macros/cards.html' as cards %}
 <!DOCTYPE html>
@@ -7,7 +9,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Set PIN & Passphrase - Classroom Token Hub</title>
-    <meta name="theme-color" content="slateblue">
+    {{ theme_color('student') }}
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -161,24 +163,20 @@
                 <fieldset id="setup-fields"{% if not username_verified %} class="disabled-fields" disabled{% endif %}>
                     <div class="form-group">
                         <label class="form-label text-secondary" for="pin">PIN</label>
-                        {{ form.pin(class="form-control form-control-lg", id="pin", autocomplete="off", placeholder="4-6 digits", inputmode="numeric") }}
+                        {{ ui.control(form.pin, class='form-control form-control-lg', id="pin", autocomplete="off", placeholder="4-6 digits", inputmode="numeric") }}
                         <small class="form-text">Use 4-6 digits that you will remember. Daily login uses your passphrase; the PIN is for routine and reversible actions.</small>
-                        {% for error in form.pin.errors %}
-                        <div class="text-danger small mt-2">{{ error }}</div>
-                        {% endfor %}
+                        {{ ui.field_errors(form.pin) }}
                     </div>
 
                     <div class="form-group">
                         <label class="form-label text-secondary" for="passphrase">Passphrase</label>
-                        {{ form.passphrase(class="form-control form-control-lg", id="passphrase", autocomplete="new-password", placeholder="e.g., Surprised!Banana!2!You!") }}
+                        {{ ui.control(form.passphrase, class='form-control form-control-lg', id="passphrase", autocomplete="new-password", placeholder="e.g., Surprised!Banana!2!You!") }}
                         <small class="form-text">A good passphrase has at least four words with symbols and numbers. Make it easy to remember but hard to guess.</small>
                         <div class="strength-meter">
                             <div class="strength-meter-fill" id="strength-bar"></div>
                         </div>
                         <div id="strength-feedback" role="status" aria-live="polite" aria-atomic="true"></div>
-                        {% for error in form.passphrase.errors %}
-                        <div class="text-danger small mt-2">{{ error }}</div>
-                        {% endfor %}
+                        {{ ui.field_errors(form.passphrase) }}
                     </div>
 
                     <div class="form-group">

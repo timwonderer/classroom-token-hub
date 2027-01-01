@@ -1,4 +1,5 @@
 {% extends "layout_student.html" %}
+{% import 'macros/ui.html' as ui %}
 {% import "macros/help.html" as help %}
 {% import 'macros/cards.html' as cards %}
 {% set current_page = "dashboard" %}
@@ -155,34 +156,16 @@
         </div>
         <div class="row g-3">
             <div class="col-6 col-md-3">
-                <div class="text-center p-3 bg-primary-subtle rounded-3">
-                    <span class="material-symbols-outlined text-primary fs-3" aria-hidden="true">event_available</span>
-                    <div class="h2 fw-bold text-primary mb-0 mt-2">{{ unique_days_tapped }}</div>
-                    <div class="small text-secondary">Days Tapped In</div>
-                </div>
+                {{ ui.stat('Days Tapped In', unique_days_tapped, 'primary', icon='event_available') }}
             </div>
             <div class="col-6 col-md-3">
-                <div class="text-center  p-3 bg-info-subtle rounded-3">
-                    <span class="material-symbols-outlined text-primary fs-3" aria-hidden="true">schedule</span>
-                    <div class="h2 fw-bold text-primary mb-0 mt-2">{{ total_minutes_this_week }}</div>
-                    <div class="small text-secondary">Minutes This Week</div>
-                </div>
+                {{ ui.stat('Minutes This Week', total_minutes_this_week, 'primary', icon='schedule') }}
             </div>
             <div class="col-6 col-md-3">
-                <div class="text-center p-3 bg-success-subtle rounded-3">
-                    <span class="material-symbols-outlined text-success fs-3" aria-hidden="true">trending_up</span>
-                    <div class="h2 fw-bold text-success mb-0 mt-2">${{ "%.0f"|format(earnings_this_week) }}</div>
-                    <div class="small text-secondary">Earned This Week</div>
-
-                </div>
+                {{ ui.stat('Earned This Week', "$%.0f"|format(earnings_this_week), 'success', icon='trending_up') }}
             </div>
             <div class="col-6 col-md-3">
-                <div class="text-center p-3 bg-danger-subtle rounded-3">
-                    <span class="material-symbols-outlined text-danger fs-3" aria-hidden="true">trending_down</span>
-                    <div class="h2 fw-bold text-danger mb-0 mt-2">${{ "%.0f"|format(spending_this_week) }}</div>
-                    <div class="small text-secondary">Spent This Week</div>
-
-                </div>
+                {{ ui.stat('Spent This Week', "$%.0f"|format(spending_this_week), 'danger', icon='trending_down') }}
             </div>
         </div>
     </div>
@@ -380,10 +363,7 @@
             {% endfor %}
         </div>
         {% else %}
-        <div class="text-center py-5 text-muted">
-            <span class="material-symbols-outlined fs-2 opacity-25 d-block mb-2" aria-hidden="true">receipt_long</span>
-            No recent transactions
-        </div>
+        {{ ui.empty_state('No recent transactions', icon='receipt_long') }}
         {% endif %}
     </div>
 </div>

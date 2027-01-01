@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-DES-001 | 2.9 | 2026-12-31 | 2.8 | Normative |
+| SPEC-DES-001 | 2.10 | 2026-12-31 | 2.9 | Normative |
 
 > Supersedes `docs/archive/v1-docs/FEATURES/DESIGN/FEAT-DES-001_Design_System.md` (archived, non-normative). That document described the v1 token set and carries values that no longer match the implementation; it governs nothing and is retained as history only.
 
@@ -329,6 +329,28 @@ Inside `.auth-body` the surface is `var(--surface)`, so **no text may use `--sec
 
 HTTP error page anatomy, components and layout are governed by `SPEC-DES-002`. The tokens and alert levels in this specification apply to error pages unchanged. No token or alert level is added for error pages.
 
+### Shared state components
+
+`macros/ui.html` renders the four patterns below. A template MUST use them rather than write its own markup, so that one state looks the same on every page.
+
+| Component | Use | Rules |
+|---|---|---|
+| `status_badge(status)` | The state of a record | Colour, icon and default label come from the macro's one status table. A page MAY pass its own label; it MUST NOT change the colour or icon. A new status is added to the table, not to a page. |
+| `badge(tone, label, icon)` | A labelled state that belongs to one page, such as "Pricing aligned" | Takes a tone, never a colour class. |
+| `stat(label, value)` | A labelled figure | `card` has its own surface; `compact` sits inside a card. There is no third size. The value is not a heading. |
+| `empty_state(title)`, `empty_row(colspan, text)` | Nothing to show yet | Says what is missing and, where there is one, the next step. An `alert_card` MUST NOT be used for this: nothing has happened that needs attention. |
+| `control(field)`, `field_errors(field)` | A form field and its server-side errors | The error is linked by `aria-describedby` and the field marked `aria-invalid`, only while the error applies. |
+
+Badge tones carry one meaning each. **success**: in force, or finished well. **warning**: waiting on someone. **danger**: refused or overdue. **info**: changed, and worth reading. **primary**: held and ready to use. **neutral**: over, with nothing to do. `--secondary` is not a status tone: it is the same gold as `--warning`, so a "neutral" badge in it reads as a warning.
+
+Counts, categories and account types are labels, not states, and may use `.badge` directly.
+
+Script that draws a badge MUST take its markup from the macro (`{{ ui.status_badge('returned')|tojson }}`) rather than repeat it.
+
+### Browser toolbar colour
+
+`<meta name="theme-color">` cannot read a custom property. `macros/theme_color.html` is the one place outside the token layer that states the three role `--primary` values, and a test holds it equal to `tokens.css`.
+
 ### Login page notice
 
 The sign-in page notice of `DOM-OPS-001` §Login Page Notice is one shared `alert_card`, at the level and with the icon and visible label that section fixes. Its `h2` heading carries the label and title in `--font-display` bold; its description is body text in `--font-family`. A Reminder takes the existing role-agnostic `--steward-blue` for its header fill and border, with `--text-inverse` heading text (8.25:1), so it is not mistaken for an Update's info header; the color is applied by a modifier class on the card, never inline. The notice's former guardian gray treatment is retired. No token or alert level is added.
@@ -460,6 +482,8 @@ Rules 1, 5, 6 and 7 scan `templates/`. Rules 8, 9 and 10 scan the token layer an
 
 Rule 7 catches a failure mode the others miss. A page copy that loses the cascade renders nothing, so it can drift arbitrarily far from the shared rule without any visible symptom — it is edited, reviewed, and merged as if it were live. The fourteen auth templates each carried a `.btn-primary` block that had not rendered since `style.css` claimed the selector with `!important`, and three of them had independently drifted the hover fill to a colour that would have failed contrast had it ever applied.
 
+`tests/test_visual_components.py` checks every approved foreground and background pair against its WCAG AA minimum in each role theme, so a changed shade fails there even if no audited page draws it. It also rejects a hand-written badge for any status the shared table owns (§IX). Both carry a mutation proof.
+
 `tests/test_no_native_browser_dialogs.py` gates the browser-native dialog anti-pattern (§X) across `templates/`, `static/` (except `static/vendor/`) and `app/`, with a mutation proof for each spelling. `tests/test_app_dialog_accessibility_browser.py` checks §XI.6 in Chromium. It reads the accessibility tree over CDP and runs an axe-core WCAG 2.1 A/AA audit of the open dialog. The same file measures the text contrast of every button variant under keyboard focus and hover, in each role theme. axe audits resting states only, and three outline variants failed AA under `:focus-visible` while axe passed them.
 
 Per `INV-ARC-020` §VIII.4, any change to `static/css/` affecting rendered color, spacing, display state, or focus styling is a high-risk change class and carries the accessibility validation obligation in `INV-ARC-020` §X.
@@ -475,4 +499,4 @@ Revisions MUST:
 3. Preserve or strengthen `INV-ARC-020` obligations; a revision MUST NOT weaken them.
 4. Update §VI.4 when a canonical brand value changes, and state what the prior value was.
 
-**Revision history.** v2.9 (2026-12-31): contrast corrections, each the nearest compliant shade of the existing colour. New tokens `--input-border`, `--input-focus` and `--accent-text-on-primary`; `--success` and the student `--danger` darkened slightly (prior values in §VI.4). v2.8 (2026-12-22): §IX adds Login page notice, presenting `DOM-OPS-001`'s sign-in page notice with the shared `alert_card`; a Reminder uses the existing `--steward-blue`, and the former guardian gray treatment is retired. No token, role or alert level changed. v2.7 (2026-12-09): §IX names `SPEC-DES-002` as the governing presentation contract for HTTP error pages. No token, role or alert level changed.
+**Revision history.** v2.10 (2026-12-31): §IX adds Shared state components and Browser toolbar colour; §XIV names the contrast and status-badge test. Bootstrap's invalid-field red (`#dc3545`) is replaced by `--danger`. No token, role or alert level changed. v2.9 (2026-12-31): contrast corrections, each the nearest compliant shade of the existing colour. New tokens `--input-border`, `--input-focus` and `--accent-text-on-primary`; `--success` and the student `--danger` darkened slightly (prior values in §VI.4). v2.8 (2026-12-22): §IX adds Login page notice, presenting `DOM-OPS-001`'s sign-in page notice with the shared `alert_card`; a Reminder uses the existing `--steward-blue`, and the former guardian gray treatment is retired. No token, role or alert level changed. v2.7 (2026-12-09): §IX names `SPEC-DES-002` as the governing presentation contract for HTTP error pages. No token, role or alert level changed.

@@ -166,6 +166,12 @@ a:hover {
     color: var(--primary);
 }
 
+.nav-pills {
+    --bs-nav-link-color: var(--primary);
+    --bs-nav-link-hover-color: var(--primary-hover);
+    --bs-nav-pills-link-active-bg: var(--primary);
+}
+
 /* ─── WCAG Contrast Overrides ─── */
 .btn-outline-secondary {
     color: var(--neutral-700) !important;
@@ -471,20 +477,6 @@ a:hover {
     text-decoration: underline;
 }
 
-/* Steward / Student Role Utilities */
-.bg-student {
-    background-color: var(--steward-blue) !important;
-    color: var(--text-inverse);
-}
-
-.text-student {
-    color: var(--steward-blue) !important;
-}
-
-.border-student {
-    border-color: var(--steward-blue) !important;
-}
-
 /* ─── Cards & Containers ─── */
 .card {
     /* Feed Bootstrap's own card radii from the token. Its
@@ -693,6 +685,22 @@ a:hover {
     background-color: var(--neutral-100);
     border-color: var(--input-border);
     color: var(--text-secondary);
+}
+
+/* Field errors (macros/ui.html `field_errors`, AppCore.prompt). Bootstrap's
+   invalid colours are its own red, which ignores the role theme. */
+body {
+    --bs-form-invalid-color: var(--danger);
+    --bs-form-invalid-border-color: var(--danger);
+}
+
+.field-error {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-1);
+    margin-top: var(--space-1);
+    color: var(--danger);
+    font-size: var(--text-sm);
 }
 
 /* ─── Badges & Alerts ─── */
@@ -1032,12 +1040,6 @@ a:hover {
     color: var(--text-inverse);
 }
 
-.student-identity {
-    font-size: 0.9rem;
-    color: rgba(255, 255, 255, 0.85);
-    margin-bottom: 1.25rem;
-}
-
 .student-nav {
     display: flex;
     flex-direction: column;
@@ -1335,8 +1337,7 @@ body.sysadmin-shell .eyebrow {
         transform: translateX(0);
     }
 
-    .content-wrapper,
-    .main-content {
+.main-content {
         margin-left: 0 !important;
         width: 100% !important;
     }
@@ -1394,7 +1395,6 @@ body.sysadmin-shell .eyebrow {
 
 }
 
-.content-wrapper,
 .main-content {
     margin-left: 280px;
     padding: 2rem;
@@ -1663,72 +1663,98 @@ table.js-sortable thead th:hover .sort-indicator {
     color: var(--secondary);
 }
 
-/* Stat Cards
-   Every card shares one structure (icon, value, label) and one height: the
-   grid row stretches them (h-100) and the label may wrap without moving the
-   value, because the text block is top-aligned to the icon. Below 576px the
-   icon stacks above the text so two cards fit per row without the label
-   being squeezed to a word per line. */
-.sysadmin-stat-card {
-    background: var(--surface);
+/* Stats (macros/ui.html `stat`)
+   One structure for every labelled figure: icon, label, value, note. `card` has
+   its own surface; `compact` sits inside a card. The label may wrap without
+   moving the icon. Below 576px a card's icon stacks above the text so two cards
+   fit per row without the label being squeezed to a word per line. */
+.stat {
+    display: flex;
+    gap: var(--space-4);
+    min-width: 0;
     border-radius: var(--radius-md);
+}
+
+.stat--card {
+    align-items: flex-start;
+    padding: var(--space-5);
+    background: var(--surface);
     border: 1px solid var(--border-color);
     box-shadow: var(--shadow-sm);
-    padding: 1.25rem;
-    display: flex;
-    align-items: flex-start;
-    gap: 1rem;
+}
+
+.stat--compact {
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    background: var(--neutral-100);
+    text-align: center;
+}
+
+.stat-text {
     min-width: 0;
 }
 
-.sysadmin-stat-card > div:last-child {
-    min-width: 0;
-}
-
-.sysadmin-stat-icon {
+.stat-icon {
     width: 48px;
     height: 48px;
     border-radius: 50%;
-    background-color: var(--neutral-100);
-    color: var(--secondary);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
 }
 
-/* Gold is a fill, not a text colour (tokens.css): the warning icon on its
-   pale-gold disc uses the accent text token instead. */
-.sysadmin-stat-icon .text-warning {
-    color: var(--accent-text-on-light) !important;
+.stat--compact .stat-icon {
+    width: 40px;
+    height: 40px;
 }
 
-.sysadmin-stat-value {
-    font-size: 1.75rem;
-    font-weight: 700;
-    line-height: 1.1;
-    color: var(--primary);
-}
-
-.sysadmin-stat-label {
-    font-size: var(--text-sm);
-    line-height: var(--leading-snug);
+.stat-label {
     color: var(--text-secondary);
-    font-weight: 500;
-    margin-top: 0.25rem;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-snug);
+}
+
+.stat-value {
+    font-size: var(--text-2xl);
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+    line-height: var(--leading-snug);
+    overflow-wrap: anywhere;
+}
+
+.stat--compact .stat-value {
+    font-size: var(--text-xl);
 }
 
 @media (max-width: 575.98px) {
-    .sysadmin-stat-card {
+    .stat--card {
         flex-direction: column;
-        gap: 0.75rem;
-        padding: 1rem;
+        gap: var(--space-3);
+        padding: var(--space-4);
     }
+}
 
-    .sysadmin-stat-icon {
-        width: 40px;
-        height: 40px;
-    }
+/* Empty states (macros/ui.html `empty_state`) */
+.empty-state {
+    padding: var(--space-8) var(--space-4);
+    color: var(--text-secondary);
+    text-align: center;
+}
+
+.empty-state .material-symbols-outlined {
+    display: block;
+    margin-bottom: var(--space-2);
+}
+
+.empty-state-title {
+    margin-bottom: var(--space-1);
+    color: var(--text-primary);
+    font-size: var(--text-base);
+    font-weight: var(--weight-semibold);
 }
 
 /* Tabs and pills
@@ -1778,35 +1804,6 @@ table.js-sortable thead th:hover .sort-indicator {
     .sysadmin-tabs .nav-link > .material-symbols-outlined {
         display: none;
     }
-}
-
-.sysadmin-pills {
-    flex-wrap: wrap;
-    gap: 0.5rem;
-}
-
-.sysadmin-pills .nav-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    white-space: nowrap;
-    color: var(--primary);
-    background: var(--surface);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-pill);
-    padding: 0.35rem 0.9rem;
-    font-size: var(--text-sm);
-    font-weight: 500;
-}
-
-.sysadmin-pills .nav-link:hover {
-    background: var(--neutral-100);
-}
-
-.sysadmin-pills .nav-link.active {
-    background: var(--primary);
-    border-color: var(--primary);
-    color: var(--text-inverse);
 }
 
 /* Filter bar above a table or list: stacks full-width on phones */
@@ -2077,207 +2074,6 @@ body.sysadmin-shell code {
     font-style: italic;
 }
 
-.landing-content {
-    padding: 3.1rem 0 4.15rem 0;
-    background-color: var(--background);
-}
-
-.landing-content-grid {
-    display: grid;
-    grid-template-columns: 375px 1fr;
-    gap: 4rem;
-}
-
-.landing-signin-panel {
-    padding-right: 2rem;
-    border-right: 2px solid var(--secondary);
-}
-
-.landing-about-panel {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-}
-
-.landing-signin-heading,
-.landing-about-panel h2 {
-    margin: 0;
-    font-size: 1.75rem;
-    font-weight: 400;
-    line-height: 1.22;
-}
-
-.landing-signin-heading {
-    margin-bottom: 1rem;
-}
-
-.landing-signin-buttons {
-    display: grid;
-    gap: 1rem;
-    margin-bottom: 2.1rem;
-}
-
-.landing-signin-btn,
-.landing-learn-more-btn {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    text-decoration: none;
-    color: var(--text-inverse);
-    padding: 0.85rem 1.1rem;
-    border-radius: var(--radius-sm);
-    font-size: 1.15rem;
-    line-height: 1.2;
-    transition: filter 120ms ease-in-out;
-    box-shadow: var(--shadow-md);
-}
-
-.landing-signin-btn:hover,
-.landing-signin-btn:focus-visible,
-.landing-learn-more-btn:hover,
-.landing-learn-more-btn:focus-visible {
-    color: var(--text-inverse);
-    box-shadow: 0 0 5px 1px var(--secondary);
-}
-
-.landing-signin-btn-main {
-    display: flex;
-    align-items: center;
-    gap: 0.7rem;
-}
-
-.landing-signin-btn-main .material-symbols-outlined,
-.landing-signin-btn > .material-symbols-outlined,
-.landing-learn-more-btn > .material-symbols-outlined {
-    font-size: 1.45rem;
-}
-
-.landing-signin-btn--teacher {
-    background-color: var(--primary);
-}
-
-.landing-signin-btn--student {
-    background-color: var(--steward-blue);
-}
-
-.landing-signin-btn--operator {
-    background-color: var(--guardian-gray);
-}
-
-.landing-signin-note-title {
-    color: var(--accent-text-on-light);
-    font-size: 1rem;
-    font-style: italic;
-    font-weight: 600;
-    margin: 0 0 0 0;
-}
-
-.landing-no-account-note {
-    border-style:solid;
-    border-color:var(--secondary);
-    border-width:2px;
-    padding:0.5rem;
-    border-radius: var(--radius-sm);
-    font-size:0.8rem;
-    background-color: var(--secondary-subtle);
-}
-
-.landing-about-panel p {
-    margin: 0 0 1rem 0;
-    font-size: 1rem;
-    line-height:1.5;
-}
-
-.landing-signin-panel p:last-child {
-    margin-bottom: 0;
-}
-
-.landing-status-wrap {
-    margin-top: 1.4rem;
-}
-
-.landing-status-label {
-    color: var(--text-on-dark-muted);
-    font-size: 0.8rem;
-    font-weight: 400;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-}
-
-.landing-about-panel h2 {
-    margin-bottom: 1rem;
-}
-
-.landing-signin-heading strong,
-.landing-about-panel strong {
-    color: var(--primary);
-}
-
-.landing-about-panel p {
-    max-width: 780px;
-}
-
-.landing-learn-more-btn {
-    background-color: var(--secondary);
-    color: var(--secondary-text);
-    width: 265px;
-    margin-left: auto;
-    margin-top: 2.25rem;
-}
-
-.landing-learn-more-btn:hover,
-.landing-learn-more-btn:focus-visible {
-    color: var(--secondary-text);
-}
-
-.landing-footer {
-    background-color: var(--guardian-gray);
-    color: var(--text-inverse);
-    padding: 1rem 0;
-    text-align: left;
-}
-
-.landing-footer p {
-    opacity: 1;
-}
-
-.landing-footer-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr minmax(320px, 1.8fr);
-    gap: 1rem;
-    align-items: start;
-}
-
-.landing-footer-links {
-    display: grid;
-    gap: 0.5rem;
-}
-
-.landing-footer-links a {
-    color: var(--neutral-100);
-    text-decoration: none;
-    font-size: 0.95rem;
-    line-height: 1.3;
-}
-
-.landing-footer-links a:hover,
-.landing-footer-links a:focus-visible {
-    color: var(--secondary);
-}
-
-.landing-footer-meta p {
-    margin: 0;
-    font-size: 0.88rem;
-    color: var(--secondary);
-    line-height: 1.4;
-}
-
-.landing-footer-meta p + p {
-    margin-top: 0.35rem;
-    color: var(--neutral-100);
-}
-
 @media (max-width: 1024px) {
     .landing-hero-grid {
         grid-template-columns: 1fr;
@@ -2289,31 +2085,6 @@ body.sysadmin-shell code {
         border-bottom: 2px solid var(--secondary);
         padding-right: 0;
         padding-bottom: 1.4rem;
-    }
-
-    .landing-content-grid {
-        grid-template-columns: 1fr;
-        gap: 2rem;
-    }
-
-    .landing-signin-panel {
-        border-right: 0;
-        border-bottom: 2px solid var(--secondary);
-        padding-right: 0;
-        padding-bottom: 1.5rem;
-    }
-
-    .landing-about-panel {
-        justify-content: flex-start;
-    }
-
-    .landing-learn-more-btn {
-        width: 100%;
-        margin-left: 0;
-    }
-
-    .landing-footer-grid {
-        grid-template-columns: 1fr;
     }
 }
 
@@ -2368,10 +2139,6 @@ body.sysadmin-shell code {
 
 .docs-hero-search .form-control:focus {
     box-shadow: none;
-}
-
-.docs-hero-toggle {
-    justify-self: start;
 }
 
 .docs-hero-back {

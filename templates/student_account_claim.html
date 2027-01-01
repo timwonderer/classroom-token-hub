@@ -1,3 +1,4 @@
+{% import 'macros/ui.html' as ui %}
 {% from "macros/auth_brand.html" import auth_brand %}
 {% import 'macros/cards.html' as cards %}
 {% from "macros/turnstile.html" import turnstile %}
@@ -58,35 +59,27 @@
 
                 <div class="mb-3">
                     <label for="join_code" class="form-label">Join Code</label>
-                    {{ form.join_code(class="form-control", autocomplete="off", placeholder="Example: ABC123") }}
+                    {{ ui.control(form.join_code, autocomplete="off", placeholder="Example: ABC123") }}
 
-                    {% for error in form.join_code.errors %}
-                    <div class="text-danger small">{{ error }}</div>
-                    {% endfor %}
+                    {{ ui.field_errors(form.join_code) }}
                 </div>
 
                 <div class="mb-3">
                     <label for="first_name" class="form-label">First Name</label>
-                    {{ form.first_name(class="form-control", autocomplete="off", placeholder="Example: John") }}
-                    {% for error in form.first_name.errors %}
-                    <div class="text-danger small">{{ error }}</div>
-                    {% endfor %}
+                    {{ ui.control(form.first_name, autocomplete="off", placeholder="Example: John") }}
+                    {{ ui.field_errors(form.first_name) }}
                 </div>
 
                 <div class="mb-3">
                     <label for="last_name" class="form-label">Last Name</label>
-                    {{ form.last_name(class="form-control", autocomplete="off", placeholder="Example: Smith") }}
-                    {% for error in form.last_name.errors %}
-                    <div class="text-danger small">{{ error }}</div>
-                    {% endfor %}
+                    {{ ui.control(form.last_name, autocomplete="off", placeholder="Example: Smith") }}
+                    {{ ui.field_errors(form.last_name) }}
                 </div>
 
                 <div class="mb-4">
                     <label for="dedupe_code" class="form-label">Deduplication Code (Optional)</label>
-                    {{ form.dedupe_code(class="form-control", autocomplete="off", placeholder="Only needed if teacher gave you one") }}
-                    {% for error in form.dedupe_code.errors %}
-                    <div class="text-danger small">{{ error }}</div>
-                    {% endfor %}
+                    {{ ui.control(form.dedupe_code, autocomplete="off", placeholder="Only needed if teacher gave you one") }}
+                    {{ ui.field_errors(form.dedupe_code) }}
                 </div>
 
                 {{ turnstile(turnstile_site_key) }}

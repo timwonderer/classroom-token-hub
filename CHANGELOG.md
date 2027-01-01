@@ -16,7 +16,25 @@ and this project follows semantic versioning principles.
   those colours meet the contrast standard, as does the link back to the documentation on the help search page
   (`SPEC-DES-001` v2.9).
 
+- <!-- notes: accessibility -->
+
+  **Form errors are announced with their field.** When a form is sent back, a screen reader now reads the
+  error with the field it belongs to, and the error has an icon as well as a colour.
+
 ### Changed
+- <!-- notes: accessibility -->
+
+  **Statuses look the same on every page.** Pending, Redeemed, Denied, Expired and other statuses now have one
+  colour and one icon each; before, the same status could be a different colour on another page. Figures
+  such as balances and counts share one layout, and so do the messages shown when a list is empty.
+
+- <!-- notes: internal -->
+
+  **Shared status, figure, empty-state and field-error components** (`templates/macros/ui.html`,
+  `SPEC-DES-001` v2.10). `tests/test_visual_components.py` checks every approved colour pair in the three role
+  themes. Browser toolbar colours now match each role, Font Awesome loads only on the four pages with a text
+  editor, and the unused landing-page rules are gone from `style.css`.
+
 - <!-- notes: internal -->
 
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
