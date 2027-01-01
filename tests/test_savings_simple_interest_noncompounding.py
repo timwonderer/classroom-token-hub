@@ -376,11 +376,12 @@ def test_savings_ledger_history_independent_of_database_row_order(client, app, m
             def filter(self, *args, **kwargs):
                 return _FakeFilter(self._data)
 
+        timeline = svc.economic_engine_timeline(classroom.class_id)
         monkeypatch.setattr(svc.Transaction, "query", _FakeQuery(rows))
-        forward = svc._savings_ledger(seat.id, classroom.class_id, "weekly")
+        forward = svc._savings_ledger(seat.id, classroom.class_id, timeline)
 
         monkeypatch.setattr(svc.Transaction, "query", _FakeQuery(list(reversed(rows))))
-        backward = svc._savings_ledger(seat.id, classroom.class_id, "weekly")
+        backward = svc._savings_ledger(seat.id, classroom.class_id, timeline)
 
     assert forward.history == backward.history
 

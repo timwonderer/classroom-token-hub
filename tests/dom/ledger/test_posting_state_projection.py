@@ -20,6 +20,7 @@ from app import db
 from app.feats.base import FEATContext
 from app.models import LedgerBalanceSnapshot, Transaction, TransactionStatus
 from app.services.ledger.builders import build_transaction_list_view
+from app.services.class_configuration_query_service import economic_engine_timeline
 from app.services.ledger_balance_query_service import (
     classify_posting_state,
     project_posting_states,
@@ -166,9 +167,10 @@ def test_savings_ledger_resolves_its_cursor_once(client, app):
     for i in range(6):
         _record(seat, f"proj:interest:{i}", account_type="savings", posted=(i < 3))
     db.session.expire_all()
+    timeline = economic_engine_timeline(seat.class_id)
 
     with _snapshot_queries() as statements:
-        ledger = _savings_ledger(seat.id, seat.class_id, "monthly")
+        ledger = _savings_ledger(seat.id, seat.class_id, timeline)
 
     assert len(statements) == 1
     posted = Transaction.query.filter(

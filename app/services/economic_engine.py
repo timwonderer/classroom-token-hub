@@ -743,11 +743,15 @@ class SavingsAccrualDay:
     earns nothing (§11). ``capitalizes`` marks a compounding boundary at the start
     of the day: for weekly or monthly compounding, interest accrued so far in the
     window joins the earning base from this day on (§3.3, §6.2).
+    ``calculation_type`` and ``compound_frequency`` are the method in force that
+    day; ``None`` takes the caller's.
     """
 
     end_of_day_balance: Decimal
     annual_rate: Optional[Decimal]
     capitalizes: bool = False
+    calculation_type: Optional[str] = None
+    compound_frequency: Optional[str] = None
 
 
 def _savings_compounding(calculation_type: str, compound_frequency: str) -> str:
@@ -761,8 +765,8 @@ def _savings_compounding(calculation_type: str, compound_frequency: str) -> str:
 def accrue_daily_interest(
     *,
     days,
-    calculation_type: str,
-    compound_frequency: str,
+    calculation_type: str = "simple",
+    compound_frequency: str = "never",
 ) -> Decimal:
     """Interest accrued over one payout window by the daily balance method.
 
@@ -789,12 +793,15 @@ def accrue_daily_interest(
     A non-positive earning base earns nothing. Full ``Decimal`` precision is kept;
     the caller rounds once, when the window is credited (§5.3).
     """
-    compounding = _savings_compounding(calculation_type, compound_frequency)
     accrued = Decimal("0")
     capitalized = Decimal("0")
     for day in days:
         if day.capitalizes:
             capitalized = accrued
+        compounding = _savings_compounding(
+            day.calculation_type or calculation_type,
+            day.compound_frequency or compound_frequency,
+        )
         if day.annual_rate is None or day.annual_rate <= 0:
             continue
         if compounding == "never":
@@ -822,6 +829,8 @@ class ProjectedSavingsDay:
     end_of_day_balance: Optional[Decimal]
     annual_rate: Optional[Decimal]
     capitalizes: bool = False
+    calculation_type: Optional[str] = None
+    compound_frequency: Optional[str] = None
 
 
 def project_savings_balances(
@@ -829,8 +838,8 @@ def project_savings_balances(
     posted_balance: Decimal,
     windows,
     checkpoints,
-    calculation_type: str,
-    compound_frequency: str,
+    calculation_type: str = "simple",
+    compound_frequency: str = "never",
     opening_principal: Optional[Decimal] = None,
 ) -> list[Decimal]:
     """Posted-balance forecast built from the runtime accrual (SPEC-ECON-001 §10).
@@ -844,11 +853,10 @@ def project_savings_balances(
     The returned series is always the full posted balance, interest included —
     ``balance`` below. Simple interest's *earning base* for an unknown day must
     not include interest credited by an earlier projected window (§4.1), so a
-    second, principal-only running value (``principal``) tracks it separately:
-    a known day's balance (already principal-only for simple, per caller)
-    replaces ``principal``; an unknown day falls back to ``principal`` rather
-    than ``balance``. For every other calculation type, principal and balance
-    are the same value and this has no effect. ``opening_principal`` seeds
+    second, principal-only value (``principal``) is kept separately: an unknown
+    simple-interest day falls back to it, any other unknown day to ``balance``.
+    A known day's balance is already the one its method earns on, per caller.
+    ``opening_principal`` seeds
     ``principal`` for a forecast whose "now" point already carries previously
     credited interest; it defaults to ``posted_balance`` when omitted.
 
@@ -856,13 +864,13 @@ def project_savings_balances(
     Returns ``len(checkpoints) + 1`` points; index 0 is now.
     """
     opening = _money(posted_balance or Decimal("0.00"))
-    simple = (calculation_type or "simple").strip().lower() == "simple"
     balance = opening
     principal = _money(opening_principal) if opening_principal is not None else opening
     after_window = [opening]
     for window in windows:
         days = []
         for day in window:
+            method = day.calculation_type or calculation_type
             if day.end_of_day_balance is not None:
                 # A known (already-ended) day's own balance feeds its own
                 # day's interest base below, but must never overwrite the
@@ -873,11 +881,13 @@ def project_savings_balances(
                 # (necessarily still unknown) is reached.
                 base = day.end_of_day_balance
             else:
-                base = principal if simple else balance
+                base = principal if (method or "simple").strip().lower() == "simple" else balance
             days.append(SavingsAccrualDay(
                 end_of_day_balance=base,
                 annual_rate=day.annual_rate,
                 capitalizes=day.capitalizes,
+                calculation_type=method,
+                compound_frequency=day.compound_frequency or compound_frequency,
             ))
         window_interest = credit_savings_interest(accrue_daily_interest(
             days=days,
@@ -885,8 +895,6 @@ def project_savings_balances(
             compound_frequency=compound_frequency,
         ))
         balance = _money(balance + window_interest)
-        if not simple:
-            principal = balance
         after_window.append(balance)
     return [opening] + [after_window[min(count, len(windows))] for count in checkpoints]
 

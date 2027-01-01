@@ -77,7 +77,7 @@ def _validate_engine_field(field_name: str, value):
             v = float(value)
         except (TypeError, ValueError):
             return False, "interest_rate must be numeric"
-        if v < 0 or v > 1.0:
+        if not 0 <= v <= 1.0:  # also refuses NaN
             return False, "interest_rate must be between 0 and 1.0"
     elif field_name == 'interest_calculation_type':
         if value is not None and value not in _VALID_CALC_TYPES:

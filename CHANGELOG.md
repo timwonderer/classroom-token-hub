@@ -8,6 +8,15 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: fixed -->
+
+  **Late savings interest is calculated with the settings of the period it pays.** A payout that ran after
+  a teacher changed the interest type, compounding or payout frequency used the new settings for the old
+  period. Each day now uses the rate and method in force that day, and each week or month is paid at the
+  frequency in force when it ended. Interest already paid is unchanged. Setting the rate to 0% stops only
+  future interest, and banking cannot be switched off. `SPEC-ECON-001` 1.6, `FEAT-CLASS-004` 1.2.
+
 ### Changed
 - <!-- notes: internal -->
 
