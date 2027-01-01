@@ -59,8 +59,13 @@ def test_DOM_IDEN_006__hooks_the_guard_trusts_are_registered_as_request_hooks():
      """, [("_scope", "session['class_id']")]),
     ("""
      def _actor():
-         return session["user_id"], session_user_id(session)
+         return session["user_id"]
      """, [("_actor", "session['user_id']")]),
+    # How the principal is named today.
+    ("""
+     def _actor():
+         return session_user_id(session)
+     """, [("_actor", "session_user_id(session)")]),
     # A second resolution is refused even inside a route handler.
     ("""
      @bp.route("/x")

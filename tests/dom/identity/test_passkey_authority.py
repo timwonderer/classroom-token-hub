@@ -13,6 +13,7 @@ from tests.helpers.passkey import (
     TestAuthenticator, finish_registration, finish_sign_in, make_passkey_missing, record_passkey,
     start_registration, start_sign_in, totp_code,
 )
+from tests.helpers.canonical_session import signed_in_user_id
 
 
 def test_username_first_options_hide_account_existence(client, app):
@@ -63,7 +64,7 @@ def test_enrollment_refuses_invalid_totp_without_changing_authority(client, app,
     uid = user.id
     authority = user.current_session_nonce, user.credential_generation
     with client.session_transaction() as session:
-        assert session["user_id"] == uid
+        assert signed_in_user_id(session) == uid
         assert session["current_session_nonce"] == authority[0]
     keys = {row.id for row in PasskeyCredential.query.filter_by(user_id=uid)}
     assert not CredentialOperation.query.filter_by(user_id=uid).count()
@@ -80,7 +81,7 @@ def test_enrollment_refuses_invalid_totp_without_changing_authority(client, app,
     db.session.refresh(user)
     assert (user.current_session_nonce, user.credential_generation) == authority
     with client.session_transaction() as session:
-        assert session["user_id"] == uid
+        assert signed_in_user_id(session) == uid
         assert session["current_session_nonce"] == authority[0]
 
 
@@ -141,7 +142,7 @@ def test_assertion_without_operation_binding_cannot_sign_in(client, app):
     assert response.status_code == 401
     assert db.session.get(User, uid).credential_generation == generation
     with browser.session_transaction() as session:
-        assert "user_id" not in session
+        assert "current_session_nonce" not in session
 
 
 def test_sign_in_challenge_is_single_use(client, app):

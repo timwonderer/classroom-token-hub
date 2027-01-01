@@ -9,7 +9,9 @@ context, or the fields it needs, as an argument.
 
 - a call to `resolve_canonical_context`, `establish_request_context` or the private `_resolve`;
 - a read of `g.canonical_context` (attribute, `getattr`, or `g.get`);
-- a read of an authority key (`user_id`, `class_id`, `role`) from the Flask session.
+- a read of an authority key (`role`, and the retired `user_id` and `class_id`) from the Flask
+  session, or a `session_user_id(session)` lookup. Passing `current_session_nonce` on to a locked
+  recheck is not flagged.
 
 `violations(path, text)` keeps those that sit outside an entry point. Factored out of the test so
 it can be fed synthetic violations (SOP-TEST-003 §IX.A). Run as
@@ -96,7 +98,7 @@ def _kind(node) -> str | None:
             if _is_session(func.value) and _const(node.args[0]) in AUTHORITY_KEYS:
                 return f"session[{_const(node.args[0])!r}]"
         if name == "session_user_id" and node.args and _is_session(node.args[0]):
-            return "session['user_id']"
+            return "session_user_id(session)"
     if isinstance(node, ast.Attribute) and node.attr in _ATTACHED and _is_g(node.value) \
             and isinstance(node.ctx, ast.Load):
         return f"g.{node.attr}"
@@ -142,7 +144,7 @@ def acquisitions(path: str, text: str) -> list[tuple[int, str, str, bool]]:
                 continue
             kind = _kind(child)
             # A mapping the caller passed in under the name ``session`` was received, not read.
-            if kind and not (kind.startswith("session[") and params & {"session", "flask_session"}):
+            if kind and not (kind.startswith("session") and params & {"session", "flask_session"}):
                 found.append((child.lineno, func_name, kind, entry))
             walk(child, func_name, entry, params)
 
@@ -164,7 +166,7 @@ def violations(path: str, text: str) -> list[tuple[int, str, str]]:
             continue
         if entry:
             continue
-        if kind.startswith("session[") and (owners is None or func in owners):
+        if kind.startswith("session") and (owners is None or func in owners):
             continue
         out.append((line, func, kind))
     return out

@@ -58,7 +58,6 @@ def seed_sysadmin_session(
             db.session.flush()
     with client.session_transaction() as sess:
         sess["is_system_admin"] = True
-        sess["user_id"] = user_id
         sess["sysadmin_auth_username"] = username
         sess["current_session_nonce"] = nonce
         sess["last_activity"] = (utc_now() - timedelta(minutes=minutes_ago)).isoformat()

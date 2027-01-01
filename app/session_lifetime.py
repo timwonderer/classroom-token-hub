@@ -24,9 +24,9 @@ application-wide value.
 
 SCOPE -- read before shortening anything here. This bounds *authenticated*
 sessions only. A session with no recognized role deliberately falls through to
-``PERMANENT_SESSION_LIFETIME``. The two authenticated keys that carry personal
-data, ``display_metadata`` and ``teacher_display_name_cache``, are both written
-only after a canonical authenticated context exists.
+``PERMANENT_SESSION_LIFETIME``. The authenticated key that carried personal
+data, ``display_metadata``, was written only after a canonical authenticated
+context existed and is now purged on sight.
 
 Student credential setup keeps only an opaque capability in this cookie. Its
 username and verification state live in the fixed-expiry, memory-only store

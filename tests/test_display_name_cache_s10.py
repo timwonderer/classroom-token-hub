@@ -18,6 +18,7 @@ from app.utils.display_name_session import (
     set_admin_display_name_cache,
 )
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.canonical_session import signed_in_user_id
 
 
 def test_set_admin_display_name_cache_does_not_touch_the_session(app, client):
@@ -80,4 +81,4 @@ def test_INV_ARC_018__dashboard_scrubs_legacy_teacher_name_from_session(app, cli
     with client.session_transaction() as sess:
         assert ADMIN_DISPLAY_NAME_KEY not in sess
         assert ADMIN_DISPLAY_NAME_ID_KEY not in sess
-        assert sess["user_id"] == classroom.teacher_user_id
+        assert signed_in_user_id(sess) == classroom.teacher_user_id

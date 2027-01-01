@@ -10,6 +10,7 @@ from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.passkey import (
     finish_sign_in, give_totp_seed, make_passkey_missing, record_passkey, start_sign_in, totp_code,
 )
+from tests.helpers.canonical_session import signed_in_user_id
 
 
 def _teacher_of_two_classes_with_none_selected(client, app):
@@ -158,7 +159,7 @@ def test_DOM_OPS_001__non_teacher_seat_warning_carries_no_internal_id(client, ap
 
 def _signed_in(client):
     with client.session_transaction() as sess:
-        return sess.get("user_id")
+        return signed_in_user_id(sess)
 
 
 @pytest.mark.parametrize("case", ["missing", "other_class", "other_user", "student_role"])

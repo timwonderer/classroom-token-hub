@@ -22,7 +22,7 @@ def manual_proof(client, entry='account', seat_ids=()):
         page = client.get({'class': '/admin/class-delete', 'account': '/admin/account-delete'}[entry])
         binding = re.search(r'data-destruction-scope="([a-f0-9]+)"', page.get_data(as_text=True))[1]
     with client.session_transaction() as session:
-        teacher = db.session.get(User, session['user_id'])
+        teacher = User.query.filter_by(current_session_nonce=session['current_session_nonce']).one()
     return {'destruction_scope': binding, 'totp_code': totp_code(decrypt_totp(teacher.totp_secret_encrypted))}
 
 

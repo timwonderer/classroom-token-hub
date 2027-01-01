@@ -448,6 +448,9 @@ def create_app():
 
         session.pop("display_metadata", None)
         clear_admin_display_name_cache()
+        # Keys earlier sign-ins wrote; identity comes from the nonce alone.
+        for key in ("user_id", "class_id", "teacher_display_name_cache"):
+            session.pop(key, None)
 
     # Registered before capture_correlation_context: Flask runs before_request
     # hooks in registration order, and correlation must read the principal this
@@ -465,20 +468,12 @@ def create_app():
         from app.models import User, UserRole
         from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
         from app.utils.user_ids import session_user_id
-        if not session.get("user_id"):
+        if "current_session_nonce" not in session:
             return None
-        # A session naming no valid principal, such as one from before users.id
-        # became a UUID, is ended rather than queried.
+        # A nonce that names no single user (superseded, revoked) ends the session.
         user_id = session_user_id(session)
-        session_nonce = session.get("current_session_nonce")
-        if user_id is None:
-            session.clear()
-            return None
-        user = db.session.get(User, user_id)
+        user = db.session.get(User, user_id) if user_id else None
         if not user:
-            session.clear()
-            return None
-        if not session_nonce or user.current_session_nonce != session_nonce:
             session.clear()
             return None
         # A teacher sign-in is a fixed window (DOM-IDEN-003); past it the cookie

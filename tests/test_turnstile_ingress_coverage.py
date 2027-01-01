@@ -43,6 +43,7 @@ from tests.dom.identity.helpers import admin_generate_recovery_code, student_loo
 from tests.helpers.canonical_session import set_canonical_context
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.class_request import class_request
+from tests.helpers.canonical_session import signed_in_user_id
 
 
 def test_student_claim_blocked_without_turnstile(client, monkeypatch):
@@ -237,14 +238,14 @@ def test_admin_login_blocked_without_turnstile(client, monkeypatch):
     assert response.status_code == 200
     assert b"Security verification failed" in response.data
     with client.session_transaction() as sess:
-        assert 'user_id' not in sess
+        assert 'current_session_nonce' not in sess
 
     # Confirm the fixture is otherwise valid: passing Turnstile now logs in.
     monkeypatch.setattr('app.routes.admin.verify_turnstile_token', lambda *a, **k: True)
     response = client.post('/admin/login', follow_redirects=False)
     assert response.status_code == 302
     with client.session_transaction() as sess:
-        assert sess.get('user_id') == classroom.teacher_user.id
+        assert signed_in_user_id(sess) == classroom.teacher_user.id
 
 
 def test_resume_credentials_blocked_without_turnstile(client, monkeypatch):

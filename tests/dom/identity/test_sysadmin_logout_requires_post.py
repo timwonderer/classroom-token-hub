@@ -18,9 +18,10 @@ from bs4 import BeautifulSoup
 from app import db
 from tests.dom.interpretation.helpers import create_sysadmin
 from tests.helpers.operation_routes import seed_sysadmin_session
+from tests.helpers.canonical_session import signed_in_user_id
 
 TEMPLATES = Path(__file__).resolve().parents[3] / "templates"
-IDENTITY_KEYS = ("user_id", "current_session_nonce", "sysadmin_auth_username")
+IDENTITY_KEYS = ("current_session_nonce", "sysadmin_auth_username")
 
 
 @pytest.fixture
@@ -48,7 +49,7 @@ def _sign_out_form(client):
 
 def test_sysadmin_logout_get_is_refused_and_keeps_the_session(client, sysadmin_session):
     before = _identity(client)
-    assert before["user_id"] == sysadmin_session.id
+    assert signed_in_user_id(before) == sysadmin_session.id
 
     response = client.get("/sysadmin/logout")
 
@@ -89,7 +90,6 @@ def test_sysadmin_sidebar_sign_out_posts_with_csrf_and_ends_the_session(client, 
 
     assert response.status_code == 302
     assert response.location.split("?")[0].endswith("/sysadmin/login")
-    assert _identity(client)["user_id"] is None
     assert _identity(client)["current_session_nonce"] is None
     # Signed out: the console sends the browser to sign in.
     console = client.get("/sysadmin/dashboard")

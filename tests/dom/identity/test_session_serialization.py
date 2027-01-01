@@ -71,4 +71,4 @@ def test_teacher_challenge_expiring_at_principal_lock_is_refused(client, app, mo
     assert response.status_code == 401
     assert PasskeyCredential.query.filter_by(credential_id=authenticator.id).one().last_used is None
     with client.session_transaction() as session:
-        assert "user_id" not in session
+        assert "current_session_nonce" not in session

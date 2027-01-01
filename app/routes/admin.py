@@ -212,7 +212,6 @@ from app.utils.encryption import encrypt_totp, decrypt_totp
 from app.utils.display_name_session import (
     set_admin_display_name_cache,
     clear_admin_display_name_cache,
-    clear_teacher_display_name_cache,
 )
 from app.utils.opaque_refs import make_opaque_ref, resolve_opaque_ref
 from app.utils.auth_username import (
@@ -2229,7 +2228,6 @@ def _apply_teacher_class_selection(ctx, raw_options):
         # resolves the name from the newly selected class's seat on the next
         # request (the canonical context is already re-pointed above).
         clear_admin_display_name_cache()
-        clear_teacher_display_name_cache()
     return redirect(url_for("admin.dashboard"))
 
 @admin_bp.route('/')
@@ -4158,7 +4156,6 @@ def _dispatch_student_deletion(seat_ids, data, context, principal, *, require_ga
         session.clear()
         flash(_ACCOUNT_DELETED, 'success')
     elif result['class_deleted']:
-        session.pop('class_id', None)
         session.pop('seat_id', None)
     if form_response:
         flash(result['message'], 'success')

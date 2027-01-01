@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from flask import g, has_request_context, request, session
 from app.extensions import db
 from app.models import Seat, User, UserRole
+from app.utils.user_ids import session_user_id
 
 # These conditions are identity-resolution failures: a seat pointer that does not
 # match its class, a seat that does not belong to the authenticated user. They
@@ -83,7 +84,7 @@ class PrincipalContext:
 
     A distinct context for authentication and credential maintenance, not a partial
     ``CanonicalContext``: it carries no class or seat and confers no class authority.
-    ``class_pointer_present`` records that the sign-in cookie or the principal's row
+    ``class_pointer_present`` records that the principal's row
     holds a class or seat pointer, which request correlation needs to notice a system
     administrator carrying one.
     """
@@ -95,13 +96,11 @@ class PrincipalContext:
 
 
 def _principal() -> PrincipalContext | None:
-    from app.utils.user_ids import parse_user_id
-    user_id = parse_user_id(session.get("user_id"))
+    user_id = session_user_id(session)
     user = db.session.get(User, user_id) if user_id is not None else None
     if user is None:
         return None
-    # Either carrier counts: the class the cookie names, or the pointer on the row.
-    pointer = session.get("class_id") or getattr(user, "last_active_class_id", None)
+    pointer = getattr(user, "last_active_class_id", None)
     return PrincipalContext(
         user_id=user_id,
         actor_role=getattr(user.user_role, "value", user.user_role),
@@ -125,14 +124,9 @@ def _resolve(require_class: bool = False) -> CanonicalContext | BoundaryContext:
         ContextNotEstablished: If no valid class_id or seat_id is found (when require_class=True).
         ContextMismatch: If the user does not own the seat.
     """
-    raw_user_id = session.get("user_id")
-    if not raw_user_id:
-        raise ContextNotEstablished("Missing user_id in session.")
-
-    from app.utils.user_ids import parse_user_id
-    user_id = parse_user_id(raw_user_id)
+    user_id = session_user_id(session)
     if user_id is None:
-        raise ContextNotEstablished("Invalid format for user_id.")
+        raise ContextNotEstablished("No signed-in principal.")
 
     user = db.session.get(User, user_id)
     if not user:

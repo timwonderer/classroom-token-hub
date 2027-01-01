@@ -154,10 +154,9 @@ def test_end_signed_in_session_leaves_a_newer_sign_in_on_the_row(app):
 
     with app.test_request_context("/student/logout", method="POST"):
         from flask import session
-        session["user_id"] = student.user.id
         session["current_session_nonce"] = "stale-cookie-nonce"
         end_signed_in_session()
-        assert "user_id" not in session
+        assert "current_session_nonce" not in session
 
     assert _row(student.user.id).current_session_nonce == "newer-sign-in-elsewhere"
 
@@ -175,7 +174,7 @@ def test_DOM_IDEN_006__student_with_no_active_class_can_sign_out(client, app):
     response = client.post("/student/logout")
 
     assert response.status_code == 302 and response.location.split("?")[0].endswith("/student/login")
-    assert "user_id" not in _session(client)
+    assert "current_session_nonce" not in _session(client)
     assert _row(student.user.id).current_session_nonce is None
 
 
@@ -240,7 +239,7 @@ def test_DOM_IDEN_003__expired_teacher_cookie_is_ended_before_any_route(client, 
     with temporal.pinned_clock(temporal.shifted(expires_at, minutes=1)):
         client.post("/admin/select-class-context", data={"class_id": classroom.class_id})
 
-    assert "user_id" not in _session(client)
+    assert "current_session_nonce" not in _session(client)
 
 
 def test_sysadmin_passkey_sign_in_does_not_inherit_a_teacher_expiry(client, app):

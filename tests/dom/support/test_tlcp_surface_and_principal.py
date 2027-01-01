@@ -34,10 +34,11 @@ from tests.helpers.classroom_initializer import (
     initialize_as_teacher,
 )
 from tests.helpers.operation_routes import seed_sysadmin_session
+from tests.helpers.canonical_session import signed_in_user_id
 
 VIOLATION = "TLCP-INVARIANT-VIOLATION"
 MISMATCH = "TLCP-SURFACE-PRINCIPAL-MISMATCH"
-IDENTITY_KEYS = ("user_id", "role", "class_id", "current_session_nonce")
+IDENTITY_KEYS = ("role", "current_session_nonce")
 
 
 def _identity(client):
@@ -60,7 +61,7 @@ def test_INV_ARC_019__student_at_sysadmin_login_is_a_mismatch_not_a_violation(cl
     """The production event, replayed: GET then a refused POST, by a student."""
     classroom, student = initialize_as_student("chemistry_p1", client, app)
     before = _identity(client)
-    assert before["user_id"] == student.user.id
+    assert signed_in_user_id(before) == student.user.id
 
     with _capture(caplog):
         page = client.get("/sysadmin/login")
@@ -197,7 +198,10 @@ def _sysadmin_with_session_class_id(client, app, key):
     seed_sysadmin_session(client, user_id=sysadmin.id, username=f"tlcp_{key}")
     with client.session_transaction() as sess:
         sess["role"] = "sysadmin"
-        sess["class_id"] = classroom.class_id  # the leak under test
+    with FEATContext("FEAT-IDEN-001", idempotency_key=f"test:tlcp-class-pointer:{key}"):
+        db.session.get(User, sysadmin.id).last_active_class_id = classroom.class_id  # the leak under test
+        db.session.flush()
+    db.session.commit()
     return classroom, sysadmin
 
 
@@ -343,7 +347,7 @@ def test_INV_CORE_000__revoked_sysadmin_cookie_with_class_id_is_not_a_violation(
     assert _records(caplog, VIOLATION) == []
     assert _records(caplog, MISMATCH) == []
     with client.session_transaction() as sess:
-        assert "user_id" not in sess
+        assert "current_session_nonce" not in sess
 
 
 def test_INV_ARC_019__revoked_student_cookie_at_sysadmin_login_records_no_mismatch(client, app, caplog):
