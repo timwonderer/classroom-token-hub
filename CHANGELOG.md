@@ -11,11 +11,12 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
-  **Only hall passes can be granted by a teacher on their own.** SPEC-STORE-001 v1.8 and FEAT-STOR-004 v1.2
-  remove the text that let a teacher directly grant privileges or other items, and record how purchased passes,
-  privileges, delayed-use and immediate-use items take effect. The specification's list of item types now says that a
-  privilege can end by expiry or revocation and that an expiry period is optional for delayed-use items, and the
-  wiring map names the correct operation for teacher hall-pass grants. Documents only.
+  **The documents drop the product-based teacher grant.** FEAT-STOR-004 v1.2 now describes only the teacher
+  hall-pass adjustment, per student or in bulk, and SPEC-STORE-001 v1.8 removes the unused
+  `supports_direct_grants` field and records how purchased passes, privileges, delayed-use and immediate-use items
+  take effect. The specification's list of item types now says that a privilege can end by expiry or revocation and
+  that an expiry period is optional for delayed-use items, and the wiring map names the correct operation for
+  teacher hall-pass grants. Documents only.
 - <!-- notes: internal -->
 
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
