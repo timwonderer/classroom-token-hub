@@ -101,7 +101,6 @@ def test_DOM_OPS_001__grafana_auth_check_rejects_non_sysadmin_user(client):
 
     with client.session_transaction() as sess:
         sess["is_system_admin"] = True
-        sess["user_id"] = teacher.id
         sess["sysadmin_auth_username"] = "auth_check_teacher"
         sess["current_session_nonce"] = teacher.current_session_nonce
         sess["last_activity"] = utc_now().isoformat()

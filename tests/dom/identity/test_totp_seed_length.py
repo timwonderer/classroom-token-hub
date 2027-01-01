@@ -47,6 +47,7 @@ from tests.helpers import temporal
 from tests.helpers.canonical_identities import TEACHERS
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.passkey import make_passkey_missing, record_passkey
+from tests.helpers.canonical_session import signed_in_user_id
 
 # Sixteen base32 characters: 80 bits. Synthetic and below the SPEC-SEC-001 §V.1
 # item 7 floor; it is used only for noncompliant credential state.
@@ -114,7 +115,7 @@ def test_a_160_bit_seed_signs_in(client, app):
 
     assert response.status_code == 302
     with client.session_transaction() as sess:
-        assert sess["user_id"] == user_id
+        assert signed_in_user_id(sess) == user_id
 
 
 @pytest.mark.parametrize("byte_count, expected", [

@@ -30,7 +30,7 @@ def context_attack(app, user, seat_id, class_id):
         user.last_active_seat_id, user.last_active_class_id = seat_id, class_id
         with db.session.no_autoflush, app.test_request_context("/student/dashboard"):
             from flask import session
-            session["user_id"] = user.id
+            session["current_session_nonce"] = user.current_session_nonce
             establish_request_context()  # stands in for the request boundary
             try:
                 resolve_canonical_context()
@@ -68,7 +68,7 @@ def run_attacks(app, topology):
     # Positive control: denial is not evidence if the resolver is broken for lawful state.
     with app.test_request_context("/student/dashboard"):
         from flask import session
-        session["user_id"] = user.id
+        set_canonical_context(session, user_id=user.id, class_id=a1.class_id, seat_id=alice.id, role="student")
         establish_request_context()
         ctx = resolve_canonical_context()
         if (ctx.seat_id, ctx.class_id) != (alice.id, a1.class_id):

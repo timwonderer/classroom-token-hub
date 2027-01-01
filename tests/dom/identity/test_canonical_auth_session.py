@@ -1,19 +1,14 @@
 import pytest
 import logging
 
-from flask import session
 from types import SimpleNamespace
 
 from app import db
-from app.auth import (
-    set_canonical_user_session,
-)
 from app.feats.base import FEATContext
 from app.models import (
     ClassEconomy,
     Seat,
     User,
-    UserRole,
 )
 from tests.helpers.classroom_initializer import initialize, initialize_as_student, initialize_as_teacher
 from tests.helpers.passkey import finish_sign_in, give_totp_seed, record_passkey, start_registration, start_sign_in
@@ -22,6 +17,7 @@ from uuid import UUID
 from tests.dom.identity.helpers import (
     student_login,
 )
+from tests.helpers.canonical_session import signed_in_user_id
 
  
 def test_DOM_IDEN_006__system_admin_login_verifies_canonical_totp(client):
@@ -91,24 +87,4 @@ def test_DOM_IDEN_006__admin_passkey_finish_sets_canonical_user_session(client):
     response = finish_sign_in(client, authenticator, start_sign_in(client, "teacher.alice"))
     assert response.status_code == 200
     with client.session_transaction() as sess:
-        assert sess["user_id"] == classroom.teacher_user.id
-
-
-def test_DOM_IDEN_006__canonical_user_session_rejects_role_mismatch(client):
-    with FEATContext("FEAT-IDEN-001"):
-        user = User(
-            user_role=UserRole.STUDENT,
-            username_hash="role-mismatch-hash",
-            username_lookup_hash="role-mismatch-lookup",
-        )
-        db.session.add(user)
-        db.session.flush()
-
-    with client.application.test_request_context("/"):
-        resolved = set_canonical_user_session(
-            username_lookup_hash=user.username_lookup_hash,
-            expected_role="teacher",
-        )
-
-        assert resolved is None
-        assert "user_id" not in session
+        assert signed_in_user_id(sess) == classroom.teacher_user.id

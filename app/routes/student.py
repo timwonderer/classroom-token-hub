@@ -174,7 +174,7 @@ def _get_identity_bound_seat_options(user_id: int):
 
 def _reset_student_login_session():
     """Remove transient student login state before redirecting away from auth."""
-    session.pop("user_id", None)
+    session.pop("current_session_nonce", None)
     session.pop("current_join_code", None)
     session.pop("login_time", None)
     session.pop("last_activity", None)
@@ -310,11 +310,6 @@ def _list_available_insurance_entitlements(*, target_seat_id: int, class_id: str
         grant for grant in grants
         if (grant.payload or {}).get("policy_uuid") == policy_uuid
     ]
-from app.utils.display_name_session import (
-    get_teacher_display_name_cache,
-    upsert_teacher_display_name_cache,
-    clear_teacher_display_name_cache,
-)
 from app.services.tlcp import class_log_ref, has_recent_error_for_actor
 from app.services.context_resolver import (
     resolve_canonical_context,
@@ -563,27 +558,6 @@ def _credential_setup_expired_redirect(user):
         return redirect(url_for('recovery.account_lookup'))
     flash("Please complete previous steps.", "setup")
     return redirect(url_for('student.claim_account'))
-
-
-def _prime_seat_teacher_display_name_cache(student_user_id: int) -> None:
-    """Cache teacher display names in session for this seat-scoped session."""
-    from app.models import Seat, ClassEconomy
-
-    seats = Seat.query.filter(
-        Seat.user_id == student_user_id,
-        Seat.claimed_at.isnot(None),
-    ).all()
-    class_ids = sorted({seat.class_id for seat in seats if seat.class_id})
-    seat_owner_ids = []
-    if class_ids:
-        classes = ClassEconomy.query.filter(ClassEconomy.class_id.in_(class_ids)).all()
-        seat_owner_ids = sorted({c.teacher_user_id for c in classes if c.teacher_user_id})
-    if not seat_owner_ids:
-        clear_teacher_display_name_cache()
-        return
-
-    cache_updates = {str(seat_owner_id): "Teacher" for seat_owner_id in seat_owner_ids}
-    upsert_teacher_display_name_cache(cache_updates)
 
 
 def get_rent_settings_for_context(context):
@@ -3124,7 +3098,6 @@ def _complete_student_login(form):
     session.pop('onboarding_user_ref', None)
     session.pop('recovery_setup_authorization', None)
     session.pop('generated_username', None)
-    clear_teacher_display_name_cache()
 
     linked_user = user
 
@@ -3192,8 +3165,6 @@ def _complete_student_login(form):
     establish_student_session(
         linked_user, class_id=persisted_class_id, seat_id=valid_persisted_selection["seat_id"],
     )
-
-    _prime_seat_teacher_display_name_cache(linked_user.id)
 
     if is_json:
         return jsonify(status="success", message="Login successful")
@@ -3329,11 +3300,8 @@ def switch_class(class_public_id):
     except Forbidden:
         return jsonify(status="error", message="You don't have access to that class."), 403
 
-    # Get teacher name for response
-    teacher_cache = get_teacher_display_name_cache()
-    teacher_name = teacher_cache.get(str(resolved_switch.scope.user_id))
-    if not teacher_name:
-        teacher_name = "Teacher"
+    # A student is not given the teacher's name here.
+    teacher_name = "Teacher"
 
     # Get block/period info
     block_display = f"Block {seat.class_economy.section.upper()}" if seat and seat.class_economy and seat.class_economy.section else "Unknown Block"

@@ -12,6 +12,7 @@ from app import db
 from app.models import User
 from tests.dom.operation.test_sysadmin_grafana_auth import _create_sysadmin_via_cli
 from tests.helpers.classroom_initializer import initialize_as_teacher
+from tests.helpers.canonical_session import signed_in_user_id
 
 IDENTITY_KEYS = ("user_id", "role", "current_session_nonce", "last_activity", "admin_auth_username")
 
@@ -73,7 +74,7 @@ def test_DOM_OPS_001__successful_sysadmin_login_replaces_the_teacher_principal(c
 
     assert response.status_code == 302
     with client.session_transaction() as sess:
-        assert sess["user_id"] == sysadmin.id
+        assert signed_in_user_id(sess) == sysadmin.id
         assert sess["role"] == "sysadmin"
         # No residue of the teacher's session survives the principal change.
         assert "admin_auth_username" not in sess

@@ -10,10 +10,6 @@ context processor reads it from the seat in the request's canonical class
 context, and shows no name when there is none.
 ``set_admin_display_name_cache`` is a no-op that only purges a legacy cookie:
 callers (settings, class creation, passkey sign-in) still call it.
-
-``get_teacher_display_name_cache`` / ``upsert_teacher_display_name_cache`` are
-unrelated and unaffected: they cache only the literal placeholder string
-"Teacher" keyed by teacher user id, never a decrypted name.
 """
 
 from __future__ import annotations
@@ -23,7 +19,6 @@ from flask import session
 
 ADMIN_DISPLAY_NAME_KEY = "admin_display_name"
 ADMIN_DISPLAY_NAME_ID_KEY = "admin_display_name_user_id"
-TEACHER_DISPLAY_NAME_CACHE_KEY = "teacher_display_name_cache"
 
 
 def _purge_legacy_admin_display_name_cache() -> None:
@@ -44,20 +39,3 @@ def set_admin_display_name_cache(*, user_id: int, display_name: str) -> None:
 
 def clear_admin_display_name_cache() -> None:
     _purge_legacy_admin_display_name_cache()
-
-
-def get_teacher_display_name_cache() -> dict[str, str]:
-    cache = session.get(TEACHER_DISPLAY_NAME_CACHE_KEY)
-    if isinstance(cache, dict):
-        return cache
-    return {}
-
-
-def upsert_teacher_display_name_cache(entries: dict[str, str]) -> None:
-    cache = get_teacher_display_name_cache()
-    cache.update(entries)
-    session[TEACHER_DISPLAY_NAME_CACHE_KEY] = cache
-
-
-def clear_teacher_display_name_cache() -> None:
-    session.pop(TEACHER_DISPLAY_NAME_CACHE_KEY, None)

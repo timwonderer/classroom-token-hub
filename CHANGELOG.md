@@ -9,6 +9,12 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Changed
+- <!-- notes: security-reliability -->
+
+  **The sign-in cookie holds less.** A signed-in session is now recognized by its sign-in token alone; the
+  browser no longer keeps an account or class identifier with it. Nobody is signed out by the change, and
+  signing out, signing in elsewhere and session expiry end a sign-in as before.
+
 - <!-- notes: internal -->
 
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed

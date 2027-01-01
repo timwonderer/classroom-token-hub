@@ -18,8 +18,15 @@ USER_ID = "7a1c2e4b-9d3f-4c8a-b6e2-1f0d9c8b7a65"
 OTHER_USER_ID = "3e5f7a9b-1c2d-4e6f-8a0b-2c4d6e8f0a1b"
 
 
-def _seed_request_session(*, user_id=USER_ID, nonce="nonce"):
-    session["user_id"] = user_id
+def _seed_request_session(*, nonce="nonce"):
+    session["current_session_nonce"] = nonce
+
+
+@pytest.fixture(autouse=True)
+def _nonce_names_the_stub_user(monkeypatch):
+    """The users here are stubs; the real nonce lookup is covered in test_session_nonce_identity."""
+    monkeypatch.setattr("app.services.context_resolver.session_user_id",
+                        lambda session: USER_ID if session.get("current_session_nonce") == "nonce" else None)
 
 
 class _SeatQueryStub:
@@ -49,7 +56,7 @@ def test_DOM_IDEN_006__resolve_canonical_context_rejects_sysadmin(mock_get, app)
 @patch("app.services.context_resolver.db.session.get")
 def test_DOM_IDEN_006__resolve_canonical_context_missing_keys(mock_get, app):
     with app.test_request_context():
-        with pytest.raises(ContextNotEstablished, match="Missing user_id in session."):
+        with pytest.raises(ContextNotEstablished, match="No signed-in principal."):
             establish_request_context()  # the test stands in for the request boundary
             resolve_canonical_context()
 
@@ -76,15 +83,6 @@ def test_DOM_IDEN_006__resolve_canonical_context_missing_seat_pointer_fails_clos
             last_active_seat_id=None,
         )
         with pytest.raises(ContextInvariantViolation, match="Missing canonical last_active_seat_id"):
-            establish_request_context()  # the test stands in for the request boundary
-            resolve_canonical_context()
-
-
-@patch("app.services.context_resolver.db.session.get")
-def test_DOM_IDEN_006__resolve_canonical_context_invalid_format(mock_get, app):
-    with app.test_request_context():
-        session["user_id"] = "not-a-uuid"
-        with pytest.raises(ContextNotEstablished, match="Invalid format for user_id."):
             establish_request_context()  # the test stands in for the request boundary
             resolve_canonical_context()
 

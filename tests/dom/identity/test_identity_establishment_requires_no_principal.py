@@ -41,6 +41,7 @@ from tests.helpers.operation_routes import seed_sysadmin_session
 # Imported at collection: it loads wsgi, which must happen before the app serves a request.
 from tests.dom.operation.test_sysadmin_grafana_auth import _create_sysadmin_via_cli
 from tests.helpers.class_request import class_request
+from tests.helpers.canonical_session import signed_in_user_id
 
 SIGNED_IN = "We are having trouble determining who you are right now."
 CANCELLED = "For your protection, this request was cancelled."
@@ -105,7 +106,7 @@ def _assert_return_to_login_posts_sign_out(client, page, logout_path, login_path
     assert token is not None and token['value']
     response = client.post(form['action'], data={'csrf_token': token['value']})
     assert response.status_code == 302 and response.location.split('?')[0].endswith(login_path)
-    assert 'user_id' not in _session(client)
+    assert 'current_session_nonce' not in _session(client)
     landed = client.get(response.location)
     assert landed.status_code == 200
 
@@ -188,7 +189,7 @@ def test_OPS_DB_001__signed_in_claim_post_is_refused_before_any_effect(client, s
     assert _setup_records() == records_before, "a setup record was staged"
     session_after = _session(client)
     assert not [key for key in ONBOARDING_KEYS if key in session_after]
-    assert session_after['user_id'] == shared_chromebook["maria"].user.id, "Maria stays signed in"
+    assert signed_in_user_id(session_after) == shared_chromebook["maria"].user.id, "Maria stays signed in"
     assert User.query.count() == users_before
     assert response.status_code == 409
     assert SIGNED_IN in _body(response)
@@ -392,7 +393,7 @@ def test_OPS_DB_001__revoked_session_counts_as_signed_out(client, shared_chromeb
     response = client.get('/student/claim-account')
     assert response.status_code == 200
     assert SIGNED_IN not in _body(response)
-    assert 'user_id' not in _session(client)
+    assert 'current_session_nonce' not in _session(client)
 
 
 # --------------------------------------------- shared Chromebook, end to end
@@ -405,7 +406,7 @@ def test_OPS_DB_001__shared_chromebook_sign_out_then_claim(client, shared_chrome
 
     refused = client.get('/student/claim-account')
     _post_return_to_login(client, BeautifulSoup(refused.data, 'html.parser'))
-    assert 'user_id' not in _session(client)
+    assert 'current_session_nonce' not in _session(client)
 
     response = _claim(client, classroom)
     assert response.status_code == 302 and '/create-username' in response.location
@@ -428,7 +429,7 @@ def test_OPS_DB_001__shared_chromebook_sign_out_then_claim(client, shared_chrome
     _sign_out_browser(client)
     login = student_login(client, username=username, passphrase=PASSPHRASE)
     assert login.status_code == 302 and '/student/login' not in login.location
-    assert _session(client)['user_id'] == francisco_user_id
+    assert signed_in_user_id(_session(client)) == francisco_user_id
 
 
 def test_OPS_DB_001__signed_out_recovery_still_works(client, shared_chromebook):

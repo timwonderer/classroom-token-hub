@@ -83,7 +83,6 @@ def _is_grafana_proxy_subrequest() -> bool:
 
 
 def _expire_system_admin_session():
-    session.pop("user_id", None)
     session.pop("current_session_nonce", None)
     session.pop("last_activity", None)
     session.pop("sysadmin_auth_username", None)
@@ -545,19 +544,6 @@ def get_current_class_id(context):
     return getattr(context, "class_id", None)
 
 
-def set_canonical_user_session(*, username_lookup_hash: str, expected_role: str):
-    """Resolve a User by lookup hash and set session if the role matches."""
-    from app.models import User
-    user = User.query.filter_by(username_lookup_hash=username_lookup_hash).first()
-    if not user:
-        return None
-    role_value = user.user_role.value if hasattr(user.user_role, "value") else str(user.user_role)
-    if role_value != expected_role:
-        return None
-    session["user_id"] = user.id
-    return user
-
-
 def establish_teacher_session(user):
     """Establish canonical teacher session keys and the fixed 60-minute window (DOM-IDEN-003).
 
@@ -575,7 +561,6 @@ def establish_teacher_session(user):
     ).shifted_timestamp_utc
     nonce = establish_teacher_session_fields(user, started_at=now, expires_at=expires_at)
 
-    session["user_id"] = user.id
     session["role"] = "admin"
     g.session_established_as = "teacher"  # read by request correlation after the view
     session["current_session_nonce"] = nonce
@@ -614,7 +599,6 @@ def establish_sysadmin_session(user):
     from app.services.identity_service import establish_sysadmin_session_fields
 
     nonce = establish_sysadmin_session_fields(user)
-    session["user_id"] = user.id
     session["role"] = "sysadmin"
     g.session_established_as = "sysadmin"  # read by request correlation after the view
     session["current_session_nonce"] = nonce
@@ -643,15 +627,12 @@ def establish_student_session(user, *, class_id: str | None = None, seat_id: int
         user, started_at=now, expires_at=expires_at, class_id=class_id, seat_id=seat_id,
     )
 
-    session["user_id"] = user.id
     session["role"] = "student"
     g.session_established_as = "student"  # read by request correlation after the view
     session["current_session_nonce"] = nonce
     session["login_time"] = now.isoformat()
     session["last_activity"] = now.isoformat()
     session[SESSION_EXPIRES_AT_KEY] = expires_at.isoformat()
-    if class_id is not None:
-        session["class_id"] = class_id
     session.permanent = True
 
 

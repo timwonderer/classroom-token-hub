@@ -4,16 +4,13 @@ STOP! READ SPEC-TEST-001 AND SPEC-TEST-002 BEFORE USING THIS HELPER.
 Test helper that sets up canonical session context the same way production does.
 
 Production login (student.py claim flow) writes:
-  - session["user_id"]
-  - session["current_session_nonce"]  — validated by validate_canonical_session_nonce()
+  - session["current_session_nonce"]  — names the principal (DOM-IDEN-006 §VIII step 1)
   - user.current_session_nonce        — DB-side nonce mirror
   - user.last_active_class_id         — canonical class pointer
   - user.last_active_seat_id          — canonical seat pointer
 
-resolve_canonical_context() reads session["user_id"] then resolves
-class/seat from the two DB columns. validate_canonical_session_nonce()
-(before_request) clears the session if the nonce doesn't match, which
-would make resolve_canonical_context() fail — so we must write the nonce too.
+resolve_canonical_context() names the user from the nonce, then resolves
+class/seat from the two DB columns. The session carries no users.id or class_id.
 """
 
 import secrets
@@ -35,7 +32,7 @@ def set_canonical_context(
     """Set up session + DB state so resolve_canonical_context() returns a valid context.
 
     Mirrors production login exactly:
-      - session["user_id"] + session["current_session_nonce"] (nonce validated before_request)
+      - session["current_session_nonce"]
       - session["login_time"] + session["last_activity"] (read by dashboard and timeout checks)
       - user.current_session_nonce / last_active_class_id / last_active_seat_id in DB
       - for teachers and students, the fixed session window (current_session_started_at/expires_at)
@@ -46,7 +43,6 @@ def set_canonical_context(
     # Production time (SPEC-TEST-001 §X), so a pinned clock and the session agree.
     from tests.helpers import temporal
     now_iso = temporal.now().isoformat()
-    sess["user_id"] = user_id
     sess["current_session_nonce"] = resolved_nonce
     sess["login_time"] = now_iso
     sess["last_activity"] = now_iso
@@ -72,6 +68,13 @@ def set_canonical_context(
             db.session.flush()
 
     return resolved_nonce
+
+
+def signed_in_user_id(sess):
+    """The ``users.id`` the session's nonce names, as the server reads it, or None."""
+    nonce = sess.get("current_session_nonce")
+    user = User.query.filter_by(current_session_nonce=nonce).one_or_none() if nonce else None
+    return user.id if user else None
 
 
 def request_principal():

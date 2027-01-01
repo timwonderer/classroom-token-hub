@@ -35,7 +35,7 @@ def test_last_students_require_account_warning_then_destroy(client, app):
     assert db.session.get(User, user_id) is None
     assert db.session.get(ClassEconomy, class_id) is None
     with client.session_transaction() as session:
-        assert 'user_id' not in session
+        assert 'current_session_nonce' not in session
 
 
 def test_last_students_delete_only_target_class_when_sibling_exists(client, app):

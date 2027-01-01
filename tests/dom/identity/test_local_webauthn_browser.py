@@ -10,6 +10,7 @@ from app.utils.encryption import decrypt_totp
 from tests.helpers.browser import launch_chromium
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.passkey import make_passkey_missing, totp_code
+from tests.helpers.canonical_session import signed_in_user_id
 
 playwright_api = pytest.importorskip("playwright.sync_api")
 ORIGIN = "https://cth.test"
@@ -113,7 +114,7 @@ def test_local_passkey_enrollment_sign_in_and_totp_replacement(client, app, brow
     assert signed_in["success"]
     assert signed_in["redirect"] == ("/admin/" if role == "teacher" else "/sysadmin/dashboard")
     with client.session_transaction() as signed_session:
-        assert signed_session["user_id"] == user_id
+        assert signed_in_user_id(signed_session) == user_id
     db.session.expire_all()
     assert PasskeyCredential.query.filter_by(user_id=user_id).one().sign_count > 0
 

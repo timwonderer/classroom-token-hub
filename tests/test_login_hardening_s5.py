@@ -21,6 +21,7 @@ from app.feats.base import FEATContext
 from app.models import User, UserRole
 from app.utils.auth_username import build_hashed_username_fields
 from app.utils.encryption import encrypt_totp
+from tests.helpers.canonical_session import signed_in_user_id
 
 
 def _create_teacher(username: str) -> tuple[User, str]:
@@ -74,7 +75,7 @@ def test_sysadmin_login_blocked_without_turnstile(client, monkeypatch):
     assert response.status_code == 200
     assert b"Security verification failed" in response.data
     with client.session_transaction() as sess:
-        assert "user_id" not in sess
+        assert "current_session_nonce" not in sess
 
 
 def test_sysadmin_login_still_works_once_turnstile_passes(client, monkeypatch):
@@ -87,7 +88,7 @@ def test_sysadmin_login_still_works_once_turnstile_passes(client, monkeypatch):
     )
     assert response.status_code == 302
     with client.session_transaction() as sess:
-        assert sess["user_id"] == sysadmin.id
+        assert signed_in_user_id(sess) == sysadmin.id
 
 
 def test_admin_login_account_lockout_outlasts_a_shared_ip_budget(client, app):
@@ -203,7 +204,7 @@ def test_admin_login_turnstile_failure_does_not_spend_the_account_budget(client,
         )
         assert response.status_code == 302
         with client.session_transaction() as sess:
-            assert sess["user_id"] == teacher.id
+            assert signed_in_user_id(sess) == teacher.id
     finally:
         app.config["RATELIMIT_ENABLED"] = False
         limiter.reset()
@@ -228,7 +229,7 @@ def test_sysadmin_login_turnstile_failure_does_not_spend_the_account_budget(clie
         )
         assert response.status_code == 302
         with client.session_transaction() as sess:
-            assert sess["user_id"] == sysadmin.id
+            assert signed_in_user_id(sess) == sysadmin.id
     finally:
         app.config["RATELIMIT_ENABLED"] = False
         limiter.reset()

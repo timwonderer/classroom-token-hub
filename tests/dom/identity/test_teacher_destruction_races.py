@@ -42,6 +42,7 @@ from tests.helpers.passkey import (
 )
 from tests.helpers.class_request import class_request
 from tests.helpers.destruction import account_gate_phrase
+from tests.helpers.canonical_session import signed_in_user_id
 
 
 @pytest.fixture(autouse=True)
@@ -174,7 +175,7 @@ def test_login_and_cutoff(app, client, days, method, reverse):
             response = client.post("/admin/login", data=dict(username="teacher.alice", totp_code=totp_code()))
         assert response.status_code < 500
         with client.session_transaction() as session:
-            return session.get("user_id") == uid
+            return signed_in_user_id(session) == uid
 
     signed_in, deleted = _race(app, ("users", login), purge, reverse)
     assert (signed_in, deleted) == (not reverse, reverse)
@@ -536,7 +537,7 @@ def test_student_pointer_and_unclaim(app, client, mode, reverse):
             username=student.username, passphrase=student.passphrase))
         assert response.status_code < 500
         with client.session_transaction() as session:
-            return session.get("user_id") == student.user_id
+            return signed_in_user_id(session) == student.user_id
 
     _, detach = _unclaim(b, target)
     selected, detached = _race(app, ("seats", select), ("seats", detach), reverse)

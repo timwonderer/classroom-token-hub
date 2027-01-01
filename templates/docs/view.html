@@ -36,12 +36,12 @@
                 <div class="position-sticky pt-3">
                     <!-- Back Navigation -->
                     {#
-                       A session can keep role without a user_id (a sign-in the
+                       A session can keep role without a nonce (a sign-in the
                        boundary refused), so role alone is not "signed in" --
                        gate on both, or a logged-out teacher/sysadmin sees a
                        Back to Dashboard button that only bounces them to login.
                     #}
-                    {% if session.get('user_id') %}
+                    {% if session.get('current_session_nonce') %}
                     <div class="mb-3">
                         {% if session.get('role') == 'student' %}
                         <a href="{{ url_for('student.dashboard') }}" class="btn btn-sm btn-primary w-100">
@@ -65,7 +65,7 @@
                     <!-- Docs Home (always show) -->
                     <div class="mb-3">
                         <a href="{{ url_for('docs.index') }}"
-                        class="btn btn-sm {% if session.get('user_id') %}btn-outline-secondary{% else %}btn-primary{% endif %} w-100">
+                        class="btn btn-sm {% if session.get('current_session_nonce') %}btn-outline-secondary{% else %}btn-primary{% endif %} w-100">
                             <span class="material-symbols-outlined icon-align" aria-hidden="true">home</span>
                             Docs Home
                         </a>
