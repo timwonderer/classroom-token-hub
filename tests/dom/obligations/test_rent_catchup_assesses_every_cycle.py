@@ -323,7 +323,7 @@ def test_DOM_OBL_001__late_run_expires_ended_period_perks_and_grants_none_unpaid
                 description="Test funding",
             )
         correlation_id = f"rent:{class_id}:{seat_id}:cycle:1"
-        with temporal.pinned_clock(_utc(2026, 1, 1, 13, 0)):
+        with temporal.pinned_clock(_utc(2026, 1, 2, 13, 0)):
             paid = execute_rent_payment(
                 class_id, seat_id, correlation_id, idempotency_key=f"pay:{correlation_id}",
             )

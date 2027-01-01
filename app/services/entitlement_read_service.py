@@ -868,16 +868,21 @@ def entitlement_past_expiry(
 ) -> bool:
     """True once ``entitlement_expires_at`` has been reached (pass it if already known).
 
-    A rent perk is also over from the instant any of the seat's rent is past due,
-    before the job records it. Obligations supplies that fact; a request already
-    waiting stays governed by its submission.
+    A rent perk is over once its period's perks have ended, or from the instant any
+    of the seat's rent is past due, before the job records either. Obligations
+    supplies those facts; a request already waiting stays governed by its submission.
     """
     if grant is not None and grant.acquisition_type == "PERK":
-        from app.services.obligations_service import seat_has_past_due_obligation
+        from app.services.obligations_service import (
+            rent_perk_period_over, seat_has_past_due_obligation,
+        )
 
-        return seat_has_past_due_obligation(
-            grant.class_id, grant.target_seat_id, ("RENT", "LATE_FEE"),
-            reference_time_utc=reference_time_utc,
+        return (
+            rent_perk_period_over(grant.correlation_id, reference_time_utc=reference_time_utc)
+            or seat_has_past_due_obligation(
+                grant.class_id, grant.target_seat_id, ("RENT", "LATE_FEE"),
+                reference_time_utc=reference_time_utc,
+            )
         ) and not entitlements_with_pending_action(grant.class_id, [grant.entitlement_id])
     if expires_at is None:
         expires_at = entitlement_expires_at(grant)

@@ -16,7 +16,9 @@ and this project follows semantic versioning principles.
   checks every rent bill, and lifts only when the whole bill, rent and any late fee, is paid or waived. Rent perks are granted only once the whole bill is paid, only while that rent
   period is still running, and only once per bill. Rent perks a student already holds now end when
   the due date of any unpaid rent ends, and a later waiver does not bring them back; and no perk is granted while any rent is past due; the current period's perks
-  arrive once it is all paid. Purchased items already held stay redeemable, as does a request already
+  arrive once it is all paid. A period's perks now change over when its due date ends: the previous
+  period's perks last until then and the new ones start then, and a bill paid or waived while rent is turned
+  off gives no new perks. Purchased items already held stay redeemable, as does a request already
   waiting for the teacher. `DOM-OBL-001` 3.6, `DOM-STORE-001` 5.14 and `SPEC-STORE-001` 1.8 record the rule.
 
 - <!-- notes: fixed -->

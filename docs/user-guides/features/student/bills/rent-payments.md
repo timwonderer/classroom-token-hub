@@ -56,8 +56,8 @@ If you don't see the box, your class requires each bill to be paid in full.
 
 When a bill arrives before its period starts, you can pay it straight away. Paying early locks that period in:
 
-- Anything the rent gives you (store perks, free uses) starts **when the period starts**, not when you pay. Paying early does not give you next period's perks now.
-- A period you have paid for, even partly, is yours even if your teacher later turns rent off. A partly paid bill still has its remainder owing, with the usual late fees.
+- Anything the rent gives you (store perks, free uses) starts **once the period's due date has ended** (midnight, class time), not when you pay. Until then you keep the current period's perks; the two never overlap. The new ones can take up to an hour to appear.
+- A period you have paid for, even partly, is yours even if your teacher later turns rent off. A bill you pay off while rent is turned off gives no new perks. A partly paid bill still has its remainder owing, with the usual late fees.
 
 ## Late Fee History
 

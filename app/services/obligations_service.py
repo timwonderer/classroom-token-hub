@@ -676,6 +676,40 @@ def late_fee_after(class_id: str, grace_boundary_at: datetime | None) -> datetim
     return past_due_after(class_id, "RENT", grace_boundary_at)
 
 
+def rent_changeover_passed(
+    class_id: str, due_at: datetime, *, reference_time_utc: datetime | None = None
+) -> bool:
+    """Whether the rent period falling due at ``due_at`` has taken over the perks.
+
+    Owner rulings 2027-01-01: one instant, the end of the due date. The ending
+    period's perks are held up to it and the new period's are granted after it.
+    """
+    context = _class_ctx(class_id)
+    return canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION,
+        canonical_execution_context=context,
+        primitive="later_than",
+        candidate=canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION, canonical_execution_context=context,
+            primitive="current_time", reference_time_utc=reference_time_utc,
+        ).canonical_now_utc,
+        reference=past_due_after(class_id, "RENT", due_at),
+    ).is_later
+
+
+def rent_perk_period_over(
+    correlation_id: str, *, reference_time_utc: datetime | None = None
+) -> bool:
+    """Whether the perks of this rent bill's period have ended (§IX.9)."""
+    assessment = get_assessment_for_correlation(correlation_id)
+    if assessment is None or not assessment.bill_cycle_id:
+        return False
+    cycle = db.session.get(BillCycle, assessment.bill_cycle_id)
+    return bool(cycle and cycle.next_assessment_at) and rent_changeover_passed(
+        cycle.class_id, cycle.next_assessment_at, reference_time_utc=reference_time_utc
+    )
+
+
 def is_obligation_past_due(
     state: ObligationState,
     *,

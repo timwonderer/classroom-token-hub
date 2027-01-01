@@ -27,7 +27,9 @@ from uuid import uuid4
 from app.feats.base import FEATContext
 from app.feats.class_configuration import execute_disable_feature
 from app.feats.reconcile_rent_feat import execute_reconcile_rent
-from app.feats.rent_payment_feat import execute_rent_payment, perks_already_granted
+from app.feats.rent_payment_feat import execute_rent_bill_payment, execute_rent_payment, perks_already_granted
+from app.feats.satisfy_obligation_feat import execute_satisfy_obligation_waiver
+from app.scheduled_tasks import run_rent_reconciliation_job
 from app.models import BillCycle, ObligationAssessment
 from app.services import obligations_service
 from app.services.class_configuration_query_service import is_feature_enabled
@@ -251,8 +253,7 @@ def test_period_paid_in_advance_grants_perks_when_it_begins_even_while_disabled(
         )
 
         _disable_rent(classroom)
-        second = _cycles(classroom)[1]
-        _reconcile(classroom, second.cycle_boundary_at + timedelta(hours=1))
+        _run_job_at(_after_second_due_date(classroom))
 
         assert perks_already_granted(classroom.class_id, correlation_id)
 
@@ -351,3 +352,81 @@ def test_late_fees_follow_the_policy_frozen_on_their_bill(app):
         assert len(fees) >= 2, "a recurring daily fee accrued after the change"
         assert {fee.policy_uuid for fee in fees} == {issued_under}
         assert {obligations_service.get_obligation_state(f.correlation_id).assessed_amount for f in fees} == {Decimal("5.00")}
+
+
+def _after_second_due_date(classroom):
+    """An hour after cycle 2's due date has ended, when its perks take over."""
+    end = temporal.class_day_bounds(
+        classroom.class_id,
+        temporal.class_date_of(_cycles(classroom)[1].cycle_boundary_at, classroom.class_id),
+    )[1]
+    return temporal.shifted(end, hours=1)
+
+
+def _run_job_at(instant):
+    with temporal.pinned_clock(instant):
+        run_rent_reconciliation_job()
+
+
+def test_DOM_OBL_001__hourly_job_grants_a_period_paid_before_rent_was_disabled(app):
+    classroom = _built(app, late_penalty=Decimal("5.00"))
+    with app.app_context():
+        seat_id = classroom.students[0].seat.id
+        correlation_id = _rent_correlation(classroom, seat_id, 2)
+        _fund(classroom, seat_id)
+        # Period 1's whole bill, late fees included: nothing of this seat's is past due.
+        assert execute_rent_bill_payment(
+            classroom.class_id, seat_id, _rent_correlation(classroom, seat_id, 1),
+            idempotency_key=f"pay:{uuid4().hex}", payment_amount=None,
+        ).fully_paid
+        _pay(classroom, seat_id, correlation_id)
+        _disable_rent(classroom)
+        fees = ObligationAssessment.query.filter_by(
+            class_id=classroom.class_id, obligation_type="LATE_FEE"
+        ).count()
+
+        _run_job_at(_after_second_due_date(classroom))
+
+        assert perks_already_granted(classroom.class_id, correlation_id)
+        # As before this change, the job adds no late fees to a class with rent off.
+        assert ObligationAssessment.query.filter_by(
+            class_id=classroom.class_id, obligation_type="LATE_FEE"
+        ).count() == fees
+
+
+def test_DOM_OBL_001__payment_after_rent_is_disabled_earns_no_new_grant(app):
+    classroom = _built(app)
+    with app.app_context():
+        seat_id = classroom.students[0].seat.id
+        first, second = (_rent_correlation(classroom, seat_id, n) for n in (1, 2))
+        _fund(classroom, seat_id)
+        _pay(classroom, seat_id, second, Decimal("20.00"))
+        _disable_rent(classroom)
+
+        # The period in effect, paid after disablement.
+        assert _pay(classroom, seat_id, first).passes_awarded == 0
+        # The committed advance period, completed after disablement.
+        _pay(classroom, seat_id, second)
+        _run_job_at(_after_second_due_date(classroom))
+
+        assert not perks_already_granted(classroom.class_id, first)
+        assert not perks_already_granted(classroom.class_id, second)
+
+
+def test_DOM_OBL_001__waiver_after_rent_is_disabled_unblocks_no_grant(app):
+    classroom = _built(app)
+    with app.app_context():
+        seat_id = classroom.students[0].seat.id
+        second = _rent_correlation(classroom, seat_id, 2)
+        _fund(classroom, seat_id)
+        # Paid while enabled, but cycle 1 stays owed and is past due.
+        _pay(classroom, seat_id, second)
+        _disable_rent(classroom)
+        execute_satisfy_obligation_waiver(
+            _rent_correlation(classroom, seat_id, 1), classroom.class_id, seat_id,
+            idempotency_key=f"waive:{uuid4().hex}",
+        )
+
+        _run_job_at(_after_second_due_date(classroom))
+
+        assert not perks_already_granted(classroom.class_id, second)

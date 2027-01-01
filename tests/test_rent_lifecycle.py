@@ -68,6 +68,9 @@ _FIRST_DUE = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
 _T_INITIAL = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
 _T_BEFORE_BOUNDARY = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
 _T_AFTER_BOUNDARY = datetime(2026, 2, 1, 12, 0, tzinfo=timezone.utc)
+# Perks change over once a due date has ended, class time.
+_T_DUE_ENDED = datetime(2026, 1, 2, 12, 0, tzinfo=timezone.utc)
+_T_NEXT_DUE_ENDED = datetime(2026, 2, 2, 12, 0, tzinfo=timezone.utc)
 
 _HALL_PASS_GRANTS = [{"entitlement_type": "HALL_PASS", "quantity": 2}]
 
@@ -275,7 +278,7 @@ class TestRentReconciliation:
                     type="payroll",
                     description="Test funding",
                 )
-            with temporal.pinned_clock(_T_INITIAL):
+            with temporal.pinned_clock(_T_DUE_ENDED):
                 pay = execute_rent_payment(
                     classroom.class_id, seat_id, correlation_id,
                     idempotency_key=f"rent-pay:{correlation_id}:cmd",
@@ -286,7 +289,7 @@ class TestRentReconciliation:
 
             # Advance past the cycle-1 boundary -> cycle 2 + prior-cycle expiry.
             result = execute_reconcile_rent(
-                classroom.class_id, reference_time_utc=_T_AFTER_BOUNDARY
+                classroom.class_id, reference_time_utc=_T_NEXT_DUE_ENDED
             )
 
             assert 2 in result.cycles_created
@@ -394,7 +397,7 @@ class TestRentPayment:
                     description="Test funding",
                 )
 
-            with temporal.pinned_clock(_T_INITIAL):
+            with temporal.pinned_clock(_T_DUE_ENDED):
                 result = execute_rent_payment(
                     classroom.class_id, seat_id, correlation_id,
                     idempotency_key=f"rent-pay:{correlation_id}:cmd",
@@ -817,7 +820,7 @@ class TestRentPartialPayments:
             _fund_seat(classroom, student)
             rent_corr = f"rent:{classroom.class_id}:{seat_id}:cycle:1"
 
-            with temporal.pinned_clock(_T_INITIAL):
+            with temporal.pinned_clock(_T_DUE_ENDED):
                 first = execute_rent_payment(
                     classroom.class_id, seat_id, rent_corr,
                     idempotency_key=f"rent-pay:{rent_corr}:cmd-1",
@@ -826,7 +829,7 @@ class TestRentPartialPayments:
             assert first.passes_awarded == 0
             assert len(_active_perk_hall_passes(classroom.class_id, seat_id)) == 0
 
-            with temporal.pinned_clock(_T_INITIAL):
+            with temporal.pinned_clock(_T_DUE_ENDED):
                 second = execute_rent_payment(
                     classroom.class_id, seat_id, rent_corr,
                     idempotency_key=f"rent-pay:{rent_corr}:cmd-2",
@@ -1101,10 +1104,10 @@ def test_funded_rent_replay_preserves_original_principal_and_perks(app):
     assert execute_evolve_economic_engine(canonical_context=teacher_ctx, class_id=classroom.class_id,
         updates={'overdraft_protection_enabled': True}, feature_list=['banking'],
         idempotency_key='rent:protected').success
-    # A bill of the period in effect now: perks belong to their period.
-    due_now = temporal.now()
-    customize_rent_settings(classroom.class_id, first_rent_due_date=due_now)
-    execute_reconcile_rent(classroom.class_id, reference_time_utc=due_now)
+    # Perks belong to their period and start once its due date has ended.
+    due = temporal.calendar_days_later(temporal.now(), -1)
+    customize_rent_settings(classroom.class_id, first_rent_due_date=due)
+    execute_reconcile_rent(classroom.class_id, reference_time_utc=due)
     correlation_id = f'rent:{classroom.class_id}:{seat_id}:cycle:1'
     with FEATContext('FEAT-LED-001', idempotency_key='rent:funded-seed'):
         record_ledger_fixture(seat_id=seat_id, class_id=classroom.class_id, amount=Decimal('2.00'))

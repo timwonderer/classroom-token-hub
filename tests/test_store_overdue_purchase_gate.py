@@ -365,7 +365,8 @@ def _first_period_perks_held(**settings):
     rented = _rent_class(
         _FIRST_DUE, late_penalty="10.00", bill_preview_enabled=True, bill_preview_days=7, **settings,
     )
-    with temporal.pinned_clock(_FIRST_DUE):
+    january_2 = temporal.class_wall_time(rented["context"].class_id, date(2026, 1, 2), 12)
+    with temporal.pinned_clock(january_2):
         _pay_first_bill(rented, Decimal("50.00"))
         assert _open_perks(rented) == 2
     _reconcile_at(rented, datetime(2026, 1, 31, 12, tzinfo=timezone.utc))
@@ -520,3 +521,91 @@ def test_no_grant_while_older_rent_is_past_due_then_one_grant(app):
 
             assert _perks(rented) == 2 and _open_perks(rented) == 2
         assert EntitlementEvent.query.filter_by(class_id=other.class_id).count() == 0
+
+
+# Owner rulings 2027-01-01: perks change over when the due date ends, with no overlap.
+
+def _perk_expiries(rented):
+    context = rented["context"]
+    return EntitlementEvent.query.filter_by(
+        class_id=context.class_id, target_seat_id=context.seat_id,
+        acquisition_type="PERK", event_type="EXPIRED",
+    ).count()
+
+
+def _assert_perks(rented, *, granted, held):
+    assert (_perks(rented), _open_perks(rented)) == (granted, held)
+
+
+@pytest.mark.parametrize("paid_on", [date(2026, 1, 31), date(2026, 2, 1)], ids=["preview", "due-date"])
+def test_DOM_OBL_001__paid_before_the_due_date_ends_changes_perks_over_when_it_does(app, paid_on):
+    with app.app_context():
+        rented = _first_period_perks_held()
+        class_id = rented["context"].class_id
+        paid_at = temporal.class_wall_time(class_id, paid_on, 12)
+        day_end = _due_day_end(rented, date(2026, 2, 1))
+        with temporal.pinned_clock(paid_at):
+            assert _pay_bill(rented, _bills_in_order(rented)[1]).passes_awarded == 0
+
+        for instant in (paid_at, temporal.class_wall_time(class_id, date(2026, 2, 1), 13), day_end):
+            with temporal.pinned_clock(instant):
+                _reconcile_at(rented, instant)
+                _assert_perks(rented, granted=2, held=2)
+                assert _perk_expiries(rented) == 0
+
+        after = temporal.shifted(day_end, seconds=1)
+        with temporal.pinned_clock(after):
+            # Reads agree with the job before it has run.
+            _assert_perks(rented, granted=2, held=0)
+        for instant in (after, temporal.shifted(day_end, hours=1)):
+            with temporal.pinned_clock(instant):
+                _reconcile_at(rented, instant)
+                _assert_perks(rented, granted=4, held=2)
+                assert _perk_expiries(rented) == 2
+
+
+def test_DOM_OBL_001__unpaid_period_ends_the_old_perks_when_its_due_date_ends(app):
+    with app.app_context():
+        rented = _first_period_perks_held()
+        class_id = rented["context"].class_id
+        day_end = _due_day_end(rented, date(2026, 2, 1))
+        noon = temporal.class_wall_time(class_id, date(2026, 2, 1), 12)
+        with temporal.pinned_clock(noon):
+            _reconcile_at(rented, noon)
+            _assert_perks(rented, granted=2, held=2)
+
+        for hours in (1, 2):
+            instant = temporal.shifted(day_end, hours=hours)
+            with temporal.pinned_clock(instant):
+                _reconcile_at(rented, instant)
+                _assert_perks(rented, granted=2, held=0)
+                assert _perk_expiries(rented) == 2
+
+
+def test_DOM_OBL_001__payment_after_the_due_date_grants_at_once_beside_no_old_perk(app):
+    with app.app_context():
+        # No fee: January is paid, so only February's own bill is past due.
+        rented = _first_period_perks_held()
+        after = temporal.shifted(_due_day_end(rented, date(2026, 2, 1)), hours=1)
+        with temporal.pinned_clock(after):
+            assert _pay_bill(rented, _bills_in_order(rented)[1], Decimal("60.00")).passes_awarded == 2
+            _assert_perks(rented, granted=4, held=2)
+
+
+def test_DOM_OBL_001__waiving_old_rent_grants_only_once_the_due_date_has_ended(app):
+    with app.app_context():
+        rented = _second_period(app)
+        class_id = rented["context"].class_id
+        january, february_bill = _bills_in_order(rented)[:2]
+        noon = temporal.class_wall_time(class_id, date(2026, 2, 1), 12)
+        with temporal.pinned_clock(noon):
+            assert _pay_bill(rented, february_bill).passes_awarded == 0
+            _waive(rented, january)
+            _reconcile_at(rented, noon)
+            _assert_perks(rented, granted=0, held=0)
+
+        after = temporal.shifted(_due_day_end(rented, date(2026, 2, 1)), hours=1)
+        with temporal.pinned_clock(after):
+            _reconcile_at(rented, after)
+            _reconcile_at(rented, after)
+            _assert_perks(rented, granted=2, held=2)

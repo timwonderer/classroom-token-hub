@@ -185,7 +185,7 @@ standing state, so neither is bought more than one at a time (`FEAT-STOR-001`).
 - `rent_linked` MUST be true when `rent_grant_quantity` is set.
 - A rent-linked entitlement's expiration boundary is derived from the applicable rent cycle and is not independently configurable through Store.
 - A rent-linked product MUST NOT use Store auto-delist as its entitlement termination mechanism.
-- A rent-granted entitlement also ends, before that boundary if need be, when any rent or late fee of the seat becomes past due (`DOM-OBL-001` §VIII: the end of the class-local day of the due date); grace does not delay this. It is not reissued, and a waiver grants or restores none. A request already submitted stays governed by its submission (`DOM-STORE-001` §IX). No rent-triggered grant is made while any of the seat's rent is past due; once all of it is satisfied, the current period's satisfied bill grants its benefits once. Obligations supplies the past-due answer; Store does not read obligation records (owner ruling 2026-12-31).
+- A rent-granted entitlement also ends, before that instant if need be, when any rent or late fee of the seat becomes past due (`DOM-OBL-001` §VIII: the end of the class-local day of the due date); grace does not delay this. It is not reissued, and a waiver grants or restores none. A request already submitted stays governed by its submission (`DOM-STORE-001` §IX). No rent-triggered grant is made while any of the seat's rent is past due; once all of it is satisfied, the current period's satisfied bill grants its benefits once. Obligations supplies the past-due answer; Store does not read obligation records (owner ruling 2026-12-31).
 - A product that is not rent-linked is always directly purchasable while it is on sale (`IN_USE`); the teacher-facing direct-purchase choice is only meaningful when `rent_linked` is true. A HIDDEN product that is not rent-linked MAY keep `direct_purchase_allowed: false` and no price: configuration import (SPEC-CLASS-001) brings a grant-only rent perk across without its rent link, and the teacher links or prices it before it returns to sale (owner ruling 2026-10-28). Editing it publishes a version that meets the on-sale rule.
 - For a rent-linked product, `direct_purchase_allowed` remains independently configurable.
 - The class-level overdue purchase policy (`ALL_ITEMS`, `SPECIFIED_ITEMS_ONLY`, or `NO_ITEMS`) is read from its owning domain through the lawful FEAT coordination path. It is not copied into product payload or Store/Entitlements state.
@@ -204,7 +204,7 @@ standing state, so neither is bought more than one at a time (`FEAT-STOR-001`).
 
 **PRIVILEGE:**
 - `auto_expiry_days` is required for direct purchase and determines purchased expiry
-- rent grants expire at the applicable rent-cycle boundary, or earlier when rent is past due (Section V.A)
+- rent grants expire when the next rent period's perks take over, at the end of its due date (`DOM-OBL-001` §IX.9), or earlier when rent is past due (Section V.A)
 - holding limit is hard-set to 1
 - `supports_direct_grants` MUST be true
 - Cannot use a bulk discount or be part of a collective goal
@@ -435,7 +435,7 @@ If any validation step fails, raise an exception immediately. Do not attempt rec
 | 1.5 | 2026-10-03 | Removed bundles (`bundle_quantity`). A bundle and a bulk purchase already stored the same way, as N entitlements under one charge, and the verdicts of DOM-STORE-001 §VIII.E.4 move no money for either, so a bundle added a concept with no distinct behavior; a pack of N is a purchase of N at a bulk price. Bulk discount now pairs with collective goal in Section V.B. Migration: production held no bundle product on 2026-10-03 (no row with the bundle flag set or a bundle quantity), so no policy needs upgrading; payloads carrying the field are rejected as unknown |
 | 1.6 | 2026-10-07 | A collective goal is one buy-in per student (owner ruling 2026-10-07): holding limit hard-set to 1 and purchase quantity exactly one, enforced source-independently like PRIVILEGE. Production evidence: on 2026-10-07 one student bought 32 units of a whole-class goal |
 | 1.7 | 2026-10-28 | An unlinked product may be non-purchasable while HIDDEN, so a configuration import can carry a grant-only rent perk without its rent link (owner ruling 2026-10-28). The on-sale rule is unchanged. |
-| 1.8 | 2026-12-31 | Rent-granted entitlements also end when any rent or late fee of the seat becomes past due, and no rent-triggered grant is made while any is past due (owner ruling 2026-12-31). No payload field changes |
+| 1.8 | 2026-12-31 | Rent-granted entitlements also end when any rent or late fee of the seat becomes past due, and no rent-triggered grant is made while any is past due (owner ruling 2026-12-31). The rent-cycle expiry instant is the end of the next period's due date (owner ruling 2027-01-01). No payload field changes |
 
 ## IX. Amendment Process
 

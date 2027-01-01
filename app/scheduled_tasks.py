@@ -232,12 +232,12 @@ def database_maintenance_job():
         logger.error(f"Database maintenance job failed: {e}", exc_info=True)
 
 def run_rent_reconciliation_job():
-    """Materialize the recurring rent lifecycle for every rent-enabled class.
+    """Materialize the recurring rent lifecycle for every class.
 
     Canonical single mechanism (FEAT-OBL-002): for each class this creates the
     initial cycle + assessments on first run, advances successor cycles once a
-    cycle's ``next_assessment_at`` has been reached, and expires the prior
-    cycle's PERK hall passes at the rent boundary. The whole thing is idempotent,
+    cycle's ``next_assessment_at`` has been reached, and changes perks over when
+    the due date ends. The whole thing is idempotent,
     so re-running produces no duplicate cycles, assessments, or expiry events.
 
     Each class is reconciled under its OWN top-level FEAT transaction so a
@@ -254,7 +254,6 @@ def run_rent_reconciliation_job():
     logger.info("Starting scheduled rent reconciliation job")
 
     reconciled = 0
-    skipped = 0
     failed = 0
     try:
         class_ids = [row.class_id for row in ClassEconomy.query.order_by(ClassEconomy.class_id.asc()).all()]
@@ -264,16 +263,15 @@ def run_rent_reconciliation_job():
         return
 
     for class_id in class_ids:
-        # Class-level rent gate short-circuit (execute_reconcile_rent also guards,
-        # but skipping here avoids opening a FEAT transaction for disabled classes).
+        # A class with rent switched off still runs: periods paid before then get
+        # and lose their perks (DOM-OBL-001 §IX.15-16). The FEAT creates no new
+        # rent there, and this job adds no late fees there, as before.
         try:
-            if not is_feature_enabled(class_id, "rent"):
-                skipped += 1
-                continue
             # Each sweep is its own command; DOM-OBL-001 §V.7 succession conflict,
             # not this key, stops two sweeps from deriving the same cycle twice.
             result = execute_reconcile_rent(
-                class_id, idempotency_key=f"rent-reconcile:{class_id}:{secrets.token_hex(12)}"
+                class_id, idempotency_key=f"rent-reconcile:{class_id}:{secrets.token_hex(12)}",
+                late_fees=is_feature_enabled(class_id, "rent"),
             )
             reconciled += 1
             if result.cycles_created or result.perks_expired:
@@ -292,9 +290,8 @@ def run_rent_reconciliation_job():
             continue
 
     logger.info(
-        "Rent reconciliation job completed. Reconciled %s class(es), skipped %s, failed %s",
+        "Rent reconciliation job completed. Reconciled %s class(es), failed %s",
         reconciled,
-        skipped,
         failed,
     )
 
