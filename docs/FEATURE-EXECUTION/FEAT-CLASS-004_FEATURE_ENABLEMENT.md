@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| FEAT-CLASS-004 | 1.1 | 2026-09-24 | 1.0 | Normative |
+| FEAT-CLASS-004 | 1.2 | 2026-12-31 | 1.1 | Normative |
 
 ---
 
@@ -117,6 +117,7 @@ Primary Key: `(class_id, feature, effective_at)`
 - `effective_at`: When this disablement takes effect (default: canonical_now)
 
 **Preconditions:**
+- Feature is not essential. `payroll` (`DOM-CLASS-001` §VII) and `banking` (owner ruling 2026-12-31; 1.2) are never disabled, by any caller. A teacher stops future savings interest by setting its rate to 0 (`SPEC-ECON-001` §9.2), not by disabling banking.
 - Feature is currently active (has active row without deleted_at set)
 - `effective_at` is not in the past
 
@@ -128,6 +129,7 @@ Primary Key: `(class_id, feature, effective_at)`
 - For `rent`: in the same transaction, every advance rent assessment whose period begins at or after `effective_at` and has no satisfaction applied is withdrawn through the Obligations withdrawal (`DOM-OBL-001` §V.8, §IX.15). One with any satisfaction applied is committed for its seat and is neither withdrawn nor reversed; that seat's period takes effect. Advance assessment must not make rent owed for a period that disabling rent prevents, and disabling rent does not rewrite money already applied. Existing assessed rent for periods that began before `effective_at` is untouched. No later rent period is scheduled while rent is disabled; existing rent obligations stay viewable and payable, and their grace and late-fee rules keep running (`DOM-OBL-001` §IX.16).
 
 **Failure contract:**
+- `ESSENTIAL_FEATURE`: The feature is `payroll` or `banking`
 - `FEATURE_NOT_ENABLED`: No active version found
 - `CLASS_NOT_FOUND`: class_id not found
 - `INVALID_TEMPORAL_ORDER`: effective_at violates temporal constraints

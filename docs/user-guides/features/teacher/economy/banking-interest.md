@@ -35,7 +35,7 @@ Weekly payouts follow the class-local Monday–Sunday week. Monthly payouts foll
 ## Important notes
 
 > [!IMPORTANT]
-> **Rate changes are not retroactive.** *Saving creates a new economic-engine version. Rate changes affect future payouts only.* Interest already paid stays paid. Cutting the APY does not claw anything back.
+> **Rate changes are not retroactive.** *Saving creates a new economic-engine version.* A new rate, interest type or compounding setting counts from the day you save it; earlier days keep the old one, even if they have not been paid yet. A new payout frequency never changes a week or month that had already ended under the old one. Interest already paid stays paid. Setting the APY to 0 stops future interest only: interest already earned is still paid, and students keep full use of their savings.
 
 **When interest is off, the Overview tab says so.** The **Current Savings Interest** card reads *Interest is off. Set a small APY in the Settings tab to reward saving.* That is the first thing to check if students report their savings are not growing.
 

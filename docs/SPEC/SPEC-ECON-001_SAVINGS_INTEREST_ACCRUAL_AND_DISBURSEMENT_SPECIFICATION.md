@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-ECON-001    | 1.5     | 2026-11-24     | 1.4        | Normative       |
+| SPEC-ECON-001    | 1.6     | 2026-12-31     | 1.5        | Normative       |
 
 ---
 
@@ -369,6 +369,8 @@ interest is credited at the close of each payout window.
 - Each day accrues `earning base × annual rate / 365` (`SPEC-ECON-003` §5.5), where the earning
   base is determined by compound frequency (§6.2). A non-positive earning base accrues nothing.
 - The annual rate for a day is the rate in force at the end of that day: the `economic_engine` version with the greatest `effective_at` at or before that instant (`DOM-CLASS-003` §VII; 1.3). A version saved mid-window and dated for later earns nothing before its `effective_at`.
+- The calculation type and compound frequency for a day are those of the same version as the day's rate (owner ruling 2026-12-31; 1.6). A later change, including a rate of 0 that stops interest and a later rate that restarts it, reprices no earlier day.
+- The payout frequency that defines a window is the one still in force when the window closes (1.6). Days a frequency change leaves uncredited fall to the first window of a later frequency that closes under it (§8.2). A run made late therefore credits what a timely run would have.
 - The credited amount is the window's accrued interest, rounded once (§5.3).
 
 Because end-of-day balances derive from posted ledger effects and their posting times,
@@ -490,6 +492,10 @@ Revisions to this document SHALL:
 
 ### Revision history
 
+- **1.6 (2026-12-31)** — Owner ruling 2026-12-31: historical interest uses the effective-dated
+  settings, including rate, calculation method and enablement; later changes cannot reprice earlier
+  earnings. §9.2 applies calculation type and compound frequency by day, as it does the rate, and
+  fixes the payout frequency of a window at its close. Posted transactions are unchanged.
 - **1.5 (2026-11-24)** — Resolves Appendix A, KD-1 (issue #1646), pending owner sign-off on
   this amendment. §4.1's rule that previously credited interest SHALL NOT participate in
   future accrual is now enforced for simple interest: the earning base is a principal-only

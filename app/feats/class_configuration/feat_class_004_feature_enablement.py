@@ -29,6 +29,7 @@ from app.services.class_configuration_query_service import (
     get_economic_engine_by_version,
     is_feature_enabled,
 )
+from app.services.class_configuration_view_models import ESSENTIAL_FEATURES
 from app.services.economic_engine import CWI_DEPENDENT_FEATURES, resolve_base
 from app.utils.canonical_temporal_resolver import canonical_temporal_resolver, CLASS_LEVEL_EVALUATION
 
@@ -464,6 +465,16 @@ def _execute_disable_feature_impl(
             correlation_id="",
             error_code="INVALID_FEATURE",
             error_message=f"Feature '{feature}' is not valid. Must be one of: {', '.join(valid_features)}",
+        )
+
+    # Payroll and banking are essential: refused here, whoever the caller is
+    # (DOM-CLASS-001 §VII; FEAT-CLASS-004 §V.2).
+    if feature in ESSENTIAL_FEATURES:
+        return FeatureDisablementResult(
+            success=False,
+            correlation_id="",
+            error_code="ESSENTIAL_FEATURE",
+            error_message=f"Feature '{feature}' is essential and cannot be disabled",
         )
 
     # Validate feature is currently enabled
