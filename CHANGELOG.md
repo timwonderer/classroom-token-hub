@@ -25,6 +25,14 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **The documents drop the product-based teacher grant.** FEAT-STOR-004 v1.2 now describes only the teacher
+  hall-pass adjustment, per student or in bulk, and SPEC-STORE-001 v1.8 removes the unused
+  `supports_direct_grants` field and records how purchased passes, privileges, delayed-use and immediate-use items
+  take effect. The specification's list of item types now says that a privilege can end by expiry or revocation and
+  that an expiry period is optional for delayed-use items, and the wiring map names the correct operation for
+  teacher hall-pass grants. Documents only.
+- <!-- notes: internal -->
+
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
   deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
   deleting a class needs a current authenticator code; the district brief also says a request from a page

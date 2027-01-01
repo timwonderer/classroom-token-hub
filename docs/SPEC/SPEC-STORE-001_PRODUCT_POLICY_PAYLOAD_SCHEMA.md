@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Authority Level |
 |------------------|---------|----------------|-----------------|
-| SPEC-STORE-001 | 1.7 | 2026-10-28 | Normative |
+| SPEC-STORE-001 | 1.8 | 2027-01-01 | Normative |
 
 ## I. Purpose
 
@@ -15,7 +15,7 @@ This specification is the authoritative contract for parsing and validating prod
 This specification applies to:
 
 - All product policies stored as `store_products` versions, one immutable row per `policy_uuid` (`DOM-POL-001` §VI.0). *(1.4: product policies were once described as `policy_versions` rows; that table is retired, operator ruling 2026-09-30.)*
-- All FEAT operations that read and consume product policies (FEAT-STOR-001, FEAT-STOR-004, etc.)
+- All FEAT operations that read and consume product policies (FEAT-STOR-001, etc.)
 - All parsers, validators, and configuration objects that process product policies
 
 ## III. Authority Level
@@ -52,7 +52,6 @@ This approach provides JSON storage flexibility (fields can change) without surr
 {
   "product_id": <integer>,
   "is_purchasable": <boolean>,
-  "supports_direct_grants": <boolean>,
   "price": <decimal string | null>,
   "entitlement_type": <enum>,
   "economic_role": <enum>
@@ -65,7 +64,6 @@ This approach provides JSON storage flexibility (fields can change) without surr
 |-------|------|-------------|-------------|
 | `product_id` | integer | Stable product identifier | Must match the product's lineage identity in `store_products` |
 | `is_purchasable` | boolean | Can students purchase this product? | Required for FEAT-STOR-001 validation |
-| `supports_direct_grants` | boolean | Can teachers grant directly? | Required for FEAT-STOR-004 validation |
 | `price` | decimal (string) \| null | Cost per unit of direct Store purchase | Must be ≥ 0; decimal with 2 scale. Required when `direct_purchase_allowed` is true; MUST be null when it is false (a grant-only product, Section V.A) |
 | `entitlement_type` | enum | Entitlement lifecycle type | See Section IV.B for valid values |
 | `economic_role` | enum | Required Store economic role | One of `necessity`, `convenience`, `add_on`; advisory only (see Section IV.D) |
@@ -76,9 +74,9 @@ Closed enum; exactly one of:
 
 ```
 IMMEDIATE_USE     - Granted and consumed in the same action (no expiry)
-DELAYED_USE       - Granted now, consumed later (requires auto_expiry_days)
+DELAYED_USE       - Granted now, consumed later; auto_expiry_days optional (Section V.A)
 HALL_PASS         - Teacher-grantable; externally consumed by Productivity domain
-PRIVILEGE         - Non-counted state (e.g., seat selection); expires by revocation only
+PRIVILEGE         - Non-counted state (e.g., seat selection); ends by expiry or revocation, never consumed (Section V.A)
 INSURANCE         - Recurring premium liability (coordinates with Obligations)
 COLLECTIVE_GOAL   - Threshold/deadline purchase (group goal completion)
 ```
@@ -146,7 +144,6 @@ input may be written.
 |---------------|----------------|------|
 | `entitlement_type` | `item_type` | The catalog vocabulary is closed. An `item_type` with no mapping is a validation failure for the whole class, not a skipped row |
 | `is_purchasable` | `item_type` + availability + `direct_purchase_allowed` | Never written directly |
-| `supports_direct_grants` | `entitlement_type` | Never written directly |
 
 **`economic_role` is advisory.** It is configuration guidance for the teacher
 and the input to the Store CWI Helper projection required by
@@ -168,6 +165,14 @@ of N at the bulk price. A purchase of `quantity` writes `quantity` `GRANTED`
 events, each its own lifecycle, all sharing the purchase's `correlation_id`.
 IMMEDIATE_USE is exercised at the moment of sale and PRIVILEGE is a single
 standing state, so neither is bought more than one at a time (`FEAT-STOR-001`).
+
+**Teacher grants and acquisition (owner ruling 2026-12-31):**
+- Only hall passes support independent teacher grants, and those grants use no store product (`DOM-STORE-001` §VIII.E.6, `FEAT-STOR-004`). A teacher SHALL NOT independently grant any other privilege or item.
+- Purchased hall passes increase the available count.
+- Privileges activate immediately.
+- Delayed-use items stay held until redemption or expiry.
+- Immediate-use items are granted and consumed together, with a teacher reminder.
+- Rent grants and collective goals retain their own lifecycles (`DOM-STORE-001` §VII.E, §VIII.C, §VIII.E.5 and §X.E; `DOM-OBL-001`).
 
 **IMMEDIATE_USE:**
 - `auto_expiry_days` MUST be null (or will be ignored)
@@ -196,7 +201,6 @@ standing state, so neither is bought more than one at a time (`FEAT-STOR-001`).
 - Cannot be part of a collective goal
 
 **HALL_PASS:**
-- `supports_direct_grants` MUST be true
 - `auto_expiry_days` optional
 - MAY be bought in a quantity above one, on the same terms as DELAYED_USE
 - Cannot be part of a collective goal
@@ -205,7 +209,6 @@ standing state, so neither is bought more than one at a time (`FEAT-STOR-001`).
 - `auto_expiry_days` is required for direct purchase and determines purchased expiry
 - rent grants expire at the applicable rent-cycle boundary
 - holding limit is hard-set to 1
-- `supports_direct_grants` MUST be true
 - Cannot use a bulk discount or be part of a collective goal
 
 **INSURANCE:**
@@ -306,13 +309,12 @@ reapply every gate and reject an otherwise hidden illegal field combination.
 
 ## VI. Example Payloads
 
-### Example 1: Simple Delayed-Use Hall Pass
+### Example 1: Simple Delayed-Use Item
 
 ```json
 {
   "product_id": 101,
   "is_purchasable": true,
-  "supports_direct_grants": true,
   "price": "50.00",
   "entitlement_type": "DELAYED_USE",
   "name": "Hall Pass - Bathroom",
@@ -328,7 +330,6 @@ reapply every gate and reject an otherwise hidden illegal field combination.
 {
   "product_id": 101,
   "is_purchasable": true,
-  "supports_direct_grants": true,
   "price": "50.00",
   "entitlement_type": "HALL_PASS",
   "name": "Hall Pass - Bathroom",
@@ -344,7 +345,6 @@ reapply every gate and reject an otherwise hidden illegal field combination.
 {
   "product_id": 102,
   "is_purchasable": true,
-  "supports_direct_grants": true,
   "price": "75.00",
   "entitlement_type": "PRIVILEGE",
   "name": "Seat Selection",
@@ -359,7 +359,6 @@ reapply every gate and reject an otherwise hidden illegal field combination.
 {
   "product_id": 103,
   "is_purchasable": true,
-  "supports_direct_grants": false,
   "price": "25.00",
   "entitlement_type": "COLLECTIVE_GOAL",
   "name": "Class Pizza Party",
@@ -377,7 +376,6 @@ reapply every gate and reject an otherwise hidden illegal field combination.
 {
   "product_id": 104,
   "is_purchasable": true,
-  "supports_direct_grants": false,
   "price": "10.00",
   "entitlement_type": "DELAYED_USE",
   "name": "Homework Pass",
@@ -434,6 +432,7 @@ If any validation step fails, raise an exception immediately. Do not attempt rec
 | 1.5 | 2026-10-03 | Removed bundles (`bundle_quantity`). A bundle and a bulk purchase already stored the same way, as N entitlements under one charge, and the verdicts of DOM-STORE-001 §VIII.E.4 move no money for either, so a bundle added a concept with no distinct behavior; a pack of N is a purchase of N at a bulk price. Bulk discount now pairs with collective goal in Section V.B. Migration: production held no bundle product on 2026-10-03 (no row with the bundle flag set or a bundle quantity), so no policy needs upgrading; payloads carrying the field are rejected as unknown |
 | 1.6 | 2026-10-07 | A collective goal is one buy-in per student (owner ruling 2026-10-07): holding limit hard-set to 1 and purchase quantity exactly one, enforced source-independently like PRIVILEGE. Production evidence: on 2026-10-07 one student bought 32 units of a whole-class goal |
 | 1.7 | 2026-10-28 | An unlinked product may be non-purchasable while HIDDEN, so a configuration import can carry a grant-only rent perk without its rent link (owner ruling 2026-10-28). The on-sale rule is unchanged. |
+| 1.8 | 2027-01-01 | Removed `supports_direct_grants` (owner ruling 2027-01-01: "retire if nothing is using it"), after the owner ruled that the product-backed direct grant "was never a feature" (2026-12-31). Only hall passes support independent teacher grants, and those use no product. Section V.A records how a student's acquisition takes effect (owner ruling 2026-12-31). No migration: the field was derived at read time and never written; payloads carrying it are rejected as unknown. Section IV.B is also corrected to agree with DOM-STORE-001 §VIII.E.2 (a privilege ends by `EXPIRED` or `REVOKED`) and with Section V.A (`auto_expiry_days` is optional for DELAYED_USE); no rule changes |
 
 ## IX. Amendment Process
 
@@ -464,7 +463,7 @@ Any change to this specification (add, remove, rename, or change semantics/type 
 
 5. **Update related documents**
    - Update DOM-STORE-001 if semantic authority changes
-   - Update FEAT-STOR-001 and FEAT-STOR-004 if behavior changes
+   - Update FEAT-STOR-001 if behavior changes
    - Update any other SPEC documents that reference this one (e.g., SPEC-OBL-001 for insurance payloads)
 
 6. **No retroactive weakening**
@@ -479,7 +478,7 @@ Any change to this specification (add, remove, rename, or change semantics/type 
 - When a new field is needed, follow the Amendment Process
 - Use the SPEC as the contract: if it's not in the SPEC, it cannot be in the payload
 
-### For Payload Consumers (FEAT-STOR-001, FEAT-STOR-004, etc.)
+### For Payload Consumers (FEAT-STOR-001, etc.)
 
 - Parse payloads using `StoreProductConfig.from_payload(payload)`
 - Never attempt to infer or assume fields beyond what the parser provides
