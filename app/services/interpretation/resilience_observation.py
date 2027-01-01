@@ -90,7 +90,9 @@ def _teacher_support_signal(class_id, window_start, window_end, obligations):
     teacher_inflows = sum(
         1
         for row in inbound
-        if row.mechanism == "teacher" and row.original_transaction_id is None
+        if row.mechanism == "teacher"
+        and row.original_transaction_id is None
+        and row.type != "job_payout"  # pay for accepted work, not support (§13.3.c)
     )
     return computed_signal(
         "teacher_support",

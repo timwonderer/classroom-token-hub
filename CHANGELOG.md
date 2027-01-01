@@ -22,7 +22,8 @@ and this project follows semantic versioning principles.
   records, transaction type and reversal links, never from descriptions. Interpretation's income composition
   now uses it: payroll, Jobs, interest and teacher awards as shares of total income. Insurance payouts,
   refunds and unexplained credits are counted and reported nowhere, and a reversal of an earlier cycle's
-  income is ignored.
+  income is ignored. The teacher-support count no longer includes Job payouts, and new cycle records state
+  specification version 1.9; earlier records are shown as stored.
 
 ### Changed
 - <!-- notes: internal -->

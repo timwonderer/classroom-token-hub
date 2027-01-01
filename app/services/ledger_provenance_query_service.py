@@ -115,8 +115,8 @@ def get_seat_ids_with_student_originated_activity(
 # --- Interpretation read projections (SPEC-ITR-001 §7, §10) -----------------
 #
 # Lightweight, read-only row projections consumed by the Interpretation compute
-# layer. They carry only the fields Interpretation is permitted to classify on;
-# ``Transaction.type`` is deliberately excluded (INV-ITR-015). These surfaces are
+# layer. They carry only the fields Interpretation is permitted to classify on
+# (INV-ITR-015). These surfaces are
 # pure reads (INV-ARC-007) exposed by the Ledger domain, which owns the
 # provenance of its own rows (INV-ARC-009, INV-ITR-016).
 
@@ -144,6 +144,7 @@ class InboundLedgerRow(NamedTuple):
     original_transaction_id: int | None
     mechanism: str | None
     account_type: str | None
+    type: str | None
 def _mechanism_value(mechanism) -> str | None:
     """Normalize a stored mechanism (enum member or string) to its lowercase value."""
     if mechanism is None:
@@ -204,6 +205,7 @@ def get_inbound_ledger_rows(
             Transaction.original_transaction_id,
             Transaction.mechanism,
             Transaction.account_type,
+            Transaction.type,
         )
         .filter(
             Transaction.class_id == class_id,
@@ -224,6 +226,7 @@ def get_inbound_ledger_rows(
             original_transaction_id=row.original_transaction_id,
             mechanism=_mechanism_value(row.mechanism),
             account_type=row.account_type,
+            type=row.type,
         )
         for row in rows
     ]

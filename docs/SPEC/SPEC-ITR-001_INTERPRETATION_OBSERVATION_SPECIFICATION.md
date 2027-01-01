@@ -463,7 +463,7 @@ No separate net-income formula is defined.
 
 **Serialized form.** Q5-C1 is a `category_fractions` value with exactly the categories `jobs`, `passive`, `payroll` and `teacher_injected`; Q5-C2 is a `ratio` of `payroll` plus `jobs` to total income. Compensation, refunds and unclassified inflows are not serialized, as an entry or beside the shares. `required-set-v1` (§15.2) keeps the same 17 identifiers. A record computed under these definitions SHALL state `spec.version` `1.9`.
 
-**Runtime gap.** §13.3.c excludes `job_payout` from teacher-support inflows; the Q9 compute does not yet apply that exclusion. Until it does, a record SHALL NOT state `spec.version` `1.9`.
+**Stored records.** A record materialized with an earlier `spec.version` keeps that version and its definitions; it is read as stored and is not recomputed.
 
 ---
 
@@ -662,7 +662,7 @@ This contract governs the materialization path only. It does not constrain the s
 ### 15.1 Contract versioning
 
 - `schema_version` (integer) identifies the envelope structure defined by this section. v1.3 defines `schema_version = 1`.
-- `spec.ref` / `spec.version` record the SPEC-ITR-001 revision whose candidate definitions the payload was computed against (`"SPEC-ITR-001"`, `"1.3"`).
+- `spec.ref` / `spec.version` record the SPEC-ITR-001 revision whose candidate definitions the payload was computed against (`"SPEC-ITR-001"`, `"1.9"`).
 - `coverage.required_set_version` (integer) identifies the required candidate manifest (§15.2) the payload was validated against. v1.3 defines `required_set_version = 1`.
 
 The required manifest is fully determined by the pair `(spec.version, coverage.required_set_version)`. A historical row therefore does not restate the manifest; the manifest is recovered from this specification at that version.
@@ -702,7 +702,7 @@ The top-level payload is a JSON object:
 ```json
 {
   "schema_version": 1,
-  "spec": { "ref": "SPEC-ITR-001", "version": "1.3" },
+  "spec": { "ref": "SPEC-ITR-001", "version": "1.9" },
   "coverage": { "required_set_version": 1, "complete": true },
   "observations": [ /* observation entries, §15.5 */ ]
 }

@@ -1,6 +1,6 @@
 """Canonical ``observations_json`` serialization contract (SPEC-ITR-001 §15).
 
-This module is the executable counterpart of SPEC-ITR-001 v1.3 §15. It defines
+This module is the executable counterpart of SPEC-ITR-001 §15. It defines
 the required v1 candidate manifest, the closed value-kind vocabulary, and a
 **pure, DB-free structural validator** for the ``observations_json`` payload that
 is persisted in an ``interpretation_cycle_record`` (``DOM-ITR-001`` §IX).
@@ -25,7 +25,7 @@ from typing import Any
 
 SCHEMA_VERSION = 1
 SPEC_REF = "SPEC-ITR-001"
-SPEC_VERSION = "1.3"
+SPEC_VERSION = "1.9"
 REQUIRED_SET_VERSION = 1
 
 # --- Required v1 candidate manifest (SPEC-ITR-001 §15.2) --------------------
