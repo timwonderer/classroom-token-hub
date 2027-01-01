@@ -118,7 +118,6 @@ class PolicyListView:
     entitlement_type: str
     price: Decimal
     is_purchasable: bool
-    supports_direct_grants: bool
     created_at: datetime | None
 
 
@@ -277,7 +276,6 @@ def build_policy_list_view(class_id: str) -> list[PolicyListView]:
             entitlement_type=policy.entitlement_type,
             price=policy.price,
             is_purchasable=policy.is_purchasable,
-            supports_direct_grants=policy.supports_direct_grants,
             created_at=policy.created_at,
         )
         for policy in sorted_policies

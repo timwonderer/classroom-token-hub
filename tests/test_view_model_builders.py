@@ -147,9 +147,6 @@ def test_build_policy_list_view_returns_canonical_policies_in_presentation_order
         assert [view.name for view in views] == ["Notebook", "Hall Pass"]
         assert all(view.class_id == classroom_obj.class_id for view in views)
         assert all(view.is_purchasable for view in views)
-        # Direct grantability is derived from the type rather than declared:
-        # HALL_PASS is the only catalog type a teacher may hand out without a sale.
-        assert [view.supports_direct_grants for view in views] == [False, True]
 
 
 def test_build_identity_profile_view_happy_path(app, classroom):
