@@ -56,6 +56,7 @@ from app.services.admin_identity_service import (
 )
 from app.routes import passkey_management, totp_replacement
 from app.services import credential_lifecycle
+from app.services.identity_service import sysadmin_account_labels
 from app.services.identity.builders import build_passkey_credential_rows
 from app.services.support.builders import (
     build_correlation_pack_view,
@@ -382,18 +383,13 @@ def dashboard():
     open_tickets = sysadmin_visible_issues().filter(developer_work_clause()).count()
 
     # System admins — resolve to view dicts (no raw models in templates)
-    system_admins_query = (
-        User.query.filter(User.user_role == UserRole.SYSADMIN)
-        .order_by(User.created_at.asc(), User.id.asc())
-        .all()
-    )
     system_admins = [
         {
-            'display_username': sa.get_display_username(),
+            'display_username': label,
             # User records no login time, so there is nothing to format.
             'last_login_display': None,
         }
-        for sa in system_admins_query
+        for label in sysadmin_account_labels(g.canonical_context.user_id).values()
     ]
 
     return render_template(
@@ -727,8 +723,9 @@ def grafana_auth_check():
     session["last_activity"] = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc.isoformat()
 
     # Sanitize username for header (prevent response splitting)
-    raw_username = session.get("sysadmin_auth_username") or f"sysadmin_{ctx.user_id}"
-    username = raw_username.replace('\n', '').replace('\r', '') if raw_username else ''
+    username = (session.get("sysadmin_auth_username") or "").replace('\n', '').replace('\r', '')
+    if not username:
+        return Response('Unauthorized', 401)
 
     response = Response('OK', 200)
     response.headers['X-Auth-User'] = username
@@ -791,7 +788,10 @@ def grafana_proxy(path):
         if not ctx or ctx.actor_role != 'sysadmin':
             flash("Authentication failed: user not found.", "error")
             return redirect(url_for('sysadmin.dashboard'))
-        headers['X-WEBAUTH-USER'] = session.get("sysadmin_auth_username") or f"sysadmin_{ctx.user_id}"
+        username = session.get("sysadmin_auth_username")
+        if not username:
+            return Response('Unauthorized', 401)
+        headers['X-WEBAUTH-USER'] = username
 
         # Make the request to Grafana
         resp = requests.request(

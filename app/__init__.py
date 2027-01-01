@@ -956,7 +956,10 @@ def create_app():
 
             user = get_current_user(getattr(g, "principal_context", None))
             if user and getattr(user.user_role, "value", user.user_role) == UserRole.SYSADMIN.value:
-                return {'current_sysadmin_display_name': user.get_display_username()}
+                from app.services.identity_service import sysadmin_account_labels
+
+                name = session.get("sysadmin_auth_username") or sysadmin_account_labels(user.id).get(user.id)
+                return {'current_sysadmin_display_name': name}
             return {'current_sysadmin_display_name': None}
         except Exception as e:
             app.logger.warning(f"Could not load current system admin: {e}")
