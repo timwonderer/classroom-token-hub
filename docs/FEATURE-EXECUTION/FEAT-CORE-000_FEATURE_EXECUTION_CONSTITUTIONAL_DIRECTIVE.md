@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-CORE-000 | 1.7 | 2026-12-31 | 1.6 | Constitutional. Subordinate to `INV-CORE-000`, `INV-CORE-001`, and `INV-ARC-006`. |
+| FEAT-CORE-000 | 1.6 | 2026-12-22 | 1.5 | Constitutional. Subordinate to `INV-CORE-000`, `INV-CORE-001`, and `INV-ARC-006`. |
 
 ---
 
@@ -334,13 +334,6 @@ These **MUST**:
 * not mutate core state within the originating transaction.
 * be idempotent and replay-safe.
 
-*(1.7, owner ruling 2026-12-31.)* The cycle record of `FEAT-PROD-004` §VI step 5 is
-such a downstream step. It runs after the payroll commit, in its own transaction,
-within the same command path and FEAT identifier. It is not part of the payroll
-transaction of §III.2 and is not a second FEAT execution under §V, and its failure
-does not affect the payroll commit (`DOM-ITR-001` INV-ITR-008). This names that one
-step only.
-
 ---
 
 ## VII. Identity Authority Rules
@@ -437,7 +430,6 @@ To ensure compliance, the implementation SHOULD utilize:
 
 ## XIII. Amendment
 
-**2026-12-31 amendment (v1.7, owner ruling):** §VI.2 names the post-commit Interpretation step of FEAT-PROD-004 (DOM-ITR-001 INV-ITR-008).
 
 **2026-12-22 amendment (owner-approved local WebAuthn cutover):** Authorize narrow local ceremony requests and transient expiry.
 **Ratified v1.5 · 2026-12-16 · #1972.** Keep teacher destruction under the single-transaction rule.
