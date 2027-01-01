@@ -5691,19 +5691,6 @@ def add_rent_waiver():
 # -------------------- INSURANCE MANAGEMENT --------------------
 
 
-def _get_teacher_user_tier_namespace_seed(user_id):
-    """Return a stable seed for tenant-scoped tier IDs using a display alias if available."""
-    class_row = (
-        db.session.query(ClassEconomy.class_id)
-        .filter_by(teacher_user_id=user_id)
-        .order_by(ClassEconomy.class_id)
-        .first()
-    )
-    if not class_row:
-        return f"teacher-{user_id}"
-    return get_display_join_code(class_row[0]) or f"teacher-{user_id}"
-
-
 def _generate_tenant_scoped_tier_id(seed, sequence):
     """Create a globally unique tier ID by hashing the teacher user's join code with a sequence."""
     digest = hashlib.blake2b(f"{seed}:{sequence}".encode(), digest_size=8).digest()
@@ -10433,9 +10420,9 @@ def passkey_cancel():
     return passkey_management.cancel(user_id=g.canonical_context.user_id)
 
 
-def _totp_replacement_alias(user):
+def _totp_replacement_alias():
     """The name the principal's passkeys were registered under, also used as the authenticator account label."""
-    return session.get("admin_auth_username") or f"user_{user.id}"
+    return session.get("admin_auth_username") or "Teacher"
 
 
 def _teacher_for_totp_replacement(user_id):
@@ -10462,7 +10449,7 @@ def totp_replace_challenge():
 def totp_replace_start():
     """FEAT-IDEN-106: verify the passkey assertion and stage the replacement authenticator."""
     user = _teacher_for_totp_replacement(g.canonical_context.user_id)
-    return totp_replacement.start(user_id=user.id, account_name=_totp_replacement_alias(user))
+    return totp_replacement.start(user_id=user.id, account_name=_totp_replacement_alias())
 
 
 @admin_bp.route('/totp/replace/confirm', methods=['POST'])
