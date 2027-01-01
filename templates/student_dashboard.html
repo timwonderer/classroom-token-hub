@@ -36,18 +36,6 @@
 <style>
     /* Page-local stacking for the attendance toast layer. */
     #toast-container { z-index: 1050; }
-
-    /* The fill and the text have to move together. A state class that sets only
-       one of them inherits the other from whichever state rendered last. */
-    .attendance-status-neutral {
-        background-color: var(--neutral-600);
-        color: var(--text-inverse);
-    }
-
-    .attendance-status-active {
-        background-color: var(--success);
-        color: var(--text-inverse);
-    }
 </style>
 {% endblock %}
 
@@ -190,7 +178,10 @@
             <div class="d-flex justify-content-between align-items-center mb-3 bg-light rounded p-3">
                 <div>
                     <div class="small text-muted text-uppercase fw-bold mb-1">Current Class</div>
-                    <span class="attendance-status badge attendance-status-neutral">Inactive</span>
+                    {# attendance.js shows the one that applies. #}
+                    <span class="attendance-status" data-state="inactive">{{ ui.status_badge('inactive') }}</span>
+                    <span class="attendance-status" data-state="active" hidden>{{ ui.status_badge('active') }}</span>
+                    <span class="attendance-status" data-state="done" hidden>{{ ui.badge('neutral', 'Done for Day', 'task_alt') }}</span>
                 </div>
                 <div class="text-end">
                     <small class="text-muted d-block mb-1">Time Today</small>

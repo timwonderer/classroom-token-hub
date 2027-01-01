@@ -25,8 +25,10 @@ and this project follows semantic versioning principles.
 - <!-- notes: accessibility -->
 
   **Statuses look the same on every page.** Pending, Redeemed, Denied, Expired and other statuses now have one
-  colour and one icon each; before, the same status could be a different colour on another page. Figures
-  such as balances and counts share one layout, and so do the messages shown when a list is empty.
+  colour and one icon each; before, the same status could be a different colour on another page. Most figures
+  share one layout, and so do the messages shown when a list is empty. The account balances on the student dashboard,
+  the projected pay on the student payroll page and the summary cards at the top of the teacher dashboard keep
+  their own, larger layout.
 
 - <!-- notes: internal -->
 

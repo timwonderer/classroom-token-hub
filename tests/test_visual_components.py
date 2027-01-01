@@ -111,7 +111,7 @@ def test_theme_colour_matches_each_role_primary():
 def handwritten_statuses(source):
     """Badges in a template that spell out a status ui.status_badge owns. Pure over the text."""
     owned = {label.lower() for _, _, label in ui.STATUSES.values()}
-    texts = re.findall(r'<span\s+class="badge\b[^>]*>(?:\s*<span[^>]*>\w*</span>)?\s*([^<{]+?)\s*</span>', source)
+    texts = re.findall(r'<span\b(?=[^>]*\sclass="(?:[^"]*\s)?badge[\s"])[^>]*>(?:\s*<span[^>]*>\w*</span>)?\s*([^<{]+?)\s*</span>', source)
     return [text for text in texts if text.lower() in owned]
 
 
@@ -125,6 +125,8 @@ def test_SPEC_DES_001_IX__statuses_come_from_the_shared_badge():
     '<span class="badge bg-secondary">Pending</span>',
     '<span\n  class="badge bg-success ms-2" id="x">\n  Active\n</span>',
     '<span class="badge bg-danger"><span class="material-symbols-outlined">cancel</span> Denied</span>',
+    '<span class="ms-2 badge bg-success">Active</span>',
+    '<span id="state" class="badge bg-success">Active</span>',
 ])
 def test_handwritten_status_is_detected(markup):
     assert handwritten_statuses(markup)
