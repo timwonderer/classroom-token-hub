@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-ITR-001     | 1.8 | 2026-12-23 | 1.7 |       Normative |
+| SPEC-ITR-001     | 1.9 | 2026-12-31 | 1.8 |       Normative |
 
 ---
 
@@ -399,17 +399,38 @@ When the savings feature is disabled for a class, all Q4 outputs SHALL be report
 
 What proportion of observed income came from each meaningful origin category?
 
-### 10.2 Origin Categories
+### 10.2 Income Classification
 
-Per prior ruling: use only economically meaningful origin categories that current provenance can substantiate. The categories are:
+Every ledger event has exactly one classification. Every figure that reports income or external flow maps from it (§10.2.1). Classification uses authoritative provenance only: the closed `Transaction.type` vocabulary, `mechanism`, `correlation_id`, reversal and recovery linkage, and the owning domain's event record (`DOM-ITR-001` INV-ITR-015, INV-ITR-016). Descriptions, heuristics, AI classification and new payment types SHALL NOT be used.
 
-1. **Labor-derived** — Ledger inflows produced by `FEAT-PROD-003` (payroll). Corroborated by presence of a `PayrollEvent` row sharing the Ledger row's `correlation_id`. Excludes `payroll_event_type='manual_credit'` and `payroll_event_type='reversal'`.
-2. **Interest / passive** — Ledger inflows to `savings` account with `mechanism=SYSTEM` produced by the interest-accrual FEAT (`SPEC-ECON-001` owner).
-3. **Teacher / admin-injected** — Ledger inflows produced by `FEAT-ADMIN-ADJUSTMENT` with `mechanism=TEACHER`, plus payroll rows with `payroll_event_type='manual_credit'`. This category is not further subdivided by v1.0; per prior ruling, no bonus / award / correction taxonomy is invented for Interpretation.
-4. **System-originated non-labor** — Ledger inflows with `mechanism=SYSTEM` that are neither interest accrual nor payroll. This category includes any system-generated credit that is not labor or interest.
-5. **Deterministically identifiable reversals / refunds** — Ledger rows with `original_transaction_id IS NOT NULL` (per `DOM-LED-001` INV-LED-003). Sign of the amount determines whether the reversal is inbound or outbound relative to the seat.
-6. **Jobs income** — Ledger inflows with `type = job_payout`. Never labor-derived, teacher-injected or support, although `mechanism` is `TEACHER`. Identified by `type` alone (`DOM-ITR-001` INV-ITR-015). A `job_deposit_return` is category 5, not income.
-7. **Other / unclassified** — Ledger inflows that do not match categories 1–6. Per prior ruling, "other / unclassified" is an acceptable observational result when canonical provenance cannot support a narrower claim.
+| Class | Events |
+|---|---|
+| **Labor-derived: payroll** | A payroll inflow corroborated by a `PayrollEvent` of type `payroll` sharing its `correlation_id`. |
+| **Labor-derived: contract Jobs** | A ledger inflow with `type = job_payout`. Labor-derived income; it establishes no employment relationship. A `job_deposit_return` is not income. |
+| **Labor-derived: wage correction** | A wage correction established by a dedicated correction operation, under that operation's contract and authoritative linkage. |
+| **Passive** | Interest, identified by `type`. |
+| **Teacher-injected** | A manual teacher credit, whatever its description says. No bonus or award subtype exists. |
+| **Insurance and other compensation** | An insurance payout or other established compensation, established by its contract and authoritative linkage. |
+| **Not income** | Internal transfers between a student's own accounts, including overdraft funding; purchase refunds; and every outflow that is not a reversal of income. |
+| **Unclassified** | An inflow with no authoritative provenance for any class above. It is not guessed into one. |
+
+A dedicated correction or compensation operation may establish a different classification only under its contract and authoritative linkage.
+
+A reversal takes the class of the event it reverses and reduces that class once; it SHALL NOT be counted again as a separate deduction. A reversal of an outflow is not income. `DOM-ITR-001` §X governs which cycle a reversal or correction affects. A materialized record is never reclassified.
+
+A pending transaction is unrealized and is in no figure.
+
+#### 10.2.1 Metric Mappings
+
+| Metric | Mapping |
+|---|---|
+| **Earnings** | Labor-derived income from valid payroll, contract Jobs and wage corrections, net of reversals. Payroll and Jobs are presented separately within labor income. |
+| **Total income** | Labor-derived, passive and teacher-injected income, net of reversals. |
+| **Insurance and other compensation** | Reported separately. |
+| **Income composition** | Each qualifying income category's share of total income. |
+| **Net cash flow** | External inflows less external outflows. Internal transfers are neither. |
+
+No separate net-income formula is defined.
 
 ### 10.3 Candidate Quantities
 
@@ -417,25 +438,27 @@ Per prior ruling: use only economically meaningful origin categories that curren
 
 - **Semantic Kind:** Descriptive observation
 - **Subject:** `class_id`
-- **Observation basis:** `Transaction.id` for inbound-to-seat Ledger rows in the window
-- **Aggregation:** `class_share_by_category` — for each of the seven categories, the fraction of total inbound monetary volume in the window belonging to that category.
+- **Observation basis:** `Transaction.id` for posted Ledger rows in the window belonging to a qualifying income category (§10.2.1), including reversals of them
+- **Aggregation:** `class_share_by_category` — for each qualifying income category (labor-derived, with payroll and Jobs presented separately; passive; teacher-injected), its fraction of total income in the window.
 - **Reference Dependency:** None
-- **Legitimately supports:** statement of the observed composition of student income by origin category.
+- **Legitimately supports:** statement of the observed composition of student income by category.
 - **Cannot support:** verdict on `SPEC-ECON-003` §7.1 Labor Dominance coherence — that verdict is CLASS authority; Q5-C1 may inform it but does not resolve it (per INV-ITR-010 and INV-ITR-014).
 
 **Q5-C2: Labor-share observation**
 
 - **Semantic Kind:** Descriptive observation
 - **Subject:** `class_id`
-- **Observation basis:** `Transaction.id` for labor-derived rows (§10.2 category 1)
-- **Aggregation:** `class_ratio` — labor-derived inbound volume ÷ total inbound volume in the window.
+- **Observation basis:** `Transaction.id` for labor-derived rows (§10.2), including reversals of them
+- **Aggregation:** `class_ratio` — labor-derived income ÷ total income in the window.
 - **Reference Dependency:** None
-- **Legitimately supports:** statement of what share of observed inbound money originated from labor.
+- **Legitimately supports:** statement of what share of observed income originated from labor.
 - **Cannot support:** any claim that this share satisfies or violates the Labor Dominance principle declared in `SPEC-ECON-003` §7.1. Such a claim would require a Class Configuration observational reference explicitly declaring a labor-share expectation; `SPEC-ECON-003` currently declares Labor Dominance as a coherence rule on interest, not as an observational expectation on income composition.
 
 ### 10.4 Preconditions and Gaps
 
-**Interest accrual has no dedicated event model.** Interest is currently produced as a direct Ledger row (`type="Interest"`, `mechanism=SYSTEM`, `account_type="savings"`) with no `InterestAccrualEvent` table. Category 2 in §10.2 depends on `feat_code` matching the interest-accrual FEAT (`SPEC-ECON-001` scope) rather than a domain event. This is deterministic today but is a weaker provenance surface than the other categories. Documented as an implementation observation, not a blocker.
+**Interest accrual has no dedicated event model.** Interest is a direct Ledger row (`type="Interest"`, `mechanism=SYSTEM`, `account_type="savings"`) with no `InterestAccrualEvent` table. It is identified by `type`; `feat_code` is not a classification input (`DOM-ITR-001` INV-ITR-015).
+
+**Serialized form not settled.** This specification does not yet say how `observations_json` carries the separately reported compensation figure, whether non-income and unclassified inflows are also reported, or how a category whose reversals exceed its inflows in a window is shown. A record SHALL NOT state `spec.version` `1.9` until those are settled.
 
 ---
 
@@ -601,7 +624,7 @@ Candidate quantities reported as fractions or percentages SHALL always be paired
 Per `DOM-LED-001` INV-LED-003 and INV-LED-010:
 
 - Rows with `status = VOID` are excluded from all counts and volumes; new monetary corrections must use reversal rows rather than creating this legacy terminal state.
-- Rows with `original_transaction_id IS NOT NULL` are classified as reversals per §10.2 category 5 and are excluded from other categories.
+- A reversal takes the class of the row it reverses and reduces it once (§10.2).
 
 Per `DOM-ITR-001` INV-ITR-005, all reversals must be reflected in every downstream output.
 
@@ -789,7 +812,7 @@ For clarity, and to prevent implementations from over-reaching:
 - No recovery / reset eligibility, references, or gating (Q9 §13.2). Per `DOM-ITR-001` §II, recovery / reset is not Interpretation-owned; Q9 outputs SHALL NOT name, reference, or gate any specific recovery mechanism.
 - (Resolved in v1.1) Overdraft / NSF observation is admitted via the OBLIGATIONS `AssessmentEvent` surface (§8.6, §13.5).
 - No monetary velocity (Fisher-style) formula (Q2-C3).
-- No admin-adjustment subtype taxonomy (Q5 §10.2 category 3).
+- No admin-adjustment subtype taxonomy (§10.2, teacher-injected).
 - No configuration-band-as-expectation comparisons (§12, INV-ITR-014).
 
 ---
@@ -816,6 +839,8 @@ The following are preconditions to lawful implementation of the candidates in th
 ### Revision History
 
 > [!IMPORTANT]
+> **v1.9 (2026-12-31), owner ruling 2026-12-31.** §10.2 is replaced by one income classification with explicit metric mappings (§10.2.1): contract Jobs are labor-derived income, presented separately from payroll; wage corrections established by a correction operation are labor-derived; compensation is reported separately from total income; a reversal takes and reduces the class of its original; internal transfers, purchase refunds and pending rows are not income. Q5-C1 and Q5-C2 are shares of total income. §10.4 identifies interest by `type`. Records already materialized keep the definitions and version they state.
+>
 > **v1.8 (2026-12-23), owner rulings 2026-12-23.** §10.2 adds Jobs income as a seventh origin category, identified by `job_payout`, and §13.3.c leaves it out of teacher support. The serialized envelope is unchanged. A record computed under these definitions SHALL state `spec.version` `1.8`; records already materialized keep the definitions and version they state.
 >
 > **v1.7 (2026-11-10).** §16's status note is corrected: the materialization writer (`materialize_interpretation_cycle`, slice 8.3d) that validates `observations_json` against this specification's serialized shape before writing an `interpretation_cycle_record` is implemented and invoked directly by `FEAT-PROD-004`, not pending. No change to the serialization contract itself.

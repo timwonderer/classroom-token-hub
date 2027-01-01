@@ -268,3 +268,35 @@ def put_payroll_setting_in_force(class_id: str, **overrides):
         row = append_payroll_setting(class_id=class_id, settings_data=data, effective_date=now, created_at=now)
     db.session.commit()
     return row
+
+
+def record_earned_payroll(classroom, seat_id: int, *, key: str, minutes: int = 10, day: int = 1):
+    """Pay ``seat_id`` for attended time through FEAT-PROD-002/003, then post it.
+
+    A seat that stopped work is done for that day, so a second payroll for the
+    same seat needs a later ``day`` (of August 2026).
+
+    Returns the posted Ledger credit.
+    """
+    from datetime import datetime, timezone
+
+    from app.feats.base import FEATContext
+    from app.feats.prod import record_attendance_session, record_payroll_event
+    from app.models import AttendanceReasonCode, Transaction
+    from app.services.context_resolver import CanonicalContext
+    from app.services.ledger_settlement_service import settle_balances
+    from tests.helpers import temporal
+
+    ctx = CanonicalContext(classroom.teacher_user.id, classroom.class_id,
+                           classroom.teacher_seat.id, "teacher")
+    start = datetime(2026, 8, day, 18, tzinfo=timezone.utc)
+    for status, at in (("active", start), ("inactive", temporal.shifted(start, minutes=minutes))):
+        record_attendance_session(ctx=ctx, target_seat_id=seat_id, status=status, mechanism="teacher",
+                                  idempotency_key=f"{key}:{status}", reference_time_utc=at,
+                                  reason_code=AttendanceReasonCode.DONE_FOR_DAY if status == "inactive" else None)
+    record_payroll_event(ctx=ctx, target_seat_id=seat_id, payroll_event_type="payroll",
+                         correlation_id=f"corr_{key}", idempotency_key=f"{key}:pay", mechanism="TEACHER",
+                         reference_time_utc=temporal.shifted(start, hours=24))
+    with FEATContext("FEAT-LED-003", idempotency_key=f"{key}:settle"):
+        settle_balances(seat_id, classroom.class_id)
+    return Transaction.query.filter_by(class_id=classroom.class_id, idempotency_key=f"{key}:pay").one()

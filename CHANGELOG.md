@@ -8,6 +8,20 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: fixed -->
+
+  **"Earnings" now means pay from work.** The student payroll, transfer and dashboard pages, the teacher's
+  student detail page and the student export total only posted payroll and payroll corrections, less any
+  reversals. Manual credits, insurance payouts, interest, refunds, transfers and pending pay are no longer
+  counted as earnings. Balances and the transaction history are unchanged.
+
+- <!-- notes: internal -->
+
+  **Income classification (SPEC-ITR-001 v1.9).** One classification of ledger events, read from payroll
+  records, transaction type and reversal links, never from descriptions. Interpretation's income composition
+  still uses the older categories.
+
 ### Changed
 - <!-- notes: internal -->
 

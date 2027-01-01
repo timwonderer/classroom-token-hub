@@ -75,6 +75,39 @@ def get_payroll_correlation_sets(
     )
 
 
+class PayrollIncomeFact(NamedTuple):
+    """The provenance of one payroll-written credit that income classification reads."""
+
+    event_type: str
+    source: str | None
+    insurance_claim_id: str | None
+
+
+def get_payroll_income_facts(class_seat_pairs) -> dict[tuple[str, int, str], PayrollIncomeFact]:
+    """Facts keyed by ``(class_id, seat_id, correlation_id)``, for all time."""
+    if not class_seat_pairs:
+        return {}
+    rows = (
+        PayrollEvent.query
+        .with_entities(
+            PayrollEvent.class_id, PayrollEvent.target_seat_id, PayrollEvent.correlation_id,
+            PayrollEvent.payroll_event_type, PayrollEvent.summary_json,
+        )
+        .filter(
+            PayrollEvent.class_id.in_({c for c, _ in class_seat_pairs}),
+            PayrollEvent.target_seat_id.in_({s for _, s in class_seat_pairs}),
+            PayrollEvent.payroll_event_type.in_(("payroll", "manual_credit")),
+        )
+        .all()
+    )
+    facts = {}
+    for row in rows:
+        summary = row.summary_json if isinstance(row.summary_json, dict) else {}
+        facts[(str(row.class_id), row.target_seat_id, row.correlation_id)] = PayrollIncomeFact(
+            row.payroll_event_type, summary.get("source"), summary.get("insurance_claim_id"))
+    return facts
+
+
 def teacher_manual_credit_event_id(
     *, class_id: str, seat_id: int, correlation_id: str, idempotency_key: str,
 ) -> int | None:
