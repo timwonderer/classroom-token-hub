@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-LED-002 | 2.6 | 2026-12-26 | 2.5 | Normative |
+| FEAT-LED-002 | 2.7 | 2027-01-01 | 2.6 | Normative |
 
 ---
 
@@ -74,7 +74,7 @@ Normative; subordinate to `INV-CORE-000` §III.1,3–6, `INV-CORE-001` §III, VI
     Everything else is final here, including automatic payroll (corrected only by interval invalidation, `FEAT-PROD-005`), platform-computed credits and insurance payouts that share the `manual_payment` type, interest, fees, transfers, obligation payments, immediate-use items and privileges. The automatic refund of an unmet collective goal at its deadline is a separate Store-domain authority (`FEAT-STOR-002`), limited to that goal's purchases.
 
     The same decision determines whether a control is offered and whether the command proceeds; the command takes it again under lock. The Ledger boundary independently refuses a calling FEAT or an original whose provenance is outside this contract. It does not check the current conditions, such as use or expiry; the calling FEAT SHALL. Also call `DOM-OPS.check_reversal_authorization(actor_id, original_transaction_id)`.
-3. **Linked State Identification**: Resolve downstream Store entitlements through their owning-domain query. Any obligation-related monetary or grant provenance fails closed under `SPEC-OPS-001` §VII; it does not authorize reversal, void, or obligation status mutation.
+3. **Linked State Identification**: Resolve downstream Store entitlements through their owning-domain query. A missing frozen product version (`DOM-POL-001` §VII) does not by itself refuse a reversal, teacher or automatic: where every eligibility condition can still be established, the original Ledger amount is reversed, no other version stands in, the description names no product and the defect is recorded for investigation. A purchase of an expiring item cannot be shown to be unexpired without that version, so it is refused with nothing written; the control stays offered and the teacher is told to file a support ticket and escalate it to the developer. Any obligation-related monetary or grant provenance fails closed under `SPEC-OPS-001` §VII; it does not authorize reversal, void, or obligation status mutation.
 
 ### 2. Mutation Phase (Atomic Transaction)
 1. **Ledger Reversal**:
@@ -123,6 +123,8 @@ The `DOM-OPS` audit log MUST contain:
 **2.1 (2026-10-03)** supersedes 2.0's reversal-only prior-compensation check and nested FEAT call. Exact reversal is available only for uncompensated originals. Separately authorized partial/residual payroll correction belongs to `FEAT-PROD-003`/`FEAT-PROD-005`, uses proposed `payroll_correction` and is never REVERSAL or VOID. This document does not authorize partial Store refunds or change Store entitlement eligibility. Incorporates `SPEC-OPS-001` §III.3.8 and `SPEC-LED-002` §§III–VIII through `DOM-LED-001` §VII.1–1A.
 
 ## X. Amendment
+
+**2.7 (2027-01-01)** states how a reversal proceeds or is refused when the purchase's frozen product version cannot be resolved (owner ruling 2027-01-01). No other eligibility rule changes.
 
 **2.6 (2026-12-26)** refuses the three Jobs Ledger types (owner rulings 2026-12-23). No other eligibility rule changes.
 

@@ -243,6 +243,12 @@ def resolve_purchase_resolution_eligibility(
     return ReversalEligibility(True, None, tuple(grants))
 
 
+MISSING_PURCHASE_VERSION_MESSAGE = (
+    "Something is wrong with this purchase's record on our side, so it cannot be reversed here. "
+    "Nothing was changed. File a support ticket to escalate it to the developer."
+)
+
+
 _GOAL_REFUSALS = {
     "OPEN": "This goal has not been met, so reverse a contribution on its own instead.",
     "MET": "This goal has been met. It can only be reversed for the whole class, from the Store page.",
@@ -315,7 +321,19 @@ def lock_and_resolve_reversal_eligibility(transaction, *, actor_seat_id) -> Reve
         lock_recovery_scope(
             transaction.class_id, transaction.seat_id, ledger_origin_locator(transaction)
         )
-    return resolve_reversal_eligibility(transaction)
+    eligibility = resolve_reversal_eligibility(transaction)
+    # The expiry boundary exists only on the frozen version (FEAT-STOR-002 §VIII), so
+    # without it an expiring item cannot be shown to be unexpired. Decided here, not in
+    # the page predicate, so the control stays and the teacher is told why.
+    from app.services import store_service
+    from app.services.entitlement_read_service import _STORE_EXPIRING_TYPES
+
+    for grant in eligibility.grants:
+        if (grant.entitlement_type in _STORE_EXPIRING_TYPES
+                and store_service.resolve_entitlement_product(grant) is None):
+            store_service.record_missing_product_version(grant)
+            return ReversalEligibility(False, MISSING_PURCHASE_VERSION_MESSAGE)
+    return eligibility
 
 
 class TransactionAlreadyReversed(Exception):

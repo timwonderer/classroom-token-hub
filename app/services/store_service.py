@@ -32,6 +32,7 @@ context (enforced by ``app.feats.base``).
 from __future__ import annotations
 
 from decimal import Decimal
+import logging
 from typing import Iterable, Optional
 import uuid
 
@@ -44,7 +45,11 @@ from app.models import (
     EntitlementEvent,
 )
 from app.services.store_policy_resolver import StorePolicyResolver
+from app.services.tlcp import class_log_ref
+from app.utils.helpers import loggable_token
 from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
+
+logger = logging.getLogger(__name__)
 
 # The resolver owns the teacher-facing → domain vocabulary map, and every read
 # path projects a row through it. An item_type outside that map therefore
@@ -450,31 +455,28 @@ def get_current_version(class_id: str, product_lineage_uuid: str) -> Optional[St
 
 
 def resolve_entitlement_product(event) -> Optional[StoreProduct]:
-    """The product version an entitlement event was created under.
+    """The product version an entitlement event was created under, or None.
 
-    Prefers the exact version frozen in ``payload["policy_uuid"]``, so a
-    redemption screen shows the name and terms the student actually bought
-    rather than whatever the teacher has since edited them into. Falls back to
-    the newest version in the lineage for older events written before the
-    payload carried a version, and deliberately includes RETIRED versions —
-    an entitlement outlives the shelf life of the thing that produced it.
+    Only the exact version frozen in ``payload["policy_uuid"]``
+    (DOM-POL-001 §VII): no other version of the lineage stands in for it.
+    RETIRED versions resolve — an entitlement outlives the shelf life of the
+    thing that produced it.
     """
     if not getattr(event, "product_id", None) or not getattr(event, "class_id", None):
         return None
 
     frozen_uuid = (getattr(event, "payload", None) or {}).get("policy_uuid")
-    if frozen_uuid:
-        version = get_product_version(event.class_id, frozen_uuid)
-        if version is not None:
-            return version
+    if not frozen_uuid:
+        return None
+    return get_product_version(event.class_id, frozen_uuid)
 
-    return (
-        StoreProduct.query.filter(
-            StoreProduct.class_id == event.class_id,
-            StoreProduct.product_lineage_uuid == event.product_id,
-        )
-        .order_by(StoreProduct.created_at.desc())
-        .first()
+
+def record_missing_product_version(grant) -> None:
+    """A reversal met a grant whose frozen version cannot be resolved: an integrity defect."""
+    logger.error(
+        "Integrity defect: frozen product version unresolvable (entitlement %s, class %s, version %s).",
+        loggable_token(grant.entitlement_id), class_log_ref(grant.class_id),
+        loggable_token((grant.payload or {}).get("policy_uuid")),
     )
 
 
