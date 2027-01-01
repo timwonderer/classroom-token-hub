@@ -1129,39 +1129,22 @@ def add_class():
 
 
 def _resolve_entitlement_products(class_id: str) -> dict[str, StoreProduct]:
-    """Index every product version in a class by both of its identifiers.
+    """Index every product version in a class by ``policy_uuid``.
 
     Entitlement history is a list of dicts, not ORM rows, and a page may render
-    hundreds of them. Loading the class's products once and indexing them by
-    ``policy_uuid`` *and* ``product_lineage_uuid`` turns what would be two
-    queries per entitlement into one query per page.
-
-    Both keys are needed because the two answer different questions: the
-    version says what the student bought, the lineage says which product it
-    was. UUIDs collide across neither, so one dict can safely hold both.
+    hundreds of them, so the class's products are loaded once per page.
     """
-    index: dict[str, StoreProduct] = {}
-    products = (
-        StoreProduct.query.filter_by(class_id=class_id)
-        .order_by(StoreProduct.created_at.asc())
-        .all()
-    )
-    for product in products:
-        index[product.policy_uuid] = product
-        # Later rows win, so the lineage key lands on the newest version — the
-        # right fallback for events written before payloads carried a version.
-        index[product.product_lineage_uuid] = product
-    return index
+    return {
+        product.policy_uuid: product
+        for product in StoreProduct.query.filter_by(class_id=class_id).all()
+    }
 
 
 def _product_for_entitlement(
     index: dict[str, StoreProduct], entitlement: dict
 ) -> StoreProduct | None:
-    """The product version behind one entitlement-history entry."""
-    frozen_uuid = entitlement.get("policy_uuid")
-    if frozen_uuid and frozen_uuid in index:
-        return index[frozen_uuid]
-    return index.get(entitlement.get("product_id"))
+    """The exact version frozen on an entitlement, or None (DOM-POL-001 §VII)."""
+    return index.get(entitlement.get("policy_uuid"))
 
 
 # -------------------- STUDENT DASHBOARD --------------------
@@ -2619,7 +2602,6 @@ def shop():
             continue
         item = _product_for_entitlement(product_by_key, {
             "policy_uuid": (grant.payload or {}).get("policy_uuid"),
-            "product_id": grant.product_id,
         })
         if item is None:
             continue

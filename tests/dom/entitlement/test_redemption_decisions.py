@@ -131,7 +131,7 @@ def requested(app, client):
 
 
 def test_the_item_bought_decides_whether_a_request_is_a_goal_share(app, client, monkeypatch):
-    """An older grant names no product version, so it resolves to whatever the item is now."""
+    """The grant's own type decides, whatever the resolved product says."""
     from app.services import store_service
 
     with app.app_context():

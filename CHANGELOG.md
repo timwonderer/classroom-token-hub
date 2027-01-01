@@ -8,6 +8,14 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: internal -->
+
+  **An entitlement resolves only to the product version frozen on it.** When a holding named no
+  resolvable version, its name and type were read from the newest version of the product. That
+  substitute is removed (`DOM-POL-001` §VII): such a holding now resolves to no product, and
+  redemption refuses it.
+
 ### Changed
 - <!-- notes: internal -->
 

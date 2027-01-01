@@ -450,32 +450,20 @@ def get_current_version(class_id: str, product_lineage_uuid: str) -> Optional[St
 
 
 def resolve_entitlement_product(event) -> Optional[StoreProduct]:
-    """The product version an entitlement event was created under.
+    """The product version an entitlement event was created under, or None.
 
-    Prefers the exact version frozen in ``payload["policy_uuid"]``, so a
-    redemption screen shows the name and terms the student actually bought
-    rather than whatever the teacher has since edited them into. Falls back to
-    the newest version in the lineage for older events written before the
-    payload carried a version, and deliberately includes RETIRED versions —
-    an entitlement outlives the shelf life of the thing that produced it.
+    Only the exact version frozen in ``payload["policy_uuid"]``
+    (DOM-POL-001 §VII): no other version of the lineage stands in for it.
+    RETIRED versions resolve — an entitlement outlives the shelf life of the
+    thing that produced it.
     """
     if not getattr(event, "product_id", None) or not getattr(event, "class_id", None):
         return None
 
     frozen_uuid = (getattr(event, "payload", None) or {}).get("policy_uuid")
-    if frozen_uuid:
-        version = get_product_version(event.class_id, frozen_uuid)
-        if version is not None:
-            return version
-
-    return (
-        StoreProduct.query.filter(
-            StoreProduct.class_id == event.class_id,
-            StoreProduct.product_lineage_uuid == event.product_id,
-        )
-        .order_by(StoreProduct.created_at.desc())
-        .first()
-    )
+    if not frozen_uuid:
+        return None
+    return get_product_version(event.class_id, frozen_uuid)
 
 
 def list_products(
