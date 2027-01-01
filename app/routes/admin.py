@@ -3111,7 +3111,7 @@ def customizations():
                     cls.display_name = new_display_name if new_display_name else None
                     cls.section = new_section if new_section else None
 
-        display_name = teacher_profile.full_name if teacher_profile else admin.get_display_username()
+        display_name = teacher_profile.full_name if teacher_profile else "Teacher"
         set_admin_display_name_cache(user_id=admin.id, display_name=display_name)
         flash("Settings updated successfully!", "success")
         return redirect(url_for('admin.customizations'))
@@ -10406,7 +10406,7 @@ def passkey_auth_finish():
         session["login_time"] = now.isoformat()
         session["last_activity"] = now.isoformat()
         session["admin_auth_username"] = username
-        set_admin_display_name_cache(user_id=user.id, display_name=user.get_display_username())
+        set_admin_display_name_cache(user_id=user.id, display_name="Teacher")
         session.permanent = True
         return jsonify({"success": True, "redirect": url_for("admin.dashboard")}), 200
 

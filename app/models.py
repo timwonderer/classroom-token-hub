@@ -200,13 +200,6 @@ class User(db.Model):
     def _validate_totp_secret_encrypted(self, _key, value):
         return normalize_totp_for_storage(value) if value else None
 
-    def get_display_username(self):
-        """Return the canonical public username for UI display."""
-        if getattr(self.user_role, "value", self.user_role) == UserRole.SYSADMIN.value:
-            return f"sysadmin_{self.id}"
-        return f"user_{self.id}"
-
-
 class IdentityProfile(db.Model):
     """Seat-bound display identity with no authentication or authority semantics."""
 
