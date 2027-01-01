@@ -416,7 +416,9 @@ Every ledger event has exactly one classification. Every figure that reports inc
 
 A dedicated correction or compensation operation may establish a different classification only under its contract and authoritative linkage.
 
-A reversal takes the class of the event it reverses and reduces that class once; it SHALL NOT be counted again as a separate deduction. A reversal of an outflow is not income. `DOM-ITR-001` §X governs which cycle a reversal or correction affects. A materialized record is never reclassified.
+A reversal takes the class of the event it reverses and reduces that class once; it SHALL NOT be counted again as a separate deduction. A reversal of an outflow is not income. A materialized record is never reclassified.
+
+A reversal nets only against an original event posted to the Ledger and falling in the same cycle or window: that money was never earned. A reversal whose original falls in an earlier cycle or window is ignored by every income figure and is not stored as a figure of its own; only the Ledger shows it. No income category is therefore negative because of a reversal. The original is determined from reversal and recovery linkage alone; a row without resolvable linkage is classified on its own provenance, never by a guess at its original.
 
 A pending transaction is unrealized and is in no figure.
 
@@ -426,9 +428,10 @@ A pending transaction is unrealized and is in no figure.
 |---|---|
 | **Earnings** | Labor-derived income from valid payroll, contract Jobs and wage corrections, net of reversals. Payroll and Jobs are presented separately within labor income. |
 | **Total income** | Labor-derived, passive and teacher-injected income, net of reversals. |
-| **Insurance and other compensation** | Reported separately. |
-| **Income composition** | Each qualifying income category's share of total income. |
+| **Income composition** | Each qualifying income category's share of total income. Wage corrections are counted with payroll. |
 | **Net cash flow** | External inflows less external outflows. Internal transfers are neither. |
+
+Insurance and other compensation, purchase refunds and unclassified inflows are in no income figure, and no separate or explanatory figure for them is stored or shown. Their classes exist to keep them out of income.
 
 No separate net-income formula is defined.
 
@@ -438,7 +441,7 @@ No separate net-income formula is defined.
 
 - **Semantic Kind:** Descriptive observation
 - **Subject:** `class_id`
-- **Observation basis:** `Transaction.id` for posted Ledger rows in the window belonging to a qualifying income category (§10.2.1), including reversals of them
+- **Observation basis:** `Transaction.id` for posted Ledger rows in the window belonging to a qualifying income category (§10.2.1), including reversals whose original is in the same window
 - **Aggregation:** `class_share_by_category` — for each qualifying income category (labor-derived, with payroll and Jobs presented separately; passive; teacher-injected), its fraction of total income in the window.
 - **Reference Dependency:** None
 - **Legitimately supports:** statement of the observed composition of student income by category.
@@ -448,7 +451,7 @@ No separate net-income formula is defined.
 
 - **Semantic Kind:** Descriptive observation
 - **Subject:** `class_id`
-- **Observation basis:** `Transaction.id` for labor-derived rows (§10.2), including reversals of them
+- **Observation basis:** `Transaction.id` for labor-derived rows (§10.2), including reversals whose original is in the same window
 - **Aggregation:** `class_ratio` — labor-derived income ÷ total income in the window.
 - **Reference Dependency:** None
 - **Legitimately supports:** statement of what share of observed income originated from labor.
@@ -458,7 +461,9 @@ No separate net-income formula is defined.
 
 **Interest accrual has no dedicated event model.** Interest is a direct Ledger row (`type="Interest"`, `mechanism=SYSTEM`, `account_type="savings"`) with no `InterestAccrualEvent` table. It is identified by `type`; `feat_code` is not a classification input (`DOM-ITR-001` INV-ITR-015).
 
-**Serialized form not settled.** This specification does not yet say how `observations_json` carries the separately reported compensation figure, whether non-income and unclassified inflows are also reported, or how a category whose reversals exceed its inflows in a window is shown. A record SHALL NOT state `spec.version` `1.9` until those are settled.
+**Serialized form.** Q5-C1 is a `category_fractions` value with exactly the categories `jobs`, `passive`, `payroll` and `teacher_injected`; Q5-C2 is a `ratio` of `payroll` plus `jobs` to total income. Compensation, refunds and unclassified inflows are not serialized, as an entry or beside the shares. `required-set-v1` (§15.2) keeps the same 17 identifiers. A record computed under these definitions SHALL state `spec.version` `1.9`.
+
+**Runtime gap.** §13.3.c excludes `job_payout` from teacher-support inflows; the Q9 compute does not yet apply that exclusion. Until it does, a record SHALL NOT state `spec.version` `1.9`.
 
 ---
 
@@ -626,7 +631,7 @@ Per `DOM-LED-001` INV-LED-003 and INV-LED-010:
 - Rows with `status = VOID` are excluded from all counts and volumes; new monetary corrections must use reversal rows rather than creating this legacy terminal state.
 - A reversal takes the class of the row it reverses and reduces it once (§10.2).
 
-Per `DOM-ITR-001` INV-ITR-005, all reversals must be reflected in every downstream output.
+`DOM-ITR-001` INV-ITR-005 governs correction awareness; income figures apply the same-window rule of §10.2.
 
 ### 14.4 Threshold Ownership
 
@@ -839,7 +844,7 @@ The following are preconditions to lawful implementation of the candidates in th
 ### Revision History
 
 > [!IMPORTANT]
-> **v1.9 (2026-12-31), owner ruling 2026-12-31.** §10.2 is replaced by one income classification with explicit metric mappings (§10.2.1): contract Jobs are labor-derived income, presented separately from payroll; wage corrections established by a correction operation are labor-derived; compensation is reported separately from total income; a reversal takes and reduces the class of its original; internal transfers, purchase refunds and pending rows are not income. Q5-C1 and Q5-C2 are shares of total income. §10.4 identifies interest by `type`. Records already materialized keep the definitions and version they state.
+> **v1.9 (2026-12-31), owner ruling 2026-12-31.** §10.2 is replaced by one income classification with explicit metric mappings (§10.2.1): contract Jobs are labor-derived income, presented separately from payroll; wage corrections established by a correction operation are labor-derived; compensation, refunds and unclassified inflows are in no income figure and are not reported; a reversal takes and reduces the class of its original only when both fall in the same cycle or window, and is otherwise ignored; internal transfers, purchase refunds and pending rows are not income. Q5-C1 and Q5-C2 are shares of total income. §10.4 identifies interest by `type`. Records already materialized keep the definitions and version they state.
 >
 > **v1.8 (2026-12-23), owner rulings 2026-12-23.** §10.2 adds Jobs income as a seventh origin category, identified by `job_payout`, and §13.3.c leaves it out of teacher support. The serialized envelope is unchanged. A record computed under these definitions SHALL state `spec.version` `1.8`; records already materialized keep the definitions and version they state.
 >

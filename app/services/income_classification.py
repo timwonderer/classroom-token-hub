@@ -1,4 +1,4 @@
-"""The one classification of ledger events as income (SPEC-ITR-001 §10A).
+"""The one classification of ledger events as income (SPEC-ITR-001 §10.2).
 
 Every figure that reports income maps from :func:`classify`. Only authoritative
 provenance is read: the closed ``Transaction.type`` vocabulary, reversal and
@@ -24,6 +24,7 @@ NOT_INCOME = "not_income"
 UNCLASSIFIED = "unclassified"
 
 LABOR_CLASSES = frozenset({PAYROLL, JOBS, WAGE_CORRECTION})
+INCOME_CLASSES = LABOR_CLASSES | {PASSIVE, TEACHER_INJECTED}
 
 
 def classify(*, type, amount_cents, payroll_fact=None, origin_class=None) -> str:
@@ -61,14 +62,16 @@ def _origin_id(row) -> int | None:
     return None
 
 
-def labor_income_by_seat(class_seat_pairs, *, include=None) -> dict[tuple[str, int], Decimal]:
-    """Posted labor-derived income, net of reversals, per ``(class_id, seat_id)``.
+def income_cents_by_seat(class_seat_pairs, *, include=None) -> dict[tuple[str, int], dict[str, int]]:
+    """Posted income in cents per ``(class_id, seat_id)``, keyed by income class.
 
-    A reversal counts at its own time (DOM-ITR-001 §X), so ``include(timestamp)``
-    selects rows by when each happened. Pending rows are unrealized.
+    ``include(timestamp)`` selects the window; pending rows are unrealized. A
+    reversal nets only when its original is counted by the same window: a
+    reversal of earlier income is ignored, so no class can go negative.
+    Only :data:`INCOME_CLASSES` are ever returned.
     """
     pairs = {(str(class_id), int(seat_id)) for class_id, seat_id in class_seat_pairs}
-    totals = {pair: Decimal("0.00") for pair in pairs}
+    totals = {pair: dict.fromkeys(INCOME_CLASSES, 0) for pair in pairs}
     if not pairs:
         return totals
     # shortcut: classifies every row of the scoped seats in Python; move to a
@@ -94,13 +97,39 @@ def labor_income_by_seat(class_seat_pairs, *, include=None) -> dict[tuple[str, i
             origin_class=class_of(origin) if origin is not None else None,
         )
 
+    def counted(row):
+        return row.state == TransactionStatus.POSTED.value and (include is None or include(row.timestamp))
+
     for row in rows:
         pair = (str(row.class_id), row.seat_id)
-        if (
-            pair in totals
-            and row.state == TransactionStatus.POSTED.value
-            and (include is None or include(row.timestamp))
-            and class_of(row) in LABOR_CLASSES
-        ):
-            totals[pair] += Decimal(row.amount_cents) / 100
+        if pair not in totals or not counted(row):
+            continue
+        origin = by_id.get(_origin_id(row))
+        if row.amount_cents < 0 and origin is not None and not counted(origin):
+            continue
+        kind = class_of(row)
+        if kind in INCOME_CLASSES:
+            totals[pair][kind] += row.amount_cents
     return totals
+
+
+def class_income_cents(class_id: str, *, include=None) -> dict[str, int]:
+    """:func:`income_cents_by_seat` summed over every seat of one class."""
+    seat_ids = db.session.query(Transaction.seat_id).filter(
+        Transaction.class_id == class_id, Transaction.seat_id.isnot(None),
+    ).distinct()
+    total = dict.fromkeys(INCOME_CLASSES, 0)
+    for by_class in income_cents_by_seat(
+        [(class_id, seat_id) for seat_id, in seat_ids], include=include
+    ).values():
+        for kind, cents in by_class.items():
+            total[kind] += cents
+    return total
+
+
+def labor_income_by_seat(class_seat_pairs, *, include=None) -> dict[tuple[str, int], Decimal]:
+    """Posted labor-derived income, net of reversals, per ``(class_id, seat_id)``."""
+    return {
+        pair: Decimal(sum(by_class[kind] for kind in LABOR_CLASSES)).scaleb(-2)
+        for pair, by_class in income_cents_by_seat(class_seat_pairs, include=include).items()
+    }

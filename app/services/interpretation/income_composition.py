@@ -1,56 +1,62 @@
 """Q5 — Income Composition compute (SPEC-ITR-001 §10).
 
-Produces the two Q5 candidates over *inbound* Ledger rows for the window,
-classified into the six §10.2 origin categories by the shared income-origin
-provenance classifier (:mod:`app.services.interpretation.income_origin`):
+Maps the one income classification (:mod:`app.services.income_classification`)
+onto the two Q5 candidates over the window's posted rows:
 
-* **Q5-C1** — income composition as the share of total inbound monetary volume
-  belonging to each of the six categories (§10.3), a ``category_fractions`` value.
-* **Q5-C2** — the labor share as a ``ratio`` of labor-derived inbound volume to
-  total inbound volume (§10.3).
+* **Q5-C1** — each income category's share of total income.
+* **Q5-C2** — labor-derived income as a share of total income.
 
-Source-domain precedence (INV-ITR-016): labor is corroborated against the
-authoritative ``PayrollEvent`` surface via shared ``correlation_id`` rather than
-by trusting a Ledger row's ``feat_code``. The classifier's deterministic
-precedence guarantees each inflow lands in exactly one category and that
-"other / unclassified" is only reached after every canonical provenance check
-fails (§10.2 category 6). ``Transaction.type`` is never consulted (INV-ITR-015).
+Total income is labor-derived, passive and teacher-injected income (§10.2.1).
+Nothing else is counted, reported or stored.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from app.services.interpretation.income_origin import (
-    CATEGORY_LABOR,
-    aggregate_income_by_category,
+from app.services.income_classification import (
+    JOBS,
+    PASSIVE,
+    PAYROLL,
+    TEACHER_INJECTED,
+    WAGE_CORRECTION,
+    class_income_cents,
 )
 from app.services.interpretation.observation_builders import (
     category_fractions_value,
     observation_entry,
     ratio_value,
 )
-from app.services.ledger_provenance_query_service import get_inbound_ledger_rows
-from app.services.payroll.read_service import get_payroll_correlation_sets
+from app.utils.canonical_temporal_resolver import (
+    SYSTEM_LEVEL_EVALUATION,
+    canonical_temporal_resolver,
+)
 
 
 def compute_q5(class_id: str, window_start, window_end) -> list[dict[str, Any]]:
-    """Compute Q5-C1 and Q5-C2 for a completed cycle window.
+    """Compute Q5-C1 and Q5-C2 for the window ``[window_start, window_end)``.
 
-    Returns the two entries in candidate_id order (``Q5-C1`` then ``Q5-C2``).
-    Both are derived from the same inbound-row classification so the composition
-    shares and the labor ratio are mutually consistent (Q5-C2 is exactly the
-    category-1 share of Q5-C1).
+    Returns the two entries in candidate_id order (``Q5-C1`` then ``Q5-C2``),
+    both derived from one classification so the shares and the ratio agree.
     """
-    inbound_rows = get_inbound_ledger_rows(class_id, window_start, window_end)
-    payroll_sets = get_payroll_correlation_sets(class_id, window_start, window_end)
+    def _before(candidate, reference) -> bool:
+        return canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="earlier_than",
+            candidate=candidate, reference=reference,
+        ).is_earlier
 
-    category_cents = aggregate_income_by_category(
-        inbound_rows,
-        labor_correlation_ids=payroll_sets.labor,
-        manual_credit_correlation_ids=payroll_sets.manual_credit,
+    cents = class_income_cents(
+        class_id,
+        include=lambda ts: not _before(ts, window_start) and _before(ts, window_end),
     )
-    total_inbound_cents = sum(category_cents.values())
+    categories = {
+        # A wage correction is a payroll operation, so it sits with payroll.
+        "payroll": cents[PAYROLL] + cents[WAGE_CORRECTION],
+        "jobs": cents[JOBS],
+        "passive": cents[PASSIVE],
+        "teacher_injected": cents[TEACHER_INJECTED],
+    }
+    total_cents = sum(categories.values())
 
     q5_c1 = observation_entry(
         "Q5-C1",
@@ -59,10 +65,8 @@ def compute_q5(class_id: str, window_start, window_end) -> list[dict[str, Any]]:
         observation_basis="transaction_id",
         aggregation="class_share_by_category",
         reference_dependency="none",
-        value=category_fractions_value(category_cents, total_inbound_cents),
+        value=category_fractions_value(categories, total_cents),
     )
-
-    labor_cents = category_cents[CATEGORY_LABOR]
     q5_c2 = observation_entry(
         "Q5-C2",
         semantic_kind="descriptive_observation",
@@ -70,7 +74,7 @@ def compute_q5(class_id: str, window_start, window_end) -> list[dict[str, Any]]:
         observation_basis="transaction_id",
         aggregation="class_ratio",
         reference_dependency="none",
-        value=ratio_value(labor_cents, total_inbound_cents),
+        value=ratio_value(categories["payroll"] + categories["jobs"], total_cents),
     )
 
     return [q5_c1, q5_c2]

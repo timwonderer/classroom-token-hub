@@ -144,6 +144,11 @@ _FRIENDLY_LABELS: dict[str, str] = {
     "satisfied_mixed": "part paid, part waived",
     "unsatisfied": "unpaid",
     # Income origins (Q5-C1 categories).
+    "payroll": "payroll",
+    "jobs": "Jobs",
+    "passive": "interest",
+    "teacher_injected": "teacher awards & adjustments",
+    # Income origins of records materialized before SPEC-ITR-001 v1.9.
     "labor": "attendance-based work",
     "interest": "interest",
     "teacher_admin": "teacher awards & adjustments",
@@ -244,8 +249,8 @@ _SECTIONS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
      ("How does the savings behavior this cycle compare with earlier cycles you have reviewed?",)),
     ("income", "Where income came from",
      "Income received during this completed cycle, grouped by source.",
-     "This is the mix of where students' money came from — attendance-based work, "
-     "teacher awards, refunds, and so on — not the total amount. It answers 'what "
+     "This is the mix of where students' income came from — work, "
+     "teacher awards, interest — not the total amount. It answers 'what "
      "kind of income did students get,' e.g. mostly earned versus mostly given.",
      ("What might account for the composition of income observed this cycle?",)),
     ("resources", "Money at the end of the cycle",
@@ -289,10 +294,10 @@ _CANDIDATES: dict[str, _CandidateMeta] = {
     "Q4-C3": _CandidateMeta("savings", "Money added to savings",
         "The total value students moved into savings this cycle.", unit="money"),
     "Q5-C1": _CandidateMeta("income", "Income by source",
-        "Of all the money students received, how much came from each source."),
-    "Q5-C2": _CandidateMeta("income", "Income from attendance-based work",
-        "The share of students' income that came from working (attendance), "
-        "as opposed to awards, refunds, or other credits."),
+        "Of students' income, how much came from each source."),
+    "Q5-C2": _CandidateMeta("income", "Income from work",
+        "The share of students' income that came from working, "
+        "as opposed to teacher awards or interest."),
     "Q6-C1": _CandidateMeta("resources", "Checking balances",
         "What students had left in checking at the end. This is leftover balance, "
         "not total income received.", unit="money"),
@@ -323,7 +328,7 @@ def _format_ratio(value: dict[str, Any], meta: _CandidateMeta) -> ObservationVal
     # Q5-C2 labor share: antecedent/consequent are money volumes (cents).
     return ObservationValue(
         kind="ratio",
-        display=f"{_pct(value['value'])} of income came from attendance-based work",
+        display=f"{_pct(value['value'])} of income came from work",
         supporting=(
             f"{_money(_dollars(value['antecedent']))} of "
             f"{_money(_dollars(value['consequent']))} in recorded income.",
