@@ -44,7 +44,10 @@ from tests.helpers.db_drop_guard import (
 
 test_database_url = selected_test_database_url(os.environ, dotenv_config)
 if not test_database_url:
-    raise RuntimeError("TEST_DATABASE_URL must be set, in the environment or in .env, for tests.")
+    raise RuntimeError(
+        "TEST_DATABASE_URL is not set. Export it or add it to .env, naming a disposable local test database; "
+        "DATABASE_URL is never used to select it."
+    )
 if refusal := schema_reset_refusal(test_database_url):
     raise RuntimeError(f"Refusing to run tests against the selected database: {refusal}.")
 

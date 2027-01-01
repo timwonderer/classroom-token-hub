@@ -11,12 +11,12 @@ _RESERVED_DATABASES = {"postgres", "template0", "template1"}
 
 
 def selected_test_database_url(environ, dotenv):
-    """The URL the run uses: the environment beats `.env`; DATABASE_URL (CI) only without TEST_DATABASE_URL.
+    """TEST_DATABASE_URL, from the environment, then `.env`. Nothing else selects the test database (SOP-DEP-001).
 
     A value that is present but empty stays selected, so the run aborts instead of using another.
     """
     values = {**dotenv, **environ}
-    return values.get("TEST_DATABASE_URL", values.get("DATABASE_URL"))
+    return values.get("TEST_DATABASE_URL")
 
 
 def droppable_test_database_refusal(test_db_url, name, pid):

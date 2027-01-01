@@ -68,10 +68,10 @@ def test_schema_reset_refuses_a_database_that_is_not_the_local_test_database(bou
 
 @pytest.mark.parametrize("environ, dotenv, selected", [
     ({"TEST_DATABASE_URL": "exported"}, {"TEST_DATABASE_URL": "file"}, "exported"),
-    ({"DATABASE_URL": "ci"}, {"TEST_DATABASE_URL": "file"}, "file"),
-    ({"DATABASE_URL": "ci"}, {}, "ci"),
+    ({"DATABASE_URL": "other"}, {"TEST_DATABASE_URL": "file"}, "file"),
+    ({"DATABASE_URL": "other"}, {}, None),
     # Present but empty is still the selection: no substitute, the run aborts.
-    ({"TEST_DATABASE_URL": "", "DATABASE_URL": "ci"}, {"TEST_DATABASE_URL": "file"}, ""),
+    ({"TEST_DATABASE_URL": "", "DATABASE_URL": "other"}, {"TEST_DATABASE_URL": "file"}, ""),
     ({}, {}, None),
 ])
 def test_selected_test_database_url(environ, dotenv, selected):

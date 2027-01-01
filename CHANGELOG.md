@@ -11,8 +11,9 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
-  **An exported `TEST_DATABASE_URL` now wins over `.env` in the test harness.** The selected database is checked
-  before anything runs, and the run aborts without trying another URL. The `post-checkout` hook no longer
+  **Only `TEST_DATABASE_URL` selects the test database, and an exported value now wins over `.env`.** The harness no
+  longer falls back to `DATABASE_URL`: it aborts when `TEST_DATABASE_URL` is unset. The selected database is checked
+  before anything runs. CI steps that run the test harness set `TEST_DATABASE_URL` explicitly. The `post-checkout` hook no longer
   rewrites a `DATABASE_URL` that `.env` already has. Tests that load the developer-doc build by file path can
   import its `document_layout` module again.
 
