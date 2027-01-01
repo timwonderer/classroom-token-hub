@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-IDEN-002 | 2.10 | 2026-10-14 | 2.9 | Constitutional |
+| DOM-IDEN-002 | 2.11 | 2026-12-31 | 2.10 | Constitutional |
 
 ---
 
@@ -313,8 +313,9 @@ On failure: return a generic failure message. Do not reveal whether a specific i
 
 On acceptance, atomically consume the code and all its timestamps and create a
 unique recovery-session nonce. Store only its verifier and expiry on the same
-User; place the nonce and User reference in the accepting browser session. The
-server record is the source of truth: every setup step must validate the session
+User; place only the nonce in the accepting browser session, with no User
+reference. The server selects the User from that recovery authorization (the
+stored verifier and expiry). The server record is the source of truth: every setup step must validate the session
 nonce against it. The nonce inherits the code's original ten-minute deadline;
 acceptance does not extend it. Existing credentials remain unchanged.
 
@@ -400,6 +401,9 @@ The student recovery system SHALL NOT:
 ## XII. Amendment
 
 ### Revision History
+
+> [!IMPORTANT]
+> **v2.11 (2026-12-31), owner handoff 2026-12-31.** §IX: the accepting recovery session holds the nonce only; the server selects the User from the existing recovery authorization. Validity, expiry and revocation rules are unchanged.
 
 > [!IMPORTANT]
 > **v2.10 (2026-10-14), documentation modernization.** §IX named "balance cache" among records untouched by recovery. No `BalanceCache` model or table exists in v2 (CLAUDE.md); balances are derived from the ledger. Corrected to "ledger balance snapshot." No behavior change.

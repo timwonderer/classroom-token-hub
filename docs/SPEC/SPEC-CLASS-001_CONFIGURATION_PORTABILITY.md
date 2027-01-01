@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |---|---|---|---|---|
-| SPEC-CLASS-001 | 1.2 | 2026-12-23 | 1.1 | Normative |
+| SPEC-CLASS-001 | 1.3 | 2026-12-31 | 1.2 | Normative |
 
 ## I. Purpose
 
@@ -105,7 +105,8 @@ receiving command before incorporating the newly selected schedule; never an imp
 ## VIII. Execution and retry
 
 Preview binds file digest, destination, actor seat, schedule choices, relevant destination state
-and random operation ID in a server-authenticated confirmation. Token expiry cannot exceed export
+and random operation ID in a server-authenticated confirmation. The client-held confirmation carries no
+`users.id`, `seats.id` or `class_id`; the server checks the destination and actor seat against canonical context. Token expiry cannot exceed export
 expiry. No database staging payload is needed.
 
 Confirmation locks Identity export state, then the destination class, retaining locks through
@@ -147,5 +148,7 @@ succession. No deployment is authorized by this specification.
 ## X. Amendment
 
 **1.2 (2026-12-23), owner rulings 2026-12-23.** Adds the Jobs allowance and job postings groups.
+
+**1.3 (2026-12-31), owner handoff 2026-12-31.** §VIII: the confirmation carries no internal identifier.
 
 Increment version and effective date; do not relax the approved execution guarantees.

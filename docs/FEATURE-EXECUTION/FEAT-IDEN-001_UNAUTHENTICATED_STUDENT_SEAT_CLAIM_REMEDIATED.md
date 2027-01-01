@@ -3,7 +3,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| FEAT-IDEN-001 | 3.1 | 2026-10-01 | 3.0 | Normative | ACTIVE |
+| FEAT-IDEN-001 | 3.2 | 2026-12-31 | 3.1 | Normative | ACTIVE |
 
 ---
 
@@ -101,7 +101,7 @@ This FEAT **SHALL NOT**:
 **Rationale**: An unauthenticated context cannot prove that a returning student is the same person. Identity merging is therefore prohibited, and FEAT-IDEN-002 always creates a new `User` for an unauthenticated claim.
 
 #### Step 4: Hand-off to FEAT-IDEN-002
-1. Record the resolved Seat reference and its `claim_generation` in the signed onboarding session (see *Claim verification lifetime* below).
+1. Record the resolved Seat's `public_id`, its class's `class_public_id` and its `claim_generation` (never `seats.id`, `class_id` or `users.id`) in the signed onboarding session (see *Claim verification lifetime* below).
 2. Record no `User` reference. None exists yet for this claim.
 
 ### B. What this FEAT does not do
@@ -215,7 +215,7 @@ Before code review, verify:
 - [ ] No DOB or DOB-derived field is accepted or used
 - [ ] Every seat query is scoped by the resolved `class_id`
 - [ ] Claim hashes use `hash_claim_name` with `class_id` (SPEC-SEC-001 §V.2)
-- [ ] The Seat reference and `claim_generation` are stored in the signed onboarding session
+- [ ] The Seat `public_id`, `class_public_id` and `claim_generation` are stored in the signed onboarding session
 - [ ] Failure messages do not reveal whether a name or seat exists
 - [ ] The `ACT-IDEN-001` audit record is emitted without PII
 - [ ] No membership record is created (membership is the bound Seat)
@@ -230,6 +230,9 @@ Revisions to this document SHALL:
 2. Update the effective date.
 3. Stay consistent with INV-ARC-019, DOM-IDEN-005 §V, §VII and §VIII, and DOM-IDEN-002 §VIII.
 4. Stay consistent with FEAT-CORE-000 and FEAT-IDEN-002.
+
+**Version 3.2 (2026-12-31), owner handoff 2026-12-31:** the signed onboarding session identifies the Seat by
+`seats.public_id`, resolved under its class scope (SPEC-SEC-001 §V.2.4), and carries no internal identifier.
 
 **Version 3.1 (2026-10-01), operator ruling 2026-10-01:** §II.0 makes the absence of an authenticated
 principal a precondition (DOM-IDEN-005 v2.3 §VII), checked before verification; §VII adds `SIGNED_IN`.
@@ -255,4 +258,4 @@ Version 1.0 (2026-04-23) was withdrawn for constitutional non-compliance.
 
 ## Claim verification lifetime
 
-Successful verification captures the Seat’s server-stored `claim_generation` in the signed onboarding session alongside its Seat reference. FEAT-IDEN-002 must recheck this generation before binding; Unclaim invalidates all earlier verification sessions by incrementing it.
+Successful verification captures the Seat’s server-stored `claim_generation` in the signed onboarding session alongside its Seat `public_id` and `class_public_id`. FEAT-IDEN-002 must recheck this generation before binding; Unclaim invalidates all earlier verification sessions by incrementing it.

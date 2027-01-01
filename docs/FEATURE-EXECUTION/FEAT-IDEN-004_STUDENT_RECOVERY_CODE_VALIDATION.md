@@ -3,7 +3,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| FEAT-IDEN-004 | 1.5 | 2026-12-16 | 1.4 | Normative | ACTIVE |
+| FEAT-IDEN-004 | 1.6 | 2026-12-31 | 1.5 | Normative | ACTIVE |
 
 ---
 
@@ -120,11 +120,11 @@ The route handler SHALL clear recovery-specific session variables:
 #### Step 5: Initialize Credential Setup Session State
 
 The route handler SHALL prepare the credential setup session:
-1. Clear `onboarding_seat_ref` and stale generated-username/theme state
-2. Set `onboarding_user_ref = user_id` (for FEAT-IDEN-002)
-3. Set `recovery_setup_authorization` to the newly generated nonce and use a
-   non-permanent browser session. The User reference alone never authorizes setup.
-4. Every setup request must check the nonce against the User's current verifier
+1. Clear any onboarding claim reference and stale generated-username/theme state
+2. Set `recovery_setup_authorization` to the newly generated nonce and use a
+   non-permanent browser session. The session carries no User reference: the
+   server selects the User from the matching recovery authorization.
+3. Every setup request must check the nonce against the User's current verifier
    and strict expiry. Session-cookie validity alone is insufficient.
 
 **Note:** Set session authority only after the database transaction commits. A lost response cannot restore the consumed code; a new teacher-issued code is required.
@@ -271,8 +271,8 @@ Step 3: FEAT-IDEN-002 (Credential Setup - reused)
 ## VIII. Session Coordination with FEAT-IDEN-002
 
 After this FEAT succeeds, session state is:
-- `onboarding_seat_ref` = cleared (recovery has no Seat context)
-- `onboarding_user_ref = user_id` (tells FEAT-IDEN-002 which user)
+- Onboarding claim reference = cleared (recovery has no Seat context)
+- No User reference is stored; FEAT-IDEN-002 selects the User from the recovery authorization
 - `recovery_student_ref` = cleared (no longer needed)
 - `recovery_setup_authorization` = nonce checked against the server record on every step
 
@@ -336,6 +336,9 @@ Revisions to this document SHALL:
 3. Maintain consistency with DOM-IDEN-002 §IX.
 4. Maintain consistency with FEAT-CORE-000.
 5. Maintain consistency with FEAT-IDEN-003 and FEAT-IDEN-002.
+
+**Version 1.6 (2026-12-31), owner handoff 2026-12-31:** the accepting session carries the recovery nonce only;
+the redundant User reference is removed. Validity, expiry and single-use rules are unchanged.
 
 **Version 1.4 (2026-10-01), operator ruling 2026-10-01:** §II.0 makes the absence of an authenticated
 principal a precondition of code acceptance (DOM-IDEN-005 v2.3 §VII): a signed-in browser is refused
