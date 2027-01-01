@@ -6354,15 +6354,12 @@ def void_transaction(transaction_id):
         flash(message, "error")
         return _safe_referrer_redirect()
 
-    tx = db.session.get(Transaction, transaction_id)
+    ctx = g.canonical_context
+    tx = Transaction.query.filter_by(id=transaction_id, class_id=ctx.class_id).first()
     if tx is None:
         abort(404)
 
     try:
-        ctx = g.canonical_context
-        if tx.class_id != ctx.class_id:
-            raise access_policy_service.AccessPolicyDenied(reason_code="foreign_class_scope", message="You do not have permission to void this transaction.")
-
         execute_void_transaction(
             tx,
             correlation_id=f"{tx.correlation_id}:void:{transaction_id}",

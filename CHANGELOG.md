@@ -8,6 +8,13 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: security-reliability -->
+
+  **Consistent responses for records outside your class.** Reversing a transaction, updating a hall pass and
+  buying a store item now answer a record outside the current class the same way as one that does not exist.
+  Refusals that apply to your own records keep their specific messages.
+
 ### Changed
 - <!-- notes: internal -->
 

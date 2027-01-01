@@ -218,7 +218,9 @@ def _execute_store_purchase_impl(
     # Exact resolution: resolve supplied policy_uuid without inference.
     # Caller is responsible for discovering which policy applies.
     try:
-        policy_config = StorePolicyResolver.resolve_store_item(policy_uuid)
+        policy_config = StorePolicyResolver.resolve_store_item(
+            policy_uuid, class_id=canonical_context.class_id,
+        )
     except PolicyNotFound:
         return StorePurchaseResult(
             success=False,
@@ -234,16 +236,6 @@ def _execute_store_purchase_impl(
             quantity_granted=0,
             error_code="POLICY_INVALID",
             error_message=f"Policy validation failed: {str(e)}",
-        )
-
-    # Verify policy belongs to the canonical class scope
-    if policy_config.class_id != canonical_context.class_id:
-        return StorePurchaseResult(
-            success=False,
-            correlation_id="",
-            quantity_granted=0,
-            error_code="POLICY_SCOPE_MISMATCH",
-            error_message=f"Policy UUID {policy_uuid} belongs to different class ({policy_config.class_id} vs {canonical_context.class_id})",
         )
 
     # Rent policy owns the late-purchase consequence. Resolve lateness from the
