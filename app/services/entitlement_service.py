@@ -133,8 +133,8 @@ def ensure_within_holding_limit(
 ) -> None:
     """Refuse a grant that would exceed the product's holding limit.
 
-    The limit is source-independent (DOM-STORE-001 §VIII.A): purchase, teacher
-    grant and rent perk all count toward it and all are bound by it. A grant
+    The limit is source-independent (DOM-STORE-001 §VIII.A): purchase and rent
+    perk both count toward it and are bound by it. A grant
     that would exceed it is refused whole, never trimmed to fit (SPEC-STORE-001
     §V.A), and PRIVILEGE is hard-set to one. The caller must hold the target
     seat's row lock so the count cannot race a concurrent grant.

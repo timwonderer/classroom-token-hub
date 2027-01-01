@@ -8,6 +8,13 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Removed
+- <!-- notes: internal -->
+
+  **The unused product-based teacher grant is gone.** No page or route called the command that granted a
+  Store product to a student without a purchase, so it and the tests that only exercised it are removed.
+  Teacher hall-pass adjustments on Student Detail and the bulk action work as before.
+
 ### Changed
 - <!-- notes: internal -->
 

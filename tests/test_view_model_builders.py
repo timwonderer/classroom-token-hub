@@ -8,7 +8,7 @@ import pytest
 
 from app.extensions import db
 from app.feats.base import FEATContext
-from app.models import EntitlementEvent, IdentityProfile
+from app.models import EntitlementEvent, IdentityProfile, Seat
 from app.services.context_resolver import CanonicalContext
 from app.services.view_model_builders import (
     build_entitlement_list_view,
@@ -17,7 +17,7 @@ from app.services.view_model_builders import (
     build_identity_profile_view,
 )
 from app.feats.store_purchase_feat import execute_store_purchase
-from app.feats.direct_entitlement_grant_feat import execute_direct_grant
+from app.services.entitlement_service import grant_hall_passes
 from tests.helpers.canonical_classroom import provision_classroom
 from tests.helpers.store_products import publish_store_product
 from tests.helpers.ledger import create_ledger_pending_transaction
@@ -73,13 +73,6 @@ def test_build_entitlement_list_view_uses_policy_name_and_status(app, classroom)
     with app.app_context():
         classroom_obj, purchase_policy, grant_policy = classroom
         student = classroom_obj.students[0]
-        teacher_ctx = CanonicalContext(
-            user_id=classroom_obj.teacher_user_id,
-            class_id=classroom_obj.class_id,
-            seat_id=classroom_obj.teacher_seat_id,
-            actor_role="teacher",
-        )
-
         execute_store_purchase(
             canonical_context=CanonicalContext(
                 user_id=student.user_id,
@@ -90,12 +83,13 @@ def test_build_entitlement_list_view_uses_policy_name_and_status(app, classroom)
             policy_uuid=purchase_policy.policy_uuid,
             quantity=1,
         )
-        execute_direct_grant(
-            canonical_context=teacher_ctx,
-            target_seat_id=student.seat_id,
-            policy_uuid=grant_policy.policy_uuid,
-            quantity=1,
-        )
+        with FEATContext("FEAT-TEST-SETUP", idempotency_key="phase5-view-models:pass"):
+            grant_hall_passes(
+                db.session.get(Seat, student.seat_id), 1,
+                actor_seat_id=classroom_obj.teacher_seat_id,
+                product_lineage_uuid=grant_policy.product_lineage_uuid,
+                policy_uuid=grant_policy.policy_uuid,
+            )
         db.session.commit()
 
         views = build_entitlement_list_view(student.seat_id, classroom_obj.class_id)
