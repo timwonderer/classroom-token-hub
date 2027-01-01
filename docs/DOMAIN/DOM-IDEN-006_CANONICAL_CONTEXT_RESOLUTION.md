@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-IDEN-006 | 1.5 | 2026-12-28 | 1.4 | Constitutional |
+| DOM-IDEN-006 | 1.6 | 2026-12-31 | 1.5 | Constitutional |
 
 ## I. Purpose
 This document defines the **Canonical Context Resolution** within Classroom Token Hub. It governs how the system determines the active class context for a given user, ensuring that all actions are performed within the correct classroom boundaries. It also defines how missing or malformed context is handled.
@@ -61,7 +61,7 @@ The algorithm below and its class-selection redirects apply to class-scoped requ
 
 The backend SHALL construct `canonicalContext` using the following algorithm and no other algorithm.
 
-1. Read the authenticated `user_id` from the authenticated user session.
+1. Read the session nonce from the authenticated user session and resolve the authenticated `user_id` from it on the server (`users.current_session_nonce`); the session does not carry `users.id`. If the nonce is absent, or matches no user or more than one, fail closed. Class selection comes from authoritative server state, as read in the steps below, not from a client-held value.
 2. Read `last_active_class_id` for the authenticated user.
 3. If `last_active_class_id` is missing, route the user to the class-selection screen. No class-scoped business logic may run.
 4. Use `last_active_class_id` as the candidate `class_id`.
@@ -192,3 +192,5 @@ Revisions to this document must:
 **2026-11-23 amendment:** Records the owner-approved credential lifecycle scope, activation, reconciliation and retention boundaries. Class isolation and foundational lifecycle requirements remain unchanged.
 
 **1.5 (2026-12-28).** Adds §X.A, Intended-Class Assertion (owner ruling 2026-12-28). Canonical context resolution is unchanged.
+
+**1.6 (2026-12-31), owner handoff 2026-12-31.** §VIII step 1: the signed session carries the session nonce and the server resolves `user_id` from it, failing closed on no match or more than one; class selection comes from authoritative server state. Scope and ownership checks are unchanged.

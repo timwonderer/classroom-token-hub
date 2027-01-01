@@ -11,6 +11,14 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **Identity carried by signed client state, governing text.** Pending owner approval, `DOM-IDEN-002`,
+  `DOM-IDEN-006`, `FEAT-IDEN-001`, `-002`, `-004`, `-009`, `SPEC-CLASS-001` and `SPEC-TEST-001` say that
+  the signed-in session is resolved from its session nonce, recovery setup carries only its nonce, a student
+  claim names the seat by its public identifier, and the configuration import confirmation carries no
+  internal identifier. Code is unchanged.
+
+- <!-- notes: internal -->
+
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
   deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
   deleting a class needs a current authenticator code; the district brief also says a request from a page

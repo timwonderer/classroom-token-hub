@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.101 | 2026-12-30 | 3.100 | Normative |
+| SOP-DOC-001 | 3.102 | 2026-12-31 | 3.101 | Normative |
 
 ---
 
@@ -293,6 +293,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.102 (2026-12-31):**
+- Register the owner handoff of 2026-12-31 on client-held identity state (pending owner approval): DOM-IDEN-002 v2.11, DOM-IDEN-006 v1.6, FEAT-IDEN-001 v3.2, FEAT-IDEN-002 v2.5, FEAT-IDEN-004 v1.6, FEAT-IDEN-009 v1.3, SPEC-CLASS-001 v1.3 and SPEC-TEST-001 v1.4. Signed client state carries the session nonce and public identifiers, not `users.id`, `seats.id` or `class_id`. These describe target behavior; code follows in later changes.
 
 **Version 3.101 (2026-12-30):**
 - Register owner rulings 2026-12-29 (product versioning authority; documentation readiness): SOP-DEP-002 v1.34 (§VII.D, sole authority for product release classification, semantic versioning and tagging, with PATCH, MINOR and MAJOR decided by the release approver from what users must newly understand; §VII.E, verified user guides as a release requirement) and SOP-DB-004 v1.6 (retitled Live-v2 Migration Contract and renamed; §X no longer assigns a version; §VIII.3 clarified as governing contraction only; classification, evidence and recovery rules unchanged). SOP-DB-001 v1.10, SOP-DB-003 v1.5, SOP-DEP-001 v2.18 and SOP-TEST-004 v1.2 follow the reference.
