@@ -18,7 +18,6 @@ FIELD_LABELS = {
     "pay_schedule_type": "Pay schedule", "first_pay_date": "First payday",
     "rent_amount": "Rent", "frequency_type": "Charged", "custom_frequency_value": "Charged every",
     "due_day_of_month": "Due day of month", "grace_period_days": "Grace period", "late_penalty_amount": "Late fee",
-    "late_penalty_type": "Late fee type", "late_penalty_frequency_days": "Late fee repeats every",
     "bill_preview_enabled": "Show upcoming bill", "bill_preview_days": "Bill preview",
     "allow_incremental_payment": "Partial payments", "prevent_purchase_when_late": "Block purchases when late",
     "cycle_length_days": "Cycle length", "first_rent_due_date": "First due date",
@@ -45,7 +44,8 @@ DATES = {"first_pay_date", "first_rent_due_date", "activation_at", "auto_delist_
 # Teacher-authored text, shown exactly as written.
 VERBATIM = {"description", "redemption_prompt", "tier_name", "marketing_badge"}
 # Shown inside another row's value, never as their own row.
-FOLDED = {"overtime_threshold_unit", "max_time_per_day_unit", "custom_frequency_unit", "bulk_discount_quantity",
+FOLDED = {"late_penalty_type", "late_penalty_frequency_days",  # inert: a late fee is charged once
+    "overtime_threshold_unit", "max_time_per_day_unit", "custom_frequency_unit", "bulk_discount_quantity",
     "name", "title"}
 
 

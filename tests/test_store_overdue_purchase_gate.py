@@ -440,7 +440,7 @@ def test_DOM_OBL_001__a_bill_with_only_its_fee_left_can_be_waived(app):
         assert waivable() == []
 
 
-def test_DOM_OBL_001__recurring_fees_continue_while_only_a_fee_is_unpaid(app):
+def test_DOM_OBL_001__no_second_fee_while_only_the_first_is_unpaid(app):
     with app.app_context():
         rented = _rent_class(
             _FIRST_DUE, late_penalty="10.00",
@@ -449,11 +449,10 @@ def test_DOM_OBL_001__recurring_fees_continue_while_only_a_fee_is_unpaid(app):
         _reconcile_at(rented, datetime(2026, 1, 5, 12, tzinfo=timezone.utc))
         with temporal.pinned_clock(datetime(2026, 1, 5, 12, tzinfo=timezone.utc)):
             _pay_first_bill(rented, Decimal("50.00"))
-        before = _bill(rented, "LATE_FEE").count()
 
         _reconcile_at(rented, _PAST_GRACE)
 
-        assert before == 1 and _bill(rented, "LATE_FEE").count() > before
+        assert _bill(rented, "LATE_FEE").count() == 1
 
 
 def test_rent_cannot_be_paid_without_its_fee_when_part_payment_is_off(app):

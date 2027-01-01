@@ -61,9 +61,8 @@
   <li><strong>First due date / due day:</strong> sets the first billing date or the day of month rent is
     due.</li>
   <li><strong>Grace period:</strong> days after the due date before late penalties apply.</li>
-  <li><strong>Late penalty:</strong> amount charged when rent is late; can apply once or recur.</li>
-  <li><strong>Recurring penalty frequency:</strong> how often the late fee repeats (when recurring is
-    enabled).</li>
+  <li><strong>Late penalty:</strong> amount charged once on each rent bill that is still unpaid after
+    the grace period.</li>
   <li><strong>Bill preview:</strong> shows upcoming rent to students a set number of days early.</li>
   <li><strong>Incremental payments:</strong> allows partial payments instead of a single full payment.</li>
   <li><strong>Block purchases when late:</strong> limits Store purchases from the end of the due date until rent and any late fee are paid or waived.</li>
@@ -204,11 +203,7 @@
           <div class="col-md-6">
             <h3 class="text-muted h6">Late Penalty</h3>
             <p class="h4">{{ display_late_penalty_amount }}
-              <small class="text-muted">
-                {% if settings.late_penalty_type == 'once' %}once per period
-                {% else %}every {{ settings.late_penalty_frequency_days }} days
-                {% endif %}
-              </small>
+              <small class="text-muted">once per bill</small>
             </p>
           </div>
           <div class="col-md-6">
@@ -532,27 +527,6 @@
                   </div>
                 </div>
 
-                <div class="row">
-                  <div class="col-md-6 mb-3">
-                    <label for="late_penalty_type" class="form-label fw-bold">Penalty Application</label>
-                    <select class="form-select" id="late_penalty_type" name="late_penalty_type"
-                      onchange="toggleRecurringPenalty()" required>
-                      <option value="once" {% if settings.late_penalty_type=='once' %}selected{% endif %}>Apply Once Per
-                        Rent Period</option>
-                      <option value="recurring" {% if settings.late_penalty_type=='recurring' %}selected{% endif %}>
-                        Apply Recurring</option>
-                    </select>
-                    <small class="text-muted">How often late penalties are applied</small>
-                  </div>
-
-                  <div class="col-md-6 mb-3" id="recurringPenaltyField"
-                    style="display: {% if settings.late_penalty_type == 'recurring' %}block{% else %}none{% endif %};">
-                    <label for="late_penalty_frequency_days" class="form-label fw-bold">Recurring Every (Days)</label>
-                    <input type="number" min="1" class="form-control" id="late_penalty_frequency_days"
-                      name="late_penalty_frequency_days" value="{{ settings.late_penalty_frequency_days or 7 }}">
-                    <small class="text-muted">Days between recurring penalty charges</small>
-                  </div>
-                </div>
               </div>
             </div>
           </div>
@@ -898,12 +872,6 @@
     customFields.style.display = (frequencyType === 'custom') ? 'block' : 'none';
   }
 
-  function toggleRecurringPenalty() {
-    const penaltyType = document.getElementById('late_penalty_type').value;
-    const recurringField = document.getElementById('recurringPenaltyField');
-    recurringField.style.display = (penaltyType === 'recurring') ? 'block' : 'none';
-  }
-
   function toggleBillPreview() {
     const isEnabled = document.getElementById('bill_preview_enabled').checked;
     const daysField = document.getElementById('billPreviewDaysField');
@@ -913,7 +881,6 @@
   // Initialize on page load
   document.addEventListener('DOMContentLoaded', function () {
     toggleCustomFrequency();
-    toggleRecurringPenalty();
     toggleBillPreview();
 
     function toggleBadge(badgeId, isActive) {
@@ -931,12 +898,9 @@
 
       const gracePeriod = document.getElementById('grace_period_days');
       const latePenaltyAmount = document.getElementById('late_penalty_amount');
-      const penaltyType = document.getElementById('late_penalty_type');
-      const recurringDays = document.getElementById('late_penalty_frequency_days');
 
       const penaltyActive = (gracePeriod && Number(gracePeriod.value || 0) > 0) ||
-        (latePenaltyAmount && Number(latePenaltyAmount.value || 0) > 0) ||
-        (penaltyType && penaltyType.value === 'recurring' && recurringDays && Number(recurringDays.value || 0) > 0);
+        (latePenaltyAmount && Number(latePenaltyAmount.value || 0) > 0);
       toggleBadge('penaltiesBadge', penaltyActive);
 
       const billPreviewEnabled = document.getElementById('bill_preview_enabled');
@@ -957,8 +921,6 @@
       'due_day_of_month',
       'grace_period_days',
       'late_penalty_amount',
-      'late_penalty_type',
-      'late_penalty_frequency_days',
       'bill_preview_enabled',
       'bill_preview_days',
       'allow_incremental_payment',

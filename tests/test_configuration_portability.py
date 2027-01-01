@@ -8,6 +8,8 @@ from tests.helpers import temporal
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.feats import configuration_portability as transfer
+from app.services.admin_settings_service import supersede_rent_settings
+from app.services.class_configuration_query_service import get_rent_settings
 from app.utils.temporal_display import format_timestamp
 from app.models import User, ConfigurationImportReceipt, StoreProduct
 from app.services.configuration_artifact import ConfigurationError, sign, verify, StrictJSON
@@ -251,6 +253,19 @@ def test_class_file_has_no_source_identity_and_imports_into_owned_class(app):
     assert StoreProduct.query.filter_by(class_id=destination.class_id, policy_uuid=result["store"][0]).one().name == "Pencil"
     with pytest.raises(ConfigurationError, match="Confirmation does not match"):
         transfer.confirm_import(context, nonce, raw, token)
+
+
+def test_export_carrying_a_recurring_late_fee_still_imports(app):
+    """Files written before recurring late fees were removed keep their fields."""
+    context, nonce = setup_transfer(app)
+    enable_class_feature(class_id=context.class_id, feature="rent")
+    with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"rent:{uuid4()}"):
+        supersede_rent_settings(class_id=context.class_id, updates={
+            "late_penalty_type": "recurring", "late_penalty_frequency_days": 3})
+    raw = transfer.export_configuration(context, nonce, {"rent": True})
+    token = transfer.preview_import(context, nonce, raw)["token"]
+    result = transfer.confirm_import(context, nonce, raw, token)
+    assert result["rent"] == get_rent_settings(context.class_id).policy_uuid
 
 
 def test_store_end_dates_roundtrip_without_day_drift(app):

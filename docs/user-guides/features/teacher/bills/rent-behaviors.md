@@ -4,7 +4,7 @@ category: features
 subcategory: teacher-bills
 roles: [teacher]
 description: Grace periods, late penalties, bill preview, partial payment, and blocking purchases while a student is overdue.
-keywords: [rent, grace period, late penalty, recurring penalty, bill preview, incremental payment, partial payment, prevent purchase]
+keywords: [rent, grace period, late penalty, bill preview, incremental payment, partial payment, prevent purchase]
 ---
 
 # Customizing Rent Behaviors
@@ -21,10 +21,8 @@ Expand **Grace Period & Late Penalties** on the **Settings** tab.
 | --- | --- |
 | **Grace Period (Days)** | *Days after the due date ends before late penalty applies* |
 | **Late Penalty Amount ($)** | *Fee charged for late payments* |
-| **Penalty Application** | **Apply Once Per Rent Period** or **Apply Recurring** |
-| **Recurring Every (Days)** | *Days between recurring penalty charges* — appears only when the penalty is recurring |
 
-These are your class's calendar days. The grace period counts from the end of the due date, so with 0 days the fee is added as soon as that date ends. It ends at midnight in your class's time zone, and a recurring penalty is charged then and again at midnight every *Recurring Every (Days)* days after, including on the night the clocks change.
+These are your class's calendar days. The grace period counts from the end of the due date, so with 0 days the fee is added as soon as that date ends. It ends at midnight in your class's time zone. The late fee is charged once on each rent bill.
 
 ## Student payment options
 
@@ -37,9 +35,6 @@ Expand **Student Payment Options**. Three switches, each independent.
 Paying early does not start a period early. Perks tied to rent change over when the paid period's due date ends: the previous period's perks last until then, and the new ones are given from then. A bill paid or waived while rent is turned off gives no new perks. A student who pays next period's bill during the preview is still billed for, and still owes, the current one. Students always see their oldest unpaid bill first.
 
 ## Important notes
-
-> [!IMPORTANT]
-> **A recurring penalty does not stop on its own.** It keeps applying every N days until the whole bill, rent and late fees, is paid, or the bill is waived. If a student has fallen far enough behind that the penalty is outrunning their income, [waiving the assessment](rent-waivers.md) is the only way to break the cycle.
 
 **Grace delays only the late fee.** Unpaid rent is past due once the due date ends: the purchase restriction applies then. With a three-day grace period, the late fee is added at the end of the third day after the due date.
 

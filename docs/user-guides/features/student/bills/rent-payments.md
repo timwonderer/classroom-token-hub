@@ -77,7 +77,7 @@ Turning rent off stops **new** rent. It never cancels what you already owe:
 
 - A bill for a period that has **not started yet**, that you have **paid nothing toward**, is cancelled. It disappears from your page and you owe nothing for it.
 - A bill you have paid anything toward stays. Its period still happens, including its perks.
-- Rent you still owe from before stays owed. The **Rent** page stays open, you can still pay, and late fees keep adding up until you do.
+- Rent you still owe from before stays owed. The **Rent** page stays open, you can still pay, and a bill still unpaid after its grace period gets one late fee.
 - Once everything is paid and your last period ends, the **Rent** page goes away. Paying off what you owe does not turn rent back on.
 
 ## What rent covers

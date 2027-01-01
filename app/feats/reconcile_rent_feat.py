@@ -76,19 +76,12 @@ logger = logging.getLogger(__name__)
 # reconciliation run (guards against a mis-configured tiny frequency looping).
 _MAX_CATCHUP_CYCLES = 120
 
-# Safety bound on recurring late-fee accrual: never materialize more than this
-# many late-fee periods for a single delinquent rent obligation in one run
-# (guards against a mis-configured tiny late_penalty_frequency_days looping).
-_MAX_LATE_FEE_PERIODS = 60
-
-
 @dataclass
 class ReconcileRentRequest:
     """Input contract for rent reconciliation."""
     class_id: str
     reference_time_utc: datetime | None = None  # 'now'; defaults to system UTC
     idempotency_key: str | None = None  # names this run; defaults to class + reference instant
-    late_fees: bool = True  # the hourly job passes False for a class with rent switched off
 
 
 @dataclass
@@ -165,53 +158,8 @@ def _expire_prior_cycle_perks(class_id: str, prior_cycle, actor_seat_id: int) ->
     return expired
 
 
-def _late_fee_periods_elapsed(settings: RentSettings, grace_end, now) -> int:
-    """How many late-fee periods a delinquent obligation has accrued by ``now``.
-
-    - ``once``: exactly one flat penalty the moment grace lapses.
-    - ``recurring``: the first penalty the moment grace lapses, then one more at
-      each class-local midnight ``late_penalty_frequency_days`` calendar days
-      apart, counted from the class-local date grace ends (INV-ARC-015
-      §VIII.1: a day is [00:00, 24:00) in class time, never 24 hours), capped by
-      ``_MAX_LATE_FEE_PERIODS``.
-
-    The count is DERIVED from elapsed time, never by counting prior late-fee
-    events — so it cannot race and is stable across reconciliation replays.
-    """
-    penalty_type = (settings.late_penalty_type or 'once').strip().lower()
-    if penalty_type != 'recurring':
-        return 1
-    freq_days = settings.late_penalty_frequency_days
-    if not freq_days or freq_days <= 0:
-        # Recurring configured without a valid cadence → degrade to a single fee.
-        return 1
-    if canonical_temporal_resolver(
-        SYSTEM_LEVEL_EVALUATION, primitive="earlier_than",
-        candidate=now, reference=grace_end,
-    ).is_earlier:
-        return 0
-    class_ctx = SimpleNamespace(class_id=settings.class_id)
-    grace_date = canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION, canonical_execution_context=class_ctx,
-        primitive="localize_timestamp", timestamp=grace_end,
-    ).evaluation_date
-    periods = 1
-    while periods < _MAX_LATE_FEE_PERIODS:
-        period_start = canonical_temporal_resolver(
-            CLASS_LEVEL_EVALUATION, canonical_execution_context=class_ctx,
-            primitive="shift_calendar_days", date=grace_date, days=int(freq_days) * periods,
-        ).boundary_start_utc
-        if canonical_temporal_resolver(
-            SYSTEM_LEVEL_EVALUATION, primitive="earlier_than",
-            candidate=now, reference=period_start,
-        ).is_earlier:
-            break
-        periods += 1
-    return periods
-
-
 def _assess_late_fees(settings: RentSettings, class_id: str, cycle, now) -> int:
-    """Assess LATE_FEE obligations for delinquent rent in ``cycle``. Idempotent.
+    """Assess the one LATE_FEE of each delinquent rent bill in ``cycle``. Idempotent.
 
     A late fee is its OWN immutable obligation with its OWN correlation. It is
     linked to the rent obligation it AROSE FROM through the lawful, persisted
@@ -231,10 +179,6 @@ def _assess_late_fees(settings: RentSettings, class_id: str, cycle, now) -> int:
     if grace_end is None or not canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=now, reference=grace_end).is_later:
         return 0
 
-    periods = _late_fee_periods_elapsed(settings, grace_end, now)
-    if periods <= 0:
-        return 0
-
     created = 0
     for seat in _rent_roster(class_id):
         rent_correlation_id = f"rent:{class_id}:{seat.id}:cycle:{cycle.cycle_number}"
@@ -242,33 +186,32 @@ def _assess_late_fees(settings: RentSettings, class_id: str, cycle, now) -> int:
         if rent_assessment is None:
             continue
 
-        # The bill is one amount: fees keep accruing while any part of it is
-        # unpaid, and stop once it is paid, waived or withdrawn.
         if (obligations_service.get_obligation_state(rent_correlation_id).is_withdrawn
                 or obligations_service.is_rent_bill_satisfied(rent_correlation_id)):
             continue
 
+        # One fee per bill (DOM-OBL-001 §IX.8): its fixed correlation makes a
+        # re-run a replay, and fees already charged beside it are left alone.
         late_internal_ref = f"rent:{class_id}:{seat.id}:late"
-        for n in range(1, periods + 1):
-            late_correlation_id = f"{rent_correlation_id}:late:{n}"
-            before = obligations_service.check_idempotency_assessment(
-                late_internal_ref, late_correlation_id
-            )
-            assess_obligation(
-                AssessmentRequest(
-                    seat_id=seat.id,
-                    class_id=class_id,
-                    internal_ref=late_internal_ref,
-                    correlation_id=late_correlation_id,
-                    obligation_type="LATE_FEE",
-                    policy_uuid=settings.policy_uuid,
-                    bill_cycle_id=cycle.id,
-                    source_correlation_id=rent_correlation_id,
-                ),
-                context=None,
-            )
-            if not before:
-                created += 1
+        late_correlation_id = f"{rent_correlation_id}:late:1"
+        before = obligations_service.check_idempotency_assessment(
+            late_internal_ref, late_correlation_id
+        )
+        assess_obligation(
+            AssessmentRequest(
+                seat_id=seat.id,
+                class_id=class_id,
+                internal_ref=late_internal_ref,
+                correlation_id=late_correlation_id,
+                obligation_type="LATE_FEE",
+                policy_uuid=settings.policy_uuid,
+                bill_cycle_id=cycle.id,
+                source_correlation_id=rent_correlation_id,
+            ),
+            context=None,
+        )
+        if not before:
+            created += 1
     return created
 
 
@@ -640,8 +583,6 @@ def reconcile_rent(
     # Each bill's late fees follow the policy frozen on its own cycle, never the
     # class's current policy (DOM-POL-001 §VII; INV-CORE-000 non-retroactivity).
     for cycle in obligations_service.get_bill_cycles_for_internal_ref(internal_ref_cycle):
-        if not request.late_fees:
-            break
         cycle_settings = _cycle_terms(class_id, cycle, settings, result)
         if cycle_settings is None:
             continue
@@ -659,7 +600,6 @@ def execute_reconcile_rent(
     *,
     reference_time_utc: datetime | None = None,
     idempotency_key: str | None = None,
-    late_fees: bool = True,
 ) -> ReconcileRentResult:
     """Public FEAT interface for rent reconciliation.
 
@@ -670,6 +610,5 @@ def execute_reconcile_rent(
         class_id=class_id,
         reference_time_utc=reference_time_utc,
         idempotency_key=idempotency_key,
-        late_fees=late_fees,
     )
     return reconcile_rent(request, context=None)

@@ -247,7 +247,6 @@ def run_rent_reconciliation_job():
     """
     from app.extensions import db
     from app.models import ClassEconomy
-    from app.services.class_configuration_query_service import is_feature_enabled
     from app.feats.reconcile_rent_feat import execute_reconcile_rent
 
     logger = logging.getLogger(__name__)
@@ -264,14 +263,13 @@ def run_rent_reconciliation_job():
 
     for class_id in class_ids:
         # A class with rent switched off still runs: periods paid before then get
-        # and lose their perks (DOM-OBL-001 §IX.15-16). The FEAT creates no new
-        # rent there, and this job adds no late fees there, as before.
+        # and lose their perks, and surviving bills take their late fee
+        # (DOM-OBL-001 §IX.15-16). The FEAT creates no new rent there.
         try:
             # Each sweep is its own command; DOM-OBL-001 §V.7 succession conflict,
             # not this key, stops two sweeps from deriving the same cycle twice.
             result = execute_reconcile_rent(
-                class_id, idempotency_key=f"rent-reconcile:{class_id}:{secrets.token_hex(12)}",
-                late_fees=is_feature_enabled(class_id, "rent"),
+                class_id, idempotency_key=f"rent-reconcile:{class_id}:{secrets.token_hex(12)}"
             )
             reconciled += 1
             if result.cycles_created or result.perks_expired:
