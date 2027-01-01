@@ -296,6 +296,7 @@ Their surviving content lives at:
 
 **Version 3.102 (2026-12-31):**
 - Register SPEC-ITR-001 v1.9 (one income classification with explicit metric mappings for earnings, total income, compensation, income composition and net cash flow). Owner ruling 2026-12-31. The serialized Q5 form is not yet settled.
+- Same SPEC-ITR-001 v1.9, owner decision 2027-01-01: strike three never-computed §13.3 requirements (days at or below zero, per-seat teacher-support distributions, inactive-versus-active split). Renumber in merge order.
 
 **Version 3.101 (2026-12-30):**
 - Register owner rulings 2026-12-29 (product versioning authority; documentation readiness): SOP-DEP-002 v1.34 (§VII.D, sole authority for product release classification, semantic versioning and tagging, with PATCH, MINOR and MAJOR decided by the release approver from what users must newly understand; §VII.E, verified user guides as a release requirement) and SOP-DB-004 v1.6 (retitled Live-v2 Migration Contract and renamed; §X no longer assigns a version; §VIII.3 clarified as governing contraction only; classification, evidence and recovery rules unchanged). SOP-DB-001 v1.10, SOP-DB-003 v1.5, SOP-DEP-001 v2.18 and SOP-TEST-004 v1.2 follow the reference.

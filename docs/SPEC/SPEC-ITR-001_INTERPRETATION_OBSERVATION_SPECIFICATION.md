@@ -562,7 +562,6 @@ The five groups below are reported as independent signals. This specification pr
 - Per-seat checking balance at window end.
 - Per-seat savings balance at window end.
 - Per-seat total resources at window end.
-- Duration observations: count of days in the window where the seat's checking balance was ≤ 0.
 
 Reported per Q6's distribution rules. No per-seat exposure without INV-ITR-009 compliance at the presentation layer.
 
@@ -574,17 +573,16 @@ Reported as a class-level distribution over these four outcomes. Sourced from `A
 
 #### 13.3.c Teacher-support signals
 
-- Per-seat count of `WAIVED` events in the window.
-- Per-seat count of teacher-originated (`mechanism=TEACHER`, non-reversal) Ledger inflows in the window, excluding `type = job_payout`, which is pay for accepted work.
+- Class total of `WAIVED` events on the window's obligations (§8.4).
+- Class total of teacher-originated (`mechanism=TEACHER`, non-reversal) Ledger inflows in the window, excluding `type = job_payout`, which is pay for accepted work.
 
-Reported as class-level distributions. Interpretation does not judge whether these represent generosity, distress, or normal operation.
+Reported as two class totals in one `counts` value. Interpretation does not judge whether these represent generosity, distress, or normal operation.
 
 #### 13.3.d Labor participation signals
 
 - Per-seat attendance session count in the window (from Q1a).
-- Whether the seat had any attendance in the window (inactive vs active).
 
-An inactive seat is not observed as economically distressed under Q9; it is observed as outside the economy for the window. This distinction is explicit in the output.
+Reported as a class-level distribution of those counts over enrolled seats; a seat with no attendance in the window counts as zero.
 
 #### 13.3.e Persistence signals
 
@@ -601,7 +599,7 @@ Persistence is not defined numerically in v1.0. Reporting states persistence in 
 - **Semantic Kind:** Descriptive observation
 - **Subject:** `class_id`, with per-seat observations underneath
 - **Observation basis:** `seat_id`, `AssessmentEvent`, `Transaction` (per §6.3 provenance classifier), `AttendanceSession`
-- **Aggregation:** `class_distribution_from_seat_observations` across each of the five signal groups in §13.3, reported independently.
+- **Aggregation:** `class_distribution_from_seat_observations`. The five signal groups in §13.3 are reported independently, each in the form that section states.
 - **Reference Dependency:** None. Q9 in v1.0 uses no CLASS observational reference and no Interpretation-declared reference.
 - **Legitimately supports:** teacher inspection of class-level resilience patterns and distributions that may motivate further investigation through the authoritative source domains.
 - **Cannot support:** identification of which specific seats constitute the observed population — Interpretation is bound by `DOM-ITR-001` INV-ITR-009 (no exposed identities, no hierarchy signals) and MUST NOT surface per-seat identifiers as part of a Q9 output; teachers investigating specific students SHALL do so through the authoritative source domains (Ledger, Obligations, Attendance) using those domains' own access surfaces. Q9-C1 also cannot support: any composite resilience verdict; any statement that a seat "needs recovery"; any low-balance threshold claim; any recovery / reset eligibility signal; any prediction of recovery time.
@@ -845,6 +843,8 @@ The following are preconditions to lawful implementation of the candidates in th
 
 > [!IMPORTANT]
 > **v1.9 (2026-12-31), owner ruling 2026-12-31.** §10.2 is replaced by one income classification with explicit metric mappings (§10.2.1): contract Jobs are labor-derived income, presented separately from payroll; wage corrections established by a correction operation are labor-derived; compensation, refunds and unclassified inflows are in no income figure and are not reported; a reversal takes and reduces the class of its original only when both fall in the same cycle or window, and is otherwise ignored; internal transfers, purchase refunds and pending rows are not income. Q5-C1 and Q5-C2 are shares of total income. §10.4 identifies interest by `type`. Records already materialized keep the definitions and version they state.
+>
+> **v1.9 amendment, owner decision 2027-01-01.** Three §13.3 requirements that were never computed are struck and will not be built: the per-seat count of days with checking at or below zero (§13.3.a), teacher support as per-seat counts reported as class distributions (§13.3.c), and the inactive-versus-active split (§13.3.d). §13.3.c, §13.3.d and §13.4 now describe the signals as computed. No computed signal or serialized form changes.
 >
 > **v1.8 (2026-12-23), owner rulings 2026-12-23.** §10.2 adds Jobs income as a seventh origin category, identified by `job_payout`, and §13.3.c leaves it out of teacher support. The serialized envelope is unchanged. A record computed under these definitions SHALL state `spec.version` `1.8`; records already materialized keep the definitions and version they state.
 >

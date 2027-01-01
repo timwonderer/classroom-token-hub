@@ -30,10 +30,6 @@ Member signals (sorted by ``signal_id`` per §15.9):
 Dignity (INV-ITR-009): every member is class-level distributional evidence. Q9
 uses per-seat observations *internally* but the serialized output exposes no seat
 identifiers, no ranking, and no "these students are struggling" claim (§13.4).
-
-The §13.3.a duration sub-observation (days with checking ≤ 0) has no certified
-per-day historical primitive today; consistent with the reuse-not-recompute
-discipline it is a documented deferred sub-signal, not an independent recompute.
 """
 
 from __future__ import annotations
