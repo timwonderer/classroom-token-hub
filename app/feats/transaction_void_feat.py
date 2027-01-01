@@ -231,6 +231,8 @@ def revoke_reversed_purchase(
     """
     # Every unit of one purchase froze the same version (DOM-POL-001 §VII).
     store_item = store_service.resolve_entitlement_product(grants[0])
+    if store_item is None:
+        store_service.record_missing_product_version(grants[0])
 
     # Terminate the entitlements. Without this the purchase's units stay
     # GRANTED forever: stock remaining and per-student limits are both derived

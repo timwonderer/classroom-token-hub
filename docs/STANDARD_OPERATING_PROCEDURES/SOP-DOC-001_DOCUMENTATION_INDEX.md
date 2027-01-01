@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.101 | 2026-12-30 | 3.100 | Normative |
+| SOP-DOC-001 | 3.102 | 2027-01-01 | 3.101 | Normative |
 
 ---
 
@@ -293,6 +293,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.102 (2027-01-01):**
+- Register FEAT-LED-002 v2.7: a missing frozen product version refuses a reversal only where it leaves eligibility unproven (owner ruling 2027-01-01).
 
 **Version 3.101 (2026-12-30):**
 - Register owner rulings 2026-12-29 (product versioning authority; documentation readiness): SOP-DEP-002 v1.34 (§VII.D, sole authority for product release classification, semantic versioning and tagging, with PATCH, MINOR and MAJOR decided by the release approver from what users must newly understand; §VII.E, verified user guides as a release requirement) and SOP-DB-004 v1.6 (retitled Live-v2 Migration Contract and renamed; §X no longer assigns a version; §VIII.3 clarified as governing contraction only; classification, evidence and recovery rules unchanged). SOP-DB-001 v1.10, SOP-DB-003 v1.5, SOP-DEP-001 v2.18 and SOP-TEST-004 v1.2 follow the reference.

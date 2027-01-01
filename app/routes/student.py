@@ -1195,6 +1195,9 @@ def dashboard():
         # store item.
         if entitlement["entitlement_type"] == "INSURANCE":
             continue
+        # One row per purchase: the grant, carrying its current status.
+        if entitlement["event_type"] != "GRANTED":
+            continue
         item = _product_for_entitlement(product_by_key, entitlement)
         if item is None:
             continue

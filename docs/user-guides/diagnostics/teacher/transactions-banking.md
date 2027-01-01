@@ -29,6 +29,7 @@ related:
 
 - Find the original charge and the matching credit. Both stay in the history.
 - Check the account and date filters if only one entry appears.
+- If a reversal says something is wrong with the purchase's record on our side, nothing was changed; file a support ticket to escalate it to the developer.
 
 ## Students cannot transfer funds
 

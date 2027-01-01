@@ -22,6 +22,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
+from flask import template_rendered
 
 from app.extensions import db
 from app.feats.base import FEATContext
@@ -530,3 +531,43 @@ def test_a_verdict_relocks_the_row_inside_its_own_transaction(app, client, reque
             )
         db.session.rollback()
         assert _terminal(requested["entitlement_id"]) == []
+
+
+def test_a_used_item_is_listed_once_through_its_purchase(app, client, requested):
+    """The purchase (grant) is the record; the CONSUMED event is not a second row."""
+    classroom, student = requested["classroom"], requested["student"]
+    login_teacher(client, classroom)
+    class_request(client, classroom.class_id).post(
+        "/api/approve-redemption", json={"request_id": requested["request_id"]})
+    student_client = app.test_client()
+    login_student(student_client, student)
+    contexts = []
+    with template_rendered.connected_to(lambda _app, template, context: contexts.append(context), app):
+        assert student_client.get("/student/dashboard").status_code == 200
+        assert student_client.get("/student/transfer").status_code == 200
+
+    dashboard, banking = (c for c in contexts if "checking_transactions" in c)
+    assert [(e.id, e.status) for e in dashboard["entitlements"]] == [(requested["entitlement_id"], "CONSUMED")]
+    assert [t.type for t in banking["transactions"] if t.type != "payroll"] == ["purchase"]
+
+
+def test_an_immediate_use_item_is_listed_once_through_its_purchase(app, client):
+    """Its CONSUMED event carries the frozen version too, and is still not a second row."""
+    with app.app_context():
+        classroom = provision_classroom("chemistry_p1")
+        student = classroom.students[0]
+        _fund(classroom, student)
+        with FEATContext("FEAT-TEST-SETUP", idempotency_key="redeem:publish:immediate"):
+            product = publish_store_product(
+                class_id=classroom.class_id, entitlement_type="IMMEDIATE_USE",
+                created_by_seat_id=classroom.teacher_seat_id, name="Snack", price="5.00")
+        db.session.commit()
+        (grant,) = _buy(classroom, student, product)
+        entitlement_id = grant.entitlement_id
+        login_student(client, student)
+        contexts = []
+        with template_rendered.connected_to(lambda _app, template, context: contexts.append(context), app):
+            assert client.get("/student/dashboard").status_code == 200
+
+        (dashboard,) = (c for c in contexts if "entitlements" in c and "checking_transactions" in c)
+        assert [(e.id, e.status) for e in dashboard["entitlements"]] == [(entitlement_id, "CONSUMED")]

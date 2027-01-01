@@ -15,7 +15,9 @@ and this project follows semantic versioning principles.
   resolvable version, its name and type were read from the newest version of the product. That
   substitute is removed (`DOM-POL-001` §VII): such a holding now resolves to no product, and
   redemption refuses it. A reversed purchase and an unmet collective goal refund likewise name the
-  purchased version, not a later rename; without one the row names no product.
+  purchased version, not a later rename. Without one, the original amount is still returned and the
+  row names no product, except that an expiring item is not reversed, because its expiry cannot be
+  checked; the teacher is told to file a support ticket.
 
 ### Changed
 - <!-- notes: internal -->

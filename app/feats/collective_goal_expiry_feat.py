@@ -166,6 +166,8 @@ def expire_lapsed_collective_goal(
             from app.feats.ledger_proof_inputs import positive_reversal_inputs
             recovery_inputs = positive_reversal_inputs(covering_tx)
         bought = store_service.resolve_entitlement_product(grants[0])  # DOM-POL-001 §VII
+        if bought is None:
+            store_service.record_missing_product_version(grants[0])
         label = "Refund: collective goal not reached"
         reverse_transaction(
             covering_tx,

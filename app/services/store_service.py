@@ -32,6 +32,7 @@ context (enforced by ``app.feats.base``).
 from __future__ import annotations
 
 from decimal import Decimal
+import logging
 from typing import Iterable, Optional
 import uuid
 
@@ -44,7 +45,11 @@ from app.models import (
     EntitlementEvent,
 )
 from app.services.store_policy_resolver import StorePolicyResolver
+from app.services.tlcp import class_log_ref
+from app.utils.helpers import loggable_token
 from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
+
+logger = logging.getLogger(__name__)
 
 # The resolver owns the teacher-facing → domain vocabulary map, and every read
 # path projects a row through it. An item_type outside that map therefore
@@ -464,6 +469,15 @@ def resolve_entitlement_product(event) -> Optional[StoreProduct]:
     if not frozen_uuid:
         return None
     return get_product_version(event.class_id, frozen_uuid)
+
+
+def record_missing_product_version(grant) -> None:
+    """A reversal met a grant whose frozen version cannot be resolved: an integrity defect."""
+    logger.error(
+        "Integrity defect: frozen product version unresolvable (entitlement %s, class %s, version %s).",
+        loggable_token(grant.entitlement_id), class_log_ref(grant.class_id),
+        loggable_token((grant.payload or {}).get("policy_uuid")),
+    )
 
 
 def list_products(
