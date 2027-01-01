@@ -665,6 +665,17 @@ def past_due_after(class_id: str, obligation_type: str, due_at: datetime) -> dat
     ).boundary_end_utc
 
 
+def late_fee_after(class_id: str, grace_boundary_at: datetime | None) -> datetime | None:
+    """The instant after which an unpaid rent bill takes its late fee; None without grace.
+
+    Grace counts from the end of the due date (DOM-OBL-001 §VIII). The cycle's persisted
+    boundary is 00:00 on due date + grace days, so that is the end of that class day.
+    """
+    if grace_boundary_at is None:
+        return None
+    return past_due_after(class_id, "RENT", grace_boundary_at)
+
+
 def is_obligation_past_due(
     state: ObligationState,
     *,

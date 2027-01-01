@@ -24,7 +24,8 @@ and this project follows semantic versioning principles.
   **A late fee is now part of its rent bill.** Waiving a bill also covers the late fees added to it, a bill
   whose rent is paid but whose fee is not can still be waived, recurring late fees keep being added while any
   part of the bill is unpaid, and a class without partial payments can no longer take a payment of the rent
-  alone that leaves the fee behind.
+  alone that leaves the fee behind. The late-fee grace period now counts from the end of the due date, so
+  with no grace days the fee is added when that date ends rather than when it begins.
 
 - <!-- notes: fixed -->
 

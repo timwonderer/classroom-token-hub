@@ -521,7 +521,7 @@
                     <label for="grace_period_days" class="form-label fw-bold">Grace Period (Days)</label>
                     <input type="number" min="0" max="365" class="form-control" id="grace_period_days"
                       name="grace_period_days" value="{{ settings.grace_period_days }}" required>
-                    <small class="text-muted">Days after due date before late penalty applies</small>
+                    <small class="text-muted">Days after the due date ends before late penalty applies</small>
                   </div>
 
                   <div class="col-md-6 mb-3">
@@ -617,7 +617,7 @@
                     <small class="text-muted d-block" id="prevent_purchase_description">
                       From the end of the due date until rent and any late fee are paid or waived, students can buy only items
                       marked &ldquo;Essential: allow purchase when rent is overdue&rdquo;. Items they already hold stay
-                      redeemable. The grace period only delays the late fee.
+                      redeemable. The grace period starts when the due date ends and only delays the late fee.
                     </small>
                   </div>
                 </div>

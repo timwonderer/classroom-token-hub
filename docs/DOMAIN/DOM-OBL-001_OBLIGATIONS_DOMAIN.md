@@ -354,7 +354,7 @@ Past due is derived as:
 status == OUTSTANDING and canonical_now > due_at
 ```
 
-For rent and its late fees the whole class-local calendar day of `due_at` is inside the term: `canonical_now > due_at` is read against 24:00 of that day in the class timezone.
+For rent and its late fees the whole class-local calendar day of `due_at` is inside the term: `canonical_now > due_at` is read against 24:00 of that day in the class timezone. The late-fee grace period counts from that same instant, so with no grace days the fee applies from it.
 
 ---
 
@@ -409,7 +409,7 @@ resulting Store event.
 
 ## XI. Amendment
 
-> **v3.6 (2026-12-31), owner ruling 2026-12-31.** §VIII and §IX.8: an assessed late fee is part of its rent bill, so a waiver of the bill covers it, the bill is satisfied only with the fee, and fees keep applying while any part is unpaid. §VIII and §IX.9: rent is past due from the end of the class-local day of the due date, rent perks end then, an ended perk is not reissued, and a waiver grants none.
+> **v3.6 (2026-12-31), owner ruling 2026-12-31.** §VIII and §IX.8: an assessed late fee is part of its rent bill, so a waiver of the bill covers it, the bill is satisfied only with the fee, and fees keep applying while any part is unpaid. §VIII and §IX.9: rent is past due from the end of the class-local day of the due date, rent perks end then, an ended perk is not reissued, and a waiver grants none. Owner ruling 2027-01-01: the late-fee grace period counts from that same instant.
 
 > **v3.5 (2026-12-23).** §II.C: a historical NSF fee is no longer reversible, because fees are not among the operations listed in `FEAT-LED-002` §VI.1.2 (owner ruling 2026-12-23). It is still not an obligation.
 

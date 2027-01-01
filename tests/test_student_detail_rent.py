@@ -140,7 +140,7 @@ def test_rent_card_shows_assessed_paid_waived_and_remaining(
             )
             assert result.success, result.error_message
         if late_fee_assessed:
-            execute_reconcile_rent(class_id, reference_time_utc=temporal.class_wall_time(class_id, date(2026, 1, 5), 0))
+            execute_reconcile_rent(class_id, reference_time_utc=temporal.class_wall_time(class_id, date(2026, 1, 5), 1))
 
         login_teacher(client, classroom)
         if waive:

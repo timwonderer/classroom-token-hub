@@ -65,7 +65,7 @@ A separate card lists every late fee across all your bills, settled and outstand
 
 ## Rent Information
 
-This card states the rules your teacher set: the rent amount and how often it is charged, and the grace period — how many days late you can pay without a fee.
+This card states the rules your teacher set: the rent amount and how often it is charged, and the grace period — how many days late you can pay without a fee, counted from the end of the due date.
 
 ## Rent Obligation History
 

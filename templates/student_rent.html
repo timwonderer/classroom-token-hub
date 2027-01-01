@@ -15,7 +15,7 @@
 
 {% call help.topic('rent-due', 'event', 'Due date, then grace period') %}
 <p>Rent is due on the date shown. After that you still have a grace period, listed at the bottom of the page, to pay without a penalty.</p>
-<p class="mb-0">Unpaid rent is past due once the due date ends, and your class may limit Store purchases until it and any late fee are paid. The grace period only delays the late fee.</p>
+<p class="mb-0">Unpaid rent is past due once the due date ends, and your class may limit Store purchases until it and any late fee are paid. The grace period starts when the due date ends and only delays the late fee.</p>
 {% endcall %}
 
 {% call help.topic('rent-late', 'gavel', 'A late fee does not go away') %}
@@ -378,7 +378,7 @@
                     late fees.
                 </li>
                 <li class="mb-2">
-                    Grace period: {{ view.settings.grace_period_days }} days after due date.
+                    Grace period: {{ view.settings.grace_period_days }} days after the due date ends.
                 </li>
             </ul>
         </div>

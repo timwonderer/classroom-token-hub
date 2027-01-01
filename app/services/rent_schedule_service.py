@@ -20,7 +20,8 @@ Three boundaries are resolved per cycle, all as start-of-class-local-date UTC:
 
   - ``cycle_boundary_at``  = the cycle's own due date D
   - ``next_assessment_at`` = the SUCCESSOR cycle's due date D' (guaranteed > D)
-  - ``grace_boundary_at``  = D + ``grace_period_days`` (late-penalty boundary)
+  - ``grace_boundary_at``  = D + ``grace_period_days`` (the late fee applies once that
+    class day has ended: ``obligations_service.late_fee_after``)
 """
 
 from __future__ import annotations

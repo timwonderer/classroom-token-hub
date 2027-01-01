@@ -147,9 +147,9 @@ def build_rent_policy_projection(
 ) -> dict:
     """Compute the rent projection the student view shows for one bill.
 
-    ``grace_boundary_at`` is the cycle's persisted boundary, the same instant
-    ``reconcile_rent_feat`` charges a late fee after (``now > grace_boundary_at``),
-    so the page cannot disagree with when the fee is actually charged. It is
+    ``grace_boundary_at`` is the cycle's persisted boundary. The fee instant comes
+    from ``obligations_service.late_fee_after``, the same one ``reconcile_rent_feat``
+    charges after, so the page cannot disagree with when the fee is charged. It is
     never re-derived from ``grace_period_days``: counting 24-hour days from a
     class-local midnight lands at 23:00 the day before once a DST fall-back
     intervenes, and a later settings change must not move an already
@@ -158,7 +158,7 @@ def build_rent_policy_projection(
     late.
     """
     amount_due = Decimal(str(settings.rent_amount)) if settings and settings.rent_amount is not None else Decimal('0.00')
-    grace_end = grace_boundary_at
+    grace_end = obligations_service.late_fee_after(class_id, grace_boundary_at)
     past_grace = bool(grace_end) and canonical_temporal_resolver(
         CLASS_LEVEL_EVALUATION,
         canonical_execution_context=SimpleNamespace(class_id=class_id),

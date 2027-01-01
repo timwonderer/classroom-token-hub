@@ -163,13 +163,13 @@ def _expire_prior_cycle_perks(class_id: str, prior_cycle, actor_seat_id: int) ->
     return expired
 
 
-def _late_fee_periods_elapsed(settings: RentSettings, grace_boundary_at, now) -> int:
+def _late_fee_periods_elapsed(settings: RentSettings, grace_end, now) -> int:
     """How many late-fee periods a delinquent obligation has accrued by ``now``.
 
     - ``once``: exactly one flat penalty the moment grace lapses.
     - ``recurring``: the first penalty the moment grace lapses, then one more at
       each class-local midnight ``late_penalty_frequency_days`` calendar days
-      apart, counted from the grace boundary's class-local date (INV-ARC-015
+      apart, counted from the class-local date grace ends (INV-ARC-015
       §VIII.1: a day is [00:00, 24:00) in class time, never 24 hours), capped by
       ``_MAX_LATE_FEE_PERIODS``.
 
@@ -185,13 +185,13 @@ def _late_fee_periods_elapsed(settings: RentSettings, grace_boundary_at, now) ->
         return 1
     if canonical_temporal_resolver(
         SYSTEM_LEVEL_EVALUATION, primitive="earlier_than",
-        candidate=now, reference=grace_boundary_at,
+        candidate=now, reference=grace_end,
     ).is_earlier:
         return 0
     class_ctx = SimpleNamespace(class_id=settings.class_id)
     grace_date = canonical_temporal_resolver(
         CLASS_LEVEL_EVALUATION, canonical_execution_context=class_ctx,
-        primitive="localize_timestamp", timestamp=grace_boundary_at,
+        primitive="localize_timestamp", timestamp=grace_end,
     ).evaluation_date
     periods = 1
     while periods < _MAX_LATE_FEE_PERIODS:
@@ -218,18 +218,18 @@ def _assess_late_fees(settings: RentSettings, class_id: str, cycle, now) -> int:
     Preconditions for any fee to accrue on a seat's rent obligation:
       - the class configures a positive ``late_penalty_amount`` (the enable
         signal, matching v1 where amount > 0 turned penalties on);
-      - the cycle's persisted ``grace_boundary_at`` has lapsed by ``now``;
+      - grace has ended by ``now`` (``obligations_service.late_fee_after``);
       - the seat's rent bill for this cycle is still UNSATISFIED: the rent or
         an assessed late fee is unpaid, and the bill is not waived.
     """
     penalty_amount = settings.late_penalty_amount
     if penalty_amount is None or Decimal(str(penalty_amount)) <= Decimal('0.00'):
         return 0
-    grace_boundary_at = getattr(cycle, 'grace_boundary_at', None)
-    if grace_boundary_at is None or not canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=now, reference=grace_boundary_at).is_later:
+    grace_end = obligations_service.late_fee_after(class_id, getattr(cycle, 'grace_boundary_at', None))
+    if grace_end is None or not canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=now, reference=grace_end).is_later:
         return 0
 
-    periods = _late_fee_periods_elapsed(settings, grace_boundary_at, now)
+    periods = _late_fee_periods_elapsed(settings, grace_end, now)
     if periods <= 0:
         return 0
 

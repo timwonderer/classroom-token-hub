@@ -73,7 +73,7 @@ def _rent_class(first_due, late_penalty="0.00", allow_incremental_payment=True, 
         frequency_type="monthly",
         due_day_of_month=1,
         first_rent_due_date=first_due,
-        grace_period_days=3,
+        grace_period_days=rent_settings.pop("grace_period_days", 3),
         rent_amount=Decimal("50.00"),
         late_penalty_amount=Decimal(late_penalty),
         allow_incremental_payment=allow_incremental_payment,
@@ -215,6 +215,36 @@ def test_restriction_starts_when_the_due_date_ends_and_the_fee_waits_for_grace(a
             assert period()["is_past_due"] is True and period()["is_late"] is False
             summary = build_class_obligation_summary(class_id, "RENT")
             assert "past_due_grace" in {row["status"] for row in summary.student_rows}
+
+
+@pytest.mark.parametrize("grace_days", [0, 2])
+def test_DOM_OBL_001__grace_counts_from_the_end_of_the_due_date(app, grace_days):
+    with app.app_context():
+        rented = _rent_class(_FIRST_DUE, late_penalty="10.00", grace_period_days=grace_days)
+        context = rented["context"]
+        class_id = context.class_id
+        last_day = date(2026, 1, 1 + grace_days)
+        fee_after = _due_day_end(rented, last_day)
+
+        def period():
+            return build_student_obligation_view(context.seat_id, class_id, "RENT").current_period
+
+        # Hourly runs up to and including 24:00 of the last grace day charge nothing.
+        for instant in (temporal.class_wall_time(class_id, date(2026, 1, 1), 1),
+                        temporal.shifted(fee_after, hours=-1), fee_after):
+            _reconcile_at(rented, instant)
+            assert _bill(rented, "LATE_FEE").count() == 0, instant
+            with temporal.pinned_clock(instant):
+                assert period()["is_late"] is False
+                assert period()["grace_end"] == fee_after
+                assert period()["grace_last_day"] == last_day
+
+        for hours in (0, 1, 24):
+            instant = temporal.shifted(fee_after, seconds=1, hours=hours)
+            _reconcile_at(rented, instant)
+            assert _bill(rented, "LATE_FEE").count() == 1, instant
+        with temporal.pinned_clock(instant):
+            assert period()["is_late"] is True
 
 
 def test_principal_alone_does_not_lift_but_the_whole_bill_does(app):
@@ -415,8 +445,8 @@ def test_DOM_OBL_001__recurring_fees_continue_while_only_a_fee_is_unpaid(app):
             _FIRST_DUE, late_penalty="10.00",
             late_penalty_type="recurring", late_penalty_frequency_days=2,
         )
-        _reconcile_at(rented, datetime(2026, 1, 4, 12, tzinfo=timezone.utc))
-        with temporal.pinned_clock(datetime(2026, 1, 4, 12, tzinfo=timezone.utc)):
+        _reconcile_at(rented, datetime(2026, 1, 5, 12, tzinfo=timezone.utc))
+        with temporal.pinned_clock(datetime(2026, 1, 5, 12, tzinfo=timezone.utc)):
             _pay_first_bill(rented, Decimal("50.00"))
         before = _bill(rented, "LATE_FEE").count()
 

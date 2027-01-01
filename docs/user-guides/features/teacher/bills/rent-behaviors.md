@@ -19,12 +19,12 @@ Expand **Grace Period & Late Penalties** on the **Settings** tab.
 
 | Field | What it does |
 | --- | --- |
-| **Grace Period (Days)** | *Days after due date before late penalty applies* |
+| **Grace Period (Days)** | *Days after the due date ends before late penalty applies* |
 | **Late Penalty Amount ($)** | *Fee charged for late payments* |
 | **Penalty Application** | **Apply Once Per Rent Period** or **Apply Recurring** |
 | **Recurring Every (Days)** | *Days between recurring penalty charges* — appears only when the penalty is recurring |
 
-These are your class's calendar days. The grace period ends at midnight in your class's time zone, and a recurring penalty is charged then and again at midnight every *Recurring Every (Days)* days after, including on the night the clocks change.
+These are your class's calendar days. The grace period counts from the end of the due date, so with 0 days the fee is added as soon as that date ends. It ends at midnight in your class's time zone, and a recurring penalty is charged then and again at midnight every *Recurring Every (Days)* days after, including on the night the clocks change.
 
 ## Student payment options
 
@@ -41,7 +41,7 @@ Paying early does not start a period early. Perks tied to rent begin when the pa
 > [!IMPORTANT]
 > **A recurring penalty does not stop on its own.** It keeps applying every N days until the whole bill, rent and late fees, is paid, or the bill is waived. If a student has fallen far enough behind that the penalty is outrunning their income, [waiving the assessment](rent-waivers.md) is the only way to break the cycle.
 
-**Grace delays only the late fee.** Unpaid rent is past due once the due date ends: the purchase restriction applies then. With a three-day grace period, the late fee is added on day four.
+**Grace delays only the late fee.** Unpaid rent is past due once the due date ends: the purchase restriction applies then. With a three-day grace period, the late fee is added at the end of the third day after the due date.
 
 **Preview also decides when your changes land.** A policy is fixed to a period when that period's bills go out, so with a seven-day preview a change you save in the last seven days of a period starts one period later than you might expect. See [When a change takes effect](rent-settings.md#when-a-change-takes-effect).
 
