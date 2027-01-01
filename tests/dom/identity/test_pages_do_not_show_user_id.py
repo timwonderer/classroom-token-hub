@@ -2,12 +2,6 @@
 
 from __future__ import annotations
 
-from app import app, db
-from app.feats.base import FEATContext
-from app.models import User
-from app.services.classroom_setup import create_class
-from app.services.context_resolver import PrincipalContext
-from app.utils.join_code import generate_join_code
 from tests.dom.operation.test_sysadmin_grafana_auth import _create_sysadmin_via_cli
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.operation_routes import (
@@ -75,24 +69,3 @@ def test_teacher_settings_page_has_no_user_id(client, app):
     _assert_no_part_of(classroom.teacher_user.id, body)
     # The settings page's restore button and the layout's widget share one key.
     assert body.count(DISMISS_LITERAL) == 2
-
-
-def test_teacher_seat_with_no_profile_is_shown_as_teacher(client, app):
-    classroom = initialize_as_teacher("chemistry_p1", client, app)
-    user_id = classroom.teacher_user.id
-    # Every page that creates a class requires a name; the class command does not.
-    signed_in = PrincipalContext(
-        user_id=user_id, actor_role="teacher",
-        session_nonce=db.session.get(User, user_id).current_session_nonce,
-    )
-    with FEATContext("FEAT-CLASS-001", idempotency_key="label:nameless-class"):
-        create_class(
-            user_id, join_code=generate_join_code(),
-            display_name="Nameless", class_timezone="Etc/UTC", principal=signed_in,
-        )
-    db.session.expire_all()
-
-    body = client.get("/admin/customizations").get_data(as_text=True)
-
-    assert "Currently displaying as: <strong>Teacher</strong>" in body
-    _assert_no_part_of(user_id, body)

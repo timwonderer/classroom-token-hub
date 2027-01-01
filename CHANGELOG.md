@@ -12,9 +12,8 @@ and this project follows semantic versioning principles.
 - <!-- notes: security-reliability -->
 
   **Pages no longer show internal account identifiers.** The system administrator list numbers accounts in the
-  order they were created and marks your own, for example "System administrator 2 (you)". A teacher without a
-  saved name is shown as "Teacher". The getting started guide is remembered under a new browser key, so a guide
-  you had dismissed can appear once more.
+  order they were created and marks your own, for example "System administrator 2 (you)". The getting
+  started guide is remembered under a new browser key, so a guide you had dismissed can appear once more.
   An authenticator app entry created without a sign-in name available is labelled "Teacher".
 
 - <!-- notes: security-reliability -->
