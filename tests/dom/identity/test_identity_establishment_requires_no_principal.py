@@ -58,7 +58,7 @@ REFUSAL_COPY = (
     ("button", "Return to login"),
 )
 ONBOARDING_KEYS = (
-    'onboarding_seat_ref', 'onboarding_user_ref', 'onboarding_claim_generation',
+    'onboarding_seat_public_id', 'onboarding_class_public_id', 'onboarding_claim_generation',
     'recovery_setup_authorization', 'student_setup_token',
 )
 PASSPHRASE = "Surprised!Banana!2!You!"
@@ -442,7 +442,7 @@ def test_OPS_DB_001__signed_out_recovery_still_works(client, shared_chromebook):
     _sign_out_browser(client)
     response = client.post('/recovery/lookup', data={'reset_code': code})
     assert response.status_code == 302 and '/student/create-username' in response.location
-    assert _session(client).get('onboarding_user_ref') == mia.user.id
+    assert _session(client).get('recovery_setup_authorization')
 
 
 # ------------------------------------------- FEAT-IDEN-005: one seat per class

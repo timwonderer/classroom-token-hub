@@ -16,6 +16,12 @@ and this project follows semantic versioning principles.
   saved name is shown as "Teacher". The getting started guide is remembered under a new browser key, so a guide
   you had dismissed can appear once more.
 
+- <!-- notes: security-reliability -->
+
+  **Account setup keeps less in the browser.** Claiming a seat now carries the public references of the seat
+  and its class, and recovery setup carries only its one-time authorization. A student who is part-way
+  through claiming a seat when this is installed starts the claim again with the class code and name.
+
 ### Changed
 - <!-- notes: internal -->
 
