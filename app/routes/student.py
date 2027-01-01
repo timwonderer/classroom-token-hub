@@ -2671,7 +2671,8 @@ def shop():
     if seat:
         active_entitlements = get_active_entitlements(seat_id=seat.id, class_id=class_id)
         for entitlement in active_entitlements:
-            if entitlement.product_id and entitlement.acquisition_type == "PERK":
+            if (entitlement.product_id and entitlement.acquisition_type == "PERK"
+                    and derive_display_status(entitlement.entitlement_id) in ("purchased", "processing")):
                 rent_free_entitlement_counts[entitlement.product_id] = (
                     rent_free_entitlement_counts.get(entitlement.product_id, 0) + 1
                 )

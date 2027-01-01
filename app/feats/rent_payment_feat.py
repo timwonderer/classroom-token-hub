@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from datetime import datetime
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from types import SimpleNamespace
@@ -161,6 +162,32 @@ def perks_already_granted(class_id: str, correlation_id: str) -> bool:
             event_type="GRANTED",
         ).first()
         is not None
+    )
+
+
+def expire_past_due_rent_perks(
+    class_id: str, seat_id: int, *, reference_time_utc: datetime | None = None
+) -> int:
+    """End the rent perks a seat holds once any of its rent is past due.
+
+    Due instant, not grace end. Goes through the same expiry the period boundary
+    uses, so a used pass or a waiting request is left alone.
+    """
+    granted = [
+        event.correlation_id
+        for event in obligations_service.get_assessment_events_for_seat_class(seat_id, class_id, "RENT")
+        if event.event_type == "ASSESSMENT" and perks_already_granted(class_id, event.correlation_id)
+    ]
+    if not granted or not obligations_service.seat_has_past_due_obligation(
+        class_id, seat_id, ("RENT", "LATE_FEE"), reference_time_utc=reference_time_utc
+    ):
+        return 0
+    actor_seat_id = resolve_teacher_seat_for_class(class_id).id
+    return sum(
+        entitlement_service.expire_rent_perks(
+            correlation_id=correlation_id, class_id=class_id, actor_seat_id=actor_seat_id
+        )
+        for correlation_id in granted
     )
 
 
@@ -438,6 +465,9 @@ def pay_rent(
             error_code="INSUFFICIENT_FUNDS",
             error_message="Checking, with any overdraft-protection transfer, does not cover this payment",
         )
+    # Perks that ended at the due instant stay ended even if this payment clears
+    # the debt before the scheduled job has recorded their expiry.
+    expire_past_due_rent_perks(class_id, seat_id)
     applied = apply_resolved_ledger_plan(resolved_plan=resolved,idempotency_key=ledger_key)
     transaction = applied['principal']
     _created = applied['created']
@@ -481,6 +511,9 @@ def pay_rent(
         and not period.is_waived
         and obligations_service.is_rent_bill_satisfied(bill_id)
         and not perks_already_granted(class_id, bill_id)
+        # Nothing is granted while any rent is past due; reconciliation grants
+        # the current bill's perks once the last of it is satisfied.
+        and not obligations_service.seat_has_past_due_obligation(class_id, seat.id, ("RENT", "LATE_FEE"))
         else 0
     )
 

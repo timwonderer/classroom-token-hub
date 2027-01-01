@@ -23,6 +23,7 @@ from app.feats.satisfy_obligation_feat import execute_satisfy_obligation_waiver
 from app.feats.store_purchase_feat import execute_store_purchase
 from app.models import EntitlementEvent, ObligationAssessment, PendingAction, Transaction
 from app.services.context_resolver import CanonicalContext
+from app.services.entitlement_read_service import derive_display_status
 from app.services.obligation_view_model import build_class_obligation_summary, build_student_obligation_view
 from tests.helpers import temporal
 from tests.helpers.canonical_classroom import login_student, provision_classroom
@@ -36,7 +37,7 @@ _FIRST_DUE = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
 _PAST_GRACE = datetime(2026, 1, 10, 12, tzinfo=timezone.utc)
 
 
-def _rent_class(first_due, late_penalty="0.00"):
+def _rent_class(first_due, late_penalty="0.00", **rent_settings):
     classroom = provision_classroom("chemistry_p1")
     student = classroom.students[0]
     enable_class_feature(class_id=classroom.class_id, feature="rent")
@@ -72,6 +73,7 @@ def _rent_class(first_due, late_penalty="0.00"):
         late_penalty_amount=Decimal(late_penalty),
         allow_incremental_payment=True,
         prevent_purchase_when_late=True,
+        **rent_settings,
         satisfaction_benefits=[
             {
                 "entitlement_type": "DELAYED_USE",
@@ -238,7 +240,8 @@ def test_fee_paid_on_a_bill_that_already_has_its_perks_grants_none(app):
         rented = _rent_class(_FIRST_DUE, late_penalty="10.00")
         _reconcile_at(rented, _PAST_GRACE)
         # Perks granted on the rent alone, as payments did before the whole-bill rule.
-        with patch("app.services.obligations_service.is_rent_bill_satisfied", return_value=True):
+        with patch("app.services.obligations_service.is_rent_bill_satisfied", return_value=True), \
+                patch("app.services.obligations_service.seat_has_past_due_obligation", return_value=False):
             assert _pay_first_bill(rented, Decimal("50.00")).passes_awarded == 2
 
         rest = _pay_first_bill(rented, Decimal("10.00"))
@@ -282,3 +285,107 @@ def test_item_already_held_can_still_be_redeemed_while_past_due(app, client):
 
         assert response.status_code == 200, response.data
         assert PendingAction.query.filter_by(entitlement_id=held).count() == 1
+
+
+def _open_perks(rented):
+    context = rented["context"]
+    return len([
+        grant for grant in EntitlementEvent.query.filter_by(
+            class_id=context.class_id, target_seat_id=context.seat_id,
+            acquisition_type="PERK", event_type="GRANTED",
+        ).all()
+        if derive_display_status(grant.entitlement_id) == "purchased"
+    ])
+
+
+def _pay_bill(rented, bill, amount=Decimal("50.00")):
+    context = rented["context"]
+    return execute_rent_bill_payment(
+        context.class_id, context.seat_id, bill.correlation_id,
+        idempotency_key=f"overdue-gate-pay:{uuid.uuid4().hex}", payment_amount=amount,
+    )
+
+
+def _bills_in_order(rented):
+    return _bill(rented).order_by(ObligationAssessment.id.asc()).all()
+
+
+def _second_period(app):
+    """January is unpaid and February is the period in effect."""
+    rented = _rent_class(_FIRST_DUE)
+    _reconcile_at(rented, datetime(2026, 2, 2, 12, tzinfo=timezone.utc))
+    return rented
+
+
+def test_held_perk_ends_at_the_due_instant_not_the_grace_end(app):
+    with app.app_context():
+        rented = _rent_class(
+            _FIRST_DUE, late_penalty="10.00", bill_preview_enabled=True, bill_preview_days=7,
+        )
+        context = rented["context"]
+        due = temporal.class_wall_time(context.class_id, date(2026, 1, 1), 0)
+        with temporal.pinned_clock(due):
+            _pay_first_bill(rented, Decimal("50.00"))
+            assert _open_perks(rented) == 2
+
+        # February's bill is advance-assessed and left unpaid.
+        _reconcile_at(rented, datetime(2026, 1, 31, 12, tzinfo=timezone.utc))
+        next_due = temporal.class_wall_time(context.class_id, date(2026, 2, 1), 0)
+        with temporal.pinned_clock(next_due):
+            assert _open_perks(rented) == 2
+        # Before the job has run: over for reads, nothing written.
+        with temporal.pinned_clock(temporal.shifted(next_due, seconds=1)):
+            assert _open_perks(rented) == 0
+
+
+def test_job_ends_a_held_perk_while_other_rent_is_past_due(app, client):
+    with app.app_context():
+        rented = _second_period(app)
+        context = rented["context"]
+        february = temporal.class_wall_time(context.class_id, date(2026, 2, 2), 12)
+        with temporal.pinned_clock(february):
+            # Perks granted with January still owed, as payments did before this rule.
+            with patch("app.services.obligations_service.seat_has_past_due_obligation", return_value=False):
+                assert _pay_bill(rented, _bills_in_order(rented)[1]).passes_awarded == 2
+            hall = _perks(rented)
+            assert _open_perks(rented) == 0 and hall == 2
+
+            _reconcile_at(rented, february)
+
+        assert EntitlementEvent.query.filter_by(
+            class_id=context.class_id, target_seat_id=context.seat_id,
+            acquisition_type="PERK", event_type="EXPIRED",
+        ).count() == 2
+
+
+def test_payment_that_clears_the_debt_does_not_revive_an_ended_perk(app):
+    with app.app_context():
+        rented = _second_period(app)
+        context = rented["context"]
+        january, february_bill = _bills_in_order(rented)[:2]
+        with temporal.pinned_clock(temporal.class_wall_time(context.class_id, date(2026, 2, 2), 12)):
+            with patch("app.services.obligations_service.seat_has_past_due_obligation", return_value=False):
+                _pay_bill(rented, february_bill)
+            _pay_bill(rented, january)
+            assert _open_perks(rented) == 0
+
+
+def test_no_grant_while_older_rent_is_past_due_then_one_grant(app):
+    with app.app_context():
+        rented = _second_period(app)
+        other = provision_classroom("ap_csp_p3")
+        context = rented["context"]
+        january, february_bill = _bills_in_order(rented)[:2]
+        february = temporal.class_wall_time(context.class_id, date(2026, 2, 2), 12)
+        with temporal.pinned_clock(february):
+            paid = _pay_bill(rented, february_bill)
+            assert paid.fully_paid is True and paid.passes_awarded == 0
+            _reconcile_at(rented, february)
+            assert _perks(rented) == 0
+
+            assert _pay_bill(rented, january).passes_awarded == 0
+            _reconcile_at(rented, february)
+            _reconcile_at(rented, temporal.shifted(february, hours=1))
+
+            assert _perks(rented) == 2 and _open_perks(rented) == 2
+        assert EntitlementEvent.query.filter_by(class_id=other.class_id).count() == 0

@@ -360,11 +360,12 @@ def _expire_ended_period_perks(class_id: str, now, actor_seat_id_fn) -> int:
     return expired
 
 
-def _grant_period_start_perks(class_id: str, cycle) -> int:
-    """Grant the perks of a period that was paid before it began (DOM-OBL-001 §IX.13).
+def _grant_period_start_perks(class_id: str, cycle, now) -> int:
+    """Grant the current period's perks where its bill is satisfied and none exist.
 
-    Payment made during the preview window grants nothing early; the perks are
-    granted here once that period is current. Idempotent: a correlation that
+    Covers a period paid before it began (DOM-OBL-001 §IX.13; payment grants
+    nothing early) and one paid while other rent was still past due: the seat
+    gets them once nothing is past due. Idempotent: a correlation that
     already carries a PERK grant is skipped.
     """
     from app.feats.rent_payment_feat import _award_satisfaction_perks, perks_already_granted
@@ -379,6 +380,10 @@ def _grant_period_start_perks(class_id: str, cycle) -> int:
         settings = RentSettings.query.filter_by(policy_uuid=assessment.policy_uuid).first()
         seat = Seat.query.filter_by(id=assessment.seat_id, class_id=class_id).first()
         if settings is None or seat is None:
+            continue
+        if obligations_service.seat_has_past_due_obligation(
+            class_id, seat.id, ("RENT", "LATE_FEE"), reference_time_utc=now
+        ):
             continue
         awarded += _award_satisfaction_perks(settings, seat, assessment.correlation_id)
     return awarded
@@ -619,8 +624,13 @@ def reconcile_rent(
 
     # Surviving-state work runs whether or not rent is enabled (§IX.16).
     result.perks_expired += _expire_ended_period_perks(class_id, now, actor_seat_id)
+    # Held perks end at the due instant of any unpaid rent.
+    from app.feats.rent_payment_feat import expire_past_due_rent_perks
+
+    for seat in Seat.query.filter_by(class_id=class_id, role="student").order_by(Seat.id.asc()).all():
+        result.perks_expired += expire_past_due_rent_perks(class_id, seat.id, reference_time_utc=now)
     if current is not None:
-        _grant_period_start_perks(class_id, current)
+        _grant_period_start_perks(class_id, current, now)
 
     # Late-fee accrual: assess penalties on any cycle whose grace boundary has
     # lapsed while its rent is still unsatisfied. Runs over every cycle (not just

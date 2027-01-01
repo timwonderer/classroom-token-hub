@@ -242,6 +242,9 @@ def test_period_paid_in_advance_grants_perks_when_it_begins_even_while_disabled(
         seat_id = classroom.students[0].seat.id
         correlation_id = _rent_correlation(classroom, seat_id, 2)
         _fund(classroom, seat_id)
+        # Nothing is granted while any rent is past due (SPEC-STORE-001 §V.A),
+        # so period 1 is paid too.
+        _pay(classroom, seat_id, _rent_correlation(classroom, seat_id, 1))
         _pay(classroom, seat_id, correlation_id)
         assert not perks_already_granted(classroom.class_id, correlation_id), (
             "payment during the preview window grants nothing early"
