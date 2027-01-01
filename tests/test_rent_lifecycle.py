@@ -37,6 +37,7 @@ from app.models import (
 from app.feats.reconcile_rent_feat import execute_reconcile_rent
 from app.feats.rent_payment_feat import execute_rent_payment, execute_rent_bill_payment
 from app.services import obligations_service
+from tests.helpers import temporal
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.class_domain import enable_class_feature, customize_rent_settings
 from tests.helpers.ledger import create_ledger_idempotent_transaction
@@ -274,10 +275,11 @@ class TestRentReconciliation:
                     type="payroll",
                     description="Test funding",
                 )
-            pay = execute_rent_payment(
-                classroom.class_id, seat_id, correlation_id,
-                idempotency_key=f"rent-pay:{correlation_id}:cmd",
-            )
+            with temporal.pinned_clock(_T_INITIAL):
+                pay = execute_rent_payment(
+                    classroom.class_id, seat_id, correlation_id,
+                    idempotency_key=f"rent-pay:{correlation_id}:cmd",
+                )
             assert pay.success is True
             assert pay.passes_awarded == 2
             assert len(_active_perk_hall_passes(classroom.class_id, seat_id)) == 2
@@ -392,10 +394,11 @@ class TestRentPayment:
                     description="Test funding",
                 )
 
-            result = execute_rent_payment(
-                classroom.class_id, seat_id, correlation_id,
-                idempotency_key=f"rent-pay:{correlation_id}:cmd",
-            )
+            with temporal.pinned_clock(_T_INITIAL):
+                result = execute_rent_payment(
+                    classroom.class_id, seat_id, correlation_id,
+                    idempotency_key=f"rent-pay:{correlation_id}:cmd",
+                )
 
             assert result.success is True, result.error_message
             assert result.already_satisfied is False
@@ -814,19 +817,21 @@ class TestRentPartialPayments:
             _fund_seat(classroom, student)
             rent_corr = f"rent:{classroom.class_id}:{seat_id}:cycle:1"
 
-            first = execute_rent_payment(
-                classroom.class_id, seat_id, rent_corr,
-                idempotency_key=f"rent-pay:{rent_corr}:cmd-1",
-                payment_amount=Decimal("20.00"),
-            )
+            with temporal.pinned_clock(_T_INITIAL):
+                first = execute_rent_payment(
+                    classroom.class_id, seat_id, rent_corr,
+                    idempotency_key=f"rent-pay:{rent_corr}:cmd-1",
+                    payment_amount=Decimal("20.00"),
+                )
             assert first.passes_awarded == 0
             assert len(_active_perk_hall_passes(classroom.class_id, seat_id)) == 0
 
-            second = execute_rent_payment(
-                classroom.class_id, seat_id, rent_corr,
-                idempotency_key=f"rent-pay:{rent_corr}:cmd-2",
-                payment_amount=Decimal("30.00"),
-            )
+            with temporal.pinned_clock(_T_INITIAL):
+                second = execute_rent_payment(
+                    classroom.class_id, seat_id, rent_corr,
+                    idempotency_key=f"rent-pay:{rent_corr}:cmd-2",
+                    payment_amount=Decimal("30.00"),
+                )
             assert second.passes_awarded == 2
             assert len(_active_perk_hall_passes(classroom.class_id, seat_id)) == 2
 
@@ -938,10 +943,11 @@ class TestRentBillGroupPayment:
             student, seat_id = self._prime_bill_with_late_fee(app, classroom)
             rent_corr = f"rent:{classroom.class_id}:{seat_id}:cycle:1"
 
-            result = execute_rent_bill_payment(
-                classroom.class_id, seat_id, rent_corr,
-                idempotency_key=f"bill:{rent_corr}:cmd",
-            )
+            with temporal.pinned_clock(_T_BEFORE_BOUNDARY):
+                result = execute_rent_bill_payment(
+                    classroom.class_id, seat_id, rent_corr,
+                    idempotency_key=f"bill:{rent_corr}:cmd",
+                )
 
             assert result.success is True, result.error_message
             assert result.fully_paid is True
@@ -1095,7 +1101,10 @@ def test_funded_rent_replay_preserves_original_principal_and_perks(app):
     assert execute_evolve_economic_engine(canonical_context=teacher_ctx, class_id=classroom.class_id,
         updates={'overdraft_protection_enabled': True}, feature_list=['banking'],
         idempotency_key='rent:protected').success
-    execute_reconcile_rent(classroom.class_id, reference_time_utc=_T_INITIAL)
+    # A bill of the period in effect now: perks belong to their period.
+    due_now = temporal.now()
+    customize_rent_settings(classroom.class_id, first_rent_due_date=due_now)
+    execute_reconcile_rent(classroom.class_id, reference_time_utc=due_now)
     correlation_id = f'rent:{classroom.class_id}:{seat_id}:cycle:1'
     with FEATContext('FEAT-LED-001', idempotency_key='rent:funded-seed'):
         record_ledger_fixture(seat_id=seat_id, class_id=classroom.class_id, amount=Decimal('2.00'))

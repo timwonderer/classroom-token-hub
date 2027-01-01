@@ -14,8 +14,8 @@ and this project follows semantic versioning principles.
   **Past-due rent now applies from the due date, to the whole bill.** When a class blocks purchases while
   rent is past due, the restriction now starts at the due date (the grace period delays only the late fee),
   checks every rent bill, and lifts only when the rent and any late fee are paid in full or the unpaid rent is
-  waived before a fee is added. Rent perks are granted only once the whole bill is paid. Items already held
-  stay redeemable.
+  waived before a fee is added. Rent perks are granted only once the whole bill is paid, only while that rent
+  period is still running, and only once per bill. Items already held stay redeemable.
 
 - <!-- notes: fixed -->
 

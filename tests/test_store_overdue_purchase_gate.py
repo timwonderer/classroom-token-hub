@@ -11,6 +11,7 @@ not purchase authorization.
 import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from unittest.mock import patch
 
 import pytest
 
@@ -32,6 +33,7 @@ from tests.helpers.store_products import publish_store_product
 pytestmark = [pytest.mark.regression, pytest.mark.preset_classroom]
 
 _FIRST_DUE = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+_PAST_GRACE = datetime(2026, 1, 10, 12, tzinfo=timezone.utc)
 
 
 def _rent_class(first_due, late_penalty="0.00"):
@@ -201,7 +203,7 @@ def test_restriction_starts_at_the_due_instant_and_the_fee_waits_for_grace(app):
 
 
 def test_principal_alone_does_not_lift_but_the_whole_bill_does(app):
-    with app.app_context():
+    with app.app_context(), temporal.pinned_clock(_PAST_GRACE):
         rented = _rent_class(_FIRST_DUE, late_penalty="10.00")
         _reconcile_at(rented, datetime(2026, 1, 10, 12, tzinfo=timezone.utc))
 
@@ -215,6 +217,34 @@ def test_principal_alone_does_not_lift_but_the_whole_bill_does(app):
         rest = _pay_first_bill(rented, Decimal("10.00"))
         assert rest.passes_awarded == 2 and _perks(rented) == 2
         assert _buy(rented, "linked").error_code != "RENT_PAST_DUE_PURCHASE_BLOCKED"
+
+
+def test_DOM_OBL_001__fee_paid_after_the_period_ended_grants_no_perks(app):
+    with app.app_context():
+        rented = _rent_class(_FIRST_DUE, late_penalty="10.00")
+        _reconcile_at(rented, _PAST_GRACE)
+        with temporal.pinned_clock(_PAST_GRACE):
+            _pay_first_bill(rented, Decimal("50.00"))
+
+        with temporal.pinned_clock(datetime(2026, 2, 2, 12, tzinfo=timezone.utc)):
+            rest = _pay_first_bill(rented, Decimal("10.00"))
+
+        assert rest.success is True and rest.fully_paid is True
+        assert rest.passes_awarded == 0 and _perks(rented) == 0
+
+
+def test_fee_paid_on_a_bill_that_already_has_its_perks_grants_none(app):
+    with app.app_context(), temporal.pinned_clock(_PAST_GRACE):
+        rented = _rent_class(_FIRST_DUE, late_penalty="10.00")
+        _reconcile_at(rented, _PAST_GRACE)
+        # Perks granted on the rent alone, as payments did before the whole-bill rule.
+        with patch("app.services.obligations_service.is_rent_bill_satisfied", return_value=True):
+            assert _pay_first_bill(rented, Decimal("50.00")).passes_awarded == 2
+
+        rest = _pay_first_bill(rented, Decimal("10.00"))
+
+        assert rest.fully_paid is True
+        assert rest.passes_awarded == 0 and _perks(rented) == 2
 
 
 def test_waiving_the_unpaid_rent_lifts_the_restriction(app):

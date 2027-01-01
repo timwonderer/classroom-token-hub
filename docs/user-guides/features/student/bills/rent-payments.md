@@ -42,7 +42,7 @@ The card also shows the rent amount with its real frequency (**Weekly Rent**, **
 
 Payment is applied to the rent first, then to late fees. When that bill is settled, the card moves on to your next bill.
 
-Unpaid rent is past due from its due date. If your class limits purchases for past-due rent, that starts then, not when the grace period ends, and lasts until the rent and any late fee are paid in full. Things you already hold can still be redeemed. Rent perks are given once the whole bill is paid.
+Unpaid rent is past due from its due date. If your class limits purchases for past-due rent, that starts then, not when the grace period ends, and lasts until the rent and any late fee are paid in full. Things you already hold can still be redeemed. Rent perks are given once the whole bill is paid, and only while that rent period is still running.
 
 If your checking balance is short, the button is replaced by **Insufficient Funds** telling you exactly how much more you need.
 

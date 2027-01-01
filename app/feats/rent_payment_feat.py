@@ -164,23 +164,6 @@ def perks_already_granted(class_id: str, correlation_id: str) -> bool:
     )
 
 
-def _period_has_begun(class_id: str, state) -> bool:
-    """Whether the obligation's period has begun (its due boundary has arrived)."""
-    if state.due_at is None:
-        return True
-    return not canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION,
-        canonical_execution_context=SimpleNamespace(class_id=class_id),
-        primitive="later_than",
-        candidate=state.due_at,
-        reference=canonical_temporal_resolver(
-            CLASS_LEVEL_EVALUATION,
-            canonical_execution_context=SimpleNamespace(class_id=class_id),
-            primitive="current_time",
-        ).canonical_now_utc,
-    ).is_later
-
-
 def _award_satisfaction_perks(settings: RentSettings, seat: Seat, correlation_id: str) -> int:
     """Grant the configured PERK entitlements for a satisfied rent obligation.
 
@@ -483,14 +466,21 @@ def pay_rent(
     # Satisfaction PERKs are a RENT benefit, earned only when the whole bill
     # (rent and its assessed late fees) is satisfied, whichever slice is last.
     bill_id = correlation_id if assessment.obligation_type == "RENT" else assessment.source_correlation_id
-    # A period paid in advance grants nothing before it begins (DOM-OBL-001
-    # §IX.13); reconciliation grants its perks once the period is current.
+    # A benefit belongs to its period (DOM-OBL-001 §IX.9, §IX.13): only the bill
+    # of the period in effect now grants. A period paid in advance is granted by
+    # reconciliation once it is current; an ended one grants nothing.
+    period = (
+        obligations_service.get_seat_current_period_state(class_id, f"rent:{class_id}", seat.id)
+        if newly_fully_paid
+        else None
+    )
     passes_awarded = (
         _award_satisfaction_perks(settings, seat, bill_id)
-        if newly_fully_paid
-        and _period_has_begun(class_id, state)
+        if period
+        and period.correlation_id == bill_id
+        and not period.is_waived
         and obligations_service.is_rent_bill_satisfied(bill_id)
-        and not obligations_service.get_obligation_state(bill_id).is_waived
+        and not perks_already_granted(class_id, bill_id)
         else 0
     )
 

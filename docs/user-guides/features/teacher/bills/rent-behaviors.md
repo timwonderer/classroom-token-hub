@@ -32,7 +32,7 @@ Expand **Student Payment Options**. Three switches, each independent.
 
 - **Enable Bill Preview** — *Each rent bill goes out early, and students can pay it before its period starts.* Turning it on reveals **Preview Days Before Due**: how many days before the due date each bill goes out. With preview off, bills go out on the due date itself.
 - **Allow Incremental Payment** — *Students can pay partial rent throughout the period before due date.*
-- **Prevent Purchases When Rent Is Past Due** — From the due date until the rent and any late fee are paid in full, a direct purchase requires **Essential: allow purchase when rent is overdue** on the store item. Linking the item to rent alone doesn’t qualify it. Items students already hold stay redeemable. The grace period doesn’t delay this; it delays only the late fee. Perks for paying rent are given only once the rent and any late fee are paid.
+- **Prevent Purchases When Rent Is Past Due** — From the due date until the rent and any late fee are paid in full, a direct purchase requires **Essential: allow purchase when rent is overdue** on the store item. Linking the item to rent alone doesn’t qualify it. Items students already hold stay redeemable. The grace period doesn’t delay this; it delays only the late fee. Perks for paying rent are given only once the rent and any late fee are paid, and not after that rent period has ended.
 
 Paying early does not start a period early. Perks tied to rent begin when the paid period begins, and a student who pays next period's bill during the preview is still billed for, and still owes, the current one. Students always see their oldest unpaid bill first.
 
