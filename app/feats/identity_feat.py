@@ -308,6 +308,18 @@ def recovery_setup_is_valid(user: Optional[User], authorization: Optional[str]) 
     return hmac.compare_digest(user.recovery_setup_nonce_hash, _recovery_nonce_hash(authorization))
 
 
+def recovery_setup_user(authorization: Optional[str]) -> Optional[User]:
+    """The one student this session authorization currently names, else None."""
+    if not isinstance(authorization, str):
+        return None
+    matches = (User.query.filter_by(recovery_setup_nonce_hash=_recovery_nonce_hash(authorization),
+                                    user_role="student")
+               .populate_existing().limit(2).all())
+    if len(matches) != 1 or not recovery_setup_is_valid(matches[0], authorization):
+        return None
+    return matches[0]
+
+
 def _pin_is_well_formed(pin: str) -> bool:
     """FEAT-IDEN-002 §Step 4.2: 4-6 digits, not all one digit, not sequential.
 

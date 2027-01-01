@@ -295,7 +295,8 @@ def test_a_proof_from_another_setup_session_is_not_inherited(client, app, claimi
     student_verify_saved_username(client)
     other = app.test_client()
     with other.session_transaction() as sess:
-        sess['onboarding_seat_ref'] = claiming['seat_id']
+        for key in ('onboarding_seat_public_id', 'onboarding_class_public_id'):
+            sess[key] = _session(client)[key]
         sess['onboarding_claim_generation'] = _session(client)['onboarding_claim_generation'] + 1
         sess['student_setup_token'] = _session(client)['student_setup_token']
     response = other.post('/student/setup-pin-passphrase', data={'pin': '4826', 'passphrase': PASSPHRASE})

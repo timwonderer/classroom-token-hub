@@ -131,8 +131,8 @@ def test_DOM_IDEN_002__student_lookup_success(client, recovery_data):
     assert "/student/create-username" in resp.location
 
     with client.session_transaction() as sess:
-        assert "onboarding_seat_ref" not in sess
-        assert sess.get("onboarding_user_ref") == user.id
+        assert "onboarding_seat_public_id" not in sess
+        assert sess.get("recovery_setup_authorization")
 
     # Acceptance consumes the code without interrupting existing credentials.
     db.session.refresh(user)
@@ -410,7 +410,7 @@ def test_DOM_IDEN_006__claim_account_resolves_join_code_to_class_id(client):
     assert "/student/create-username" in resp.location
 
     with client.session_transaction() as sess:
-        assert sess.get("onboarding_seat_ref") == seat.id
+        assert sess.get("onboarding_seat_public_id") == seat.public_id
 
 
 # ------------------------------------------------------------------
@@ -439,7 +439,7 @@ def test_DOM_IDEN_002__recovery_never_queries_participation(client, recovery_dat
         user.reset_code_expires_at = temporal.now() + timedelta(minutes=10)
         db.session.flush()
     with client.session_transaction() as sess:
-        sess["onboarding_seat_ref"] = seat.id
+        sess["onboarding_seat_public_id"] = seat.public_id
         sess["generated_username"] = "stale-claim-username"
 
     participation_statements = []
@@ -453,9 +453,9 @@ def test_DOM_IDEN_002__recovery_never_queries_participation(client, recovery_dat
         response = student_lookup_recovery_code(client, "SCOPE001")
         assert response.status_code == 200
         with client.session_transaction() as sess:
-            assert "onboarding_seat_ref" not in sess
+            assert "onboarding_seat_public_id" not in sess
             assert "generated_username" not in sess
-            assert sess["onboarding_user_ref"] == user.id
+            assert sess["recovery_setup_authorization"]
         assert student_create_username(client, "planet").status_code == 200
         response = student_setup_pin_passphrase(
             client, pin="4826", confirm_pin="4826",
@@ -480,8 +480,8 @@ def test_DOM_IDEN_002__setup_rejects_mixed_claim_and_recovery_context(client, re
     from flask import session
 
     with client.application.test_request_context():
-        session["onboarding_user_ref"] = recovery_data["user"].id
-        session["onboarding_seat_ref"] = recovery_data["seat"].id
+        session["recovery_setup_authorization"] = _authorize_recovery(recovery_data["user"])
+        session["onboarding_seat_public_id"] = recovery_data["seat"].public_id
         assert _get_credential_setup_state() == (None, None)
 
 
@@ -741,7 +741,6 @@ def test_recovery_server_revocation_blocks_each_setup_step(client, recovery_data
     user = recovery_data["user"]
     authorization = _authorize_recovery(user)
     with client.session_transaction() as sess:
-        sess["onboarding_user_ref"] = user.id
         sess["recovery_setup_authorization"] = authorization
         sess["generated_username"] = "revoked-student"
     with FEATContext("FEAT-IDEN-003", idempotency_key="recovery:server-revoke"):
@@ -752,7 +751,6 @@ def test_recovery_server_revocation_blocks_each_setup_step(client, recovery_data
     for path in ("/student/create-username", "/student/setup-pin-passphrase"):
         # A valid signed cookie cannot restore authority deleted on the server.
         with client.session_transaction() as sess:
-            sess["onboarding_user_ref"] = user.id
             sess["recovery_setup_authorization"] = authorization
         response = client.get(path)
         assert response.status_code == 302

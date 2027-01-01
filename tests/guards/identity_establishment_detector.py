@@ -30,8 +30,8 @@ import ast
 from dataclasses import dataclass, field
 
 ONBOARDING_KEYS = frozenset({
-    'onboarding_seat_ref',
-    'onboarding_user_ref',
+    'onboarding_seat_public_id',
+    'onboarding_class_public_id',
     'onboarding_claim_generation',
     'recovery_setup_authorization',
     'student_setup_token',
@@ -58,7 +58,7 @@ def _index(source: str) -> _Module:
     tree = ast.parse(source)
     module = _Module()
     for node in tree.body:
-        # ``SEAT_REF = 'onboarding_seat_ref'`` at module level, then ``session[SEAT_REF]``.
+        # ``SEAT_REF = 'onboarding_seat_public_id'`` at module level, then ``session[SEAT_REF]``.
         if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and node.value.value in ONBOARDING_KEYS:
             module.key_aliases.update(t.id for t in node.targets if isinstance(t, ast.Name))
     for node in ast.walk(tree):
