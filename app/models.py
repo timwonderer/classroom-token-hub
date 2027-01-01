@@ -2039,7 +2039,6 @@ class BillCycle(db.Model):
     # creation from grace_period_days. Persisted (not re-derived) so a later
     # RentSettings change cannot retroactively move an already-materialized
     # cycle's grace boundary — INV-CORE-000 non-retroactivity.
-    # The late fee applies once this boundary's class day ends (late_fee_after).
     grace_boundary_at = db.Column(db.DateTime(timezone=True), nullable=True)
 
     # Per DOM-OBL-001 v2.5: no created_at on bill_cycles
