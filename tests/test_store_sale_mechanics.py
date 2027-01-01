@@ -311,6 +311,48 @@ class TestPurchaseReversalInventory:
             ).one()
             assert revoked.payload["reason"] == "reversal_propagated"
 
+    @pytest.mark.parametrize("resolvable, label", [
+        (True, "item removed - As Bought"),
+        # No workflow produces a purchase without its frozen version, so the
+        # read is stubbed. The money is still returned, naming no product.
+        (False, "item removed"),
+    ])
+    def test_DOM_POL_001__void_names_only_the_purchased_version(
+        self, app, buyer, monkeypatch, resolvable, label
+    ):
+        with app.app_context():
+            product = _publish(buyer, "As Bought", price="10.00")
+            before = _checking(buyer)
+            assert execute_store_purchase(
+                canonical_context=buyer["context"], policy_uuid=product.policy_uuid, quantity=1,
+            ).success
+            db.session.commit()
+
+            current = store_service.get_product_version(buyer["class_id"], product.policy_uuid)
+            definition = {f: getattr(current, f) for f in store_service._DEFINITION_FIELDS}
+            definition["name"] = "As Edited"
+            with FEATContext("FEAT-TEST-SETUP", idempotency_key="sale-mechanics:rename"):
+                store_service.supersede_product(
+                    current=current, definition=definition,
+                    actor_seat_id=buyer["teacher_seat_id"])
+            db.session.commit()
+            if not resolvable:
+                monkeypatch.setattr(store_service, "resolve_entitlement_product", lambda event: None)
+
+            purchase = Transaction.query.filter_by(
+                class_id=buyer["class_id"], seat_id=buyer["seat_id"], type="purchase").one()
+            execute_void_transaction(
+                purchase,
+                correlation_id=purchase.correlation_id,
+                idempotency_key=f"sale-mechanics:void:{purchase.id}",
+            )
+            db.session.commit()
+
+            removed = Transaction.query.filter_by(
+                class_id=buyer["class_id"], seat_id=buyer["seat_id"], type="void_item_removed").one()
+            assert removed.description == label
+            assert _checking(buyer) == before
+
 class TestBulkDiscountChangesTheDebit:
     """Defect #31: the quoted price and the charged price have to agree.
 

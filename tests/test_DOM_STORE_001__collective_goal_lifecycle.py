@@ -118,6 +118,19 @@ def _edit(room, lineage, **changes):
         raise
 
 
+def test_DOM_POL_001__a_goal_refund_names_the_purchased_version(app, classroom):
+    buyer = classroom.students[0]
+    lineage, _purchases = _goal(classroom, [buyer], collective_goal_target=3)
+    bought = _version(lineage).name
+    _edit(classroom, lineage, name="Renamed Goal")
+
+    _decide(classroom, lineage, "deadline")
+
+    refund = Transaction.query.filter_by(
+        class_id=classroom.class_id, seat_id=buyer.seat_id, type="REVERSAL").one()
+    assert refund.description == f"Refund: collective goal not reached - {bought}"
+
+
 # ---- class outcome now, unclaimed seat later -------------------------------
 
 @pytest.mark.parametrize("action", ["redeem", "reverse", "deadline"])

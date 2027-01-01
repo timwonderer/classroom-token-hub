@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from app.feats.base import requires_feat_context
-from app.models import EntitlementEvent, StoreProduct, Transaction
-from app.services import obligations_service
+from app.models import EntitlementEvent, Transaction
+from app.services import obligations_service, store_service
 from app.services.ledger_correction_service import (
     check_reversal_authorization,
     lock_and_resolve_reversal_eligibility,
@@ -229,16 +229,8 @@ def revoke_reversed_purchase(
     so the grants and the $0 ``void_item_removed`` row cannot drift apart. The
     caller has already passed ``lock_and_resolve_reversal_eligibility``.
     """
-    # Every unit of one purchase shares a lineage. Any version of it answers the
-    # question asked here (the name for the item-removal row), so take the newest.
-    store_item = (
-        StoreProduct.query
-        .filter_by(class_id=tx.class_id, product_lineage_uuid=grants[0].product_id)
-        .order_by(StoreProduct.created_at.desc())
-        .first()
-    )
-    if not store_item:
-        raise ValueError("Purchase item record was not found. This transaction cannot be voided.")
+    # Every unit of one purchase froze the same version (DOM-POL-001 §VII).
+    store_item = store_service.resolve_entitlement_product(grants[0])
 
     # Terminate the entitlements. Without this the purchase's units stay
     # GRANTED forever: stock remaining and per-student limits are both derived
@@ -271,7 +263,8 @@ def revoke_reversed_purchase(
         amount=Decimal('0.00'),
         account_type=tx.account_type or 'checking',
         type='void_item_removed',
-        description=f"item removed - {store_item.name}",
+        # No frozen version, no name: the money is still returned.
+        description=f"item removed - {store_item.name}" if store_item else "item removed",
         idempotency_key=build_transaction_idempotency_key(
             "void", "purchase", tx.id, "item-removal"
         ),

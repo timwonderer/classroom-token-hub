@@ -165,12 +165,12 @@ def expire_lapsed_collective_goal(
         if covering_tx.amount_cents > 0:
             from app.feats.ledger_proof_inputs import positive_reversal_inputs
             recovery_inputs = positive_reversal_inputs(covering_tx)
+        bought = store_service.resolve_entitlement_product(grants[0])  # DOM-POL-001 §VII
+        label = "Refund: collective goal not reached"
         reverse_transaction(
             covering_tx,
             idempotency_key=f"goal-expiry-refund:{class_id}:{purchase_correlation_id}",
-            description=(
-                f"Refund: collective goal not reached - {product.name}"
-            )[:255],
+            description=(f"{label} - {bought.name}" if bought else label)[:255],
             actor_seat_id=actor_seat_id, mechanism="system", **recovery_inputs,
         )
         result.purchases_refunded += 1
