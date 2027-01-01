@@ -252,12 +252,11 @@ class TestStorePolicyResolver:
                 StorePolicyResolver.resolve_store_item("nonexistent-uuid-12345")
 
     def test_derived_flags_are_not_declared(self, app, test_class, teacher_seat):
-        """``is_purchasable`` and ``supports_direct_grants`` are read off the
-        row rather than stored beside it, so they cannot contradict it.
+        """``is_purchasable`` is read off the row rather than stored beside
+        it, so it cannot contradict it.
 
         A hidden product is unbuyable because it is hidden, not because someone
-        also remembered to flip a second flag; and hall passes are the only
-        catalog type a teacher may hand out without a sale.
+        also remembered to flip a second flag.
         """
         with app.app_context():
             with FEATContext("FEAT-TEST-SETUP", idempotency_key="store-policy-resolver:derived-flags"):
@@ -275,11 +274,9 @@ class TestStorePolicyResolver:
                 )
 
             resolved_pass = StorePolicyResolver.resolve_store_item(hall_pass.policy_uuid)
-            assert resolved_pass.supports_direct_grants is True
             assert resolved_pass.is_purchasable is True
 
             resolved_hidden = StorePolicyResolver.resolve_store_item(hidden.policy_uuid)
-            assert resolved_hidden.supports_direct_grants is False
             assert resolved_hidden.is_purchasable is False
 
     def test_list_store_policies_excludes_retired_versions(self, app, test_class, teacher_seat):

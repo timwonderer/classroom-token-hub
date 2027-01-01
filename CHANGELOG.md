@@ -14,6 +14,14 @@ and this project follows semantic versioning principles.
   **The Store Statistics card is gone from the teacher Store page.** The Overview tab no longer shows Total Items,
   Active Items and Total Purchases. Redemption requests, item management and purchase history are unchanged.
 
+- <!-- notes: internal -->
+
+  **The unused product-based teacher grant is gone.** No page or route called the command that granted a
+  Store product to a student without a purchase, so it and the tests that only exercised it are removed.
+  Teacher hall-pass adjustments on Student Detail and the bulk action work as before.
+  The derived `supports_direct_grants` product flag, which nothing read to decide anything, is removed too
+  (owner ruling 2027-01-01: "retire if nothing is using it"). It was never a database column or an exported field.
+
 ### Changed
 - <!-- notes: internal -->
 

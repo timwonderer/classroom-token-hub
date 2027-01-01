@@ -4,7 +4,7 @@ DOM-STORE-001 §VIII.A makes the limit source-independent: a student's active
 quantity for a product lineage must not exceed it after *any* lawful grant, and
 SPEC-STORE-001 §V.A refuses an over-limit grant whole rather than trimming it.
 Before this was centralized only the purchase FEAT consulted the limit, so a
-teacher grant or a rent perk could push a student past it.
+rent perk could push a student past it.
 
 Possession is counted, not stored: a GRANTED lineage without a CONSUMED,
 EXPIRED or REVOKED terminal event is held.
@@ -18,7 +18,6 @@ import pytest
 
 from app.extensions import db
 from app.feats.base import FEATContext
-from app.feats.direct_entitlement_grant_feat import execute_direct_grant
 from app.feats.reconcile_rent_feat import execute_reconcile_rent
 from app.feats.rent_payment_feat import execute_rent_payment
 from app.feats.store_purchase_feat import execute_store_purchase
@@ -77,15 +76,6 @@ def _student_context(classroom, index=0):
     )
 
 
-def _teacher_context(classroom):
-    return CanonicalContext(
-        user_id=classroom.teacher_user_id,
-        class_id=classroom.class_id,
-        seat_id=classroom.teacher_seat_id,
-        actor_role="teacher",
-    )
-
-
 def _buy(classroom, product, index=0):
     return execute_store_purchase(
         canonical_context=_student_context(classroom, index),
@@ -101,38 +91,6 @@ def _held(classroom, product, index=0):
         seat_id=classroom.students[index].seat_id,
         product_lineage_uuid=product.product_lineage_uuid,
     )
-
-
-def test_teacher_grant_cannot_exceed_the_holding_limit(app, classroom):
-    with app.app_context():
-        product = _publish(
-            classroom, "Hall Pass Card", "HALL_PASS", price="1.00", holding_limit=2,
-        )
-        assert _buy(classroom, product).success is True
-
-        refused = execute_direct_grant(
-            canonical_context=_teacher_context(classroom),
-            target_seat_id=classroom.students[0].seat_id,
-            policy_uuid=product.policy_uuid,
-            quantity=2,
-        )
-        assert refused.success is False
-        assert refused.error_code == "HOLDING_LIMIT_EXCEEDED"
-        assert _held(classroom, product) == 1
-
-        granted = execute_direct_grant(
-            canonical_context=_teacher_context(classroom),
-            target_seat_id=classroom.students[0].seat_id,
-            policy_uuid=product.policy_uuid,
-            quantity=1,
-        )
-        assert granted.success is True
-        assert _held(classroom, product) == 2
-
-        # The grant counts against the purchase path too.
-        blocked = _buy(classroom, product)
-        assert blocked.success is False
-        assert blocked.error_code == "HOLDING_LIMIT_EXCEEDED"
 
 
 def test_holding_limit_counts_active_holdings_not_lifetime_acquisitions(app, classroom):
