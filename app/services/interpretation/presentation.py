@@ -159,7 +159,7 @@ _FRIENDLY_LABELS: dict[str, str] = {
     "assessment": "charged",
     "payment": "payments",
     "waived": "waivers",
-    # Teacher-support counts (Q9 signal).
+    # Teacher-support counts (Q9 signal). Only older stored records carry waived_events.
     "waived_events": "waivers granted",
     "teacher_inflows": "teacher credits",
 }

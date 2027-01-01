@@ -83,8 +83,7 @@ def _seed_q9(classroom):
         _post(cid, sA, "savings", "30.00", in_window)
         # Teacher-support: a teacher-mechanism inbound inflow to sC.
         _post(cid, sC, "checking", "50.00", in_window, LedgerMechanism.TEACHER)
-        # Obligations: one unsatisfied, one waived (drives obligation_outcomes and
-        # the teacher-support waived count).
+        # Obligations: one unsatisfied, one waived (drives obligation_outcomes).
         db.session.add(ObligationAssessment(
             correlation_id="q9-rent-unsat", seat_id=sA.seat_id, class_id=cid,
             obligation_type="RENT", event_type="ASSESSMENT",
@@ -187,16 +186,14 @@ def test_q9_obligation_outcomes_match_the_q3_outcome_tally(app):
     assert q9_counts == pooled
 
 
-def test_q9_teacher_support_counts_waivers_and_teacher_inflows(app):
+def test_SPEC_ITR_001__teacher_support_is_the_teacher_credit_total_only(app):
     classroom = initialize("chemistry_p1", app)
     cid, start, end = _seed_q9(classroom)
 
-    counts = {
-        it["label"]: it["count"]
-        for it in _signals(compute_q9(cid, start, end)[0])["teacher_support"]["value"]["items"]
-    }
-    assert counts["waived_events"] == 1        # the one WAIVED event
-    assert counts["teacher_inflows"] == 1      # sC's teacher-mechanism inflow
+    value = _signals(compute_q9(cid, start, end)[0])["teacher_support"]["value"]
+    # sC's teacher-mechanism inflow; the seeded WAIVED event is not counted here.
+    assert value["items"] == [{"label": "teacher_inflows", "count": 1}]
+    assert value["total"] == 1
 
 
 def test_SPEC_ITR_001__teacher_inflows_exclude_job_payout_and_other_classes(app):

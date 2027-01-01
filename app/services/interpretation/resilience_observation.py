@@ -23,9 +23,8 @@ Member signals (sorted by ``signal_id`` per §15.9):
 * ``resource_checking`` / ``resource_savings`` / ``resource_total`` — end-of-cycle
   balance distributions (§13.3.a), from the Q6 resource surface. Savings and total
   are ``not_applicable`` when savings is disabled (per-signal, §14.1).
-* ``teacher_support`` — class counts of WAIVED events and teacher-originated
-  inflows (§13.3.c), reusing the Q3 obligation primitive and the Q5 inbound-ledger
-  primitive.
+* ``teacher_support`` — class count of teacher-originated inflows (§13.3.c),
+  reusing the Q5 inbound-ledger primitive.
 
 Dignity (INV-ITR-009): every member is class-level distributional evidence. Q9
 uses per-seat observations *internally* but the serialized output exposes no seat
@@ -80,8 +79,7 @@ def _obligation_outcomes_signal(obligations):
     return computed_signal("obligation_outcomes", counts_value(outcome_counts))
 
 
-def _teacher_support_signal(class_id, window_start, window_end, obligations):
-    waived_events = sum(ob.n_waived_events for ob in obligations)
+def _teacher_support_signal(class_id, window_start, window_end):
     inbound = get_inbound_ledger_rows(class_id, window_start, window_end)
     teacher_inflows = sum(
         1
@@ -92,7 +90,7 @@ def _teacher_support_signal(class_id, window_start, window_end, obligations):
     )
     return computed_signal(
         "teacher_support",
-        counts_value({"teacher_inflows": teacher_inflows, "waived_events": waived_events}),
+        counts_value({"teacher_inflows": teacher_inflows}),
     )
 
 
@@ -110,7 +108,7 @@ def compute_q9(class_id: str, window_start, window_end) -> list[dict[str, Any]]:
     signals = [
         _labor_participation_signal(class_id, window_start, window_end, seat_ids),
         _obligation_outcomes_signal(obligations),
-        _teacher_support_signal(class_id, window_start, window_end, obligations),
+        _teacher_support_signal(class_id, window_start, window_end),
         # Persistence is presence across completed cycles, never a trend (§13.3.e).
         # No prior cycle-record source exists yet (DOM-ITR-001 §XIII.a).
         not_applicable_signal("persistence", dict(_PERSISTENCE_UNAVAILABLE_REASON)),

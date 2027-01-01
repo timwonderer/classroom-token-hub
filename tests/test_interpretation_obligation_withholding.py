@@ -57,7 +57,9 @@ def _observations():
             {"signal_id": "obligation_outcomes", "applicability": "computed",
              "value": {"kind": "counts", "items": [{"label": "unsatisfied", "count": 7}], "total": 7}},
             {"signal_id": "teacher_support", "applicability": "computed",
-             "value": {"kind": "counts", "items": [{"label": "waived_events", "count": 5}], "total": 5}},
+             # The shape stored before the waiver total was removed; it must still render.
+             "value": {"kind": "counts", "items": [{"label": "teacher_inflows", "count": 2},
+                                                   {"label": "waived_events", "count": 5}], "total": 7}},
             {"signal_id": "persistence", "applicability": "not_applicable", "value": None}]}},
     ]
 
@@ -94,7 +96,8 @@ def test_only_the_obligation_signals_of_q9_are_withheld():
     assert any(line.startswith("Attendance per student: about") for line in lines)
     assert any(line.startswith("Persistence across cycles: not available yet") for line in lines)
     shown = _view(AFTER)["Q9-C1"].value.supporting
-    assert "Obligation outcomes: 7 unpaid." in shown and "Teacher support: 5 waivers granted." in shown
+    assert "Obligation outcomes: 7 unpaid." in shown
+    assert "Teacher support: 2 teacher credits, 5 waivers granted." in shown
 
 
 def test_other_candidates_present_the_same_in_and_out_of_the_window():

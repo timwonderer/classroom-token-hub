@@ -34,6 +34,12 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
+  **Waiver count removed from class statistics (SPEC-ITR-001 v1.9).** The teacher-support signal of new
+  cycle records holds the teacher-credit total only. Waivers still appear as an obligation outcome, and
+  earlier records are shown as stored.
+
+- <!-- notes: internal -->
+
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
   deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
   deleting a class needs a current authenticator code; the district brief also says a request from a page

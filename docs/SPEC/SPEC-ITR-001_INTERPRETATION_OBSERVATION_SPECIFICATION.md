@@ -573,10 +573,9 @@ Reported as a class-level distribution over these four outcomes. Sourced from `A
 
 #### 13.3.c Teacher-support signals
 
-- Class total of `WAIVED` events on the window's obligations (§8.4).
 - Class total of teacher-originated (`mechanism=TEACHER`, non-reversal) Ledger inflows in the window, excluding `type = job_payout`, which is pay for accepted work.
 
-Reported as two class totals in one `counts` value. Interpretation does not judge whether these represent generosity, distress, or normal operation.
+Reported as one class total in a `counts` value. Interpretation does not judge whether these represent generosity, distress, or normal operation.
 
 #### 13.3.d Labor participation signals
 
@@ -844,7 +843,9 @@ The following are preconditions to lawful implementation of the candidates in th
 > [!IMPORTANT]
 > **v1.9 (2026-12-31), owner ruling 2026-12-31.** §10.2 is replaced by one income classification with explicit metric mappings (§10.2.1): contract Jobs are labor-derived income, presented separately from payroll; wage corrections established by a correction operation are labor-derived; compensation, refunds and unclassified inflows are in no income figure and are not reported; a reversal takes and reduces the class of its original only when both fall in the same cycle or window, and is otherwise ignored; internal transfers, purchase refunds and pending rows are not income. Q5-C1 and Q5-C2 are shares of total income. §10.4 identifies interest by `type`. Records already materialized keep the definitions and version they state.
 >
-> **v1.9 amendment, owner decision 2027-01-01.** Three §13.3 requirements that were never computed are struck and will not be built: the per-seat count of days with checking at or below zero (§13.3.a), teacher support as per-seat counts reported as class distributions (§13.3.c), and the inactive-versus-active split (§13.3.d). §13.3.c, §13.3.d and §13.4 now describe the signals as computed. No computed signal or serialized form changes.
+> **v1.9 amendment, owner decision 2027-01-01.** Three §13.3 requirements that were never computed are struck and will not be built: the per-seat count of days with checking at or below zero (§13.3.a), teacher support as per-seat counts reported as class distributions (§13.3.c), and the inactive-versus-active split (§13.3.d). §13.3.c, §13.3.d and §13.4 now describe the signals as computed. Striking them changed no computed signal or serialized form.
+>
+> **v1.9 amendment, owner decision 2027-01-01.** §13.3.c no longer includes the class total of `WAIVED` events: teacher support is the teacher-credit total alone, and new records carry no `waived_events` item. Waivers remain reported as an obligation outcome (§8, §13.3.b). Records already materialized are unchanged and shown as stored.
 >
 > **v1.8 (2026-12-23), owner rulings 2026-12-23.** §10.2 adds Jobs income as a seventh origin category, identified by `job_payout`, and §13.3.c leaves it out of teacher support. The serialized envelope is unchanged. A record computed under these definitions SHALL state `spec.version` `1.8`; records already materialized keep the definitions and version they state.
 >
