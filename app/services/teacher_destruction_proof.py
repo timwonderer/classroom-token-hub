@@ -21,12 +21,18 @@ def destruction_scope(teacher, *, feat_id, entry, class_id=None, seat_ids=()):
         # Only this class is affected and locked. Never enumerate sibling rosters.
         owned = [class_id]
     elif feat_id == "FEAT-IDEN-007":
-        owned = sorted(row.class_id for row in get_all_classes_by_teacher(teacher.id))
+        owned = None
     else:
         raise DestructionDenied
-    seats = db.session.query(
-        Seat.class_id, Seat.id, Seat.user_id, Seat.role, Seat.claim_generation,
-    ).filter(Seat.class_id.in_(owned)).order_by(Seat.id)
+    # The scope is read in the deletion's own system scope (app/rls.py), so the page and
+    # the final check see the same rows whichever class is active.
+    from app import rls
+    with rls.system_scope(db.session, rls.SystemOperation.ACCOUNT_DELETION):
+        if owned is None:
+            owned = sorted(row.class_id for row in get_all_classes_by_teacher(teacher.id))
+        seats = db.session.query(
+            Seat.class_id, Seat.id, Seat.user_id, Seat.role, Seat.claim_generation,
+        ).filter(Seat.class_id.in_(owned)).order_by(Seat.id).all()
     evidence = [
         f"{feat_id}:v1", teacher.id, teacher.current_session_nonce,
         teacher.credential_generation, entry, class_id, sorted(seat_ids), owned,

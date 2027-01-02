@@ -307,7 +307,7 @@ def schedule_next_bill_cycle(
                 bill_cycle_id=bill_cycle.id,
             ))
             db.session.flush()
-    except IntegrityError:
+    except IntegrityError as error:
         # The identity lookup comes before any conflict verdict (§V.7 case 3):
         # a concurrent execution of this same command is a replay or mismatch.
         reservation = obligations_service.get_obligation_command_reservation(
@@ -320,7 +320,10 @@ def schedule_next_bill_cycle(
             .filter_by(internal_ref=request.internal_ref, cycle_number=cycle_number)
             .first()
         )
-        if successor_taken is not None:
+        # Another class's cycle is invisible here (row-level security, app/rls.py),
+        # but the unique index on lineage and cycle number still names the collision.
+        constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+        if successor_taken is not None or constraint == "uq_bill_cycles_ref_cycle":
             raise SuccessionConflictError(
                 f"cycle {cycle_number} of lineage '{request.internal_ref}' was created by a "
                 f"different command; '{request.idempotency_key}' does not replay it and "

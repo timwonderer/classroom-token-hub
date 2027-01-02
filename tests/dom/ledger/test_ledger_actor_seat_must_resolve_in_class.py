@@ -32,11 +32,23 @@ def _post(classroom, actor_seat_id, key):
 
 
 def _classless_seat():
-    with FEATContext("FEAT-TEST-SETUP", idempotency_key="classless-seat"):
-        seat = Seat(class_id=None, role="student")
-        db.session.add(seat)
-        db.session.flush()
-        return seat.id
+    # A seat outside every class cannot be written by the runtime role (row-level
+    # security); the schema owner arranges this impossible row directly.
+    import os
+
+    import sqlalchemy as sa
+    from sqlalchemy.orm import Session
+    from sqlalchemy.pool import NullPool
+
+    owner = sa.create_engine(os.environ["TEST_DATABASE_URL"], poolclass=NullPool)
+    try:
+        with FEATContext("FEAT-TEST-SETUP", idempotency_key="classless-seat"), Session(owner) as arrange:
+            seat = Seat(class_id=None, role="student")
+            arrange.add(seat)
+            arrange.commit()
+            return seat.id
+    finally:
+        owner.dispose()
 
 
 @pytest.mark.parametrize("case", ["missing", "classless", "same_teacher", "other_teacher"])

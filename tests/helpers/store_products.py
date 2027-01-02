@@ -33,6 +33,7 @@ from app.services import store_service
 from app.services.store_policy_resolver import StorePolicyResolver
 from app.models import EntitlementEvent, StoreProduct, Transaction
 from tests.helpers.canonical_classroom import ProvisionedStudent, _expect, _land, _post
+from tests.helpers.runtime_role import acts_in_class
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,7 @@ ENTITLEMENT_TYPE_TO_ITEM_TYPE = {
 }
 
 
+@acts_in_class
 def publish_store_product(
     *,
     class_id: str,

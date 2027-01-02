@@ -1,4 +1,5 @@
 """Ancillary request traces follow the lifetime of their canonical seat/class."""
+from app import rls
 from app import db
 from app.feats.base import FEATContext
 from app.models import ActorRequestTrace, Seat
@@ -9,13 +10,15 @@ from tests.helpers.class_request import class_request
 
 
 def _trace(seat, request_id):
-    with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"trace:{request_id}"):
-        trace = ActorRequestTrace(actor_type=seat.role, actor_public_id=seat.public_id,
-                                  class_id=seat.class_id, request_id=request_id,
-                                  method="GET", endpoint="/student/dashboard", status_code=200)
-        db.session.add(trace)
-        db.session.flush()
-        return trace.id
+    # A trace is written inside its request's class (app/rls.py).
+    with rls.class_context(db.session, seat.class_id):
+        with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"trace:{request_id}"):
+            trace = ActorRequestTrace(actor_type=seat.role, actor_public_id=seat.public_id,
+                                      class_id=seat.class_id, request_id=request_id,
+                                      method="GET", endpoint="/student/dashboard", status_code=200)
+            db.session.add(trace)
+            db.session.flush()
+            return trace.id
 
 
 def test_class_destruction_deletes_traces_and_spares_sibling(client):

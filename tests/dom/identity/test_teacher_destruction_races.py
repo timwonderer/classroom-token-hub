@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import event
 from sqlalchemy.exc import NoResultFound
 
-from app import db
+from app import db, rls
 from app.feats import identity_feat as identity
 from app.feats.base import FEATContext, generate_correlation_id
 from app.feats.credential_operations_feat import (
@@ -81,7 +81,11 @@ def _race(app, left, right, reverse):
         table = first[0]
         if isinstance(table, tuple):
             table, target = table
-            if str(target).replace("-", "") not in str(params).replace("-", ""):
+            if isinstance(target, int):
+                # A row id: match the bound value itself, not a digit inside a uuid.
+                if target not in (params.values() if isinstance(params, dict) else ()):
+                    return
+            elif str(target).replace("-", "") not in str(params).replace("-", ""):
                 return
         locked = " for update " in sql or " for share " in sql or sql.startswith(" delete from ")
         if not locked or f" from {table} " not in sql:
@@ -210,7 +214,9 @@ def test_later_seat_before_class(app, writer, reverse):
             return False
         return True
 
-    wrote, deleted = _race(app, ("seats", write), ("seats", _retention(room)[1]), reverse)
+    # Destruction locks the seats one row at a time in id order (each in its class,
+    # app/rls.py), so it holds the target seat's lock only once it reaches that row.
+    wrote, deleted = _race(app, ("seats", write), (("seats", target), _retention(room)[1]), reverse)
     assert deleted and wrote is not reverse
     _removed(room)
     assert not AttendanceSession.query.filter_by(class_id=room.class_id).count()
@@ -326,9 +332,11 @@ def _unclaim(room, student):
 
     def execute():
         try:
-            return identity.unclaim_student_seat(
-                canonical_context=ctx, seat_id=student.seat_id, expected_generation=generation,
-                first_name="Fresh", last_name="Claim", **_keys())
+            # The teacher's unclaim request is in the seat's class (app/rls.py).
+            with rls.class_context(db.session, room.class_id):
+                return identity.unclaim_student_seat(
+                    canonical_context=ctx, seat_id=student.seat_id, expected_generation=generation,
+                    first_name="Fresh", last_name="Claim", **_keys())
         except (LookupError, ValueError):
             if db.session.get(Seat, student.seat_id) is not None:
                 raise
@@ -400,8 +408,9 @@ def test_reset_issuance_loses_authority_after_unclaim(app, reverse):
     ctx = _ctx(a)
 
     def reset():
-        return identity.generate_teacher_reset_code(
-            canonical_context=ctx, seat_id=student.seat_id, **_keys()).success
+        with rls.class_context(db.session, a.class_id):  # the teacher's request in class a
+            return identity.generate_teacher_reset_code(
+                canonical_context=ctx, seat_id=student.seat_id, **_keys()).success
 
     issued, detached = _race(app, ("users", reset), _unclaim(a, student), reverse)
     assert issued is not reverse
@@ -415,8 +424,12 @@ def test_reset_issuance_loses_authority_after_unclaim(app, reverse):
 def test_redeem_under_user_lock_and_removal(app, survives, reverse):
     room = _shared_student(app)[0] if survives else initialize("chemistry_p1", app)
     student = room.students[0]
-    reset = _setup_command(app, lambda: identity.generate_teacher_reset_code(
-        canonical_context=_ctx(room), seat_id=student.seat_id, **_keys()))
+    def issue_reset():
+        with rls.class_context(db.session, room.class_id):  # the teacher's request in that class
+            return identity.generate_teacher_reset_code(
+                canonical_context=_ctx(room), seat_id=student.seat_id, **_keys())
+
+    reset = _setup_command(app, issue_reset)
     assert reset.success
 
     def redeem():
@@ -503,7 +516,10 @@ def test_terminal_roster_revalidates_bindings(app, client, change, reverse):
 
     _, submit = _manual(client, room, "roster")
     pause = "seats" if change == "claim" else "users"
-    changed, deleted = _race(app, (pause, mutate), (pause, submit), reverse)
+    # Destruction locks seats one row at a time in id order (app/rls.py); it holds
+    # the claimed seat's lock once it reaches that row.
+    submit_pause = ("seats", target.seat_id) if change == "claim" else pause
+    changed, deleted = _race(app, (pause, mutate), (submit_pause, submit), reverse)
     assert bool(changed) is not reverse and deleted is reverse
     if deleted:
         _removed(room)
@@ -642,8 +658,9 @@ def test_two_surviving_class_commands_cannot_orphan_the_teacher(app, client, rev
 
         def execute():
             try:
-                _hard_delete_class_scope(class_id=ctx.class_id, canonical_context=ctx, **_keys(),
-                                         principal=principal, data=data)
+                with rls.class_context(db.session, room.class_id):  # each request in its own class
+                    _hard_delete_class_scope(class_id=ctx.class_id, canonical_context=ctx, **_keys(),
+                                             principal=principal, data=data)
             except _DeletionScopeChanged:
                 return False
             return True

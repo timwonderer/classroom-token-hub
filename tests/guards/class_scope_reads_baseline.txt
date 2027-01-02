@@ -19,7 +19,6 @@ app/feats/teacher_recovery_feat.py::begin_attempt::ClassEconomy 2
 app/feats/terminate_bill_cycle_feat.py::_cycle_assessments::ObligationAssessment 1
 app/services/class_configuration_query_service.py::get_all_classes_by_teacher::ClassEconomy 1
 app/services/class_configuration_query_service.py::get_class_by_public_id::ClassEconomy 1
-app/services/class_configuration_query_service.py::get_class_economy_by_join_code::ClassEconomy 1
 app/services/class_configuration_query_service.py::get_classes_by_public_ids::ClassEconomy 1
 app/services/classroom_setup.py::delete_seat_with_profile::ActorRequestTrace 1
 app/services/classroom_setup.py::delete_seat_with_profile::IdentityProfile 1

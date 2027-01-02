@@ -249,20 +249,25 @@ def delete_orphaned_users(user_ids):
     if not candidate_ids:
         return []
 
-    still_seated = {
-        row[0]
-        for row in db.session.query(Seat.user_id)
-        .filter(Seat.user_id.in_(candidate_ids))
-        .distinct()
-        .all()
-    }
-    owns_classes = {
-        row[0]
-        for row in db.session.query(ClassEconomy.teacher_user_id)
-        .filter(ClassEconomy.teacher_user_id.in_(candidate_ids))
-        .distinct()
-        .all()
-    }
+    # "Seated anywhere" spans every class, so this one existence check reads in
+    # system scope; the deletion that follows stays on the global users table
+    # (app/rls.py, RLS plan section 3.6, account deletion).
+    from app import rls
+    with rls.system_scope(db.session, rls.SystemOperation.ACCOUNT_DELETION):
+        still_seated = {
+            row[0]
+            for row in db.session.query(Seat.user_id)
+            .filter(Seat.user_id.in_(candidate_ids))
+            .distinct()
+            .all()
+        }
+        owns_classes = {
+            row[0]
+            for row in db.session.query(ClassEconomy.teacher_user_id)
+            .filter(ClassEconomy.teacher_user_id.in_(candidate_ids))
+            .distinct()
+            .all()
+        }
     orphan_ids = sorted(candidate_ids - still_seated - owns_classes)
     if not orphan_ids:
         return []

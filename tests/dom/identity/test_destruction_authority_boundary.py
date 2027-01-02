@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import pytest
 
+from app import rls
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import ClassEconomy, IdentityProfile, Seat, User

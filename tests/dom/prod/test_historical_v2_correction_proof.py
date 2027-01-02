@@ -6,6 +6,9 @@ import subprocess
 import sys
 
 import pytest
+
+# Migrations run as the schema owner (RLS plan D3).
+pytestmark = pytest.mark.schema_owner
 from flask_migrate import upgrade
 from itsdangerous import URLSafeSerializer
 

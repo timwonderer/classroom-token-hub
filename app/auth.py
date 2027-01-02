@@ -346,10 +346,15 @@ def _is_class_id(value):
 
 def _class_id_for_public_id(class_public_id):
     """The page carries the public id; scope is compared as ``class_id``. Unknown is ``None``."""
+    from app import rls
     from app.services.class_configuration_query_service import get_class_by_public_id
 
-    class_row = get_class_by_public_id(class_public_id)
-    return class_row.class_id if class_row else None
+    # Looked up with no class active, where a teacher sees only the classes they own
+    # (app/rls.py): another class of theirs resolves, and another teacher's class is
+    # unknown, as a class that does not exist is. The active class is restored after.
+    with rls.class_context(db.session, None):
+        class_row = get_class_by_public_id(class_public_id)
+        return class_row.class_id if class_row else None
 
 
 def _class_assertion_refusal(ctx):
@@ -498,7 +503,12 @@ def system_admin_required(f):
         )
         if gated is not None:
             return gated
-        return f(*args, **kwargs)
+        # The sysadmin console reads across classes by design (support, oversight).
+        # Its authorization above is unchanged; system scope only lets that already
+        # authorized request see the rows (app/rls.py, RLS plan section 3.6).
+        from app import rls
+        with rls.system_scope(db.session, rls.SystemOperation.SYSADMIN):
+            return f(*args, **kwargs)
     # Marks the endpoint as part of the authenticated sysadmin console, so
     # request correlation (app/services/tlcp.py) can name the surface a request
     # asked for from the admission rule itself rather than from a hand-kept list.
@@ -574,6 +584,8 @@ def establish_teacher_session(user):
         timestamp=now, elapsed_seconds=TEACHER_SESSION_MINUTES * 60,
     ).shifted_timestamp_utc
     nonce = establish_teacher_session_fields(user, started_at=now, expires_at=expires_at)
+    from app import rls
+    rls.set_signed_in_user(db.session, user.id, is_teacher=True)
 
     session["user_id"] = user.id
     session["role"] = "admin"
@@ -642,6 +654,10 @@ def establish_student_session(user, *, class_id: str | None = None, seat_id: int
     nonce = establish_student_session_fields(
         user, started_at=now, expires_at=expires_at, class_id=class_id, seat_id=seat_id,
     )
+    from app import rls
+    rls.set_signed_in_user(db.session, user.id)
+    if class_id is not None:
+        rls.set_class_context(db.session, class_id)
 
     session["user_id"] = user.id
     session["role"] = "student"

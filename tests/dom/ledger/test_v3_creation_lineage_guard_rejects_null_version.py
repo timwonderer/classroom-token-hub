@@ -82,6 +82,7 @@ def test_INV_LED__valid_version_three_lineage_is_accepted(client, app):
     assert row.lineage_event_id is not None and row.lineage_token is not None
 
 
+@pytest.mark.schema_owner  # disabling a trigger is the owner's DDL, as in a migration
 def test_INV_LED__historical_rows_without_v3_lineage_are_unaffected(client, app):
     """The guard is AFTER INSERT only: existing pre-v3 rows are never re-checked.
 

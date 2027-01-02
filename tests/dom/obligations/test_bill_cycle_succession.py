@@ -27,6 +27,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 import sqlalchemy as sa
 
+from app import rls
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.feats.schedule_next_bill_cycle_feat import (
@@ -67,10 +68,12 @@ def _succeed(class_id, internal_ref, key, k, reference, **overrides):
         policy_uuid="policy-1",
     )
     terms.update(overrides)
-    return execute_schedule_next_bill_cycle(
-        class_id, internal_ref,
-        idempotency_key=key, reference_time_utc=reference, **terms,
-    )
+    # Succession runs per class, as the scheduling job does (app/rls.py).
+    with rls.class_context(db.session, class_id):
+        return execute_schedule_next_bill_cycle(
+            class_id, internal_ref,
+            idempotency_key=key, reference_time_utc=reference, **terms,
+        )
 
 
 def _cycle_numbers(class_id, internal_ref):

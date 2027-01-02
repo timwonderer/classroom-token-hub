@@ -2,7 +2,7 @@ import pytest
 import pyotp
 import uuid
 from sqlalchemy import delete as sa_delete
-from app import db
+from app import db, rls
 from app.feats.base import FEATContext
 from app.models import User, UserRole, IdentityProfile, Seat
 from tests.helpers.destruction import manual_proof
@@ -110,23 +110,27 @@ def test_DOM_IDEN_007__remove_student_from_teacher_scope_preserves_shared_studen
     with FEATContext("FEAT-IDEN-001", idempotency_key="multi-teacher:shared-student"):
         # Actually share the student: a second seat for the SAME user in class B,
         # with its own class-local display profile.
-        seat_b = Seat(user_id=student.user.id, class_id=class_b.class_id, role="student")
-        db.session.add(seat_b)
-        db.session.flush()
-        profile_b = IdentityProfile(
-            seat_id=seat_b.id,
-            class_id=class_b.class_id,
-            profile_type="student",
-            first_name=student.first_name,
-            last_name=student.last_name,
-        )
-        db.session.add(profile_b)
-        db.session.flush()
-        seat_b_id, profile_b_id = seat_b.id, profile_b.id
+        # Each class's rows are written inside that class (app/rls.py).
+        user_id, first_name, last_name = student.user.id, student.first_name, student.last_name
+        with rls.class_context(db.session, class_b.class_id):
+            seat_b = Seat(user_id=user_id, class_id=class_b.class_id, role="student")
+            db.session.add(seat_b)
+            db.session.flush()
+            profile_b = IdentityProfile(
+                seat_id=seat_b.id,
+                class_id=class_b.class_id,
+                profile_type="student",
+                first_name=first_name,
+                last_name=last_name,
+            )
+            db.session.add(profile_b)
+            db.session.flush()
+            seat_b_id, profile_b_id = seat_b.id, profile_b.id
 
         # Remove the student from class A only.
-        db.session.execute(sa_delete(Seat).where(Seat.id == seat_a_id))
-        db.session.flush()
+        with rls.class_context(db.session, class_a.class_id):
+            db.session.execute(sa_delete(Seat).where(Seat.id == seat_a_id))
+            db.session.flush()
         db.session.expire_all()
 
     # Class A participation is gone, profile and all — the profile is seat-local.

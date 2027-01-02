@@ -129,6 +129,9 @@ def create_class(
                 raise PermissionError("Teacher provisioning expired.")
 
     class_id = str(uuid.uuid4())
+    # The new class is the database tenant for everything written below (app/rls.py).
+    from app import rls
+    rls.set_class_context(db.session, class_id)
 
     economy = ClassEconomy(
         class_id=class_id,

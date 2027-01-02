@@ -16,7 +16,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import event
 
-from app import db
+from app import db, rls
 from app.feats.base import FEATContext
 from app.models import LedgerBalanceSnapshot, Transaction, TransactionStatus
 from app.services.ledger.builders import build_transaction_list_view
@@ -57,7 +57,8 @@ def _record(seat, key, *, amount="5.00", account_type="checking", posted=False):
 
 
 def _settle(seat, key):
-    with FEATContext("FEAT-LED-003", idempotency_key=key):
+    # Settlement runs in the seat's class, as the per-class settlement job does (app/rls.py).
+    with rls.class_context(db.session, seat.class_id), FEATContext("FEAT-LED-003", idempotency_key=key):
         settle_balances(seat.id, seat.class_id)
     db.session.commit()
 

@@ -78,6 +78,9 @@ def test_import_student_seats_does_not_deadlock_concurrent_settlement(app):
                         pids["holder"] = holder_conn.execute(
                             text("SELECT pg_backend_pid()")
                         ).scalar_one()
+                        # The sweep settles inside this class (app/rls.py).
+                        holder_conn.execute(text("SELECT set_config('app.class_id', :c, true)"),
+                                            {"c": class_id})
                         holder_conn.execute(
                             text(
                                 "SELECT id FROM seats WHERE id=:id AND "
@@ -151,6 +154,8 @@ def test_import_student_seats_does_not_deadlock_concurrent_settlement(app):
                 Event().wait(.01)
 
             with db.engine.begin() as connection:
+                # A third request in the same class (app/rls.py) probes the class row.
+                connection.execute(text("SELECT set_config('app.class_id', :c, true)"), {"c": class_id})
                 connection.execute(
                     text("SELECT class_id FROM classes WHERE class_id=:class_id FOR UPDATE NOWAIT"),
                     {"class_id": class_id},

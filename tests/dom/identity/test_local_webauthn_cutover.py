@@ -3,6 +3,8 @@
 import importlib
 from uuid import uuid4
 
+import pytest
+
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import text
@@ -11,6 +13,7 @@ from app import db
 from tests.helpers.temporal import now
 
 
+@pytest.mark.schema_owner  # migrations run as the schema owner (RLS plan D3)
 def test_legacy_authority_is_reset_and_repeating_preserves_local_authority(app):
     migration = importlib.import_module("migrations.versions.fa23d9ce07a1_local_webauthn_cutover")
     schema = "webauthn_cutover_" + uuid4().hex

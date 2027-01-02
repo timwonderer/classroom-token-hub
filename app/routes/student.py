@@ -454,6 +454,11 @@ def _get_credential_setup_state():
         if not recovery_setup_is_valid(user, session.get('recovery_setup_authorization')):
             return None, None
         return None, user
+    if seat_ref is not None:
+        # The seat lives in the class the claim resolved through its join code; the
+        # claim request put that class beside the seat reference (app/rls.py).
+        from app import rls
+        rls.set_class_context(db.session, session.get('onboarding_class_ref'))
     seat = db.session.get(Seat, seat_ref) if seat_ref is not None else None
     if (not seat or seat.user_id is not None or seat.claimed_at is not None
             or session.get('onboarding_claim_generation') != seat.claim_generation):
@@ -795,6 +800,7 @@ def claim_account():
         seat = db.session.get(Seat, result.seat_id)
         if seat.claim_generation != result.claim_generation or seat.user_id is not None:
             raise student_setup.SetupExpired('Setup expired.')
+        session['onboarding_class_ref'] = seat.class_id
         _begin_username_setup(seat, None)
         session.pop('theme_prompt', None)
         session.pop('theme_slug', None)
@@ -972,6 +978,7 @@ def setup_pin_passphrase():
 
         # Clear session onboarding keys
         session.pop('onboarding_seat_ref', None)
+        session.pop('onboarding_class_ref', None)
         session.pop('onboarding_claim_generation', None)
         session.pop('onboarding_user_ref', None)
         session.pop('recovery_setup_authorization', None)
@@ -3093,6 +3100,12 @@ def _complete_student_login(form):
         passphrase_valid = bool(user and verify_password(passphrase, user.passphrase_hash or ''))
         has_claimed_seat = False
         if passphrase_valid:
+            # The credential checked out: the user's own seats become readable (app/rls.py).
+            # A sign-in starts with no class active: a class that another session on this
+            # browser had active is not this user's.
+            from app import rls
+            rls.set_class_context(db.session, None)
+            rls.set_signed_in_user(db.session, user.id)
             has_claimed_seat = Seat.query.filter(
                 Seat.user_id == user.id,
                 Seat.role == "student",
@@ -3117,6 +3130,7 @@ def _complete_student_login(form):
     # Clear old student-specific session keys without wiping the CSRF token.
     _reset_student_login_session()
     session.pop('onboarding_seat_ref', None)
+    session.pop('onboarding_class_ref', None)
     session.pop('onboarding_claim_generation', None)
     session.pop('onboarding_user_ref', None)
     session.pop('recovery_setup_authorization', None)
@@ -3163,6 +3177,8 @@ def _complete_student_login(form):
     if valid_persisted_selection is None:
         linked_user = lock_principal(linked_user.id, "student")
     else:
+        from app import rls
+        rls.set_class_context(db.session, persisted_class_id)
         linked_user = lock_session_target(
             linked_user.id, role="student", class_id=persisted_class_id,
             seat_id=valid_persisted_selection["seat_id"],
@@ -3216,6 +3232,10 @@ def select_class_context():
     if not linked_user:
         return redirect(url_for('student.login'))
 
+    # Choosing a class happens with no class active (discovery): the student's own
+    # seats only. The chosen class then becomes the active class (app/rls.py).
+    from app import rls
+    rls.set_class_context(db.session, None)
     seat_options = _get_identity_bound_seat_options(linked_user.id)
     if not seat_options:
         current_app.logger.critical(
@@ -3251,6 +3271,7 @@ def select_class_context():
 
         # Update canonical DB pointers so resolve_canonical_context() succeeds on next request.
         from app.auth import switch_student_session_context
+        rls.set_class_context(db.session, selected_class_id)
         with FEATContext(
             "FEAT-IDEN-009",
             idempotency_key=f"feat:iden:select-class-context:{linked_user.id}:{selected_class_id}",
@@ -3300,6 +3321,10 @@ def switch_class(class_public_id):
 
     context = resolve_canonical_context()
     student = _get_canonical_student_from_context(context)
+    # The target class is found among the student's own classes, with no class
+    # active (discovery), then becomes the active class (app/rls.py).
+    from app import rls
+    rls.set_class_context(db.session, None)
     class_id = db.session.query(ClassEconomy.class_id).filter_by(class_public_id=class_public_id).scalar()
     if class_id is None:
         return jsonify(status="error", message="You don't have access to that class."), 403
@@ -3308,6 +3333,7 @@ def switch_class(class_public_id):
         access_policy_service.assert_can_switch_class(resolved_switch.scope)
     except (AccessScopeDenied, access_policy_service.AccessPolicyDenied) as exc:
         return jsonify(status="error", message="You don't have access to that class."), 403
+    rls.set_class_context(db.session, resolved_switch.scope.class_id)
     seat = db.session.get(Seat, resolved_switch.seat_id)
     if seat is None:
         return jsonify(status="error", message="You don't have access to that class."), 403

@@ -1,7 +1,7 @@
 from datetime import datetime, timezone, timedelta
 from itsdangerous import URLSafeTimedSerializer
 
-from app import db
+from app import db, rls
 from app.feats.base import FEATContext
 from app.feats.prod import record_attendance_session
 from app.models import AttendanceReasonCode, AttendanceSession, ClassEconomy, Seat, User
@@ -196,7 +196,9 @@ def test_DOM_IDEN_006__student_detail_recovers_from_stale_class_context(client):
     student_a_user = class_a.students[0].user
 
     from app.services.ledger_posting_service import create_pending_transaction
-    with FEATContext("FEAT-ADMN-001", idempotency_key="tenancy:scoped-credit"):
+    # The credit is posted inside class A (app/rls.py).
+    with rls.class_context(db.session, class_a.class_id), \
+            FEATContext("FEAT-ADMN-001", idempotency_key="tenancy:scoped-credit"):
         create_pending_transaction(
             seat_id=seat_a.id, target_seat_id=seat_a.id, actor_seat_id=seat_a.id,
             mechanism="self", amount=25, type="manual_payment", account_type="checking",

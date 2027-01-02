@@ -60,11 +60,16 @@ def test_database_failure_logs_its_cause_without_row_values(client, app, caplog,
 
     assert response.status_code == 500
     assert response.get_json()["message"] == "Class deletion could not be confirmed."
-    assert class_id in str(raised[0]), "the database must have quoted the row, or this proves nothing"
+    # PostgreSQL quotes the failing row, unless row-level security covers the table,
+    # as it does for classes (migration a7c3e1f9b2d4). Either way the message exists,
+    # and the log must hold none of it.
+    message = str(raised[0])
+    assert 'null value in column "join_code"' in message, "the database must have refused the row"
     log = _deletion_log(caplog)
     assert f"Class deletion failed for class {public_id}: IntegrityError sqlstate=23502 table=classes" in log
     assert "at=routes/admin.py:" in log
     assert class_id not in log
+    assert "null value in column" not in log
     assert "Failing row" not in log
     db.session.expire_all()
     assert db.session.get(ClassEconomy, class_id) is not None

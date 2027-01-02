@@ -23,8 +23,14 @@ def parse_args():
 def main():
     args = parse_args()
     app = create_app()
+    from app import rls
+    from app.extensions import db
+
     with app.app_context():
-        summary = settle_pending_transaction_contexts(limit=args.limit)
+        # The same sweep the ledger_settlement job runs: discovery across classes,
+        # each context settled inside its class (app/rls.py).
+        with rls.system_scope(db.session, rls.SystemOperation.SCHEDULED_JOB):
+            summary = settle_pending_transaction_contexts(limit=args.limit)
         print(
             "settled_contexts={settled_contexts} failed_contexts={failed_contexts}".format(
                 **summary

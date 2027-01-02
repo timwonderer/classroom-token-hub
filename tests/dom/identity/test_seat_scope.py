@@ -1,3 +1,4 @@
+from app import rls
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import Seat, User, UserRole
@@ -13,11 +14,11 @@ def test_DOM_IDEN_005__user_can_hold_seats_in_multiple_classes(client):
         user = User(username_hash="hash_a", username_lookup_hash=hash_username_lookup("user_a"), user_role=UserRole.STUDENT)
         db.session.add(user)
         db.session.flush()
-        db.session.add_all([
-            Seat(user_id=user.id, class_id=classroom_a.class_id),
-            Seat(user_id=user.id, class_id=classroom_b.class_id),
-        ])
-        db.session.flush()
+        # Each seat is added inside its class (app/rls.py).
+        for classroom in (classroom_a, classroom_b):
+            with rls.class_context(db.session, classroom.class_id):
+                db.session.add(Seat(user_id=user.id, class_id=classroom.class_id))
+                db.session.flush()
 
     seats = Seat.query.filter_by(user_id=user.id).order_by(Seat.class_id.asc()).all()
     assert len(seats) == 2

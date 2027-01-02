@@ -7,6 +7,7 @@ Contains periodic tasks that run in the background to maintain system state.
 import logging
 import secrets
 from typing import Callable, NamedTuple
+from app import rls
 from app.feats.base import FEATContextError, requires_feat_context
 from app.services.tlcp import class_log_ref, seat_log_ref
 # TODO (Phase 4): insurance_billing deleted; move to Obligations domain
@@ -92,103 +93,104 @@ def enforce_daily_limits_job():
         closed_count = 0
 
         for class_id, seat_ids in seat_ids_by_class_id.items():
-            class_row = ClassEconomy.query.filter_by(class_id=class_id).first()
-            if class_row is None:
-                continue
-
-            # Previously guarded on `class_row.section`, so a class with no
-            # section label never had its configured daily limit enforced here
-            # at all. The limit is class-scoped policy; the label is not a
-            # precondition for it (INV-ARC-014 §V).
-            #
-            # A missing limit is no longer a reason to skip the class. The
-            # end-of-day termination in DOM-PROD-001 §312 is unconditional — it
-            # is not contingent on a daily limit being configured — so only the
-            # §314 limit arithmetic below is skipped when `daily_limit` is None.
-            daily_limit = current_daily_limit_seconds(class_id)
-
-            actor_seat_id = resolve_teacher_seat_for_class(class_id).id
-            ctx = CanonicalContext(
-                user_id=class_row.teacher_user_id,
-                class_id=class_id,
-                seat_id=actor_seat_id,
-                actor_role="teacher",
-            )
-            now_evaluation = canonical_temporal_resolver(
-                CLASS_LEVEL_EVALUATION,
-                canonical_execution_context=ctx,
-                primitive="current_time",
-            )
-            now_utc = now_evaluation.canonical_now_utc
-
-            # Seat-then-class (INV-LED-015, DOM-LED-001 §VII): each per-seat
-            # iteration below runs in its own savepoint (so one seat's failure
-            # doesn't abort the whole job), and a successful savepoint keeps
-            # its locks for the rest of this OUTER transaction. Locking only
-            # {seat_id, actor_seat_id} per iteration is ascending within that
-            # pair, but not across iterations: processing seat 3 before seat 1
-            # can leave this job holding the (lower) teacher seat while it still
-            # has seat 1 ahead of it in the loop, so a concurrent payroll run
-            # already holding seat 1 and waiting on the teacher seat deadlocks
-            # against this job waiting on seat 1 (CodeRabbit review on PR #1832
-            # of commit f0478037). Pre-lock the WHOLE batch -- every seat this
-            # job will touch, plus the actor seat -- ascending, once, before any
-            # per-seat savepoint opens, exactly as settle_class_payroll_cycle
-            # already does for its own student batch.
-            #
-            # A seat enumerated above can vanish (be deleted) before this runs.
-            # The per-seat loop below already tolerates that (its own lookup
-            # returns None and it continues), so this batch lock must tolerate
-            # it too, rather than raising past the per-seat savepoint boundary
-            # and aborting the whole job -- the exact regression this job exists
-            # to not reintroduce (Codex review on PR #1832 of commit 0a691213).
-            # Lock only the rows that still exist, ascending by id, and skip
-            # any seat that is gone by the time this query runs.
-            candidate_ids = sorted(set(seat_ids) | {actor_seat_id})
-            locked_seats = (
-                Seat.query.filter(Seat.class_id == class_id, Seat.id.in_(candidate_ids))
-                .order_by(Seat.id.asc())
-                .with_for_update()
-                .all()
-            )
-            existing_ids = {seat.id for seat in locked_seats}
-            seat_ids = [sid for sid in seat_ids if sid in existing_ids]
-
-            for seat_id in seat_ids:
-                try:
-                    with db.session.begin_nested():
-                        checked_count += 1
-
-                        # An unclaimed seat is not an attendance subject, so its
-                        # retained open session is left untouched rather than
-                        # written to (DOM-IDEN-002 §VIII).
-                        seat = Seat.query.filter_by(
-                            id=seat_id,
-                            class_id=class_id,
-                            role="student",
-                        ).filter(Seat.claimed_at.isnot(None)).first()
-                        if seat is None:
-                            continue
-
-                        from app.services.attendance_service import close_due_attendance_intervals
-                        closures = close_due_attendance_intervals(ctx=ctx, seat_id=seat_id, as_of_utc=now_utc)
-                        closed_count += len(closures)
-                        from app.services.attendance_writer_service import close_due_hanging_hall_pass
-                        closed_count += len(close_due_hanging_hall_pass(ctx=ctx, seat_id=seat_id, as_of_utc=now_utc))
-                except FEATContextError:
-                    # A constitutional violation is never per-seat noise. Swallowing
-                    # it here is how this job reported success while closing zero
-                    # sessions for eight weeks; let it abort the run and surface.
-                    raise
-                except Exception as e:
-                    logger.error(
-                        "Error checking daily limit for seat %s in class %s: %s",
-                        seat_log_ref(seat_id),
-                        class_log_ref(class_id),
-                        e,
-                        exc_info=True,
-                    )
+            with rls.class_context(db.session, class_id):
+                class_row = ClassEconomy.query.filter_by(class_id=class_id).first()
+                if class_row is None:
                     continue
+
+                # Previously guarded on `class_row.section`, so a class with no
+                # section label never had its configured daily limit enforced here
+                # at all. The limit is class-scoped policy; the label is not a
+                # precondition for it (INV-ARC-014 §V).
+                #
+                # A missing limit is no longer a reason to skip the class. The
+                # end-of-day termination in DOM-PROD-001 §312 is unconditional — it
+                # is not contingent on a daily limit being configured — so only the
+                # §314 limit arithmetic below is skipped when `daily_limit` is None.
+                daily_limit = current_daily_limit_seconds(class_id)
+
+                actor_seat_id = resolve_teacher_seat_for_class(class_id).id
+                ctx = CanonicalContext(
+                    user_id=class_row.teacher_user_id,
+                    class_id=class_id,
+                    seat_id=actor_seat_id,
+                    actor_role="teacher",
+                )
+                now_evaluation = canonical_temporal_resolver(
+                    CLASS_LEVEL_EVALUATION,
+                    canonical_execution_context=ctx,
+                    primitive="current_time",
+                )
+                now_utc = now_evaluation.canonical_now_utc
+
+                # Seat-then-class (INV-LED-015, DOM-LED-001 §VII): each per-seat
+                # iteration below runs in its own savepoint (so one seat's failure
+                # doesn't abort the whole job), and a successful savepoint keeps
+                # its locks for the rest of this OUTER transaction. Locking only
+                # {seat_id, actor_seat_id} per iteration is ascending within that
+                # pair, but not across iterations: processing seat 3 before seat 1
+                # can leave this job holding the (lower) teacher seat while it still
+                # has seat 1 ahead of it in the loop, so a concurrent payroll run
+                # already holding seat 1 and waiting on the teacher seat deadlocks
+                # against this job waiting on seat 1 (CodeRabbit review on PR #1832
+                # of commit f0478037). Pre-lock the WHOLE batch -- every seat this
+                # job will touch, plus the actor seat -- ascending, once, before any
+                # per-seat savepoint opens, exactly as settle_class_payroll_cycle
+                # already does for its own student batch.
+                #
+                # A seat enumerated above can vanish (be deleted) before this runs.
+                # The per-seat loop below already tolerates that (its own lookup
+                # returns None and it continues), so this batch lock must tolerate
+                # it too, rather than raising past the per-seat savepoint boundary
+                # and aborting the whole job -- the exact regression this job exists
+                # to not reintroduce (Codex review on PR #1832 of commit 0a691213).
+                # Lock only the rows that still exist, ascending by id, and skip
+                # any seat that is gone by the time this query runs.
+                candidate_ids = sorted(set(seat_ids) | {actor_seat_id})
+                locked_seats = (
+                    Seat.query.filter(Seat.class_id == class_id, Seat.id.in_(candidate_ids))
+                    .order_by(Seat.id.asc())
+                    .with_for_update()
+                    .all()
+                )
+                existing_ids = {seat.id for seat in locked_seats}
+                seat_ids = [sid for sid in seat_ids if sid in existing_ids]
+
+                for seat_id in seat_ids:
+                    try:
+                        with db.session.begin_nested():
+                            checked_count += 1
+
+                            # An unclaimed seat is not an attendance subject, so its
+                            # retained open session is left untouched rather than
+                            # written to (DOM-IDEN-002 §VIII).
+                            seat = Seat.query.filter_by(
+                                id=seat_id,
+                                class_id=class_id,
+                                role="student",
+                            ).filter(Seat.claimed_at.isnot(None)).first()
+                            if seat is None:
+                                continue
+
+                            from app.services.attendance_service import close_due_attendance_intervals
+                            closures = close_due_attendance_intervals(ctx=ctx, seat_id=seat_id, as_of_utc=now_utc)
+                            closed_count += len(closures)
+                            from app.services.attendance_writer_service import close_due_hanging_hall_pass
+                            closed_count += len(close_due_hanging_hall_pass(ctx=ctx, seat_id=seat_id, as_of_utc=now_utc))
+                    except FEATContextError:
+                        # A constitutional violation is never per-seat noise. Swallowing
+                        # it here is how this job reported success while closing zero
+                        # sessions for eight weeks; let it abort the run and surface.
+                        raise
+                    except Exception as e:
+                        logger.error(
+                            "Error checking daily limit for seat %s in class %s: %s",
+                            seat_log_ref(seat_id),
+                            class_log_ref(class_id),
+                            e,
+                            exc_info=True,
+                        )
+                        continue
         logger.info(
             "Daily-limit enforcement job completed. Checked %s active seats, closed %s sessions",
             checked_count,
@@ -264,32 +266,33 @@ def run_rent_reconciliation_job():
         return
 
     for class_id in class_ids:
-        # Class-level rent gate short-circuit (execute_reconcile_rent also guards,
-        # but skipping here avoids opening a FEAT transaction for disabled classes).
-        try:
-            if not is_feature_enabled(class_id, "rent"):
-                skipped += 1
-                continue
-            # Each sweep is its own command; DOM-OBL-001 §V.7 succession conflict,
-            # not this key, stops two sweeps from deriving the same cycle twice.
-            result = execute_reconcile_rent(
-                class_id, idempotency_key=f"rent-reconcile:{class_id}:{secrets.token_hex(12)}"
-            )
-            reconciled += 1
-            if result.cycles_created or result.perks_expired:
-                logger.info(
-                    "Rent reconciliation for class %s: reason=%s cycles=%s assessments=%s perks_expired=%s",
-                    class_log_ref(class_id),
-                    result.reason,
-                    result.cycles_created,
-                    result.assessments_created,
-                    result.perks_expired,
+        with rls.class_context(db.session, class_id):
+            # Class-level rent gate short-circuit (execute_reconcile_rent also guards,
+            # but skipping here avoids opening a FEAT transaction for disabled classes).
+            try:
+                if not is_feature_enabled(class_id, "rent"):
+                    skipped += 1
+                    continue
+                # Each sweep is its own command; DOM-OBL-001 §V.7 succession conflict,
+                # not this key, stops two sweeps from deriving the same cycle twice.
+                result = execute_reconcile_rent(
+                    class_id, idempotency_key=f"rent-reconcile:{class_id}:{secrets.token_hex(12)}"
                 )
-        except Exception:
-            failed += 1
-            db.session.rollback()
-            logger.exception("Rent reconciliation failed for class %s", class_log_ref(class_id))
-            continue
+                reconciled += 1
+                if result.cycles_created or result.perks_expired:
+                    logger.info(
+                        "Rent reconciliation for class %s: reason=%s cycles=%s assessments=%s perks_expired=%s",
+                        class_log_ref(class_id),
+                        result.reason,
+                        result.cycles_created,
+                        result.assessments_created,
+                        result.perks_expired,
+                    )
+            except Exception:
+                failed += 1
+                db.session.rollback()
+                logger.exception("Rent reconciliation failed for class %s", class_log_ref(class_id))
+                continue
 
     logger.info(
         "Rent reconciliation job completed. Reconciled %s class(es), skipped %s, failed %s",
@@ -353,55 +356,56 @@ def run_automatic_payroll_job():
     skipped = 0
     failed = 0
     for class_id, scheduled_occurrence in due:
-        try:
-            if not is_feature_enabled(class_id, "payroll"):
-                skipped += 1
-                continue
-            class_row = db.session.get(ClassEconomy, class_id)
-            if class_row is None or not class_row.teacher_user_id:
-                skipped += 1
-                continue
+        with rls.class_context(db.session, class_id):
+            try:
+                if not is_feature_enabled(class_id, "payroll"):
+                    skipped += 1
+                    continue
+                class_row = db.session.get(ClassEconomy, class_id)
+                if class_row is None or not class_row.teacher_user_id:
+                    skipped += 1
+                    continue
 
-            ctx = CanonicalContext(
-                user_id=class_row.teacher_user_id,
-                class_id=class_id,
-                seat_id=resolve_teacher_seat_for_class(class_id).id,
-                actor_role="teacher",
-            )
-            boundary_utc = canonical_temporal_resolver(
-                CLASS_LEVEL_EVALUATION,
-                canonical_execution_context=ctx,
-                primitive="current_time",
-            ).canonical_now_utc
-            cycle_started_at, cycle_completed_at = get_completed_cycle_window(
-                class_id, boundary_utc=boundary_utc
-            )
-
-            idempotency_key = f"auto-payroll:{class_id}:{scheduled_occurrence.isoformat()}"
-            with FEATContext("FEAT-PROD-004", idempotency_key=idempotency_key):
-                complete_payroll_cycle(
-                    ctx=ctx,
-                    idempotency_key=idempotency_key,
-                    cycle_started_at=cycle_started_at,
-                    cycle_completed_at=cycle_completed_at,
-                    run_mechanism="SYSTEM",
-                    scheduled_occurrence=scheduled_occurrence,
+                ctx = CanonicalContext(
+                    user_id=class_row.teacher_user_id,
+                    class_id=class_id,
+                    seat_id=resolve_teacher_seat_for_class(class_id).id,
+                    actor_role="teacher",
                 )
-            ran += 1
-        except NoPayableAttendanceError:
-            # Nothing closed and unpaid yet. No SYSTEM event is recorded, so the
-            # occurrence stays due and the next hourly tick pays it once a
-            # student has clocked out; the following payday is still counted
-            # from the occurrence, so paydays do not drift.
-            skipped += 1
-            db.session.rollback()
-            logger.info("Automatic payroll for class %s deferred: no payable attendance", class_log_ref(class_id))
-            continue
-        except Exception:
-            failed += 1
-            db.session.rollback()
-            logger.exception("Automatic payroll failed for class %s", class_log_ref(class_id))
-            continue
+                boundary_utc = canonical_temporal_resolver(
+                    CLASS_LEVEL_EVALUATION,
+                    canonical_execution_context=ctx,
+                    primitive="current_time",
+                ).canonical_now_utc
+                cycle_started_at, cycle_completed_at = get_completed_cycle_window(
+                    class_id, boundary_utc=boundary_utc
+                )
+
+                idempotency_key = f"auto-payroll:{class_id}:{scheduled_occurrence.isoformat()}"
+                with FEATContext("FEAT-PROD-004", idempotency_key=idempotency_key):
+                    complete_payroll_cycle(
+                        ctx=ctx,
+                        idempotency_key=idempotency_key,
+                        cycle_started_at=cycle_started_at,
+                        cycle_completed_at=cycle_completed_at,
+                        run_mechanism="SYSTEM",
+                        scheduled_occurrence=scheduled_occurrence,
+                    )
+                ran += 1
+            except NoPayableAttendanceError:
+                # Nothing closed and unpaid yet. No SYSTEM event is recorded, so the
+                # occurrence stays due and the next hourly tick pays it once a
+                # student has clocked out; the following payday is still counted
+                # from the occurrence, so paydays do not drift.
+                skipped += 1
+                db.session.rollback()
+                logger.info("Automatic payroll for class %s deferred: no payable attendance", class_log_ref(class_id))
+                continue
+            except Exception:
+                failed += 1
+                db.session.rollback()
+                logger.exception("Automatic payroll failed for class %s", class_log_ref(class_id))
+                continue
 
     logger.info(
         "Automatic-payroll job completed. Ran %s class(es), skipped %s, failed %s",
@@ -499,57 +503,58 @@ def run_insurance_expiry_job():
     skipped = 0
     failed = 0
     for cycle in terminal_cycles:
-        try:
-            # The premium lineage names its entitlement (DOM-OBL-001 §II.B:
-            # ``insurance:{entitlement_id}``). Any other lineage (e.g. rent) is
-            # skipped. Resolving by entitlement — not by seat + policy — means a
-            # repurchase of the same policy is never expired by its predecessor's
-            # terminal row.
-            entitlement_id = entitlement_id_for_premium_lineage(cycle.internal_ref)
-            grant = (
-                get_insurance_grant(cycle.class_id, entitlement_id)
-                if entitlement_id else None
-            )
-            if grant is None or get_terminal_event(cycle.class_id, entitlement_id) is not None:
-                # Not insurance, or already expired (e.g. at a nonpayment deadline).
-                skipped += 1
-                continue
-
-            # EXPIRED takes effect at the termination instant (the end of the last
-            # committed period, DOM-OBL-001 §V.7), not when this job happened to run.
-            # In UTC, so the idempotency key is the same whatever offset the driver returns.
-            boundary = canonical_temporal_resolver(
-                SYSTEM_LEVEL_EVALUATION,
-                primitive="localize_timestamp",
-                timestamp=cycle.cycle_boundary_at,
-            ).local_timestamp
-            idempotency_key = (
-                f"insurance-expiry:{grant.entitlement_id}:{boundary.isoformat()}"
-            )
-            with FEATContext("FEAT-STOR-002", idempotency_key=idempotency_key):
-                entitlement_service.expire_entitlement(
-                    entitlement_id=grant.entitlement_id,
-                    class_id=cycle.class_id,
-                    target_seat_id=grant.target_seat_id,
-                    actor_seat_id=resolve_teacher_seat_for_class(cycle.class_id).id,
-                    product_id=grant.product_id,
-                    entitlement_type="INSURANCE",
-                    acquisition_type=grant.acquisition_type,
-                    correlation_id=idempotency_key,
-                    payload={
-                        "source": "run_insurance_expiry_job",
-                        "policy_uuid": (grant.payload or {}).get("policy_uuid"),
-                    },
-                    effective_at=boundary,
+        with rls.class_context(db.session, cycle.class_id):
+            try:
+                # The premium lineage names its entitlement (DOM-OBL-001 §II.B:
+                # ``insurance:{entitlement_id}``). Any other lineage (e.g. rent) is
+                # skipped. Resolving by entitlement — not by seat + policy — means a
+                # repurchase of the same policy is never expired by its predecessor's
+                # terminal row.
+                entitlement_id = entitlement_id_for_premium_lineage(cycle.internal_ref)
+                grant = (
+                    get_insurance_grant(cycle.class_id, entitlement_id)
+                    if entitlement_id else None
                 )
-            expired += 1
-        except Exception:
-            failed += 1
-            db.session.rollback()
-            logger.exception(
-                "Insurance expiry failed for lineage %s", cycle.internal_ref
-            )
-            continue
+                if grant is None or get_terminal_event(cycle.class_id, entitlement_id) is not None:
+                    # Not insurance, or already expired (e.g. at a nonpayment deadline).
+                    skipped += 1
+                    continue
+
+                # EXPIRED takes effect at the termination instant (the end of the last
+                # committed period, DOM-OBL-001 §V.7), not when this job happened to run.
+                # In UTC, so the idempotency key is the same whatever offset the driver returns.
+                boundary = canonical_temporal_resolver(
+                    SYSTEM_LEVEL_EVALUATION,
+                    primitive="localize_timestamp",
+                    timestamp=cycle.cycle_boundary_at,
+                ).local_timestamp
+                idempotency_key = (
+                    f"insurance-expiry:{grant.entitlement_id}:{boundary.isoformat()}"
+                )
+                with FEATContext("FEAT-STOR-002", idempotency_key=idempotency_key):
+                    entitlement_service.expire_entitlement(
+                        entitlement_id=grant.entitlement_id,
+                        class_id=cycle.class_id,
+                        target_seat_id=grant.target_seat_id,
+                        actor_seat_id=resolve_teacher_seat_for_class(cycle.class_id).id,
+                        product_id=grant.product_id,
+                        entitlement_type="INSURANCE",
+                        acquisition_type=grant.acquisition_type,
+                        correlation_id=idempotency_key,
+                        payload={
+                            "source": "run_insurance_expiry_job",
+                            "policy_uuid": (grant.payload or {}).get("policy_uuid"),
+                        },
+                        effective_at=boundary,
+                    )
+                expired += 1
+            except Exception:
+                failed += 1
+                db.session.rollback()
+                logger.exception(
+                    "Insurance expiry failed for lineage %s", cycle.internal_ref
+                )
+                continue
 
     logger.info(
         "Insurance boundary-expiry job completed. Expired %s, skipped %s, failed %s",
@@ -588,21 +593,22 @@ def run_insurance_renewal_job():
     terminated = 0
     failed = 0
     for class_id, entitlement_id in work:
-        try:
-            result = execute_insurance_coverage_renewal(
-                class_id=class_id,
-                entitlement_id=entitlement_id,
-                idempotency_key=f"FEAT-STOR-007:renew:{entitlement_id}",
-            )
-            if result.cycles_scheduled:
-                renewed += 1
-            if result.terminated_for_nonpayment:
-                terminated += 1
-        except Exception:
-            failed += 1
-            db.session.rollback()
-            logger.exception("Insurance renewal failed for entitlement %s", entitlement_id)
-            continue
+        with rls.class_context(db.session, class_id):
+            try:
+                result = execute_insurance_coverage_renewal(
+                    class_id=class_id,
+                    entitlement_id=entitlement_id,
+                    idempotency_key=f"FEAT-STOR-007:renew:{entitlement_id}",
+                )
+                if result.cycles_scheduled:
+                    renewed += 1
+                if result.terminated_for_nonpayment:
+                    terminated += 1
+            except Exception:
+                failed += 1
+                db.session.rollback()
+                logger.exception("Insurance renewal failed for entitlement %s", entitlement_id)
+                continue
 
     logger.info(
         "Insurance coverage-renewal job completed. Renewed %s, terminated for nonpayment %s, failed %s",
@@ -655,50 +661,52 @@ def run_collective_goal_expiry_job():
 
     expired = refunded = settled = unresolved = failed = 0
     for class_id, lineage in goals:
-        try:
-            outcomes = recorded.get((class_id, lineage), set())
-            if outcomes == {collective_goals.GOAL_MET}:
-                continue
-            if outcomes and (class_id, lineage) not in unsettled:
-                continue
-            product = collective_goals.newest_goal_version(class_id, lineage)
-            if not outcomes:
-                if (
-                    collective_goals.goal_became_another_item(class_id, lineage)
-                    and not collective_goals.standing_contributions(class_id, lineage)
-                ):
+        # Each goal's work runs inside its own class (app/rls.py).
+        with rls.class_context(db.session, class_id):
+            try:
+                outcomes = recorded.get((class_id, lineage), set())
+                if outcomes == {collective_goals.GOAL_MET}:
                     continue
-                if not collective_goals.goal_has_lapsed(product) and (
-                    product.availability_state == "RETIRED"
-                    or not collective_goals.goal_conditions_hold(product)
-                ):
+                if outcomes and (class_id, lineage) not in unsettled:
                     continue
+                product = collective_goals.newest_goal_version(class_id, lineage)
+                if not outcomes:
+                    if (
+                        collective_goals.goal_became_another_item(class_id, lineage)
+                        and not collective_goals.standing_contributions(class_id, lineage)
+                    ):
+                        continue
+                    if not collective_goals.goal_has_lapsed(product) and (
+                        product.availability_state == "RETIRED"
+                        or not collective_goals.goal_conditions_hold(product)
+                    ):
+                        continue
 
-            command = dict(
-                class_id=class_id, actor_seat_id=resolve_teacher_seat_for_class(class_id).id,
-            )
-            if collective_goals.GOAL_REDEEMED in outcomes:
-                settled += settle_goal_redemption(
-                    product_lineage_uuid=lineage,
-                    idempotency_key=f"goal-settle:{class_id}:{lineage}", **command)
-            elif collective_goals.GOAL_REVERSED in outcomes:
-                settled += settle_goal_reversal(
-                    product_lineage_uuid=lineage,
-                    idempotency_key=f"goal-settle:{class_id}:{lineage}", **command)
-            else:
-                result = expire_lapsed_collective_goal(
-                    product=product, idempotency_key=f"goal-expiry:{class_id}:{lineage}", **command)
-                expired += result.entitlements_expired
-                refunded += result.purchases_refunded
-                unresolved += len(result.unresolved_correlations)
-        except Exception:
-            failed += 1
-            db.session.rollback()
-            logger.exception(
-                "Collective-goal processing failed for lineage %s in class %s",
-                lineage, class_log_ref(class_id),
-            )
-            continue
+                command = dict(
+                    class_id=class_id, actor_seat_id=resolve_teacher_seat_for_class(class_id).id,
+                )
+                if collective_goals.GOAL_REDEEMED in outcomes:
+                    settled += settle_goal_redemption(
+                        product_lineage_uuid=lineage,
+                        idempotency_key=f"goal-settle:{class_id}:{lineage}", **command)
+                elif collective_goals.GOAL_REVERSED in outcomes:
+                    settled += settle_goal_reversal(
+                        product_lineage_uuid=lineage,
+                        idempotency_key=f"goal-settle:{class_id}:{lineage}", **command)
+                else:
+                    result = expire_lapsed_collective_goal(
+                        product=product, idempotency_key=f"goal-expiry:{class_id}:{lineage}", **command)
+                    expired += result.entitlements_expired
+                    refunded += result.purchases_refunded
+                    unresolved += len(result.unresolved_correlations)
+            except Exception:
+                failed += 1
+                db.session.rollback()
+                logger.exception(
+                    "Collective-goal processing failed for lineage %s in class %s",
+                    lineage, class_log_ref(class_id),
+                )
+                continue
 
     logger.info(
         "Collective-goal expiry job completed. Expired %s entitlement(s) across "
@@ -774,41 +782,42 @@ def run_savings_interest_job():
         SYSTEM_LEVEL_EVALUATION, primitive="current_time"
     ).canonical_now_utc.strftime("%Y-%m-%dT%H")
     for class_id in class_ids:
-        # Claimed student seats only (DOM-IDEN-005 §VII-VIII: participation is
-        # lawful only once a Seat is bound to a User). This read carried neither
-        # filter, so it paid savings interest to teacher seats and to unclaimed
-        # seats holding a savings balance preserved through unclaim — the latter
-        # every payout window, forever.
-        seats = (
-            Seat.query
-            .filter(
-                Seat.class_id == class_id,
-                Seat.role == "student",
-                Seat.claimed_at.isnot(None),
+        with rls.class_context(db.session, class_id):
+            # Claimed student seats only (DOM-IDEN-005 §VII-VIII: participation is
+            # lawful only once a Seat is bound to a User). This read carried neither
+            # filter, so it paid savings interest to teacher seats and to unclaimed
+            # seats holding a savings balance preserved through unclaim — the latter
+            # every payout window, forever.
+            seats = (
+                Seat.query
+                .filter(
+                    Seat.class_id == class_id,
+                    Seat.role == "student",
+                    Seat.claimed_at.isnot(None),
+                )
+                .order_by(Seat.id.asc())
+                .all()
             )
-            .order_by(Seat.id.asc())
-            .all()
-        )
-        unsettled_seat_ids = failed_seats_by_class.get(class_id, frozenset())
-        if unsettled_seat_ids:
-            skipped_unsettled += len(unsettled_seat_ids & {seat.id for seat in seats})
-            seats = [seat for seat in seats if seat.id not in unsettled_seat_ids]
-        try:
-            with FEATContext(
-                "FEAT-LED-001",
-                idempotency_key=f"savings-interest-job:{class_id}:{run_key}",
-            ):
-                # A class payout must not retain the class economy lock while
-                # acquiring another seat: payroll may already hold that seat.
-                # Lock the complete batch in canonical order before any effect.
-                locked_seats = lock_ledger_seats(class_id, [seat.id for seat in seats])
-                for seat in locked_seats:
-                    if seat.role == "student" and seat.claimed_at is not None:
-                        posted += len(apply_savings_interest(seat))
-        except Exception:
-            failed += 1
-            db.session.rollback()
-            logger.exception("Savings-interest payout failed for class %s", class_log_ref(class_id))
+            unsettled_seat_ids = failed_seats_by_class.get(class_id, frozenset())
+            if unsettled_seat_ids:
+                skipped_unsettled += len(unsettled_seat_ids & {seat.id for seat in seats})
+                seats = [seat for seat in seats if seat.id not in unsettled_seat_ids]
+            try:
+                with FEATContext(
+                    "FEAT-LED-001",
+                    idempotency_key=f"savings-interest-job:{class_id}:{run_key}",
+                ):
+                    # A class payout must not retain the class economy lock while
+                    # acquiring another seat: payroll may already hold that seat.
+                    # Lock the complete batch in canonical order before any effect.
+                    locked_seats = lock_ledger_seats(class_id, [seat.id for seat in seats])
+                    for seat in locked_seats:
+                        if seat.role == "student" and seat.claimed_at is not None:
+                            posted += len(apply_savings_interest(seat))
+            except Exception:
+                failed += 1
+                db.session.rollback()
+                logger.exception("Savings-interest payout failed for class %s", class_log_ref(class_id))
     logger.info(
         "Savings-interest job completed; posted %s payout(s), failed %s class(es), "
         "skipped %s seat(s) unsettled this run",
@@ -887,36 +896,37 @@ def run_store_item_expiry_job():
 
     expired = skipped = failed = 0
     for grant, expires_at in due:
-        try:
-            ids = [grant.entitlement_id]
-            if (
-                entitlements_with_pending_action(grant.class_id, ids)
-                or used_hall_pass_ids(grant.class_id, ids)
-            ):
-                skipped += 1
-                continue
-            idempotency_key = f"store-expiry:{grant.entitlement_id}"
-            with FEATContext("FEAT-STOR-002", idempotency_key=idempotency_key):
-                entitlement_service.expire_entitlement(
-                    entitlement_id=grant.entitlement_id,
-                    class_id=grant.class_id,
-                    target_seat_id=grant.target_seat_id,
-                    actor_seat_id=resolve_teacher_seat_for_class(grant.class_id).id,
-                    product_id=grant.product_id,
-                    entitlement_type=grant.entitlement_type,
-                    acquisition_type=grant.acquisition_type,
-                    correlation_id=f"corr_{idempotency_key}",
-                    payload={
-                        "source": "run_store_item_expiry_job",
-                        "policy_uuid": (grant.payload or {}).get("policy_uuid"),
-                    },
-                    effective_at=expires_at,
-                )
-            expired += 1
-        except Exception:
-            failed += 1
-            db.session.rollback()
-            logger.exception("Store item expiry failed for entitlement %s", grant.entitlement_id)
+        with rls.class_context(db.session, grant.class_id):
+            try:
+                ids = [grant.entitlement_id]
+                if (
+                    entitlements_with_pending_action(grant.class_id, ids)
+                    or used_hall_pass_ids(grant.class_id, ids)
+                ):
+                    skipped += 1
+                    continue
+                idempotency_key = f"store-expiry:{grant.entitlement_id}"
+                with FEATContext("FEAT-STOR-002", idempotency_key=idempotency_key):
+                    entitlement_service.expire_entitlement(
+                        entitlement_id=grant.entitlement_id,
+                        class_id=grant.class_id,
+                        target_seat_id=grant.target_seat_id,
+                        actor_seat_id=resolve_teacher_seat_for_class(grant.class_id).id,
+                        product_id=grant.product_id,
+                        entitlement_type=grant.entitlement_type,
+                        acquisition_type=grant.acquisition_type,
+                        correlation_id=f"corr_{idempotency_key}",
+                        payload={
+                            "source": "run_store_item_expiry_job",
+                            "policy_uuid": (grant.payload or {}).get("policy_uuid"),
+                        },
+                        effective_at=expires_at,
+                    )
+                expired += 1
+            except Exception:
+                failed += 1
+                db.session.rollback()
+                logger.exception("Store item expiry failed for entitlement %s", grant.entitlement_id)
 
     logger.info(
         "Store item expiry job completed. Expired %s, skipped %s, failed %s",
@@ -982,26 +992,27 @@ def close_prior_day_hall_pass_requests_job():
 
     logger = logging.getLogger(__name__)
     for class_id in list_class_ids_with_pending_hall_pass_requests():
-        try:
-            class_row = db.session.get(ClassEconomy, class_id)
-            close_prior_day_hall_pass_requests(
-                ctx=CanonicalContext(
-                    user_id=class_row.teacher_user_id,
-                    class_id=class_id,
-                    seat_id=resolve_teacher_seat_for_class(class_id).id,
-                    actor_role="teacher",
-                ),
-                correlation_id=generate_correlation_id(),
-                idempotency_key=f"hall-pass-request-close:{generate_correlation_id()}",
-            )
-        except FEATContextError:
-            raise
-        except Exception as e:
-            db.session.rollback()
-            logger.error(
-                "Error closing hall-pass requests in class %s: %s",
-                class_log_ref(class_id), e, exc_info=True,
-            )
+        with rls.class_context(db.session, class_id):
+            try:
+                class_row = db.session.get(ClassEconomy, class_id)
+                close_prior_day_hall_pass_requests(
+                    ctx=CanonicalContext(
+                        user_id=class_row.teacher_user_id,
+                        class_id=class_id,
+                        seat_id=resolve_teacher_seat_for_class(class_id).id,
+                        actor_role="teacher",
+                    ),
+                    correlation_id=generate_correlation_id(),
+                    idempotency_key=f"hall-pass-request-close:{generate_correlation_id()}",
+                )
+            except FEATContextError:
+                raise
+            except Exception as e:
+                db.session.rollback()
+                logger.error(
+                    "Error closing hall-pass requests in class %s: %s",
+                    class_log_ref(class_id), e, exc_info=True,
+                )
 
 
 SCHEDULED_JOB_SPECS: tuple[ScheduledJobSpec, ...] = (
@@ -1165,8 +1176,13 @@ def init_scheduled_tasks(app):
 
     def in_app_context(job_func):
         def run():
+            from app.extensions import db
             with app.app_context():
-                job_func()
+                # Jobs discover work across classes in system scope, then do each
+                # class's work inside that class (rls.class_context), so every write
+                # carries its class (app/rls.py, RLS plan section 3.6).
+                with rls.system_scope(db.session, rls.SystemOperation.SCHEDULED_JOB):
+                    job_func()
         run.__name__ = job_func.__name__
         return run
 

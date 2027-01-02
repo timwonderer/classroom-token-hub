@@ -16,6 +16,7 @@ from tests.helpers.classroom_initializer import (
     initialize_as_student as _initialize_as_student,
     initialize_as_teacher as _initialize_as_teacher,
 )
+from tests.helpers.runtime_role import acts_in_class
 
 
 def provision_ledger_classroom(classroom_key: str, app: Flask):
@@ -30,6 +31,7 @@ def provision_ledger_student(classroom_key: str, client, app: Flask, student_ind
     return _initialize_as_student(classroom_key, client, app, student_index=student_index)
 
 
+@acts_in_class
 def create_ledger_idempotent_transaction(
     *,
     idempotency_key: str,
@@ -61,6 +63,7 @@ def create_ledger_idempotent_transaction(
     )
 
 
+@acts_in_class
 def create_ledger_pending_transaction(
     *,
     seat_id: int,
@@ -90,6 +93,7 @@ def create_ledger_pending_transaction(
     )
 
 
+@acts_in_class
 def create_ledger_transfer_pair(
     *,
     seat_id: int,
@@ -157,10 +161,12 @@ def apply_ledger_savings_interest(seat, *, annual_rate: Decimal = Decimal("0.045
 
 
 
+@acts_in_class
 def settle_ledger_balances(seat_id: int, class_id: str) -> None:
     settle_balances(seat_id, class_id)
 
 
+@acts_in_class
 def record_ledger_fixture(*, seat_id, class_id, amount, account_type="checking", type="Deposit",
                           description="Ledger fixture", target_seat_id=None, actor_seat_id=None,
                           mechanism="self", timestamp=None, posted=False,

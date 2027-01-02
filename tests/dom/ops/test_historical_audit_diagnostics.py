@@ -12,6 +12,7 @@ import subprocess
 import pytest
 from sqlalchemy import event as sa_event
 
+from app import rls
 from app.extensions import db
 from app.models import ChainHead
 from app.services.audit_service import emit_audit_event, system_audit_authority
@@ -27,7 +28,7 @@ def scoped_envelope(app):
         correlation_id="fixture-correlation",
     )
     fields = {name: getattr(row, name) for name in verifier.HISTORICAL_LEDGER_V1_CANDIDATE_FIELDS}
-    with system_audit_authority("synthetic diagnostic envelope; not historical proof"):
+    with rls.class_context(db.session, row.class_id), system_audit_authority("synthetic diagnostic envelope; not historical proof"):
         event = emit_audit_event(
             "ledger_transaction", str(row.id), "INSERT", fields,
             class_id=row.class_id, signature_version=1,
@@ -77,7 +78,7 @@ def test_foreign_class_is_denied(scoped_envelope):
 
 def test_chain_budget_never_accepts_verified_prefix(scoped_envelope):
     row = scoped_envelope
-    with system_audit_authority("synthetic second diagnostic event"):
+    with rls.class_context(db.session, row.class_id), system_audit_authority("synthetic second diagnostic event"):
         emit_audit_event("ledger_transaction", "124", "INSERT", {}, class_id=row.class_id)
     db.session.commit()
     result = verifier.diagnose_historical_audit_coverage(
@@ -92,7 +93,7 @@ def test_head_disagreement_is_integrity_failure(scoped_envelope):
     row = scoped_envelope
     head = db.session.get(ChainHead, f"class:{row.class_id}")
     # Synthetic corruption fixture, not a lawful historical creation assertion.
-    with system_audit_authority("synthetic diagnostic inconsistent head"):
+    with rls.class_context(db.session, row.class_id), system_audit_authority("synthetic diagnostic inconsistent head"):
         head.event_count += 1
         db.session.commit()
     result = verifier.diagnose_historical_audit_coverage("ledger_transaction", row, row.class_id)

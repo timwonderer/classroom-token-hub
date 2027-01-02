@@ -6,7 +6,7 @@ from threading import Barrier
 import pyotp
 import pytest
 import sqlalchemy as sa
-from app import db
+from app import db, rls
 from app.feats.base import FEATContext
 from app.feats.teacher_recovery_feat import (begin_attempt, select_class_recipients,
     issue_confirmation, confirm_class, authorize_setup, complete_setup, save_progress, resume_attempt, attempt_status)
@@ -104,12 +104,25 @@ def test_code_expiry_and_regeneration_never_rerolls(recovery):
     table=db.metadata.tables['student_recovery_codes']
     before=[x.seat_id for x in rows(recovery)]
     with FEATContext('FEAT-TEST-SETUP',idempotency_key='expire'):
-        db.session.execute(sa.update(table).where(table.c.recovery_request_id==recovery.id).values(code_expires_at=utc_now()-timedelta(seconds=1)))
+        for c in recovery.classes:  # each class's codes, inside that class (app/rls.py)
+            with rls.class_context(db.session, c.class_id):
+                db.session.execute(sa.update(table).where(table.c.recovery_request_id==recovery.id).values(code_expires_at=utc_now()-timedelta(seconds=1)))
     assert submit(recovery,code)
     assert submit(recovery,generate(recovery,1),1)
     assert authorize(recovery) is None
     assert before==[x.seat_id for x in rows(recovery)]
     assert setup(recovery)
+
+
+def test_status_page_shows_the_attempt_once_every_class_has_recipients(recovery, client):
+    # Before sign-in no class is active; the status read is part of recovery (app/rls.py).
+    with client.session_transaction() as session:
+        session['recovery_request_id']=recovery.id
+        session['teacher_recovery_attempt_nonce']=recovery.access
+    response=client.get('/admin/recovery-status')
+    assert response.status_code==200
+    page=response.get_data(as_text=True)
+    assert all(db.session.get(ClassEconomy, c.class_id).class_public_id in page for c in recovery.classes)
 
 
 def test_correct_and_incorrect_code_receipts_are_identical(recovery,client):
@@ -163,7 +176,8 @@ def test_completion_rechecks_server_state(recovery,change):
         elif change=='cancelled':db.session.execute(sa.update(table).where(table.c.id==recovery.id).values(status='cancelled'))
         elif change=='missing_class_proof':
             proofs=db.metadata.tables['recovery_class_challenges']
-            db.session.execute(sa.delete(proofs).where(proofs.c.recovery_request_id==recovery.id,proofs.c.class_id==recovery.classes[0].class_id))
+            with rls.class_context(db.session, recovery.classes[0].class_id):  # inside that class (app/rls.py)
+                db.session.execute(sa.delete(proofs).where(proofs.c.recovery_request_id==recovery.id,proofs.c.class_id==recovery.classes[0].class_id))
     overrides=dict(nonce='wrong') if change=='nonce' else dict(totp_code='bad') if change=='wrong_totp' else {}
     assert not finish(recovery,grant,**overrides)
     db.session.refresh(recovery.teacher)
@@ -233,7 +247,8 @@ def test_unclaim_removes_recipient_without_reroll_or_losing_class_proof(recovery
     from app.services.recovery_service import invalidate_recovery_participation_for_seat
     chosen=rows(recovery)
     submit(recovery,generate(recovery))
-    with FEATContext('FEAT-TEST-SETUP',idempotency_key='unclaim-revoke'):
+    # The unclaim that revokes it runs in the seat's class (app/rls.py).
+    with rls.class_context(db.session, chosen[0].class_id), FEATContext('FEAT-TEST-SETUP',idempotency_key='unclaim-revoke'):
         invalidate_recovery_participation_for_seat(chosen[0].seat_id)
     assert len(rows(recovery))==1
     submit(recovery,generate(recovery,1),1)

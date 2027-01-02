@@ -1242,11 +1242,15 @@ def _class_deletion_destroys_principal(user_id, class_id):
     The test is "any seat in any other class", not "any other owned class": a
     teacher seated as a student elsewhere still has a seat to justify existence.
     """
-    retained_seat = (
-        db.session.query(Seat.id)
-        .filter(Seat.user_id == user_id, Seat.class_id != class_id)
-        .first()
-    )
+    from app import rls
+    # "Any seat in any other class" spans classes: read in system scope as part of
+    # deletion (app/rls.py, RLS plan section 3.6).
+    with rls.system_scope(db.session, rls.SystemOperation.ACCOUNT_DELETION):
+        retained_seat = (
+            db.session.query(Seat.id)
+            .filter(Seat.user_id == user_id, Seat.class_id != class_id)
+            .first()
+        )
     return retained_seat is None
 
 
@@ -2167,6 +2171,10 @@ def select_class_context():
     if gated is not None:
         return gated
 
+    # The teacher's classes are listed with no class active, where a teacher sees
+    # only the classes they own (app/rls.py).
+    from app import rls
+    rls.set_class_context(db.session, None)
     raw_options = _get_validated_teacher_class_options(ctx.user_id)
     if not raw_options:
         # DOM-IDEN-005 §VI: a teacher account does not outlive its last class, so
@@ -2203,6 +2211,9 @@ def _apply_teacher_class_selection(ctx, raw_options):
     session["last_activity"] = canonical_temporal_resolver(
         SYSTEM_LEVEL_EVALUATION, primitive="current_time",
     ).canonical_now_utc.isoformat()
+    # The chosen class, one of the teacher's own, becomes the active class (app/rls.py).
+    from app import rls
+    rls.set_class_context(db.session, selected["class_id"])
     from app.services.identity_service import lock_session_target, session_is_current
     user = lock_session_target(
         ctx.user_id, class_id=selected["class_id"], seat_id=selected["seat_id"], role="teacher",
@@ -2879,12 +2890,12 @@ def recover():
 @admin_bp.route('/recovery/select-class', methods=['POST'])
 @limiter.limit('30 per hour')
 def recovery_select_class():
-    from app.feats.teacher_recovery_feat import select_class_recipients
+    from app.feats.teacher_recovery_feat import class_id_for_ref, select_class_recipients
     data = request.get_json(silent=True)
     data = data if isinstance(data, dict) else {}
-    classroom = ClassEconomy.query.filter_by(class_public_id=str(data.get('class_ref', ''))).first()
+    class_id = class_id_for_ref(request_id=session.get('recovery_request_id'), class_ref=str(data.get('class_ref', '')))
     success = select_class_recipients(request_id=session.get('recovery_request_id'),
-        attempt_nonce=session.get('teacher_recovery_attempt_nonce'), class_id=classroom.class_id if classroom else None,
+        attempt_nonce=session.get('teacher_recovery_attempt_nonce'), class_id=class_id,
         correlation_id=generate_correlation_id(), idempotency_key='teacher-recovery:select-class')
     return jsonify(ready=success)
 
@@ -2892,12 +2903,12 @@ def recovery_select_class():
 @admin_bp.route('/recovery/submit-class-code', methods=['POST'])
 @limiter.limit('10 per hour')
 def recovery_submit_class_code():
-    from app.feats.teacher_recovery_feat import confirm_class
+    from app.feats.teacher_recovery_feat import class_id_for_ref, confirm_class
     data = request.get_json(silent=True)
     data = data if isinstance(data, dict) else {}
-    classroom = ClassEconomy.query.filter_by(class_public_id=str(data.get('class_ref', ''))).first()
+    class_id = class_id_for_ref(request_id=session.get('recovery_request_id'), class_ref=str(data.get('class_ref', '')))
     received = confirm_class(request_id=session.get('recovery_request_id'),
-        attempt_nonce=session.get('teacher_recovery_attempt_nonce'), class_id=classroom.class_id if classroom else None,
+        attempt_nonce=session.get('teacher_recovery_attempt_nonce'), class_id=class_id,
         code=str(data.get('code','')).strip(), correlation_id=generate_correlation_id(),
         idempotency_key='teacher-recovery:submit-class-code')
     return jsonify(received=received)
@@ -3256,9 +3267,14 @@ def set_current_class():
         return jsonify({'status': 'error', 'message': 'Class ID required'}), 400
 
     user_id = g.canonical_context.user_id
+    # Ownership is checked with no class active, where a teacher sees only the
+    # classes they own; the target then becomes the active class (app/rls.py).
+    from app import rls
+    rls.set_class_context(db.session, None)
     class_row = verify_teacher_owns_class(class_id, user_id)
     if class_row is None:
         return jsonify({'status': 'error', 'message': 'Access denied'}), 403
+    rls.set_class_context(db.session, class_id)
 
     # Resolve the teacher's canonical seat in the target class. Both pointers must
     # move together: setting last_active_class_id without last_active_seat_id leaves

@@ -10,6 +10,7 @@ import uuid
 import sqlalchemy as sa
 from flask import has_request_context, request, current_app
 
+from app import rls
 from app.extensions import db
 from app.models import ActorRequestTrace, ClassEconomy, Seat
 from app.services.identity_service import get_context_seat
@@ -101,7 +102,10 @@ def _class_public_id(class_id: str | None) -> str | None:
     if not class_id:
         return None
     try:
-        return db.session.query(ClassEconomy.class_public_id).filter_by(class_id=class_id).scalar()
+        # A class's own row is visible only inside that class (app/rls.py); read the
+        # one alias there and return to the request's context.
+        with rls.class_context(db.session, class_id):
+            return db.session.query(ClassEconomy.class_public_id).filter_by(class_id=class_id).scalar()
     except sa.exc.SQLAlchemyError:
         return None
 
@@ -485,83 +489,85 @@ def persist_request_trace(
         return
 
     sess = _session if _session is not None else db.session
-    # after_request may run after this request destroyed its own class/seat.
-    # Never recreate a trace from the pre-deletion cached request context.
-    # Share-lock the seat so a concurrent seat deletion cannot miss this trace.
-    # This writer runs in its own session after the response; a seat that is
-    # locked for deletion or update is skipped rather than waited on, since a
-    # trace is supplemental diagnostics (DOM-SUP-001 §X).
-    #
-    # The trace's class_id foreign key takes FOR KEY SHARE on the class row at
-    # INSERT. Take it here first, skip-locked, in the class-then-seat order every
-    # class-scoped command uses, so the FK check reuses it and never waits. When
-    # the class row is held FOR UPDATE (destruction, unclaim, or this request's
-    # own still-open transaction, as in OPS-DB-001) the trace is skipped.
-    class_exists = sess.query(ClassEconomy.class_id).filter_by(
-        class_id=context["class_id"],
-    ).with_for_update(read=True, key_share=True, skip_locked=True).first()
-    if class_exists is None:
-        return
-    actor_exists = sess.query(Seat.id).filter_by(
-        public_id=context["actor_public_id"], class_id=context["class_id"],
-        role=context.get("actor_type"),
-    ).with_for_update(read=True, skip_locked=True).first()
-    if actor_exists is None:
-        return
+    # The trace row belongs to the request's own class, and is written there (app/rls.py).
+    with rls.class_context(sess, context["class_id"]):
+        # after_request may run after this request destroyed its own class/seat.
+        # Never recreate a trace from the pre-deletion cached request context.
+        # Share-lock the seat so a concurrent seat deletion cannot miss this trace.
+        # This writer runs in its own session after the response; a seat that is
+        # locked for deletion or update is skipped rather than waited on, since a
+        # trace is supplemental diagnostics (DOM-SUP-001 §X).
+        #
+        # The trace's class_id foreign key takes FOR KEY SHARE on the class row at
+        # INSERT. Take it here first, skip-locked, in the class-then-seat order every
+        # class-scoped command uses, so the FK check reuses it and never waits. When
+        # the class row is held FOR UPDATE (destruction, unclaim, or this request's
+        # own still-open transaction, as in OPS-DB-001) the trace is skipped.
+        class_exists = sess.query(ClassEconomy.class_id).filter_by(
+            class_id=context["class_id"],
+        ).with_for_update(read=True, key_share=True, skip_locked=True).first()
+        if class_exists is None:
+            return
+        actor_exists = sess.query(Seat.id).filter_by(
+            public_id=context["actor_public_id"], class_id=context["class_id"],
+            role=context.get("actor_type"),
+        ).with_for_update(read=True, skip_locked=True).first()
+        if actor_exists is None:
+            return
 
-    trace_limit = _int_env("TLCP_TRACE_LIMIT", DEFAULT_TRACE_LIMIT)
-    ttl_days = _int_env("TLCP_TRACE_TTL_DAYS", DEFAULT_TRACE_TTL_DAYS)
-    now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
-    ttl_cutoff = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="shift_timestamp",
-        timestamp=now, elapsed_seconds=-ttl_days * 86400,
-    ).shifted_timestamp_utc
+        trace_limit = _int_env("TLCP_TRACE_LIMIT", DEFAULT_TRACE_LIMIT)
+        ttl_days = _int_env("TLCP_TRACE_TTL_DAYS", DEFAULT_TRACE_TTL_DAYS)
+        now = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="current_time").canonical_now_utc
+        ttl_cutoff = canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="shift_timestamp",
+            timestamp=now, elapsed_seconds=-ttl_days * 86400,
+        ).shifted_timestamp_utc
 
-    request_id = request_id or uuid.uuid4().hex
+        request_id = request_id or uuid.uuid4().hex
 
-    trace = ActorRequestTrace(
-        actor_type=context.get("actor_type"),
-        actor_public_id=context.get("actor_public_id"),
-        class_id=context.get("class_id"),
-        request_id=request_id,
-        method=context.get("method"),
-        endpoint=context.get("endpoint"),
-        status_code=status_code,
-        created_at=now,
-    )
-    sess.add(trace)
-    sess.flush()
+        trace = ActorRequestTrace(
+            actor_type=context.get("actor_type"),
+            actor_public_id=context.get("actor_public_id"),
+            class_id=context.get("class_id"),
+            request_id=request_id,
+            method=context.get("method"),
+            endpoint=context.get("endpoint"),
+            status_code=status_code,
+            created_at=now,
+        )
+        sess.add(trace)
+        sess.flush()
 
-    ids_to_keep = (
-        sess.query(ActorRequestTrace.id)
-        .filter(
+        ids_to_keep = (
+            sess.query(ActorRequestTrace.id)
+            .filter(
+                ActorRequestTrace.actor_type == context.get("actor_type"),
+                ActorRequestTrace.actor_public_id == context.get("actor_public_id"),
+            )
+            .order_by(ActorRequestTrace.created_at.desc(), ActorRequestTrace.id.desc())
+            .limit(trace_limit)
+            .subquery()
+        )
+
+        sess.query(ActorRequestTrace).filter(
             ActorRequestTrace.actor_type == context.get("actor_type"),
             ActorRequestTrace.actor_public_id == context.get("actor_public_id"),
-        )
-        .order_by(ActorRequestTrace.created_at.desc(), ActorRequestTrace.id.desc())
-        .limit(trace_limit)
-        .subquery()
-    )
-
-    sess.query(ActorRequestTrace).filter(
-        ActorRequestTrace.actor_type == context.get("actor_type"),
-        ActorRequestTrace.actor_public_id == context.get("actor_public_id"),
-        ~ActorRequestTrace.id.in_(sa.select(ids_to_keep.c.id)),
-    ).delete(synchronize_session=False)
-
-    # Run global TTL cleanup probabilistically to avoid O(table) contention on every hot-path call.
-    if random.random() < TTL_CLEANUP_PROBABILITY:
-        sess.query(ActorRequestTrace).filter(
-            ActorRequestTrace.created_at < ttl_cutoff
+            ~ActorRequestTrace.id.in_(sa.select(ids_to_keep.c.id)),
         ).delete(synchronize_session=False)
 
-        # Prune the correlation error log (NOT the tamper-evident audit_events
-        # chain). Guarded because error_events may be absent (see
-        # _error_events_available); a missing table must be a no-op.
-        if _error_events_available(sess.get_bind()):
-            sess.execute(
-                sa.text("DELETE FROM error_events WHERE created_at < :cutoff"),
-                {"cutoff": ttl_cutoff},
-            )
+        # Run global TTL cleanup probabilistically to avoid O(table) contention on every hot-path call.
+        if random.random() < TTL_CLEANUP_PROBABILITY:
+            sess.query(ActorRequestTrace).filter(
+                ActorRequestTrace.created_at < ttl_cutoff
+            ).delete(synchronize_session=False)
+
+            # Prune the correlation error log (NOT the tamper-evident audit_events
+            # chain). Guarded because error_events may be absent (see
+            # _error_events_available); a missing table must be a no-op.
+            if _error_events_available(sess.get_bind()):
+                sess.execute(
+                    sa.text("DELETE FROM error_events WHERE created_at < :cutoff"),
+                    {"cutoff": ttl_cutoff},
+                )
 
 
 def save_error_event(

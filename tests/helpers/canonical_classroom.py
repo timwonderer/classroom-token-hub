@@ -78,6 +78,7 @@ class ProvisionedStudent:
     username: str       # plaintext; stored here for test login use
     pin: str
     passphrase: str
+    class_id: str | None = None
 
 
 @dataclass
@@ -281,6 +282,14 @@ def _provision(classroom_def: dict, teacher_def: dict, with_payroll_settings: bo
     # noncompliant helpers in tests/helpers/passkey.py instead.
     from tests.helpers.passkey import ensure_credential_compliance
     ensure_credential_compliance(teacher_user.id)
+
+    # Test-body code outside requests runs in this classroom until it chooses
+    # another (tests/helpers/runtime_role.py, app/rls.py).
+    # The context provisioning set for itself ends with it.
+    from app import rls
+    from tests.helpers.runtime_role import set_default_class
+    set_default_class(economy.class_id)
+    rls.reset(db.session)
 
     return ProvisionedClassroom(
         economy=economy,

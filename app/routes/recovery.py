@@ -76,6 +76,7 @@ def account_lookup():
         _clear_username_retention_state()
         # Set session for credential setup flow.
         session.pop('onboarding_seat_ref', None)
+        session.pop('onboarding_class_ref', None)
         session.pop('onboarding_claim_generation', None)
         session.pop('generated_username', None)
         session.pop('username_generation_id', None)

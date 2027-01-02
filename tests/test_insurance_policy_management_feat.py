@@ -31,6 +31,8 @@ from uuid import uuid4
 
 import pytest
 
+from app import rls
+
 from app.extensions import db
 from app.models import InsurancePolicy
 from app.services import insurance_definition_service as defs
@@ -91,9 +93,9 @@ def _non_monetary_submission(**overrides):
 
 def _teacher_context(classroom):
     return CanonicalContext(
-        user_id=classroom.teacher_user.id,
+        user_id=classroom.teacher_user_id,
         class_id=classroom.class_id,
-        seat_id=classroom.teacher_seat.id,
+        seat_id=classroom.teacher_seat_id,
         actor_role="teacher",
     )
 
@@ -414,7 +416,8 @@ class TestMandatoryCanonicalContext:
     def test_class_mismatch_denied(self, app):
         home = initialize("chemistry_p1", app)
         other = initialize("ap_csp_p3", app)
-        with app.app_context():
+        # The teacher's request is in `home` (app/rls.py).
+        with app.app_context(), rls.class_context(db.session, home.class_id):
             # A teacher whose context is bound to `home` may not write to `other`.
             ctx = _teacher_context(home)
             with pytest.raises(InsuranceContractViolation):
@@ -482,7 +485,8 @@ class TestAvailabilityProjection:
     def test_availability_cross_class_denied(self, app):
         home = initialize("chemistry_p1", app)
         other = initialize("ap_csp_p3", app)
-        with app.app_context():
+        # The forged request runs in `home`, the class it tries to change (app/rls.py).
+        with app.app_context(), rls.class_context(db.session, home.class_id):
             row = _configure(home, _transaction_submission())
             ctx = _teacher_context(other)
             with pytest.raises(InsuranceContractViolation):

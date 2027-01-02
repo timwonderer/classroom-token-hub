@@ -18,6 +18,8 @@ from decimal import Decimal
 
 import pytest
 
+from app import rls
+from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import LedgerCommandReservation, Transaction, _quantize_currency
 from app.services.ledger_command_service import _command_fingerprint
@@ -154,16 +156,19 @@ def test_create_transfer_pair_scoped_by_class_not_shared_across_classes(app):
             )
     shared_key = "transfer:shared-key-across-classes"
     with FEATContext("FEAT-LED-000", idempotency_key=shared_key):
-        first_debit, first_credit = create_transfer_pair(
-            seat_id=first_seat, class_id=first.class_id, amount=Decimal("10.00"),
-            from_account="checking", to_account="savings",
-            withdraw_description="Transfer", deposit_description="Transfer",
-        )
-        second_debit, second_credit = create_transfer_pair(
-            seat_id=second_seat, class_id=second.class_id, amount=Decimal("10.00"),
-            from_account="checking", to_account="savings",
-            withdraw_description="Transfer", deposit_description="Transfer",
-        )
+        # Each student's transfer is a request in that student's class (app/rls.py).
+        with rls.class_context(db.session, first.class_id):
+            first_debit, first_credit = create_transfer_pair(
+                seat_id=first_seat, class_id=first.class_id, amount=Decimal("10.00"),
+                from_account="checking", to_account="savings",
+                withdraw_description="Transfer", deposit_description="Transfer",
+            )
+        with rls.class_context(db.session, second.class_id):
+            second_debit, second_credit = create_transfer_pair(
+                seat_id=second_seat, class_id=second.class_id, amount=Decimal("10.00"),
+                from_account="checking", to_account="savings",
+                withdraw_description="Transfer", deposit_description="Transfer",
+            )
     assert first_debit.id != second_debit.id
     assert first_debit.class_id == first.class_id
     assert second_debit.class_id == second.class_id
