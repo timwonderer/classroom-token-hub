@@ -35,9 +35,13 @@
     <style>
         /* Top center, clear of the Getting Started button (bottom right); above its
            expanded panel (1050), below modals (1055). */
-        #flashToastContainer { z-index: 1051; }
+        #flashToastContainer { z-index: 1051; max-height: 100vh; max-height: 100dvh; overflow-y: auto; }
+        /* Unclosed notices scroll; the empty container still lets clicks through. */
+        #flashToastContainer:has(.toast.show) { pointer-events: auto; }
         /* Below the mobile menu button, which is fixed at the top left. */
-        @media (max-width: 991.98px) { #flashToastContainer { margin-top: 3rem; } }
+        @media (max-width: 991.98px) {
+            #flashToastContainer { margin-top: 3rem; max-height: calc(100vh - 3rem); max-height: calc(100dvh - 3rem); }
+        }
     </style>
     {% block extra_head %}{% endblock %}
 </head>

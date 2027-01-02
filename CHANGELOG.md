@@ -36,7 +36,7 @@ and this project follows semantic versioning principles.
   same advice: switch back to the class the page was opened for, then reload. The sign-in notice says
   "Teacher login successful." Success notices still close on their own; all other teacher notices, including
   errors and refusals, now stay until you close them with their Close button, which is now visible on yellow
-  notices.
+  notices. When more notices are open than fit on the screen, the list scrolls.
 
 ### Changed
 - <!-- notes: accessibility -->
