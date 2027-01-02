@@ -581,6 +581,24 @@ def test_DOM_OBL_001__unpaid_period_ends_the_old_perks_when_its_due_date_ends(ap
                 assert _perk_expiries(rented) == 2
 
 
+def test_DOM_OBL_001__perk_expiry_is_given_the_end_of_the_due_date_as_its_boundary(app):
+    """Both rent paths prove the expiry boundary with the changeover instant."""
+    from app.services import entitlement_service
+
+    with app.app_context():
+        rented = _first_period_perks_held()
+        day_end = _due_day_end(rented, date(2026, 2, 1))
+        after = temporal.shifted(day_end, seconds=1)
+        with temporal.pinned_clock(after), patch.object(
+            entitlement_service, "expire_rent_perks", wraps=entitlement_service.expire_rent_perks
+        ) as expire:
+            _reconcile_at(rented, after)
+
+        # The period changeover call, then the past-due one.
+        assert len(expire.call_args_list) >= 2
+        assert {call.kwargs["boundary_at"] for call in expire.call_args_list} == {day_end}
+
+
 def test_DOM_OBL_001__payment_after_the_due_date_grants_at_once_beside_no_old_perk(app):
     with app.app_context():
         # No fee: January is paid, so only February's own bill is past due.
