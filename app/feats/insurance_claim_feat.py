@@ -36,6 +36,7 @@ import uuid
 from app.extensions import db
 from app.feats.base import requires_feat_context, get_correlation_id
 from app.models import Seat, EntitlementEvent, Transaction
+from app.services.identity_service import get_context_seat
 from app.services.context_resolver import CanonicalContext
 from app.services.ledger_posting_service import create_pending_transaction_idempotent
 from app.services import insurance_claim_service
@@ -1114,7 +1115,7 @@ def _submit_insurance_claim_impl(
             )
 
         # Get seat for authorization
-        seat = db.session.get(Seat, canonical_context.seat_id)
+        seat = get_context_seat(canonical_context)
         if not seat or seat.class_id != canonical_context.class_id:
             return InsuranceClaimSubmissionResult(
                 success=False,
