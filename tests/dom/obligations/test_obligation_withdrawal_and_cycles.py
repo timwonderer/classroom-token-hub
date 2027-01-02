@@ -358,7 +358,8 @@ def test_required_obligations_are_prospective(app, advance):
         assert _pay(classroom, student, second).success
         assert obligations_service.are_required_obligations_satisfied(classroom.class_id, LINEAGE)
         assert not obligations_service.are_required_obligations_satisfied(
-            classroom.class_id, LINEAGE, reference_time_utc=_local_midnight(1, 2)
+            # After the first premium's due date ended, before either payment.
+            classroom.class_id, LINEAGE, reference_time_utc=_local_midnight(1, 3)
         )
 
 

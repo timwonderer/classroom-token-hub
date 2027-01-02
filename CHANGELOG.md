@@ -31,6 +31,14 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: fixed -->
 
+  **An unpaid insurance premium now has its whole due date, like rent.** Coverage pauses, and claims are
+  refused, only after 24:00 class time on the day the premium is due, and a policy that cancels after a
+  number of unpaid days counts them from then, so it ends one day later than before. On the due date the
+  insurance pages show **Premium due today** with a way to pay it. `DOM-OBL-001` 3.6, `DOM-STORE-001` 5.14,
+  `DOM-POL-001A` 2.8 and `FEAT-STOR-007` 1.3 record the rule for every obligation.
+
+- <!-- notes: fixed -->
+
   **A late fee is now part of its rent bill.** Waiving a bill also covers the late fees added to it, a bill
   whose rent is paid but whose fee is not can still be waived, and a class without partial payments can no longer take a payment of the rent
   alone that leaves the fee behind. The late-fee grace period now counts from the end of the due date, so

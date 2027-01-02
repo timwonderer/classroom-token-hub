@@ -245,6 +245,8 @@
                                     <span class="badge bg-info">{{ active_insurance.policy.title }}</span>
                                     {% if not active_insurance.premiums_current %}
                                     <span class="badge bg-danger ms-1">Overdue</span>
+                                    {% elif active_insurance.premium_due_today %}
+                                    <span class="badge bg-warning text-dark ms-1">Premium due today</span>
                                     {% endif %}
                                     {% else %}
                                     <span class="text-muted">None</span>

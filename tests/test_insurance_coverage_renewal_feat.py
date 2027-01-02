@@ -82,6 +82,8 @@ B1, B2, B3, B4 = local(1, 17), local(1, 24), local(1, 31), local(2, 7)
 # Bill preview 3 days: period n+1 is assessed at B_n minus 3 class-local days.
 PREVIEW_2, PREVIEW_3, PREVIEW_4 = local(1, 14), local(1, 21), local(1, 28)
 PREMIUM = Decimal("10.00")
+# The end of period 2's due date: 24:00 on B1's class day (DOM-OBL-001 §VIII).
+LAPSE_2 = local(1, 18)
 
 
 # --------------------------------------------------------------------------- #
@@ -294,8 +296,44 @@ def test_unpaid_next_premium_gates_the_new_period(world):
     assert result.cycles_scheduled == [2]  # the failed attempt still commits
 
     assert w.usable(B1 - US)  # the paid period runs to its end
-    gated = evaluate_insurance_usability(w.class_id, w.entitlement_id, reference_time_utc=B1)
+    gated = evaluate_insurance_usability(
+        w.class_id, w.entitlement_id, reference_time_utc=LAPSE_2 + US)
     assert (gated.usable, gated.reason) == (False, "PREMIUM_UNPAID")
+
+
+def _premiums_past_due(w, at):
+    return obligations_service.seat_has_past_due_obligation(
+        w.class_id, w.seat_id, ("INSURANCE_PREMIUM",), reference_time_utc=at)
+
+
+def test_unpaid_premium_has_its_whole_due_date(world):
+    w = world()
+    w.fund(PURCHASE - timedelta(hours=1))
+    w.buy()
+    w.renew(PREVIEW_2)
+    loss = w.loss(local(1, 12, 9))
+
+    # 18:00 on the due date is already the next day in UTC.
+    for at in (B1, local(1, 17, 18), LAPSE_2):
+        assert not _premiums_past_due(w, at), at
+        assert w.usable(at), at
+    filed = w.file_claim(local(1, 17, 18), loss)
+    assert filed.success, filed.error_message
+
+    assert _premiums_past_due(w, LAPSE_2 + US)
+    assert not w.usable(LAPSE_2 + US)
+
+
+def test_premium_paid_on_its_due_date_is_never_past_due(world):
+    w = world()
+    w.fund(PURCHASE - timedelta(hours=1))
+    w.buy()
+    w.renew(PREVIEW_2)
+    w.fund(local(1, 17, 19))
+    w.pay(local(1, 17, 20))
+    for at in (local(1, 17, 21), LAPSE_2 + US, local(1, 20)):
+        assert not _premiums_past_due(w, at), at
+        assert w.usable(at), at
 
 
 def test_failed_autopay_is_recoverable_by_manual_payment_before_the_boundary(world):
@@ -381,8 +419,8 @@ def test_cancel_after_x_days_longer_than_a_period(world):
     w = world(nonpayment_mode="CANCEL_AFTER_X_DAYS", cancel_after_days=10)
     w.fund(PURCHASE - timedelta(hours=1))
     w.buy()
-    w.renew(PREVIEW_2)  # premium 2 fails; it lapses at B1
-    deadline = local(1, 27)  # B1 + 10 class-local days
+    w.renew(PREVIEW_2)  # premium 2 fails; it lapses when B1's day ends
+    deadline = local(1, 28)  # LAPSE_2 + 10 class-local days
 
     # §V continues until the deadline: period 3 is assessed while premium 2 is
     # still delinquent, and that later assessment does not reset the deadline.
@@ -423,11 +461,11 @@ def test_cancel_after_x_days_longer_than_a_period(world):
 
 
 def test_late_job_withdraws_the_period_that_began_at_or_after_the_deadline(world):
-    # X = 7 puts the deadline exactly on the next coverage boundary (B2).
-    w = world(nonpayment_mode="CANCEL_AFTER_X_DAYS", cancel_after_days=7)
+    # X = 6 puts the deadline exactly on the next coverage boundary (B2).
+    w = world(nonpayment_mode="CANCEL_AFTER_X_DAYS", cancel_after_days=6)
     w.fund(PURCHASE - timedelta(hours=1))
     w.buy()
-    w.renew(PREVIEW_2)  # premium 2 fails; deadline = B1 + 7 days = B2
+    w.renew(PREVIEW_2)  # premium 2 fails; deadline = LAPSE_2 + 6 days = B2
     w.renew(PREVIEW_3)  # before the deadline: period 3 [B2, B3) is assessed
 
     # The job next runs a week late, inside period 3.
@@ -525,7 +563,7 @@ def test_stop_renewal_after_partial_payment_commits_but_stays_gated(world):
     assert cancelled.coverage_boundary_at == B2  # any payment commits the period
     state = w.premium_state(2)
     assert state.is_outstanding and state.remaining_amount == Decimal("6.00")
-    assert not w.usable(B1 + timedelta(days=1))  # gated until fully satisfied
+    assert not w.usable(LAPSE_2 + US)  # gated until fully satisfied
 
 
 # --------------------------------------------------------------------------- #
@@ -541,8 +579,8 @@ def test_claim_filed_during_valid_coverage_stays_adjudicable_after_lapse(world):
     filed = w.file_claim(local(1, 12, 10), loss)
     assert filed.success, filed.error_message
 
-    w.renew(PREVIEW_2)  # autopay fails; coverage lapses at B1
-    assert not w.usable(local(1, 18))
+    w.renew(PREVIEW_2)  # autopay fails; coverage lapses when B1's day ends
+    assert not w.usable(local(1, 18, 9))
 
     with _clock(local(1, 18, 12)):
         decided = resolve_insurance_claim(

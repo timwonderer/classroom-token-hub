@@ -647,13 +647,11 @@ def get_obligation_state(
     )
 
 
-def past_due_after(class_id: str, obligation_type: str, due_at: datetime) -> datetime:
+def past_due_after(class_id: str, due_at: datetime) -> datetime:
     """The instant after which an unpaid assessment due at ``due_at`` is past due.
 
-    Rent and its late fees have the whole class-local due date: until 24:00 that day.
+    Every obligation has the whole class-local due date: until 24:00 that day.
     """
-    if obligation_type not in ("RENT", "LATE_FEE"):
-        return due_at
     context = _class_ctx(class_id)
     due_day = canonical_temporal_resolver(
         CLASS_LEVEL_EVALUATION, canonical_execution_context=context,
@@ -673,7 +671,7 @@ def late_fee_after(class_id: str, grace_boundary_at: datetime | None) -> datetim
     """
     if grace_boundary_at is None:
         return None
-    return past_due_after(class_id, "RENT", grace_boundary_at)
+    return past_due_after(class_id, grace_boundary_at)
 
 
 def rent_changeover_passed(
@@ -693,7 +691,7 @@ def rent_changeover_passed(
             CLASS_LEVEL_EVALUATION, canonical_execution_context=context,
             primitive="current_time", reference_time_utc=reference_time_utc,
         ).canonical_now_utc,
-        reference=past_due_after(class_id, "RENT", due_at),
+        reference=past_due_after(class_id, due_at),
     ).is_later
 
 
@@ -733,7 +731,7 @@ def is_obligation_past_due(
             primitive="current_time",
             reference_time_utc=reference_time_utc,
         ).canonical_now_utc,
-        reference=past_due_after(state.class_id, state.obligation_type, state.due_at),
+        reference=past_due_after(state.class_id, state.due_at),
     ).is_later
 
 
@@ -1113,9 +1111,10 @@ def are_required_obligations_satisfied(
     """Whether every required obligation of a bill-cycle lineage is satisfied (§VIII).
 
     Required = every assessment bound to one of the lineage's cycles whose due
-    boundary has arrived at the reference time, evaluated against facts recorded
-    at or before that time. Not-yet-due (including advance-assessed) and
-    WITHDRAWN assessments are not required. Product-blind; consumers MUST NOT
+    date has ended at the reference time, evaluated against facts recorded
+    at or before that time: false exactly when one of them is past due.
+    Not-yet-due (including advance-assessed) and WITHDRAWN assessments are not
+    required. Product-blind; consumers MUST NOT
     reconstruct this from obligation tables.
     """
     reference = canonical_temporal_resolver(
@@ -1143,17 +1142,7 @@ def are_required_obligations_satisfied(
     )
     for assessment in assessments:
         state = get_obligation_state(assessment.correlation_id, as_of=reference)
-        if state is None or state.is_withdrawn or state.due_at is None:
-            continue
-        if canonical_temporal_resolver(
-            CLASS_LEVEL_EVALUATION,
-            canonical_execution_context=_class_ctx(class_id),
-            primitive="later_than",
-            candidate=state.due_at,
-            reference=reference,
-        ).is_later:
-            continue  # not due yet
-        if not state.is_satisfied:
+        if state is not None and is_obligation_past_due(state, reference_time_utc=reference):
             return False
     return True
 

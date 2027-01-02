@@ -1912,6 +1912,9 @@ def insurance_marketplace():
                 premiums_current=insurance_coverage.are_premiums_current(
                     class_id, grant.entitlement_id
                 ),
+                premium_due_today=insurance_coverage.is_premium_due_today(
+                    class_id, grant.entitlement_id
+                ),
                 # Set once renewal is stopped: the last day the coverage runs.
                 last_covered_day=last_covered_day,
                 # A continuation granted ahead of its boundary: the day it begins.
@@ -2471,10 +2474,14 @@ def view_policy(policy_uuid):
     # Derived from the Obligations read every render (DOM-STORE-001 §VIII.E.1);
     # never a cached payment flag (FEAT-STOR-007 §X).
     premiums_current = False
+    premium_due_today = False
     next_payment_due = None
     covered_through = None
     if entitlement is not None:
         premiums_current = insurance_coverage.are_premiums_current(
+            context.class_id, entitlement.entitlement_id
+        )
+        premium_due_today = insurance_coverage.is_premium_due_today(
             context.class_id, entitlement.entitlement_id
         )
         current_period = insurance_coverage.get_coverage_period(
@@ -2500,6 +2507,7 @@ def view_policy(policy_uuid):
         purchase_date=purchase_date,
         coverage_start_date=coverage_start_date,
         premiums_current=premiums_current,
+        premium_due_today=premium_due_today,
         status="active" if entitlement is not None else "inactive",
         next_payment_due=next_payment_due,
         covered_through=covered_through,

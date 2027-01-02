@@ -192,7 +192,7 @@ def build_rent_policy_projection(
             canonical_execution_context=SimpleNamespace(class_id=class_id),
             primitive="later_than",
             candidate=now_utc,
-            reference=obligations_service.past_due_after(class_id, "RENT", due_date),
+            reference=obligations_service.past_due_after(class_id, due_date),
         ).is_later
     is_past_due = (not is_satisfied) and due_has_passed
     is_late = (not is_satisfied) and past_grace
