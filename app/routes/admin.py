@@ -225,7 +225,7 @@ from app.utils.student_deletion import (
 from app.utils.seat_scope import seat_scoped_filter, transaction_scope_filter
 from app.feats.identity_feat import remove_pending_student_seat
 from app.feats.prod import record_attendance_session, record_payroll_event
-from app.feats.complete_payroll_cycle import complete_payroll_cycle
+from app.feats.complete_payroll_cycle import run_payroll_cycle
 from app.services.payroll.settlement import NoPayableAttendanceError, PayrollNotConfiguredError
 from app.services.payroll.corrections import (
     CORRECTED,
@@ -7258,16 +7258,15 @@ def _run_payroll(context):
         token = (request.form.get("idempotency_token") or "").strip() or secrets.token_hex(12)
         idempotency_key = f"manual-payroll:{class_id}:{token}"
 
-        with FEATContext("FEAT-PROD-004", idempotency_key=idempotency_key):
-            # The teacher started this run, so it is TEACHER: it settles work but
-            # does not move the next payroll date (DOM-PROD-001 §XV.5).
-            result = complete_payroll_cycle(
-                ctx=context,
-                idempotency_key=idempotency_key,
-                cycle_started_at=cycle_started_at,
-                cycle_completed_at=cycle_completed_at,
-                run_mechanism="TEACHER",
-            )
+        # The teacher started this run, so it is TEACHER: it settles work but
+        # does not move the next payroll date (DOM-PROD-001 §XV.5).
+        result = run_payroll_cycle(
+            ctx=context,
+            idempotency_key=idempotency_key,
+            cycle_started_at=cycle_started_at,
+            cycle_completed_at=cycle_completed_at,
+            run_mechanism="TEACHER",
+        )
 
         settled = len(result.settled_seat_ids or [])
         if result.created:

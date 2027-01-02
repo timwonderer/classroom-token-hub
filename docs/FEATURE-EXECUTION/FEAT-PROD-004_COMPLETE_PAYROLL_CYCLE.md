@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-PROD-004 | 1.4 | 2026-10-03 | 1.3 | Normative |
+| FEAT-PROD-004 | 1.5 | 2026-12-31 | 1.4 | Normative |
 
 > [!NOTE]
 > **1.2 (2026-09-30), operator ruling.** The CLASS activation step is removed. It activated pending rows of the class-wide `policy_versions` / `policy_transitions` tables, which were never authorized as canonical and are retired (`DOM-CLASS-003` §V). A change saved for the next cycle is a row of its owning domain's table carrying its own effective date, in force from that date with nothing to activate (`DOM-CLASS-003` §VII). The run now coordinates PROD and ITR only.
@@ -30,7 +30,7 @@ Class-level payroll completion only. Per-seat terminal interval correction and r
 
 ## III. Authority Level
 
-Normative, subordinate to INV-CORE-000 §III.1–6, INV-CORE-001 §III, VIII, DOM-PROD-001 §XV, INV-ARC-021 §V, VII, and FEAT-CORE-000 §II–V.
+Normative, subordinate to INV-CORE-000 §III.1–6, INV-CORE-001 §III, VIII, DOM-ITR-001 §VI (INV-ITR-008), DOM-PROD-001 §XV, INV-ARC-021 §V, VII, and FEAT-CORE-000 §II–V.
 
 ## IV. Dependencies
 
@@ -91,13 +91,13 @@ This FEAT coordinates Identity, Class Configuration, Productivity, Ledger, Opera
 2. **Settle the closing cycle (PROD + Ledger + Operations).** Resolve targets through Identity and consume Class Configuration facts through its queries. Serialize target seats in stable identifier order before eligibility evaluation, using the common target-seat → ClassEconomy → original-credit → pending/snapshot-source lock order. For each eligible seat, consume PROD's authoritative business/pricing inputs, including original setting shares and version-1 interval provenance (`DOM-PROD-001` §XV.3). Inside this same `FEAT-PROD-004` context, compose Ledger's `build_intended_ledger_plan`, `resolve_intended_ledger_plan`, and `apply_resolved_ledger_plan` / posting domain commands, invoke PROD's `record_payroll_event(...)` domain command with `payroll_event_type = payroll`, the run's `payroll_cycle_id` and `run_mechanism`, and emit all protected audit evidence through Operations commands. `FEAT-PROD-003` supplies the per-seat settlement contract only; no executor is invoked and PROD never calls Ledger. The governing configuration is NOT re-read or re-interpreted after this step.
 
    Every per-seat monetary command uses `(class_id, FEAT-PROD-004, per_seat_intent_key)` as its Ledger reservation identity. The deterministic `per_seat_intent_key` is a versioned canonical encoding of the class-level run's `idempotency_key` and target seat identifier; it must distinguish every seat intent within the class without expanding Ledger's reservation identity tuple. Propagate `FEAT-PROD-004` as the active originating code and the key unchanged to its PROD event and Ledger reservation; never claim a nested `FEAT-PROD-003` execution. Reservation, all monetary effects, business records, and audit evidence share the run transaction; a failed run leaves no accepted per-seat command.
-3. **Materialize interpretation (ITR).** Invoke Interpretation domain compute + materialize commands governed by `FEAT-ITR-001` and its materialization contract, never its FEAT executor, for the just-closed cycle, passing `class_id` and `payroll_cycle_id`. Interpretation produces one durable, immutable `interpretation_cycle_record` bound permanently to this `payroll_cycle_id` and the economic reference values in effect for the closed cycle (`DOM-ITR-001` §VIII–§IX). Interpretation is read-only over economic truth and MUST NOT mutate PROD, Ledger, or Policy state.
-4. **Record completion (LAST before commit).** Write the persistent completion anchor for `(class_id, idempotency_key)` binding it to this run's `payroll_cycle_id`. This is the final step before commit: the anchor means "this entire economic-cycle transition completed", so it MUST NOT be written early as an in-progress marker. Because it is last and shares the one transaction, a completed-run identity survives **iff** settlement and interpretation both committed.
-5. **Commit.** The owning FEAT transaction commits exactly once. On any step failure, the whole run fails closed and no partial cross-domain state — including the completion anchor — is committed, so a retry is a genuinely fresh attempt under the still-current closing-cycle configuration.
+3. **Record completion (LAST before the payroll commit).** Write the persistent completion anchor for `(class_id, idempotency_key)` binding it to this run's `payroll_cycle_id`. This is the final step before commit: the anchor means "payroll for this cycle settled", so it MUST NOT be written early as an in-progress marker. Because it is last and shares the payroll transaction, a completed-run identity survives **iff** settlement committed.
+4. **Commit payroll.** The payroll transaction (steps 1–3) commits exactly once, before Interpretation runs. On any failure in it, no partial cross-domain state — including the completion anchor — is committed, so a retry is a genuinely fresh attempt under the still-current closing-cycle configuration.
+5. **Materialize interpretation (ITR), after the payroll commit.** Only for a run that step 4 newly committed, and in a separate transaction under this FEAT, its `idempotency_key` and its `correlation_id` (FEAT-CORE-000 §VI.2), invoke Interpretation domain compute + materialize commands governed by `FEAT-ITR-001` and its materialization contract, never its FEAT executor, passing `class_id`, `payroll_cycle_id` and the closed cycle's window. Interpretation produces one durable, immutable `interpretation_cycle_record` bound permanently to this `payroll_cycle_id` and the economic reference values in effect for the closed cycle (`DOM-ITR-001` §VIII–§IX). Interpretation is read-only over economic truth and MUST NOT mutate PROD, Ledger, or Policy state. A failure here rolls back only this transaction and is logged without PII. It MUST NOT block, undo or change payroll (`DOM-ITR-001` INV-ITR-008), and no partial record is written. A missed record is permanent, and the teacher Interpretation page tells the teacher that the cycle's results could not be calculated (owner ruling 2026-12-31).
 
 ### Ordering guarantees
 
-- Interpretation is materialized against the configuration that governed the **closing** cycle, and only after PROD settlement completes.
+- Interpretation is materialized against the configuration that governed the **closing** cycle, and only after the payroll transaction commits.
 - Nothing is activated at the boundary. A change saved during the closing cycle is dated to the next boundary by its owning domain, so the next cycle — not the closing one — is the first it governs (`INV-ARC-015` §VI.7, `DOM-CLASS-003` §VII).
 
 ---
@@ -116,12 +116,14 @@ This FEAT coordinates Identity, Class Configuration, Productivity, Ledger, Opera
 2. The FEAT is the sole cross-domain orchestrator for payroll completion; no domain calls Interpretation directly.
 3. Interpretation materialization is a declared, auditable, idempotent side effect of this FEAT.
 4. Configuration governing the closing cycle is never mutated mid-run; the FEAT writes no configuration at all.
-5. The run fails closed; partial cross-domain effects are never committed.
+5. The payroll transaction fails closed; partial settlement is never committed. An Interpretation failure leaves the committed payroll intact.
 6. Replay under the same `idempotency_key` produces no duplicate settlement and no duplicate interpretation record.
 
 ---
 
 ## IX. Amendment
+
+**Version 1.5 (2026-12-31), owner ruling.** `DOM-ITR-001` INV-ITR-008 prevails over this contract. Supersedes the single run transaction of 1.4 and earlier, in which an Interpretation failure rolled payroll back: payroll now settles and commits before Interpretation runs (§VI steps 3–5). Cycle identity, governing configuration, replay behaviour and completed records are unchanged. This amendment adds no recovery mechanism. A missed record is permanent, and the teacher Interpretation page shows a notice for it, derived from the completion anchor with no record; no state is persisted.
 
 Version 1.3 (2026-10-03) supersedes the nested-FEAT wording of v1.2 with owning domain commands under FEAT-CORE-000 §V.1 and declares serialization shared with interval invalidation/recovery, including explicit Ledger/Identity/Class Configuration/Operations coordination and the actual originating monetary command namespace. Cycle completion authority and original historical configuration are preserved. Runtime implementation is not included. Revisions must increment version/date and preserve governing invariants.
 

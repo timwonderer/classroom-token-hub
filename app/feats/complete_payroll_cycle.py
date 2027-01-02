@@ -4,29 +4,30 @@ The canonical class-level payroll-run orchestrator and the sole coordination poi
 for the economic-cycle boundary. It owns nothing but sequencing and atomicity: every
 substantive operation underneath it is a separately-certified substrate command.
 
-    complete_payroll_cycle(...)          (step numbers are FEAT-PROD-004 §III's)
+    run_payroll_cycle(...)               (step numbers are FEAT-PROD-004 §VI's)
+      transaction 1: complete_payroll_cycle(...)
         0. resolve_completed_run   ── found → RETURN existing payroll_cycle_id (STOP)
         1. allocate_payroll_cycle_id
         2. settle_class_payroll_cycle           (PROD)
-        3. compute_partial_payload              (ITR compute — complete 17/17)
+        3. record_run_completion                (replay anchor)
+        4. —— commit ——
+      transaction 2, only after transaction 1 committed a new run:
+        5. compute_partial_payload              (ITR compute — complete 17/17)
            materialize_interpretation_cycle     (ITR — one immutable record)
-        4. record_run_completion                (replay anchor)
-        5. —— caller's FEATContext commits once ——
 
-Two orderings are held as hard invariants:
+Three orderings are held as hard invariants:
 
 * **The replay guard is literally first.** A completed replay resolves the
   completion anchor and returns; it does NOT allocate a cycle id, settle, compute a
   timestamp, capture reference_configuration, or invoke ITR. This protects the
   seam 8.2c exposed: a replay never recaptures an advanced configuration.
 * **record_run_completion is literally last before commit.** The completion row
-  means "this entire economic-cycle transition completed", so if anything before it
-  fails, no completion identity survives — the whole run rolls back with the
-  caller's transaction.
+  means "payroll for this cycle settled", so if anything before it fails, no
+  completion identity survives.
+* **Interpretation runs after payroll is committed.** Its failure is logged and
+  cannot block or undo payroll (DOM-ITR-001 INV-ITR-008).
 
-This function does NOT commit; it runs inside the caller's ``FEATContext``
-("FEAT-PROD-004"), which owns the single commit and the fail-closed rollback. It
-performs no scheduling and no boundary derivation — the lawful cycle window is
+It performs no scheduling and no boundary derivation — the lawful cycle window is
 supplied by the caller (PROD/orchestration establishes boundary legality,
 DOM-CLASS-003). It never calls a domain directly for anything a substrate command
 already owns.
@@ -34,8 +35,10 @@ already owns.
 
 from __future__ import annotations
 
+import logging
 from typing import NamedTuple
 
+from app.feats.base import FEATContext
 from app.services.context_resolver import CanonicalContext
 from app.services.interpretation.compute import compute_partial_payload
 from app.services.interpretation.materialization import materialize_interpretation_cycle
@@ -45,6 +48,9 @@ from app.services.payroll.cycle_completion import (
     resolve_completed_run,
 )
 from app.services.payroll.settlement import settle_class_payroll_cycle
+from app.services.tlcp import class_log_ref
+
+logger = logging.getLogger(__name__)
 
 
 class CompletePayrollCycleResult(NamedTuple):
@@ -72,7 +78,7 @@ def complete_payroll_cycle(
     run_mechanism: str,
     scheduled_occurrence=None,
 ) -> CompletePayrollCycleResult:
-    """Orchestrate one class-level payroll-cycle completion. NO COMMIT.
+    """The payroll half of a class-level run: settle and anchor. NO COMMIT.
 
     Must run inside the caller's ``FEATContext("FEAT-PROD-004", idempotency_key=...)``.
     ``cycle_started_at`` / ``cycle_completed_at`` are the lawful closed-cycle window
@@ -106,31 +112,72 @@ def complete_payroll_cycle(
         actor_ctx=ctx,
     )
 
-    # 3. ITR — compute the complete payload and materialize one immutable record
-    #      bound to this cycle. The writer re-validates completeness and freezes the
-    #      reference configuration governing the closing cycle.
-    observations_json = compute_partial_payload(class_id, cycle_started_at, cycle_completed_at)
-    materialization = materialize_interpretation_cycle(
-        class_id=class_id,
-        payroll_cycle_id=payroll_cycle_id,
-        cycle_started_at=cycle_started_at,
-        cycle_completed_at=cycle_completed_at,
-        observations_json=observations_json,
-    )
-
     # Nothing is activated at the boundary. A change saved for the next cycle is
     # an effective-dated row in its owning domain's table, in force from its
     # effective date with nothing to activate (DOM-CLASS-003 §VII).
 
-    # 4. Replay anchor — literally last. It exists iff everything above committed.
+    # 3. Replay anchor — literally last. It exists iff settlement committed.
     completion = record_run_completion(class_id, idempotency_key, payroll_cycle_id)
 
-    # 5. Commit belongs to the caller's FEATContext("FEAT-PROD-004"), exactly once.
+    # 4. Commit belongs to the caller's FEATContext("FEAT-PROD-004"), exactly once.
 
     return CompletePayrollCycleResult(
         payroll_cycle_id=payroll_cycle_id,
         created=True,
         settled_seat_ids=list(settlement.settled_seat_ids),
-        interpretation_record_id=materialization.record.id,
         completion_created=completion.created,
     )
+
+
+def run_payroll_cycle(
+    *,
+    ctx: CanonicalContext,
+    idempotency_key: str,
+    cycle_started_at,
+    cycle_completed_at,
+    run_mechanism: str,
+    scheduled_occurrence=None,
+) -> CompletePayrollCycleResult:
+    """Execute FEAT-PROD-004: commit payroll, then materialize Interpretation.
+
+    Opens its own FEAT transactions; callers open none. ``interpretation_record_id``
+    is ``None`` on a replay or when materialization failed.
+    """
+    with FEATContext("FEAT-PROD-004", idempotency_key=idempotency_key) as payroll:
+        result = complete_payroll_cycle(
+            ctx=ctx,
+            idempotency_key=idempotency_key,
+            cycle_started_at=cycle_started_at,
+            cycle_completed_at=cycle_completed_at,
+            run_mechanism=run_mechanism,
+            scheduled_occurrence=scheduled_occurrence,
+        )
+    if not result.created:
+        return result
+
+    # 5. Payroll is committed. The record gets its own transaction, so nothing
+    #    that goes wrong here reaches the payment (DOM-ITR-001 INV-ITR-008). The
+    #    writer re-validates completeness and freezes the reference configuration
+    #    governing the closed cycle.
+    try:
+        with FEATContext(
+            "FEAT-PROD-004",
+            idempotency_key=idempotency_key,
+            correlation_id=payroll.correlation_id,
+        ):
+            record_id = materialize_interpretation_cycle(
+                class_id=ctx.class_id,
+                payroll_cycle_id=result.payroll_cycle_id,
+                cycle_started_at=cycle_started_at,
+                cycle_completed_at=cycle_completed_at,
+                observations_json=compute_partial_payload(
+                    ctx.class_id, cycle_started_at, cycle_completed_at
+                ),
+            ).record.id
+    except Exception:
+        logger.exception(
+            "Interpretation not materialized for class %s cycle %s; payroll is committed",
+            class_log_ref(ctx.class_id), result.payroll_cycle_id,
+        )
+        return result
+    return result._replace(interpretation_record_id=record_id)

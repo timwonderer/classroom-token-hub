@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+import app.feats.complete_payroll_cycle as orch
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import (
@@ -83,3 +84,21 @@ def test_manual_run_payroll_drives_full_lifecycle_and_replay_is_inert(client):
     assert InterpretationCycleRecord.query.filter_by(class_id=cid).count() == 1
     # Still resolves to the original cycle id — no second cycle allocated.
     assert resolve_completed_run(cid, key) == cycle_id
+
+
+def test_INV_ITR_008__manual_payroll_pays_when_interpretation_fails(client, monkeypatch):
+    app = client.application
+    classroom = initialize_as_teacher("chemistry_p1", client, app)
+    cid = _seed(classroom)
+
+    def _fail(**kwargs):
+        raise RuntimeError("ITR fail")
+
+    monkeypatch.setattr(orch, "materialize_interpretation_cycle", _fail)
+    response = class_request(client, cid).post("/admin/run_payroll", data={"idempotency_token": "tok-itr"})
+    db.session.rollback()
+
+    assert response.status_code == 302, response.data
+    assert resolve_completed_run(cid, f"manual-payroll:{cid}:tok-itr") is not None
+    assert PayrollEvent.query.filter_by(class_id=cid).count() == 1
+    assert InterpretationCycleRecord.query.filter_by(class_id=cid).count() == 0

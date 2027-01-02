@@ -8,6 +8,15 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: security-reliability -->
+
+  **Payroll no longer depends on the Interpretation record.** Payroll settles and commits first; the
+  cycle's Interpretation record is written afterwards in its own transaction. If writing it fails, the
+  failure is logged and the payment stands (`DOM-ITR-001` INV-ITR-008; `FEAT-PROD-004` v1.5). The
+  Interpretation page then tells the teacher that the cycle's results could not be calculated and
+  will not become available.
+
 ### Changed
 - <!-- notes: internal -->
 

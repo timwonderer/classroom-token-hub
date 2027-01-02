@@ -305,7 +305,7 @@ def run_automatic_payroll_job():
     Automatic payroll is merely a second *initiation mechanism* for the same
     economic-cycle completion as manual payroll (DOM-PROD-001 §XV). This job owns
     exactly one question — "is this class due for automatic payroll now?" — and
-    then becomes just another caller of ``complete_payroll_cycle``, as ``SYSTEM``
+    then becomes just another caller of ``run_payroll_cycle``, as ``SYSTEM``
     (FEAT-PROD-004 §II.1). It contains no payroll, interpretation, or activation
     logic of its own.
 
@@ -317,12 +317,11 @@ def run_automatic_payroll_job():
     identity: every retry of it derives the same idempotency key, while the next
     occurrence derives a different one, so the ``payroll_cycle_completion``
     anchor makes scheduler retries idempotent. Each class runs under its OWN
-    top-level FEAT transaction (a plain loop, no shared FEAT context), so one
+    top-level FEAT transactions (a plain loop, no shared FEAT context), so one
     class's failure cannot roll back or block another.
     """
     from app.extensions import db
-    from app.feats.base import FEATContext
-    from app.feats.complete_payroll_cycle import complete_payroll_cycle
+    from app.feats.complete_payroll_cycle import run_payroll_cycle
     from app.services.payroll.settlement import NoPayableAttendanceError
     from app.models import ClassEconomy
     from app.services.class_configuration_query_service import is_feature_enabled
@@ -378,15 +377,14 @@ def run_automatic_payroll_job():
             )
 
             idempotency_key = f"auto-payroll:{class_id}:{scheduled_occurrence.isoformat()}"
-            with FEATContext("FEAT-PROD-004", idempotency_key=idempotency_key):
-                complete_payroll_cycle(
-                    ctx=ctx,
-                    idempotency_key=idempotency_key,
-                    cycle_started_at=cycle_started_at,
-                    cycle_completed_at=cycle_completed_at,
-                    run_mechanism="SYSTEM",
-                    scheduled_occurrence=scheduled_occurrence,
-                )
+            run_payroll_cycle(
+                ctx=ctx,
+                idempotency_key=idempotency_key,
+                cycle_started_at=cycle_started_at,
+                cycle_completed_at=cycle_completed_at,
+                run_mechanism="SYSTEM",
+                scheduled_occurrence=scheduled_occurrence,
+            )
             ran += 1
         except NoPayableAttendanceError:
             # Nothing closed and unpaid yet. No SYSTEM event is recorded, so the

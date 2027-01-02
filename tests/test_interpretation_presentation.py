@@ -177,7 +177,7 @@ def test_sections_group_candidates_thematically(app):
 
 def test_presents_a_real_materialized_cycle_record(app):
     """End-to-end: a cycle materialized by the payroll pipeline presents cleanly."""
-    from app.feats.complete_payroll_cycle import complete_payroll_cycle
+    from app.feats.complete_payroll_cycle import run_payroll_cycle
     from app.models import AttendanceSession
     from app.services.context_resolver import CanonicalContext
 
@@ -200,10 +200,9 @@ def test_presents_a_real_materialized_cycle_record(app):
     ctx = CanonicalContext(user_id=classroom.teacher_user_id, class_id=cid,
                            seat_id=classroom.teacher_seat_id, actor_role="teacher")
     key = "run:present"
-    with FEATContext("FEAT-PROD-004", idempotency_key=key):
-        complete_payroll_cycle(ctx=ctx, idempotency_key=key,
-                               cycle_started_at=now - timedelta(hours=1), cycle_completed_at=now,
-                               run_mechanism="TEACHER")
+    run_payroll_cycle(ctx=ctx, idempotency_key=key,
+                      cycle_started_at=now - timedelta(hours=1), cycle_completed_at=now,
+                      run_mechanism="TEACHER")
 
     view = get_latest_cycle_view(cid)
     assert view is not None
