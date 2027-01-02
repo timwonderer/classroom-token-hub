@@ -271,6 +271,7 @@ def test_DOM_IDEN_002__stale_context_refused_by_command(client, app, command):
     assert _state(ids) == before
 
 
+@pytest.mark.preset_classroom  # the rent helper needs the preset settings rows
 def test_DOM_IDEN_002__stale_context_refused_by_rent_bill_payment(app):
     classroom = initialize("chemistry_p1", app)
     with app.app_context():
