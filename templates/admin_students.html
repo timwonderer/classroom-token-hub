@@ -1,4 +1,5 @@
 {% extends "layout_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 {% import "components/timed_delete_gate.html" as gate %}
 {% set page_title = "Student Management" %}
@@ -329,7 +330,7 @@
             </div>
             {% else %}
             {{ recovery_readiness_warning() }}
-            {% call cards.alert_card('info', 'No claimed accounts yet', icon='group', body_class='mb-3', heading_tag='h2') %}
+            {% call ui.empty_state('No claimed accounts yet', icon='group', heading_tag='h2') %}
               <p class="mb-0">No students have claimed accounts in {{ roster.class_label }} yet.</p>
             {% endcall %}
             {% endif %}
@@ -421,7 +422,7 @@
                           <small class="text-muted">{{ seat.display_added_on }}</small>
                         </td>
                         <td>
-                          <span class="badge bg-warning text-dark">{{ seat.status_label }}</span>
+                          {{ ui.status_badge('pending', seat.status_label) }}
                         </td>
                         <td>
                           <button type="button" class="btn btn-sm btn-outline-danger delete-pending-student"

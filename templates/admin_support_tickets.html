@@ -1,4 +1,5 @@
 {% extends "layout_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% block page_icon %}support_agent{% endblock %}
 {% block title %}Help & Support{% endblock %}
 {% block page_title %}Help & Support{% endblock %}
@@ -113,7 +114,7 @@
                                 {{ entry.class_label or 'Unknown Class' }} • Class reference: {{ entry.scope_class_id }}
                                     </div>
                                 </div>
-                                <span class="badge bg-secondary">{{ report.status }}</span>
+                                {{ ui.status_badge(report.status) }}
                             </div>
                             <div class="small text-muted mt-1">
                                 Submitted {{ report.submitted_at_display }}
@@ -125,11 +126,7 @@
                     </div>
                     {% include "components/support/pagination.html" %}
                     {% else %}
-                    <div class="text-center py-5">
-                        <span class="material-symbols-outlined fs-1 text-muted" aria-hidden="true">inbox</span>
-                        <h3 class="h6 mt-3 text-muted">No support tickets yet</h3>
-                        <p class="text-muted mb-0">All your current and past support tickets will appear here.</p>
-                    </div>
+                    {{ ui.empty_state('No support tickets yet', 'All your current and past support tickets will appear here.', heading_tag='h3') }}
                     {% endif %}
                 </div>
             </div>

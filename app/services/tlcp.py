@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import random
+import traceback
 import uuid
 
 import sqlalchemy as sa
@@ -121,6 +122,36 @@ def seat_log_ref(seat_id: int | None) -> str:
         return db.session.query(Seat.public_id).filter_by(id=seat_id).scalar() or "-"
     except sa.exc.SQLAlchemyError:  # best-effort, as _class_public_id
         return "-"
+
+
+def error_log_ref(error: BaseException) -> str:
+    """What failed, and where, without the exception's text.
+
+    That text is not safe to log: PostgreSQL's ``DETAIL`` quotes row values and
+    internal ids (``Key (id)=(...)``, ``Failing row contains (...)``), which
+    ``hide_parameters`` cannot reach (INV-ARC-005 §V, DOM-OPS-001 §7). Type,
+    SQLSTATE, table and constraint are schema names, and the last application
+    frame is a source location.
+    """
+    parts = [type(error).__name__]
+    driver_error = getattr(error, "orig", None)
+    diag = getattr(driver_error, "diag", None)
+    for label, value in (
+        ("sqlstate", getattr(driver_error, "pgcode", None)),
+        ("table", getattr(diag, "table_name", None)),
+        ("constraint", getattr(diag, "constraint_name", None)),
+    ):
+        if value:
+            parts.append(f"{label}={value}")
+    root = os.path.join(current_app.root_path, "")
+    frames = [
+        (frame.f_code, lineno) for frame, lineno in traceback.walk_tb(error.__traceback__)
+        if frame.f_code.co_filename.startswith(root)
+    ]
+    if frames:
+        code, lineno = frames[-1]
+        parts.append(f"at={os.path.relpath(code.co_filename, root)}:{lineno}:{code.co_name}")
+    return " ".join(parts)
 
 
 def _log_invariant_violation(

@@ -15,6 +15,7 @@
   Alerts and cards sit directly under the page's h1, so their headings are h2
   (INV-ARC-020 §VI.2).
 #}
+{% import 'macros/ui.html' as ui %}
 {% import "macros/cards.html" as cards %}
 
 <div id="passkey-feedback" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true" tabindex="-1"></div>
@@ -106,10 +107,7 @@
                 {% endfor %}
             </div>
             {% else %}
-            <div class="text-center py-5">
-                <span class="material-symbols-outlined text-muted mb-3 icon-3xl" aria-hidden="true">security_key</span>
-                <p class="text-muted mb-0">You don't have any passkeys registered yet. Select Register new passkey to get started.</p>
-            </div>
+            {{ ui.empty_state("You don't have any passkeys registered yet.", 'Select Register new passkey to get started.', icon='security_key') }}
             {% endif %}
         </div>
         {% endcall %}

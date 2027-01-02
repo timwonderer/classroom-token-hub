@@ -258,7 +258,6 @@ function updateAttendanceUI(isActive, duration, projectedPay, hallPass = null, d
   const row = document.querySelector(".attendance-state-row");
   if (!row) return;
 
-  const statusCell = row.querySelector(".attendance-status");
   const durationCell = row.querySelector(".attendance-duration");
   const payCell = row.querySelector(".attendance-pay");
   const startWorkBtn = row.querySelector("#startWork");
@@ -270,10 +269,8 @@ function updateAttendanceUI(isActive, duration, projectedPay, hallPass = null, d
   // refuses a same-day restart) -- it must read distinctly from a plain
   // in-between "Inactive" (e.g. mid-break) so a student doesn't try Start
   // Work expecting it to work.
-  statusCell.textContent = doneForDay ? "Done for Day" : (isActive ? "Active" : "Inactive");
-  statusCell.classList.toggle("attendance-status-active", isActive && !doneForDay);
-  statusCell.classList.toggle("attendance-status-neutral", !isActive || doneForDay);
-  statusCell.classList.toggle("fw-bold", isActive && !doneForDay);
+  const shown = doneForDay ? "done" : (isActive ? "active" : "inactive");
+  row.querySelectorAll(".attendance-status").forEach((status) => { status.hidden = status.dataset.state !== shown; });
 
   durationCell.textContent = formatDuration(duration);
   if (payCell) {

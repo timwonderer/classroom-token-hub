@@ -1,0 +1,150 @@
+{#
+  Shared status, figure, empty-state and field-error components
+  (SPEC-DES-001 §IX "Shared state components"). Cards live in macros/cards.html.
+
+    {% import 'macros/ui.html' as ui %}
+#}
+
+{# tone -> badge classes. Every pair clears WCAG AA (tests/test_visual_components.py). #}
+{% set TONES = {
+  'success': 'bg-success',
+  'warning': 'bg-warning text-dark',
+  'danger': 'bg-danger',
+  'info': 'bg-info',
+  'primary': 'bg-primary',
+  'neutral': 'bg-light text-dark border',
+} %}
+
+{#
+  One row per status: tone, icon, label. A status looks the same on every page.
+  success: finished well or in force. warning: waiting on someone.
+  danger: refused or overdue. neutral: over, with nothing to do.
+#}
+{% set STATUSES = {
+  'active': ('success', 'check_circle', 'Active'),
+  'current': ('success', 'check_circle', 'Current'),
+  'complete': ('success', 'check_circle', 'Complete'),
+  'completed': ('success', 'check_circle', 'Completed'),
+  'approved': ('success', 'check_circle', 'Approved'),
+  'accepted': ('success', 'check_circle', 'Accepted'),
+  'redeemed': ('success', 'check_circle', 'Redeemed'),
+  'used': ('success', 'check_circle', 'Used'),
+  'paid': ('success', 'check_circle', 'Paid'),
+  'returned': ('success', 'check_circle', 'Returned'),
+  'start_work': ('success', 'login', 'Start Work'),
+  'purchased': ('primary', 'shopping_bag', 'Purchased'),
+  'pending': ('warning', 'hourglass_top', 'Pending'),
+  'processing': ('warning', 'hourglass_top', 'Processing'),
+  'due': ('warning', 'schedule', 'Due'),
+  'outstanding': ('warning', 'schedule', 'Outstanding'),
+  'out': ('warning', 'directions_walk', 'Currently Out'),
+  'denied': ('danger', 'cancel', 'Denied'),
+  'rejected': ('danger', 'cancel', 'Rejected'),
+  'past_due': ('danger', 'error', 'Past due'),
+  'overdue': ('danger', 'error', 'Overdue'),
+  'behind': ('danger', 'error', 'Behind'),
+  'inactive': ('neutral', 'do_not_disturb_on', 'Inactive'),
+  'break': ('neutral', 'logout', 'Break'),
+  'expired': ('neutral', 'event_busy', 'Expired'),
+  'cancelled': ('neutral', 'block', 'Cancelled'),
+  'revoked': ('neutral', 'block', 'Revoked'),
+  'waived': ('neutral', 'money_off', 'Waived'),
+  'hidden': ('neutral', 'visibility_off', 'Hidden'),
+  'submitted': ('warning', 'hourglass_top', 'Submitted'),
+  'open': ('warning', 'hourglass_top', 'Open'),
+  'under_review': ('warning', 'hourglass_top', 'Under review'),
+  'escalated': ('warning', 'arrow_circle_up', 'Escalated to Developer'),
+  'developer_resolved': ('info', 'rate_review', 'Developer Resolved'),
+  'teacher_final_review': ('info', 'rate_review', 'Teacher Final Review'),
+  'posted': ('neutral', 'check_circle', 'Posted'),
+  'closed': ('neutral', 'task_alt', 'Closed'),
+} %}
+
+{# Stored spellings that mean one of the statuses above. #}
+{% set STATUS_ALIASES = {
+  'elevated': 'escalated',
+  'escalated_to_dev': 'escalated',
+  'developer_review': 'escalated',
+  'escalated_to_developer': 'escalated',
+  'dev_resolved': 'developer_resolved',
+  'teacher_review': 'under_review',
+  'teacher_resolved': 'teacher_final_review',
+  'consumed': 'used',
+  'left': 'out',
+} %}
+
+
+{# A labelled state that is not in STATUSES. Prefer status_badge. #}
+{% macro badge(tone, label, icon, classes='', id=None) -%}
+<span class="badge {{ TONES[tone] }} d-inline-flex align-items-center gap-1{{ ' ' ~ classes if classes }}"{% if id %} id="{{ id }}"{% endif %}><span class="material-symbols-outlined icon-inherit" aria-hidden="true">{{ icon }}</span>{{ label }}</span>
+{%- endmacro %}
+
+
+{#
+  The badge for a status.
+    status: stored value in any case; an unknown one renders neutral, humanised
+    label: page-specific wording ("Waiting for review"); colour and icon stay fixed
+#}
+{% macro status_badge(status, label=None, classes='', id=None) -%}
+{% set key = status|string|lower|replace(' ', '_')|replace('-', '_') %}
+{% set tone, icon, name = STATUSES.get(STATUS_ALIASES.get(key, key), ('neutral', 'info', key|replace('_', ' ')|capitalize)) %}
+{{- badge(tone, label or name, icon, classes, id) -}}
+{%- endmacro %}
+
+
+{#
+  A labelled figure.
+    size: 'card' (own surface, with an icon) or 'compact' (inside a card)
+    tone: success, warning, danger, info, primary
+    note: optional second line
+#}
+{% macro stat(label, value, tone='primary', icon=None, size='compact', note=None) %}
+<div class="stat stat--{{ size }} h-100">
+  {% if icon %}<span class="stat-icon bg-{{ tone }}-subtle text-{{ tone }}"><span class="material-symbols-outlined" aria-hidden="true">{{ icon }}</span></span>{% endif %}
+  <div class="stat-text">
+    <div class="stat-label">{{ label }}</div>
+    <div class="stat-value text-{{ tone }}">{{ value }}</div>
+    {% if note %}<div class="stat-label">{{ note }}</div>{% endif %}
+  </div>
+</div>
+{% endmacro %}
+
+
+{#
+  Nothing to show yet. Says what is missing and, where there is one, the next step.
+    title: what is missing; text: what fills it
+    heading_tag: an h2-h6 when the title belongs in the page outline
+    Use with {% call %} to add a link or button.
+#}
+{% macro empty_state(title, text=None, icon='inbox', heading_tag='p', classes='', id=None) %}
+<div class="empty-state{{ ' ' ~ classes if classes }}"{% if id %} id="{{ id }}"{% endif %}>
+  <span class="material-symbols-outlined icon-2xl" aria-hidden="true">{{ icon }}</span>
+  <{{ heading_tag }} class="empty-state-title">{{ title }}</{{ heading_tag }}>
+  {% if text %}<p class="mb-0">{{ text }}</p>{% endif %}
+  {% if caller %}{{ caller() }}{% endif %}
+</div>
+{% endmacro %}
+
+
+{# The same, as the only row of a table body. #}
+{% macro empty_row(colspan, text) -%}
+<tr><td colspan="{{ colspan }}" class="text-center text-muted py-4">{{ text }}</td></tr>
+{%- endmacro %}
+
+
+{#
+  A WTForms input and its errors, linked for screen readers.
+    {{ ui.control(form.title, rows=6) }}   extra arguments reach the input
+    {{ ui.field_errors(form.title) }}      after any help text
+#}
+{% macro control(field, class='form-control') -%}
+{% if field.errors -%}
+{{ field(**dict(kwargs, class=class ~ ' is-invalid', aria_invalid='true', aria_describedby=(kwargs.get('aria_describedby', '') ~ ' ' ~ field.id ~ '-error')|trim)) }}
+{%- else -%}
+{{ field(class=class, **kwargs) }}
+{%- endif %}
+{%- endmacro %}
+
+{% macro field_errors(field) -%}
+{% if field.errors %}<div class="field-error" id="{{ field.id }}-error"><span class="material-symbols-outlined icon-sm" aria-hidden="true">error</span><span>{{ field.errors|join(' ') }}</span></div>{% endif %}
+{%- endmacro %}
