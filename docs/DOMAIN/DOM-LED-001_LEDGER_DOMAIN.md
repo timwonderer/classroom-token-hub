@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-LED-001 | 2.20 | 2026-12-23 | 2.19 | Constitutional |
+| DOM-LED-001 | 2.21 | 2027-01-02 | 2.20 | Constitutional |
 
 ---
 
@@ -248,6 +248,10 @@ only. Teacher-attributed rows can therefore be reached by cascade only when
 the entire class universe is already being destroyed, at which point no
 surviving student economy exists whose reconciliation could be harmed.
 
+### VII.3 Scheduled Savings Interest
+
+Class Configuration determines scheduled savings interest under `SPEC-ECON-001`; Ledger supplies the financial facts and records the effect. The scheduled run acts with the class's `class_id` and teacher seat: the effect names the teacher seat as `actor_seat_id` and the saver's seat, the beneficiary, as `target_seat_id`, with mechanism `SYSTEM` (INV-LED-016). No teacher sign-in session is fabricated for the run.
+
 ## VIII. Schema Contract
 
 ### 1. `ledger_transaction`
@@ -398,6 +402,8 @@ fee, obligation or deferred recovery occurs. No old signature, sequence, reserva
 linkage is rewritten.
 
 ## X. Change Notes
+
+**2.21 (2026-12-31; amended 2027-01-02 before merge)** adds §VII.3: Class Configuration determines scheduled savings interest and Ledger records it, with the teacher seat as actor, the saver as beneficiary and mechanism `SYSTEM` (owner rulings 2026-12-31 and 2027-01-01). No invariant, schema or existing row changes.
 
 **2.20 (2026-12-23)** adds `job_deposit`, `job_payout` and `job_deposit_return` to INV-LED-017 with the rules that bind a return to its deposit (owner rulings 2026-12-23; `DOM-JOB-001`). No signature version, signed field or existing row changes. The `CHECK` constraint, the one-return index and the writers are later implementation.
 
