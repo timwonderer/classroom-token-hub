@@ -62,6 +62,12 @@ and this project follows semantic versioning principles.
   privilege's badge after it expired, until the hourly clean-up ran. The badge now goes away when the privilege
   expires.
 
+- <!-- notes: internal -->
+
+  **Follow-ups to the past-due rent change.** Class statistics count a late fee covered by its bill's waiver as
+  waived, not unmet. A rent bill with nothing to pay grants its perks again. The teacher roster reads the
+  class's rent history once instead of once per rent-granted pass.
+
 ### Changed
 - <!-- notes: internal -->
 

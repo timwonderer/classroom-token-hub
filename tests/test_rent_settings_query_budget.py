@@ -64,6 +64,22 @@ def _seed_rent_cycles(classroom, first_cycle, count):
     db.session.commit()
 
 
+def _waive_outstanding(classroom):
+    """Nothing past due, so a past-due check has to read the whole history."""
+    with FEATContext("FEAT-TEST-OBL-SETUP"):
+        for a in ObligationAssessment.query.filter_by(
+            class_id=classroom.class_id, event_type="ASSESSMENT"
+        ).all():
+            if obligations_service.get_obligation_state(a.correlation_id).is_outstanding:
+                db.session.add(ObligationAssessment(
+                    event_type="WAIVED", seat_id=a.seat_id, class_id=a.class_id,
+                    internal_ref=a.internal_ref, correlation_id=a.correlation_id,
+                    obligation_type="RENT", bill_cycle_id=a.bill_cycle_id, policy_uuid=a.policy_uuid,
+                ))
+        db.session.flush()
+    db.session.commit()
+
+
 def _count_queries(app, client, path="/admin/rent-settings"):
     statements = []
 
@@ -105,6 +121,7 @@ def test_roster_query_count_does_not_grow_with_rent_history(app, client):
     with app.app_context():
         enable_class_feature(class_id=classroom.class_id, feature="rent")
         _seed_rent_cycles(classroom, first_cycle=1, count=2)
+        _waive_outstanding(classroom)
         with FEATContext("FEAT-TEST-SETUP", idempotency_key="roster-budget:perks"):
             for student in classroom.students:
                 entitlement_service.grant_hall_passes(
@@ -118,6 +135,7 @@ def test_roster_query_count_does_not_grow_with_rent_history(app, client):
 
     with app.app_context():
         _seed_rent_cycles(classroom, first_cycle=3, count=8)
+        _waive_outstanding(classroom)
     long_history = _count_queries(app, client, "/admin/students")
 
     assert long_history <= short_history + len(classroom.students), (
