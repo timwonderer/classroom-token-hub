@@ -6,14 +6,18 @@ expiry, and no EXPIRED event was ever written. My Items also rendered every
 event in the history, so a used item showed twice and finished items piled up.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 import pytest
 
 from app.extensions import db
 from app.feats.base import FEATContext
-from app.models import EntitlementEvent
+from app.models import EntitlementEvent, StoreProduct
 from app.scheduled_tasks import run_store_item_expiry_job
+from app.services import entitlement_read_service
+from app.services.store_service import InvalidDefinition
+from app.utils.student_deletion import remove_student_from_teacher_scope
 from app.services.entitlement_read_service import (
     derive_display_status,
     entitlement_expires_at,
@@ -73,8 +77,8 @@ def shop(client, app):
     return classroom, student, product
 
 
-def _buy(client, student, product):
-    with temporal.pinned_clock(_BOUGHT_AT):
+def _buy(client, student, product, at=None):
+    with temporal.pinned_clock(at or _BOUGHT_AT):
         login_student(client, student)  # a student's sign-in lasts SESSION_TIMEOUT_MINUTES
         response = purchase_entitlement_item(
             client, policy_uuid=product.policy_uuid, passphrase=student.passphrase,
@@ -332,3 +336,126 @@ def test_sweep_expires_items_whose_version_was_retired_by_an_edit(client, app, s
         with temporal.pinned_clock(temporal.shifted(expires_at, hours=1)):
             run_store_item_expiry_job()
         assert EntitlementEvent.query.filter_by(entitlement_id=entitlement_id, event_type="EXPIRED").count() == 1
+
+
+def test_INV_ARC_004__one_class_failure_does_not_stop_another_classs_expiry(client, app, shop, monkeypatch):
+    """S1-F4: a boundary that cannot be computed fails its own holding only."""
+    classroom, student, product = shop
+    healthy_id = _buy(client, student, product)
+
+    other, other_student = initialize_as_student("ap_csp_p3", client, app)
+    with app.app_context():
+        enable_class_feature(class_id=other.class_id, feature="store")
+        with FEATContext("FEAT-TEST-SETUP", idempotency_key="expiry:fund:other"):
+            create_ledger_idempotent_transaction(
+                idempotency_key="expiry-fund:other",
+                seat_id=other_student.seat_id,
+                class_id=other.class_id,
+                amount=Decimal("100.00"),
+                account_type="checking",
+                type="payroll",
+                description="Store expiry test funding",
+            )
+        broken = _publish(other, "Broken pass", auto_expiry_days=3)
+        db.session.commit()
+    failing_id = _buy(client, other_student, broken)
+
+    # Publication refuses any value that could overflow, so the failure is injected.
+    boundary = entitlement_read_service.entitlement_expires_at
+
+    def _boundary_or_fail(grant):
+        if grant.class_id == other.class_id:
+            raise OverflowError("injected boundary failure")
+        return boundary(grant)
+
+    monkeypatch.setattr(entitlement_read_service, "entitlement_expires_at", _boundary_or_fail)
+
+    with app.app_context():
+        expires_at = temporal.calendar_days_later(_BOUGHT_AT, 3, class_id=classroom.class_id)
+        with temporal.pinned_clock(temporal.shifted(expires_at, hours=1)):
+            run_store_item_expiry_job()
+        db.session.rollback()  # only what the job committed counts
+        expired = {
+            row.entitlement_id
+            for row in EntitlementEvent.query.filter_by(event_type="EXPIRED").all()
+        }
+    assert healthy_id in expired
+    assert failing_id not in expired
+
+
+def test_INV_ARC_004__a_holding_deleted_mid_sweep_does_not_stop_the_others(client, app, shop, monkeypatch):
+    """A rollback expires every loaded row, and a later one may be gone by then."""
+    classroom, student, product = shop
+    doomed_student = classroom.students[1]
+    with app.app_context():
+        with FEATContext("FEAT-TEST-SETUP", idempotency_key="expiry:fund:doomed"):
+            create_ledger_idempotent_transaction(
+                idempotency_key="expiry-fund:doomed",
+                seat_id=doomed_student.seat_id,
+                class_id=classroom.class_id,
+                amount=Decimal("100.00"),
+                account_type="checking",
+                type="payroll",
+                description="Store expiry test funding",
+            )
+        db.session.commit()
+    # The sweep takes a class's holdings oldest first.
+    failing_id = _buy(client, student, product)
+    doomed_id = _buy(client, doomed_student, product, at=temporal.shifted(_BOUGHT_AT, minutes=1))
+    healthy_id = _buy(client, student, product, at=temporal.shifted(_BOUGHT_AT, minutes=2))
+    class_id, teacher_user_id, doomed_seat_id = (
+        classroom.class_id, classroom.teacher_user_id, doomed_student.seat_id,
+    )
+
+    def _delete_doomed_student():
+        # Its own thread, so its own session: committed while the sweep is running.
+        with app.app_context():
+            with FEATContext("FEAT-IDEN-007", idempotency_key="expiry:delete-doomed"):
+                remove_student_from_teacher_scope(doomed_seat_id, teacher_user_id, class_id)
+            db.session.commit()
+
+    boundary = entitlement_read_service.entitlement_expires_at
+
+    def _boundary_or_fail(grant):
+        if grant.entitlement_id == failing_id:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pool.submit(_delete_doomed_student).result(timeout=30)
+            raise OverflowError("injected boundary failure")
+        return boundary(grant)
+
+    monkeypatch.setattr(entitlement_read_service, "entitlement_expires_at", _boundary_or_fail)
+
+    with app.app_context():
+        expires_at = temporal.calendar_days_later(_BOUGHT_AT, 3, class_id=class_id)
+        with temporal.pinned_clock(temporal.shifted(expires_at, hours=1)):
+            run_store_item_expiry_job()
+        db.session.rollback()  # only what the job committed counts
+        assert not EntitlementEvent.query.filter_by(entitlement_id=doomed_id).count()
+        expired = {
+            row.entitlement_id
+            for row in EntitlementEvent.query.filter_by(event_type="EXPIRED").all()
+        }
+    assert expired == {healthy_id}
+
+
+@pytest.mark.parametrize("days", [1, 366])
+def test_SPEC_STORE_001__expiry_days_at_the_bounds_publish(client, app, shop, days):
+    classroom, _, _ = shop
+    with app.app_context():
+        published = _publish(classroom, f"Bound {days}", auto_expiry_days=days)
+        assert db.session.get(StoreProduct, published.policy_uuid).auto_expiry_days == days
+
+
+@pytest.mark.parametrize("days", [0, -1, 367, 1.5, "30", True])
+def test_SPEC_STORE_001__expiry_days_outside_the_bounds_are_refused(client, app, shop, days):
+    classroom, _, _ = shop
+    with app.app_context():
+        with pytest.raises(InvalidDefinition, match="from 1 to 366"):
+            _publish(classroom, "Refused pass", auto_expiry_days=days)
+
+
+def test_SPEC_STORE_001__blank_expiry_still_publishes(client, app, shop):
+    classroom, _, _ = shop
+    with app.app_context():
+        published = _publish(classroom, "Keepsake", auto_expiry_days=None)
+        assert db.session.get(StoreProduct, published.policy_uuid).auto_expiry_days is None

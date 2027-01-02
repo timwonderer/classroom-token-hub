@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Authority Level |
 |------------------|---------|----------------|-----------------|
-| SPEC-STORE-001 | 1.7 | 2026-10-28 | Normative |
+| SPEC-STORE-001 | 1.8 | 2026-12-31 | Normative |
 
 ## I. Purpose
 
@@ -123,7 +123,7 @@ COLLECTIVE_GOAL   - Threshold/deadline purchase (group goal completion)
 | `rent_linked` | boolean | Whether qualifying rent may grant this product | If true, rent-grant rules below apply |
 | `activation_at` | datetime \| null | When the product first becomes sellable | ISO8601; null = sellable as soon as its version is `IN_USE` |
 | `auto_delist_date` | datetime \| null | When the product stops being offered | ISO8601; null = no scheduled delisting. MUST NOT be used as a rent-linked entitlement's termination mechanism |
-| `auto_expiry_days` | int \| null | Days until entitlement expires | If set, must be > 0; null = never expires |
+| `auto_expiry_days` | int \| null | Days until entitlement expires | If set, an integer from 1 through 366; null = never expires |
 | `redemption_prompt` | string \| null | Prompt shown to the student at redemption | DELAYED_USE and HALL_PASS only; informational |
 | `name` | string \| null | Display name (UI only) | Max 100 chars; informational only |
 | `description` | string \| null | Product description (UI only) | Informational only |
@@ -243,7 +243,7 @@ standing state, so neither is bought more than one at a time (`FEAT-STOR-001`).
 2. **economic_role:** MUST be exactly one of `necessity`, `convenience`, `add_on`. A value outside the enum is a validation failure; a price outside the role's reference band is not — pricing position is reported by the Helper, never enforced here.
 3. **item_type:** MUST be exactly one of `immediate`, `delayed`, `hall_pass`, `privilege`, `collective`
 4. **inventory_total:** If set, must be > 0
-5. **auto_expiry_days:** If set, must be > 0
+5. **auto_expiry_days:** If set, must be an integer from 1 through 366 inclusive. Checked at publication; null remains lawful wherever Section V.A allows a product without expiry
 6. **bulk_discount_quantity:** If set, must be > 1
 7. **bulk_discount_percentage:** If set, must be in range [0, 100]
 8. **Bulk discounts:** If either bulk-discount field is set, `entitlement_type` MUST be `IMMEDIATE_USE`, `DELAYED_USE`, or `HALL_PASS`. Privilege and collective-goal products cannot use bulk discounts.
@@ -434,6 +434,7 @@ If any validation step fails, raise an exception immediately. Do not attempt rec
 | 1.5 | 2026-10-03 | Removed bundles (`bundle_quantity`). A bundle and a bulk purchase already stored the same way, as N entitlements under one charge, and the verdicts of DOM-STORE-001 §VIII.E.4 move no money for either, so a bundle added a concept with no distinct behavior; a pack of N is a purchase of N at a bulk price. Bulk discount now pairs with collective goal in Section V.B. Migration: production held no bundle product on 2026-10-03 (no row with the bundle flag set or a bundle quantity), so no policy needs upgrading; payloads carrying the field are rejected as unknown |
 | 1.6 | 2026-10-07 | A collective goal is one buy-in per student (owner ruling 2026-10-07): holding limit hard-set to 1 and purchase quantity exactly one, enforced source-independently like PRIVILEGE. Production evidence: on 2026-10-07 one student bought 32 units of a whole-class goal |
 | 1.7 | 2026-10-28 | An unlinked product may be non-purchasable while HIDDEN, so a configuration import can carry a grant-only rent perk without its rent link (owner ruling 2026-10-28). The on-sale rule is unchanged. |
+| 1.8 | 2026-12-31 | `auto_expiry_days`, when set, is an integer from 1 through 366 inclusive, validated at publication (owner ruling 2026-12-31). Rationale: an unbounded value can name an expiry boundary no calendar holds. No-expiry is unchanged. No stored version is rewritten and no migration is added; a later publication of a product carrying an out-of-range value is refused until the value is corrected |
 
 ## IX. Amendment Process
 

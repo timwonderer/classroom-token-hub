@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.106 | 2027-01-02 | 3.105 | Normative |
+| SOP-DOC-001 | 3.107 | 2027-01-02 | 3.106 | Normative |
 
 ---
 
@@ -293,6 +293,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.107 (2027-01-02):**
+- Register SPEC-STORE-001 v1.8: `auto_expiry_days`, when set, is an integer from 1 through 366, validated at publication (owner ruling 2026-12-31).
 
 **Version 3.106 (2027-01-02):**
 

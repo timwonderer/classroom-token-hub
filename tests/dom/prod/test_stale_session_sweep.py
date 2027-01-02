@@ -27,11 +27,14 @@ from __future__ import annotations
 from datetime import timedelta, timezone
 from uuid import uuid4
 
-from app import db
+import pytest
+
+from app import db, scheduled_tasks
 from app.feats.base import FEATContext
 from app.feats.prod import record_attendance_session
 from app.models import AttendanceReasonCode, AttendanceSession, PayrollSettings
 from app.scheduled_tasks import enforce_daily_limits_job
+from app.services import attendance_writer_service, identity_service
 from app.services.context_resolver import CanonicalContext
 from app.services.payroll.settings import append_payroll_setting, current_payroll_setting
 from app.utils.canonical_temporal_resolver import (
@@ -313,3 +316,68 @@ def test_DOM_PROD_001__session_opened_today_and_under_limit_is_left_open(client)
     enforce_daily_limits_job()
 
     assert _closing_row(classroom, seat) is None
+
+
+def test_INV_ARC_004__one_class_failure_does_not_roll_back_another_classs_closure(client, monkeypatch):
+    """S1-F5: the daily-limit closure commits per class."""
+    failing = initialize("chemistry_p1", client.application)
+    healthy = initialize("ap_csp_p3", client.application)
+    for classroom in (failing, healthy):
+        _tap_in(classroom, classroom.students[0].seat, at=_stale_tap_in_at(classroom))
+
+    resolve = identity_service.resolve_teacher_seat_for_class
+
+    def _resolve_or_fail(class_id):
+        if class_id == failing.class_id:
+            raise RuntimeError("injected class failure")
+        return resolve(class_id)
+
+    monkeypatch.setattr(identity_service, "resolve_teacher_seat_for_class", _resolve_or_fail)
+
+    enforce_daily_limits_job()
+    db.session.rollback()  # only what the job committed counts
+
+    assert _closing_row(healthy, healthy.students[0].seat) is not None
+    assert _closing_row(failing, failing.students[0].seat) is None
+
+
+@pytest.mark.parametrize("failing_position", [0, 1], ids=["failing-first", "healthy-first"])
+def test_INV_ARC_004__a_class_failing_after_a_closure_keeps_none_of_it(client, monkeypatch, failing_position):
+    """S1-F5: a class that fails part-way keeps no closure; the other class keeps its own."""
+    rooms = {
+        room.class_id: room
+        for room in (initialize(key, client.application) for key in ("chemistry_p1", "ap_csp_p3"))
+    }
+    for room in rooms.values():
+        for student in room.students[:2]:
+            _tap_in(room, student.seat, at=_stale_tap_in_at(room))
+
+    close_hall_pass = attendance_writer_service.close_due_hanging_hall_pass
+    processed = {}  # class_id -> seats reached, in the order the job takes the classes
+    written = []
+
+    def _fail_on_second_seat(*, ctx, seat_id, as_of_utc):
+        seats = processed.setdefault(ctx.class_id, [])
+        seats.append(seat_id)
+        if list(processed).index(ctx.class_id) == failing_position and len(seats) == 2:
+            room = rooms[ctx.class_id]
+            first = next(s.seat for s in room.students if s.seat.id == seats[0])
+            written.append(_closing_row(room, first) is not None)
+            raise RuntimeError("injected seat failure")
+        return close_hall_pass(ctx=ctx, seat_id=seat_id, as_of_utc=as_of_utc)
+
+    def _unloggable(seat_id):
+        # A seat failure is contained per seat; failing its log line fails the class.
+        raise RuntimeError("injected class failure")
+
+    monkeypatch.setattr(attendance_writer_service, "close_due_hanging_hall_pass", _fail_on_second_seat)
+    monkeypatch.setattr(scheduled_tasks, "seat_log_ref", _unloggable)
+
+    enforce_daily_limits_job()
+    db.session.rollback()  # only what the job committed counts
+
+    assert written == [True], "the failing class had written no closure when it failed"
+    failing_id = list(processed)[failing_position]
+    for class_id, room in rooms.items():
+        closed = [_closing_row(room, s.seat) is not None for s in room.students[:2]]
+        assert closed == [class_id != failing_id] * 2
