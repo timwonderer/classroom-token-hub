@@ -146,7 +146,7 @@ from app.services.classroom_setup import (
     delete_seat_with_profile,
 )
 from app.services import redemption_query_service, store_service
-from app.services.tlcp import class_log_ref, seat_log_ref
+from app.services.tlcp import class_log_ref, error_log_ref, seat_log_ref
 from app.services.entitlement_read_service import derive_display_status
 from app.services.hall_pass_status_service import (
     HALL_PASS_STATUS_LEFT,
@@ -4294,17 +4294,25 @@ def delete_join_code():
                 "Nothing was deleted — reload the page and confirm again."
             ),
         }), 409
-    except InvariantViolation:
+    except InvariantViolation as error:
         db.session.rollback()
         if terminal:
+            current_app.logger.error("Final class deletion failed: %s", error_log_ref(error))
             return jsonify(status="error", message=_ACCOUNT_FAILED), 409
         raise
-    except _DestructionAborted:
+    except _DestructionAborted as aborted:
+        current_app.logger.error("Final class deletion failed: %s", error_log_ref(aborted.__cause__))
         return jsonify(status="error", message=_ACCOUNT_FAILED), 500
-    except Exception:
+    except Exception as error:
         db.session.rollback()
-        message = _ACCOUNT_UNKNOWN if terminal else "Class deletion could not be confirmed."
-        return jsonify(status="error", message=message), 500
+        if terminal:
+            # Names no class: it would identify the account being destroyed (DOM-OPS-002 §2.5).
+            current_app.logger.error("Final class deletion unconfirmed: %s", error_log_ref(error))
+            return jsonify(status="error", message=_ACCOUNT_UNKNOWN), 500
+        current_app.logger.error(
+            "Class deletion failed for class %s: %s", class_log_ref(class_id), error_log_ref(error)
+        )
+        return jsonify(status="error", message="Class deletion could not be confirmed."), 500
 
 
 def _cle_context(class_id):

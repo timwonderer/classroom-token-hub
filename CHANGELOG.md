@@ -9,6 +9,26 @@ and this project follows semantic versioning principles.
 ## [Unreleased]
 
 ### Fixed
+- <!-- notes: accessibility -->
+
+  **Form fields are easier to see.** Text fields and dropdowns have a darker outline, and the one you are
+  using has a solid gold ring. Success green and the student red are very slightly darker, so messages in
+  those colours meet the contrast standard, as does the link back to the documentation on the help search page
+  (`SPEC-DES-001` v2.9).
+
+- <!-- notes: accessibility -->
+
+  **Form errors are announced with their field.** When a form is sent back, a screen reader now reads the
+  error with the field it belongs to, and the error has an icon as well as a colour.
+
+- <!-- notes: internal -->
+
+  **A failed class deletion now leaves its cause in the log.** `POST /admin/join-code/delete` answered a
+  generic failure and logged nothing since #1972. It now logs the error type, the SQLSTATE, table and
+  constraint of a database error, and the line that failed. The exception text stays out, because
+  PostgreSQL quotes row values and internal ids in it (INV-ARC-005 §V, DOM-OPS-001 §7). The responses are
+  unchanged.
+
 - <!-- notes: security-reliability -->
 
   **Payroll no longer depends on the Interpretation record.** Payroll settles and commits first; the
@@ -34,6 +54,34 @@ and this project follows semantic versioning principles.
   specification version 1.9; earlier records are shown as stored.
 
 ### Changed
+- <!-- notes: accessibility -->
+
+  **Statuses look the same on every page.** Pending, Redeemed, Denied, Expired and other statuses now have one
+  colour and one icon each; before, the same status could be a different colour on another page. Most figures
+  share one layout, and so do the messages shown when a list is empty. The account balances on the student dashboard,
+  the projected pay on the student payroll page and the summary cards at the top of the teacher dashboard keep
+  their own, larger layout.
+
+- <!-- notes: internal -->
+
+  **Shared status, figure, empty-state and field-error components** (`templates/macros/ui.html`,
+  `SPEC-DES-001` v2.10). `tests/test_visual_components.py` checks every approved colour pair in the three role
+  themes. Browser toolbar colours now match each role, Font Awesome loads only on the four pages with a text
+  editor, and the unused landing-page rules are gone from `style.css`.
+
+- <!-- notes: internal -->
+
+  **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
+  deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
+  deleting a class needs a current authenticator code; the district brief also says a request from a page
+  opened for another class is refused. The learn-more page says students can follow a support ticket.
+
+- <!-- notes: internal -->
+
+  **The status page stylesheet matches the public site again.** `status_service/static/cth-public.css` is a
+  byte-identical copy of `github-pages/style.css` once more; #2075 had changed only the original, which failed
+  the `SPEC-DES-001` copy check on `main`.
+
 - <!-- notes: internal -->
 
   **Three unbuilt resilience figures struck (SPEC-ITR-001 v1.9).** The specification no longer requires
@@ -46,12 +94,11 @@ and this project follows semantic versioning principles.
   cycle records holds the teacher-credit total only. Waivers still appear as an obligation outcome, and
   earlier records are shown as stored.
 
+### Removed
 - <!-- notes: internal -->
 
-  **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
-  deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
-  deleting a class needs a current authenticator code; the district brief also says a request from a page
-  opened for another class is refused. The learn-more page says students can follow a support ticket.
+  **The static design preview page.** `static/design-preview.html` was a February mock-up with its own copy of
+  the colours, which no longer matched `static/css/tokens.css`. Nothing linked to it.
 
 ## [2.9.2] - 2026-12-31 — Class selection, class deletion and support tickets
 

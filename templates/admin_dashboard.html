@@ -1,4 +1,5 @@
 {% extends "layout_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 
 {% block page_title %}Teacher Dashboard{% endblock %}
@@ -423,10 +424,7 @@
                     </table>
                 </div>
                 {% else %}
-                <div class="text-center py-5">
-                    <span class="material-symbols-outlined" aria-hidden="true">unknown_document</span>
-                    <p class="text-muted">No recent activity found.</p>
-                </div>
+                {{ ui.empty_state('No recent activity', icon='history') }}
                 {% endif %}
             </div>
         </div>
@@ -465,9 +463,7 @@
                     {% endfor %}
                 </div>
                 {% else %}
-                <div class="text-center py-5 text-muted">
-                    <small>No attendance logs today.</small>
-                </div>
+                {{ ui.empty_state('No attendance logs today', icon='schedule') }}
                 {% endif %}
                 <div class="p-3 text-center border-top">
                     <a href="{{ url_for('admin.attendance_log') }}" class="btn btn-sm btn-light w-100">View All</a>

@@ -37,7 +37,10 @@ ATTENDANCE_SCRIPT = (
 # Just enough of student_dashboard.html for updateAttendanceUI to render into.
 DASHBOARD = """<!doctype html><html><body>
 <table><tr class="attendance-state-row">
-  <td class="attendance-status"></td><td class="attendance-duration"></td>
+  <td><span class="attendance-status" data-state="inactive">Inactive</span>
+    <span class="attendance-status" data-state="active" hidden>Active</span>
+    <span class="attendance-status" data-state="done" hidden>Done for Day</span></td>
+  <td class="attendance-duration"></td>
   <td class="attendance-pay"></td>
   <td><button id="startWork"></button><button id="breakWork"></button></td>
 </tr></table>
@@ -211,7 +214,7 @@ def test_one_success_returns_the_poll_to_every_10_seconds(browser):
     times = request_times(page)
     assert gaps(times)[:2] == pytest.approx([20, 40], abs=1.5)
     assert set(gaps(times)[2:]) and all(abs(g - 10) <= 1.5 for g in gaps(times)[2:])
-    assert page.inner_text(".attendance-status") == "Active"
+    assert page.locator(".attendance-status:visible").all_inner_texts() == ["Active"]
     assert page.inner_text(".attendance-duration") == "0h 1m 5s"
     assert errors == []
 
@@ -271,3 +274,13 @@ def test_a_401_still_sends_the_student_to_login(browser):
 
     with page.expect_navigation(url=f"{ORIGIN}/student/login?session_expired=1"):
         page.clock.run_for(10_000)
+
+
+@pytest.mark.parametrize("active, done, shown", [
+    (True, False, "Active"), (False, False, "Inactive"), (False, True, "Done for Day"),
+])
+def test_exactly_one_status_badge_shows(browser, active, done, shown):
+    page, _ = open_dashboard(browser, StatusServer(ok()))
+    settle(page)
+    page.evaluate("([active, done]) => updateAttendanceUI(active, 0, 0, null, done)", [active, done])
+    assert page.locator(".attendance-status:visible").all_inner_texts() == [shown]

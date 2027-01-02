@@ -70,7 +70,7 @@
     /* Status quartet. Part of the foundation, not of any one surface: the
        status service consumes this stylesheet and derives every service state
        from these four fills rather than inventing its own. */
-    --success: #2e7d5b;
+    --success: #2d7b5a;
     --success-hover: #276a4d;
     --success-subtle: #e6f4ed;
     --info: #35719a;

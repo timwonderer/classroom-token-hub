@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import 'macros/ui.html' as ui %}
 {% from "macros/docs_hero.html" import docs_hero %}
 {% import "macros/cards.html" as cards %}
 {% set full_width = true %}
@@ -60,7 +61,7 @@
             </div>
         {% else %}
             <!-- No Results Message -->
-            {% call cards.alert_card('info', 'No results found', icon='search_off') %}
+            {% call ui.empty_state('No results found', icon='search_off') %}
                 <p class="mb-0">
                     Try searching with different keywords or browse the <a href="{{ url_for('docs.index') }}">documentation categories</a>.
                 </p>

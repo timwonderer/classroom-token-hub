@@ -1,4 +1,5 @@
 {% extends "layout_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 {% set page_title = "Hall Pass Management" %}
 {% block title %}Hall Pass Management{% endblock %}
@@ -158,10 +159,7 @@
                             {% endfor %}
                         </div>
                     {% else %}
-                        <div class="text-center py-5 text-muted">
-                            <span class="material-symbols-outlined d-block mb-2 icon-2xl alpha-medium" aria-hidden="true">inbox</span>
-                            <p class="mb-0">No pending requests</p>
-                        </div>
+                        {{ ui.empty_state('No pending requests', icon='inbox') }}
                     {% endif %}
                 </div>
 
@@ -182,10 +180,7 @@
                             {% endfor %}
                         </div>
                     {% else %}
-                        <div class="text-center py-5 text-muted">
-                            <span class="material-symbols-outlined d-block mb-2 icon-2xl alpha-medium" aria-hidden="true">check_circle</span>
-                            <p class="mb-0">No issued passes are waiting</p>
-                        </div>
+                        {{ ui.empty_state('No issued passes are waiting', icon='check_circle') }}
                     {% endif %}
                 </div>
 
@@ -206,10 +201,7 @@
                             {% endfor %}
                         </div>
                     {% else %}
-                        <div class="text-center py-5 text-muted">
-                            <span class="material-symbols-outlined d-block mb-2 icon-2xl alpha-medium" aria-hidden="true">person_off</span>
-                            <p class="mb-0">No one is currently out</p>
-                        </div>
+                        {{ ui.empty_state('No one is currently out', icon='person_off') }}
                     {% endif %}
                 </div>
 
@@ -485,6 +477,13 @@ function escapeHtml(text) {
     return div.innerHTML;
 }
 
+const PASS_STATUS_BADGES = {
+    approved: {{ ui.status_badge('approved', 'Issued')|tojson }},
+    left: {{ ui.status_badge('out', 'Out')|tojson }},
+    revoked: {{ ui.status_badge('revoked')|tojson }},
+    returned: {{ ui.status_badge('returned')|tojson }},
+};
+
 function renderHistoryTable(records) {
     const tbody = document.getElementById('historyTableBody');
 
@@ -503,23 +502,8 @@ function renderHistoryTable(records) {
     const html = records.map(record => {
         const formattedTime = record.request_time || '—';
 
-        let statusBadge = '';
-        switch (record.status) {
-            case 'approved':
-                statusBadge = '<span class="badge bg-info">Issued</span>';
-                break;
-            case 'left':
-                statusBadge = '<span class="badge bg-primary">Out</span>';
-                break;
-            case 'revoked':
-                statusBadge = '<span class="badge bg-secondary">Revoked</span>';
-                break;
-            case 'returned':
-                statusBadge = '<span class="badge bg-success">Returned</span>';
-                break;
-            default:
-                statusBadge = `<span class="badge bg-secondary">${escapeHtml(record.status)}</span>`;
-        }
+        const statusBadge = PASS_STATUS_BADGES[record.status]
+            || `<span class="badge bg-light text-dark border">${escapeHtml(record.status)}</span>`;
 
         let duration = '-';
         if (record.left_time && record.return_time) {
