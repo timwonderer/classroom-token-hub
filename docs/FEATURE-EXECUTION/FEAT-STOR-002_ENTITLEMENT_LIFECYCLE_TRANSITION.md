@@ -52,7 +52,7 @@ It does not own:
 
 ## IV. Required Execution Context
 
-The caller SHALL resolve canonical request context before entering this FEAT.
+For request execution, the caller SHALL resolve canonical request context before entering this FEAT.
 
 Required canonical context:
 
@@ -318,7 +318,7 @@ On successful Store-owned termination:
 
 ## XVI. Amendment
 
-**2.8 (2026-12-31)** §IV: expiration run as system execution carries a system execution scope, not a `CanonicalContext` (owner rulings 2026-12-28 and 2026-12-29, `DOM-IDEN-006` §XII.A). Runtime implementation is not included.
+**2.8 (2026-12-31)** §IV: expiration run as system execution carries a system execution scope, not a `CanonicalContext` (owner rulings 2026-12-28 and 2026-12-29, `DOM-IDEN-006` §XII.A), and the request-context requirement applies to request execution. Runtime implementation is not included.
 
 **2.7 (2026-12-24)** §VI and §VIII record the class-level outcome of a goal, settle claimed contributors with it, and settle an unclaimed contributor after the seat is claimed again (owner ruling 2026-12-24).
 

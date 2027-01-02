@@ -209,4 +209,4 @@ Revisions to this document must:
 
 **1.5 (2026-12-28).** Adds §X.A, Intended-Class Assertion (owner ruling 2026-12-28). Canonical context resolution is unchanged.
 
-**1.6 (2026-12-31).** Adds §XII.A, System Execution and Attribution (owner ruling 2026-12-28): authority to execute, attribution, and subject or beneficiary are distinct, and system execution carries a system execution scope naming the class and owning domain, with no principal and no Seat (owner rulings 2026-12-29). §II and §X except system execution from the canonical context requirement. Canonical context resolution for requests is unchanged.
+**1.6 (2026-12-31).** Adds §XII.A, System Execution and Attribution (owner ruling 2026-12-28): authority to execute, attribution, and subject or beneficiary are distinct, and class-scoped system execution carries a system execution scope naming the class and owning domain, with no principal and no Seat (owner rulings 2026-12-29). Platform-scoped maintenance and system audit chain verification carry no `class_id`. §II and §X except system execution from the canonical context requirement. Canonical context resolution for requests is unchanged.

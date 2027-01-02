@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-OPS-001      | 2.22    | 2026-12-31     | 2.21       | Constitutional  |
+| DOM-OPS-001      | 2.22    | 2027-01-02     | 2.21       | Constitutional  |
 
 ## 0. Authority Level and Dependencies
 
@@ -465,7 +465,7 @@ Operational jobs that consume policy (payroll, rent reconciliation, interest) re
 
 ### Revision History
 
-> **v2.22 (2026-12-31), owner rulings 2026-12-29 and 2026-12-31.** §4 designates nightly database maintenance as platform-scoped system execution. Owner ruling 2026-12-31: audit chain verification is system execution, per chain, with no teacher actor. Owner ruling 2027-01-02: INV-OPS-005A binds each verification execution to exactly one scope, a class or the system audit chain, in place of exactly one `class_id`.
+> **v2.22 (2026-12-31; amended 2027-01-02 before merge), owner rulings 2026-12-29, 2026-12-31 and 2027-01-02.** §4 designates nightly database maintenance as platform-scoped system execution. Owner ruling 2026-12-31: audit chain verification is system execution, per chain, with no teacher actor. Owner ruling 2027-01-02: INV-OPS-005A binds each verification execution to exactly one scope, a class or the system audit chain, in place of exactly one `class_id`.
 
 > **v2.21 (2026-12-22), owner-approved local WebAuthn cutover.** Apply Identity non-identifying outcomes to transient operation expiry.
 

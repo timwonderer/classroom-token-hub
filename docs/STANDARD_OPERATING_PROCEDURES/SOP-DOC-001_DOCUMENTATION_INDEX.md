@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.105 | 2026-12-31 | 3.104 | Normative |
+| SOP-DOC-001 | 3.105 | 2027-01-02 | 3.104 | Normative |
 
 ---
 
@@ -304,8 +304,8 @@ Their surviving content lives at:
 **Version 3.103 (2026-12-31):**
 - Register owner ruling 2026-12-31 (test state and transitional migration tests): SPEC-TEST-002 v2.4 (§IX.A, ordinary domain tests use current lawful configuration; §IX.B, transitional migration tests and their retirement), SPEC-TEST-001 v1.4 (§XI.C governs deliberately constructing impossible system state; input rejected through a legitimate interface is an ordinary test) and SOP-TEST-004 v1.3 (§X.1, the fixed v2.5.0 fixture floor is removed). SPEC-TEST-002 §IX.A/§IX.B keep two sentences of the 2026-12-29 ruling (no constraint added merely to permit a test; no historical evidence manufactured under a production command name).
 
-**Version 3.102 (2026-12-31):**
-- Register DOM-IDEN-006 v1.6, DOM-OBL-001 v3.7, DOM-STORE-001 v5.14, DOM-PROD-001 v1.20, DOM-IDEN-003 v2.20, DOM-LED-001 v2.21, DOM-OPS-001 v2.22, FEAT-PROD-001 v1.7, FEAT-PROD-002 v1.5, FEAT-PROD-003 v1.10, FEAT-PROD-004 v1.5, FEAT-STOR-002 v2.8 and FEAT-OBL-002 v2.4: authority to execute, attribution, and subject or beneficiary are distinct; system execution carries a scope naming the class and owning domain, with no principal and no Seat; and domains designate their system operations. Owner rulings 2026-12-28, 2026-12-29 and 2026-12-31.
+**Version 3.102 (2026-12-31; amended 2027-01-02 before merge):**
+- Register DOM-IDEN-006 v1.6, DOM-OBL-001 v3.7, DOM-STORE-001 v5.14, DOM-PROD-001 v1.20, DOM-IDEN-003 v2.20, DOM-LED-001 v2.21, DOM-OPS-001 v2.22, FEAT-PROD-001 v1.7, FEAT-PROD-002 v1.5, FEAT-PROD-003 v1.10, FEAT-PROD-004 v1.5, FEAT-STOR-002 v2.8 and FEAT-OBL-002 v2.4: authority to execute, attribution, and subject or beneficiary are distinct; class-scoped system execution carries a scope naming the class and owning domain, with no principal and no Seat, while platform-scoped maintenance and system audit chain verification carry no `class_id`; and domains designate their system operations. Owner rulings 2026-12-28, 2026-12-29 and 2026-12-31.
 - DOM-LED-001 v2.21 §VII.3: the scheduled savings interest execution scope names the Class Configuration domain (owner ruling 2027-01-01).
 - DOM-OBL-001 v3.7 §X: a rent payment or student-made insurance premium payment names the student's seat as actor and target; a waiver names the teacher's seat as actor and the liable student's seat as target (owner ruling 2027-01-02).
 - DOM-OPS-001 v2.22 INV-OPS-005A: each verification execution operates on exactly one scope: one class, or the system audit chain, which carries no `class_id` (owner ruling 2027-01-02).

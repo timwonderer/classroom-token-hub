@@ -54,7 +54,7 @@ Normative; subordinate to INV-CORE-000 §III.1–6, INV-CORE-001 §III, VIII, DO
 - `ctx.seat_id` provides the actor/target seat for live requests
 - `ctx.actor_role` determines whether the action is a student or teacher attendance action
 
-The FEAT MUST fail closed if `ctx.class_id` or `ctx.seat_id` cannot be established. A system execution scope carries no `seat_id`: a system closure fails closed without the class boundary and takes its target Seat explicitly.
+The FEAT MUST fail closed if `ctx.class_id` cannot be established, or if `ctx.seat_id` cannot be established for a live request. A system execution scope carries no `seat_id`: a system closure fails closed without the class boundary and takes its target Seat explicitly.
 The FEAT MUST NOT infer authority from legacy identity sources.
 
 The FEAT MUST NOT infer class or seat authority from any legacy identity source.
@@ -87,7 +87,7 @@ Rules:
 - MUST set `reason_code` when writing an `inactive` row
 - MUST set `hall_pass_id` when `reason_code = hall_pass`
 - MUST set `mechanism` to `self`, `teacher`, or `system`
-- MUST set `actor_seat_id` to the initiating seat
+- MUST set `actor_seat_id` to the initiating seat; for a system closure, to the Seat designated for attribution (§V.1)
 - MUST set `target_seat_id` to the seat whose attendance state changes
 - MUST NOT persist or select attendance by an authentication principal; target identity is `(class_id, target_seat_id)`
 - MUST write `active` with `reason_code = start_work` for start work and hall-pass return
@@ -123,7 +123,7 @@ Execution steps:
 Failure conditions:
 
 - missing class context
-- missing seat context
+- missing seat context for a live request
 - invalid hall-pass correlation
 - attempt to mutate prior attendance state instead of appending a new row
 - attempt to delete, soft-delete, mark-delete, or correct an existing attendance row
@@ -158,7 +158,7 @@ Other attendance writers MUST compose this domain command under the declared exe
 3. There is no delete, soft-delete, mark-deleted, or correction-in-place attendance path. Lifecycle destruction of the seat or class is not such a path.
 4. Interval invalidation and payroll recovery append separate records under `FEAT-PROD-005` / `FEAT-PROD-003`; neither changes attendance.
 5. Hall-pass attendance rows must carry the same consumed entitlement instance `entitlement_id` recorded as `hall_pass_logs.hall_pass_id`.
-6. The FEAT must fail closed if `ctx.class_id` or `ctx.seat_id` cannot be established.
+6. The FEAT must fail closed if `ctx.class_id` cannot be established, or if `ctx.seat_id` cannot be established for a live request. A system closure takes its target Seat explicitly.
 7. The FEAT must not mutate hall-pass entitlement state.
 8. All attendance writes use the PROD command under a declared FEAT coordinator; the system-closure exception is limited by DOM-PROD-001 §XV.7.
 
@@ -176,4 +176,4 @@ Supersedes 1.4's exclusive writer wording only for canonical due system closure.
 
 ### Version 1.7: system execution (2026-12-31)
 
-Owner rulings 2026-12-28 and 2026-12-29. A due system closure run as system execution carries a system execution scope instead of a `CanonicalContext` (§V, `DOM-IDEN-006` §XII.A). Closure attribution and live requests are unchanged. Runtime implementation is not included.
+Owner rulings 2026-12-28 and 2026-12-29. A due system closure run as system execution carries a system execution scope instead of a `CanonicalContext` (§V, `DOM-IDEN-006` §XII.A). The seat-context requirement (§V.2, §VI, §IX.6) applies to live requests, and a system closure records as `actor_seat_id` the Seat designated for attribution. Closure attribution and live requests are unchanged. Runtime implementation is not included.

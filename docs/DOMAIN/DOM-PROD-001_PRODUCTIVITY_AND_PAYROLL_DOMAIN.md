@@ -454,7 +454,7 @@ Key fields:
 - `id`
 - `class_id` — FK to `classes`; canonical isolation boundary
 - `payroll_cycle_id` — durable economic-period identity (UUID) for the class-level payroll run that produced this event; NULL only for non-boundary events that are not part of a run (see rules below)
-- `actor_seat_id` — FK to `seats`; the seat that initiated or authorized the payroll event
+- `actor_seat_id` — FK to `seats`; the seat that initiated or authorized the payroll event; for a `SYSTEM` `payroll` event, the class's teacher seat, recorded as attribution only (§VIII.3)
 - `target_seat_id` — FK to `seats`; the seat whose productivity settlement or reversal is affected
 - `correlation_id` — workflow correlation identifier linking payroll business and ledger facts; reversals reuse the original event's correlation_id
 - `idempotency_key` — unique payroll-run replay guard
@@ -788,7 +788,7 @@ The single authoritative reading of what a seat's attendance owes under this rul
 
 ## XVI. Amendment
 
-**Version 1.20 (2026-12-28)** designates the actor of a `SYSTEM` payroll run (§VIII.3) and records that the hall-pass request day-boundary close names no actor Seat (§VIII.2) (owner ruling 2026-12-28, `DOM-IDEN-006` §XII.A). Attendance closure attribution (§XI.1) is unchanged.
+**Version 1.20 (2026-12-28)** designates the actor of a `SYSTEM` payroll run (§VIII.3) and records that the hall-pass request day-boundary close names no actor Seat (§VIII.2) (owner ruling 2026-12-28, `DOM-IDEN-006` §XII.A). The `payroll_event` field definition of `actor_seat_id` says the same. Attendance closure attribution (§XI.1) is unchanged.
 
 **Version 1.19 (2026-12-23)** withdraws direct reversal of automatic payroll (owner ruling 2026-12-23). §VIII.4 and §XIII.6 now permit reversing only a manual credit a teacher entered; payroll is corrected by invalidating the interval (§VIII.5). Residual and full recoveries already recorded stand and still count toward the recovery cap, and later invalidation of a recovered interval still recovers nothing more. New residual recovery has no remaining caller.
 

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-LED-001 | 2.21 | 2026-12-31 | 2.20 | Constitutional |
+| DOM-LED-001 | 2.21 | 2027-01-01 | 2.20 | Constitutional |
 
 ---
 
@@ -406,7 +406,7 @@ linkage is rewritten.
 
 ## X. Change Notes
 
-**2.21 (2026-12-31)** adds §VII.3: scheduled settlement and savings interest are system execution (owner rulings 2026-12-29, `DOM-IDEN-006` §XII.A), and designates the teacher seat as actor and the saver as beneficiary of scheduled savings interest (owner ruling 2026-12-31). The interest execution scope names the Class Configuration domain (owner ruling 2027-01-01). No invariant, schema or existing row changes.
+**2.21 (2026-12-31; amended 2027-01-01 before merge)** adds §VII.3: scheduled settlement and savings interest are system execution (owner rulings 2026-12-29, `DOM-IDEN-006` §XII.A), and designates the teacher seat as actor and the saver as beneficiary of scheduled savings interest (owner ruling 2026-12-31). The interest execution scope names the Class Configuration domain (owner ruling 2027-01-01). No invariant, schema or existing row changes.
 
 **2.20 (2026-12-23)** adds `job_deposit`, `job_payout` and `job_deposit_return` to INV-LED-017 with the rules that bind a return to its deposit (owner rulings 2026-12-23; `DOM-JOB-001`). No signature version, signed field or existing row changes. The `CHECK` constraint, the one-return index and the writers are later implementation.
 

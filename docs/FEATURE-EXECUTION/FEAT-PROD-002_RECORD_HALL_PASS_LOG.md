@@ -120,7 +120,7 @@ Reads of pending requests (teacher queue, dashboard, student status) take no loc
 2. `hall_pass_id` links the hall-pass log to the specific consumed entitlement instance.
 3. The correlation ID links the hall-pass log to the entitlement source event.
 4. If the pass was purchased from Store, the upstream ledger entry uses the same correlation ID.
-5. The FEAT must fail closed if approval authority cannot be established.
+5. The FEAT must fail closed if approval authority cannot be established for an operation that requires approval. The day-boundary close (§III.A) has no approving actor.
 6. `hall_pass_settings` is a Class Configuration-owned input to the PROD grant decision and must be evaluated before writing `hall_pass_logs`.
 
 ---
@@ -157,4 +157,4 @@ remain consistent with `DOM-PROD-001`.
 
 ### Version 1.5: system execution (2026-12-31)
 
-Owner rulings 2026-12-28 and 2026-12-29. The day-boundary close of a pending request carries a system execution scope instead of a `CanonicalContext` and has no approving actor (§II; `DOM-IDEN-006` §XII.A). Approval and rejection are unchanged. Runtime implementation is not included.
+Owner rulings 2026-12-28 and 2026-12-29. The day-boundary close of a pending request carries a system execution scope instead of a `CanonicalContext` and has no approving actor (§II; `DOM-IDEN-006` §XII.A). The approval-authority invariant (§V.5) applies to operations that require approval. Approval and rejection are unchanged. Runtime implementation is not included.

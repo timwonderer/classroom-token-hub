@@ -161,7 +161,7 @@ Key fields:
 - `entitlement_id` — internal Store/Entitlements lineage key for the entitlement lifecycle
 - `class_id` — FK to `classes`; canonical class boundary
 - `target_seat_id` — FK to `seats`; seat that possesses or is affected by the entitlement
-- `actor_seat_id` — FK to `seats`; teacher seat or student seat that lawfully caused the event
+- `actor_seat_id` — FK to `seats`; teacher seat or student seat that lawfully caused the event; on a system-originated event, the teacher seat, recorded as attribution only (Actor rules below)
 - `product_id` — FK/reference to Policies product definition
 - `entitlement_type` — closed enum of lawful entitlement kinds
 - `acquisition_type` — closed enum describing how the entitlement arose
@@ -652,7 +652,7 @@ This domain guarantees:
 
 ## XIII. Amendment
 
-> **v5.14 (2026-12-31), system attribution (owner rulings 2026-12-28 and 2026-12-31).** §VII.A classes rent-satisfaction perk grants and perk expiry as system-originated, designates the actor and target of the unmet collective-goal refund, and states that the attribution confers no teacher authority (`DOM-IDEN-006` §XII.A).
+> **v5.14 (2026-12-31), system attribution (owner rulings 2026-12-28 and 2026-12-31).** §VII.A classes rent-satisfaction perk grants and perk expiry as system-originated, designates the actor and target of the unmet collective-goal refund, and states that the attribution confers no teacher authority (`DOM-IDEN-006` §XII.A). The field definition of `actor_seat_id` says the same.
 
 > **v5.13 (2026-12-24), class-owned collective-goal outcomes (owner ruling 2026-12-24).** §VII.E adds `collective_goal_events`. §VIII.E.5 replaces the derived states of v5.12 with recorded outcomes, lets a change of terms or roster complete a goal before its deadline, makes the deadline and not the scheduled process decide an unmet goal, and replaces the rule that one unclaimed contributor blocked the class with settlement after the seat is claimed again.
 

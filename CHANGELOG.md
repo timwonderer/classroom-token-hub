@@ -86,16 +86,17 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **System work carries its own scope, not a teacher's authority.** Authority to execute, attribution, and
-  the subject or beneficiary of an operation are now stated as separate things. Scheduled and follow-on
-  system work carries a system execution scope naming the class and owning domain, with no principal and
-  no seat (DOM-IDEN-006 §XII.A; FEAT-PROD-001 to 004, FEAT-STOR-002, FEAT-OBL-002). Domains designate their system operations (DOM-OBL-001,
-  DOM-STORE-001, DOM-PROD-001, DOM-IDEN-003, DOM-LED-001, DOM-OPS-001), including the seats named by
-  scheduled interest, automatic premium payments and collective-goal refunds. The scheduled interest scope
-  names the Class Configuration domain. A rent payment or student-made premium payment names the student's
-  seat as actor and target; a waiver names the teacher's seat as actor and the student's as target. Each
-  verification execution works on exactly one scope: one class, or the system audit chain.
-  Documents only; no behavior change.
+  **System work carries its own scope, not a teacher's authority.** Authority to execute, attribution, and the
+  subject or beneficiary of an operation are now stated as separate things. Class-scoped scheduled and
+  follow-on system work carries a system execution scope naming the class and owning domain, with no principal
+  and no seat; platform-scoped maintenance and system audit chain verification name no class (DOM-IDEN-006
+  §XII.A; FEAT-PROD-001 to 004, FEAT-STOR-002, FEAT-OBL-002). Domains designate their system operations
+  (DOM-OBL-001, DOM-STORE-001, DOM-PROD-001, DOM-IDEN-003, DOM-LED-001, DOM-OPS-001), including the seats
+  named by scheduled interest, automatic premium payments and collective-goal refunds. The scheduled interest
+  scope names the Class Configuration domain. A rent payment or student-made premium payment names the
+  student's seat as actor and target; a waiver names the teacher's seat as actor and the student's as target.
+  Each verification execution works on exactly one scope: one class, or the system audit chain. Documents
+  only; no behavior change.
 
 - <!-- notes: internal -->
 
@@ -127,6 +128,8 @@ Released as `5b16732` on 2026-12-31 at 02:37 UTC by release run [52887653271](ht
   class selector and sign-out are declared outside the requirement. An id that
   names no class is refused as a mismatch, also when the teacher has no active
   class.
+
+- <!-- notes: internal -->
 
   **Tests provision classrooms through the real pages (#2063).** The canonical test initializer
   signs the teacher up, creates the class, uploads the roster, claims each seat and signs
@@ -367,7 +370,9 @@ Released as `5b16732` on 2026-12-31 at 02:37 UTC by release run [52887653271](ht
   and store item forms ignored the checkbox. The pricing rebalance also offered to change
   prices you had opted out. Those prices now show their recommended range as **Review only**
   (`SPEC-ECON-003` §4.8). The accessibility checks found no issues.
-  
+
+- <!-- notes: fixed -->
+
   **The current pay period is right before the first payday and around a payroll change (#2036).**
   Before the first payday, the pay period shown with the class weekly income started in the
   future. It now contains today and never runs past the date a new payroll setting takes
