@@ -36,6 +36,7 @@ from app.services.ledger_resolution_service import (
 )
 from app.models import Seat, EntitlementEvent, ClassEconomy
 from app.services.context_resolver import CanonicalContext
+from app.services.identity_service import require_student_seat_continuity
 from app.services.class_configuration_query_service import get_banking_directive
 from app.services.class_configuration_query_service import get_rent_settings
 from app.services.obligation_view_model import build_student_obligation_view
@@ -176,6 +177,8 @@ def _execute_store_purchase_impl(
             error_code="INVALID_CONTEXT",
             error_message="Target seat not found or not in class scope",
         )
+
+    require_student_seat_continuity(canonical_context)
 
     from app.services.ledger_recovery_service import lock_recovery_scope
     lock_recovery_scope(canonical_context.class_id,canonical_context.seat_id)

@@ -39,6 +39,7 @@ from tests.test_FEAT_LED_002__reversal_authorization import (
     _balances, _buy, _delete, _fund, _goal, _goal_events, _join, _redeem, _reverse_class, _teacher,
     _unclaim, classroom,  # noqa: F401 - pytest fixture
 )
+from tests.helpers.canonical_session import student_context
 from tests.helpers.class_request import class_request
 
 ENDED = {"redeem": "CONSUMED", "reverse": "REVOKED", "deadline": "EXPIRED"}
@@ -517,7 +518,7 @@ def test_DOM_STORE_001__settling_a_goal_closes_its_old_redemption_requests(clien
     grant = EntitlementEvent.query.filter_by(target_seat_id=buyers[0].seat_id, event_type="GRANTED").one()
     execute_use_item_request(
         class_id=classroom.class_id, seat_id=buyers[0].seat_id, entitlement_id=grant.entitlement_id,
-        action_payload={"action": "REQUEST", "details": "Friday please"}, idempotency_key="goal:old-request")
+        action_payload={"action": "REQUEST", "details": "Friday please"}, canonical_context=student_context(buyers[0].seat_id), idempotency_key="goal:old-request")
     db.session.commit()
     assert get_pending_redemption_count(classroom.class_id) == 1
 
@@ -543,7 +544,7 @@ def test_DOM_STORE_001__an_old_request_cannot_settle_one_student_of_a_goal(clien
     grant = EntitlementEvent.query.filter_by(target_seat_id=buyers[0].seat_id, event_type="GRANTED").one()
     execute_use_item_request(
         class_id=classroom.class_id, seat_id=buyers[0].seat_id, entitlement_id=grant.entitlement_id,
-        action_payload={"action": "REQUEST"}, idempotency_key="goal:one-student")
+        action_payload={"action": "REQUEST"}, canonical_context=student_context(buyers[0].seat_id), idempotency_key="goal:one-student")
     db.session.commit()
     request_id = PendingAction.query.filter_by(entitlement_id=grant.entitlement_id).one().pending_action_id
 
@@ -726,7 +727,7 @@ def test_DOM_IDEN_002__an_unclaimed_students_old_request_does_not_block_the_clas
     grant = EntitlementEvent.query.filter_by(target_seat_id=leaver.seat_id, event_type="GRANTED").one()
     execute_use_item_request(
         class_id=classroom.class_id, seat_id=leaver.seat_id, entitlement_id=grant.entitlement_id,
-        action_payload={"action": "REQUEST"}, idempotency_key="goal:unclaimed-request")
+        action_payload={"action": "REQUEST"}, canonical_context=student_context(leaver.seat_id), idempotency_key="goal:unclaimed-request")
     db.session.commit()
     _unclaim(client, leaver)
     _decide(classroom, lineage, "reverse")
@@ -763,7 +764,7 @@ def test_DOM_STORE_001__resolving_an_old_request_locks_the_seat_before_the_reque
     grant = EntitlementEvent.query.filter_by(target_seat_id=buyer.seat_id, event_type="GRANTED").one()
     execute_use_item_request(
         class_id=classroom.class_id, seat_id=buyer.seat_id, entitlement_id=grant.entitlement_id,
-        action_payload={"action": "REQUEST"}, idempotency_key="goal:return-order")
+        action_payload={"action": "REQUEST"}, canonical_context=student_context(buyer.seat_id), idempotency_key="goal:return-order")
     db.session.commit()
     locked = []
 

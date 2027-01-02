@@ -64,6 +64,7 @@ from app.utils import canonical_temporal_resolver as resolver_module
 from tests.helpers.class_domain import enable_class_feature
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.ledger import create_ledger_idempotent_transaction
+from tests.helpers.canonical_session import student_context
 
 
 _CLASS_TZ = pytz.timezone("America/Los_Angeles")
@@ -184,7 +185,7 @@ class World:
             result = execute_insurance_premium_payment(
                 class_id=self.class_id, seat_id=self.seat_id,
                 entitlement_id=self.entitlement_id, correlation_id=correlation_id,
-                idempotency_key=f"pay:{uuid4().hex}",
+                canonical_context=student_context(self.seat_id), idempotency_key=f"pay:{uuid4().hex}",
             )
             db.session.commit()
         assert result.success, result.error_message
@@ -657,7 +658,7 @@ def test_manual_premium_payment_without_funds_is_refused_not_overdrawn(world):
     with _clock(PREVIEW_2):
         result = execute_insurance_premium_payment(
             class_id=w.class_id, seat_id=w.seat_id, entitlement_id=w.entitlement_id,
-            idempotency_key="premium:manual-unfunded",
+            canonical_context=student_context(w.seat_id), idempotency_key="premium:manual-unfunded",
         )
 
     assert result.success is False
@@ -691,7 +692,7 @@ def test_manual_funded_premium_replays_after_banking_change(world):
                 account_type='savings', amount=PREMIUM * 2)
         db.session.commit()
         first = execute_insurance_premium_payment(class_id=w.class_id, seat_id=w.seat_id,
-            entitlement_id=w.entitlement_id, idempotency_key='premium:manual')
+            entitlement_id=w.entitlement_id, canonical_context=student_context(w.seat_id), idempotency_key='premium:manual')
         assert first.success
         ids = [row.id for row in Transaction.query.filter_by(idempotency_key='insurance-premium-payment:premium:manual').all()]
         assert len(ids) == 3
@@ -699,11 +700,11 @@ def test_manual_funded_premium_replays_after_banking_change(world):
             class_id=w.class_id, updates={'overdraft_protection_enabled': False},
             feature_list=['banking'], idempotency_key='premium:protection-off')
         replay = execute_insurance_premium_payment(class_id=w.class_id, seat_id=w.seat_id,
-            entitlement_id=w.entitlement_id, idempotency_key='premium:manual')
+            entitlement_id=w.entitlement_id, canonical_context=student_context(w.seat_id), idempotency_key='premium:manual')
         assert replay.success and replay.transaction_id == first.transaction_id
         assert replay.amount_paid == first.amount_paid
         assert [row.id for row in Transaction.query.filter_by(idempotency_key='insurance-premium-payment:premium:manual').all()] == ids
         with pytest.raises(ValueError, match='fingerprint'):
             execute_insurance_premium_payment(class_id=w.class_id, seat_id=w.seat_id,
-                entitlement_id=w.entitlement_id, idempotency_key='premium:manual',
+                entitlement_id=w.entitlement_id, canonical_context=student_context(w.seat_id), idempotency_key='premium:manual',
                 correlation_id=premium_correlation_id(w.entitlement_id, 2))

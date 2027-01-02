@@ -26,6 +26,7 @@ from tests.helpers.canonical_classroom import login_student
 from tests.helpers.classroom_initializer import initialize_as_student
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 from tests.helpers.store_products import publish_store_product
+from tests.helpers.canonical_session import student_context
 
 pytestmark = [pytest.mark.regression]
 
@@ -207,7 +208,7 @@ def test_request_feat_refuses_an_item_that_expired_after_the_route_check(client,
                 execute_use_item_request(
                     class_id=classroom.class_id, seat_id=student.seat_id,
                     entitlement_id=entitlement_id, action_payload={"action": "REQUEST"},
-                    idempotency_key=f"t:late-request:{entitlement_id}",
+                    canonical_context=student_context(student.seat_id), idempotency_key=f"t:late-request:{entitlement_id}",
                 )
         db.session.rollback()
         assert PendingAction.query.filter_by(entitlement_id=entitlement_id).count() == 0
