@@ -51,7 +51,8 @@ and this project follows semantic versioning principles.
   system work carries a system execution scope naming the class and owning domain, with no principal and
   no seat (DOM-IDEN-006 §XII.A; FEAT-PROD-001 to 004, FEAT-STOR-002, FEAT-OBL-002). Domains designate their system operations (DOM-OBL-001,
   DOM-STORE-001, DOM-PROD-001, DOM-IDEN-003, DOM-LED-001, DOM-OPS-001), including the seats named by
-  scheduled interest, automatic premium payments and collective-goal refunds. Documents only; no behavior change.
+  scheduled interest, automatic premium payments and collective-goal refunds. The scheduled interest scope
+  names the Class Configuration domain. Documents only; no behavior change.
 
 ## [2.9.2] - 2026-12-31 — Class selection, class deletion and support tickets
 
