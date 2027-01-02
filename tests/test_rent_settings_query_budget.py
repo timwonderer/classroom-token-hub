@@ -11,8 +11,8 @@ from sqlalchemy import event
 
 from app.extensions import db
 from app.feats.base import FEATContext
-from app.models import BillCycle, ObligationAssessment
-from app.services import obligations_service
+from app.models import BillCycle, ObligationAssessment, Seat
+from app.services import entitlement_service, obligations_service
 from tests.helpers import temporal
 from tests.helpers.class_domain import customize_rent_settings, enable_class_feature
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
@@ -64,7 +64,7 @@ def _seed_rent_cycles(classroom, first_cycle, count):
     db.session.commit()
 
 
-def _count_queries(app, client):
+def _count_queries(app, client, path="/admin/rent-settings"):
     statements = []
 
     def record(conn, cursor, statement, *args):
@@ -74,7 +74,7 @@ def _count_queries(app, client):
         engine = db.engine
     event.listen(engine, "before_cursor_execute", record)
     try:
-        response = client.get("/admin/rent-settings")
+        response = client.get(path)
     finally:
         event.remove(engine, "before_cursor_execute", record)
     assert response.status_code == 200
@@ -94,6 +94,32 @@ def test_rent_settings_query_count_does_not_grow_with_rent_history(app, client):
 
     # Per-student name lookups follow who currently owes, so allow one per seat;
     # per-assessment reads would add dozens.
+    assert long_history <= short_history + len(classroom.students), (
+        f"{short_history} queries with 2 rent cycles, {long_history} with 10"
+    )
+
+
+def test_roster_query_count_does_not_grow_with_rent_history(app, client):
+    """Each rent-granted pass asks whether its seat owes past-due rent."""
+    classroom = initialize_as_teacher("chemistry_p1", client, app)
+    with app.app_context():
+        enable_class_feature(class_id=classroom.class_id, feature="rent")
+        _seed_rent_cycles(classroom, first_cycle=1, count=2)
+        with FEATContext("FEAT-TEST-SETUP", idempotency_key="roster-budget:perks"):
+            for student in classroom.students:
+                entitlement_service.grant_hall_passes(
+                    db.session.get(Seat, student.seat.id), 2,
+                    actor_seat_id=classroom.teacher_seat_id, acquisition_type="PERK",
+                    correlation_id=f"rent:{classroom.class_id}:1:{student.seat.id}",
+                    trigger_id=f"roster-budget:{student.seat.id}",
+                )
+        db.session.commit()
+    short_history = _count_queries(app, client, "/admin/students")
+
+    with app.app_context():
+        _seed_rent_cycles(classroom, first_cycle=3, count=8)
+    long_history = _count_queries(app, client, "/admin/students")
+
     assert long_history <= short_history + len(classroom.students), (
         f"{short_history} queries with 2 rent cycles, {long_history} with 10"
     )
