@@ -235,8 +235,10 @@ def test_unpaid_first_premium_gates_the_continuation(world):
     w.renew(PREVIEW_2)
     new_id = _grants(w)[1].entitlement_id
     assert obligations_service.get_obligation_state(premium_correlation_id(new_id, 1)).is_outstanding
-    with _clock(B1 + timedelta(hours=1)):
-        assert not is_insurance_usable(w.class_id, new_id, reference_time_utc=B1 + timedelta(hours=1))
+    # Covered through the premium's due date, gated once that day ends (DOM-OBL-001 §VIII).
+    for at, usable in ((B1 + timedelta(hours=1), True), (B1 + timedelta(days=1, hours=1), False)):
+        with _clock(at):
+            assert is_insurance_usable(w.class_id, new_id, reference_time_utc=at) is usable
 
 
 # --------------------------------------------------------------------------- #

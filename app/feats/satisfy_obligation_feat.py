@@ -124,6 +124,13 @@ def satisfy_obligation(
 
     # Phase 2: Mutation (atomic transaction)
 
+    if request.method == 'WAIVED':
+        # A waiver brings nothing back: record the expiry of perks that already
+        # ended as past due before the debt that ended them is forgiven.
+        from app.feats.rent_payment_feat import expire_past_due_rent_perks
+
+        expire_past_due_rent_perks(request.class_id, request.seat_id)
+
     # Normalize notes: empty string ≡ NULL per DOM-OBL-001 §VII.1.
     notes_value = (request.notes or '').strip() or None
 

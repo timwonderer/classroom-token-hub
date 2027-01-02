@@ -182,10 +182,8 @@ def test_rent_payment_ledger_line_names_the_period_not_the_obligation_id(app):
 
 
 def test_grace_deadline_is_the_last_day_a_payment_avoids_the_fee(client, app):
-    """The late fee is charged once grace_boundary_at (00:00 on due + grace days)
-    passes, so the last day to pay is the day before it. With one grace day that
-    is the due day itself; the page used to print the boundary's own date, a day
-    late."""
+    """Grace counts from the end of the due date, so the fee is charged once the
+    grace_boundary_at day (due + grace days) has ended: that day is the last to pay."""
     from app.models import BillCycle
     from app.services.insurance_coverage_service import class_local_date
     from app.utils.canonical_temporal_resolver import utc_now
@@ -208,5 +206,5 @@ def test_grace_deadline_is_the_last_day_a_payment_avoids_the_fee(client, app):
     html = client.get("/student/rent").get_data(as_text=True)
 
     assert boundary_day != due_day
-    assert f"Grace period ended on {due_day.strftime('%b %-d')}" in html
-    assert f"ended on {boundary_day.strftime('%b %-d')}" not in html
+    assert f"Grace period ended on {boundary_day.strftime('%b %-d')}" in html
+    assert f"ended on {due_day.strftime('%b %-d')}" not in html

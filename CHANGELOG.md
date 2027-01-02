@@ -8,6 +8,54 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Removed
+- <!-- notes: fixed -->
+
+  **Recurring late fees are removed.** A late fee is now charged once on each rent bill, when the grace
+  period ends and the bill is still unpaid, including while rent is turned off. Classes set to repeat the
+  fee stop being charged again; fees already charged stay owed. The rent settings page no longer offers the
+  choice. Configuration files exported earlier still import.
+
+### Fixed
+- <!-- notes: fixed -->
+
+  **Past-due rent now applies from the due date, to the whole bill.** When a class blocks purchases while
+  rent is past due, the restriction now starts when the due date ends (24:00 class time; the grace period delays only the late fee),
+  checks every rent bill, and lifts only when the whole bill, rent and any late fee, is paid or waived. Rent perks are granted only once the whole bill is paid, only while that rent
+  period is still running, and only once per bill. Rent perks a student already holds now end when
+  the due date of any unpaid rent ends, and a later waiver does not bring them back; and no perk is granted while any rent is past due; the current period's perks
+  arrive once it is all paid. A period's perks now change over when its due date ends: the previous
+  period's perks last until then and the new ones start then, and a bill paid or waived while rent is turned
+  off gives no new perks. Purchased items already held stay redeemable, as does a request already
+  waiting for the teacher. `DOM-OBL-001` 3.6, `DOM-STORE-001` 5.14 and `SPEC-STORE-001` 1.8 record the rule.
+
+- <!-- notes: fixed -->
+
+  **An unpaid insurance premium now has its whole due date, like rent.** Coverage pauses, and claims are
+  refused, only after 24:00 class time on the day the premium is due, and a policy that cancels after a
+  number of unpaid days counts them from then, so it ends one day later than before. On the due date the
+  insurance pages show **Premium due today** with a way to pay it. `DOM-OBL-001` 3.6, `DOM-STORE-001` 5.14,
+  `DOM-POL-001A` 2.8 and `FEAT-STOR-007` 1.3 record the rule for every obligation.
+
+- <!-- notes: fixed -->
+
+  **A late fee is now part of its rent bill.** Waiving a bill also covers the late fees added to it, a bill
+  whose rent is paid but whose fee is not can still be waived, and a class without partial payments can no longer take a payment of the rent
+  alone that leaves the fee behind. The late-fee grace period now counts from the end of the due date, so
+  with no grace days the fee is added when that date ends rather than when it begins.
+
+- <!-- notes: fixed -->
+
+  **A waived rent bill no longer shows money owed.** After a teacher waived a bill that was past its grace
+  period, the teacher's student page showed it as waived but still added a late fee to the amount due and
+  listed the rent as remaining. A waived bill now shows nothing remaining and no added late fee, and the
+  student's rent page no longer lists a total due for it.
+
+- <!-- notes: fixed -->
+
+  **The student page's rent card shows what was assessed, paid, waived and remaining.** It now lists Amount
+  Assessed (rent plus any late fee already charged), Paid, Waived (shown even when zero) and Remaining.
+
 ### Changed
 - <!-- notes: internal -->
 

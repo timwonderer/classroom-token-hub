@@ -104,7 +104,8 @@ class StudentObligationView:
     # Phase 1 display formatting (audit violations: student_rent.html line 142)
     display_current_due_date: str | None = None  # Pre-formatted as "%B %d, %Y" or None
     display_amount_due: str | None = None  # Pre-formatted as "$X.XX"
-    display_total_due: str | None = None  # Pre-formatted as "$X.XX"
+    display_amount_assessed: str | None = None  # Rent plus its assessed late fees
+    display_amount_waived: str | None = None
     display_amount_paid: str | None = None  # Pre-formatted as "$X.XX"
     display_remaining_amount: str | None = None  # Pre-formatted as "$X.XX"
 
@@ -142,12 +143,13 @@ def build_rent_policy_projection(
     now_utc: datetime,
     total_paid: Decimal = Decimal('0.00'),
     has_waiver: bool = False,
+    late_fee_due: Decimal = Decimal('0.00'),
 ) -> dict:
     """Compute the rent projection the student view shows for one bill.
 
-    ``grace_boundary_at`` is the cycle's persisted boundary, the same instant
-    ``reconcile_rent_feat`` charges a late fee after (``now > grace_boundary_at``),
-    so the page cannot disagree with when the fee is actually charged. It is
+    ``grace_boundary_at`` is the cycle's persisted boundary. The fee instant comes
+    from ``obligations_service.late_fee_after``, the same one ``reconcile_rent_feat``
+    charges after, so the page cannot disagree with when the fee is charged. It is
     never re-derived from ``grace_period_days``: counting 24-hour days from a
     class-local midnight lands at 23:00 the day before once a DST fall-back
     intervenes, and a later settings change must not move an already
@@ -156,7 +158,7 @@ def build_rent_policy_projection(
     late.
     """
     amount_due = Decimal(str(settings.rent_amount)) if settings and settings.rent_amount is not None else Decimal('0.00')
-    grace_end = grace_boundary_at
+    grace_end = obligations_service.late_fee_after(class_id, grace_boundary_at)
     past_grace = bool(grace_end) and canonical_temporal_resolver(
         CLASS_LEVEL_EVALUATION,
         canonical_execution_context=SimpleNamespace(class_id=class_id),
@@ -164,27 +166,37 @@ def build_rent_policy_projection(
         candidate=now_utc,
         reference=grace_end,
     ).is_later
+    # DOM-OBL-001 §VIII: paid in full or waived is SATISFIED. A bill is one
+    # amount, so an assessed late fee still owed (``late_fee_due``) keeps it open.
+    principal_settled = has_waiver or (total_paid >= amount_due)
+    is_satisfied = principal_settled and late_fee_due <= Decimal('0.00')
+    # ``late_fee``/``total_due`` project the fee for display; what was actually
+    # charged is its own assessment.
     late_fee = Decimal('0.00')
-    if past_grace and total_paid < amount_due:
+    if past_grace and not principal_settled:
         late_fee = Decimal(str(settings.late_penalty_amount)) if settings and settings.late_penalty_amount is not None else Decimal('0.00')
-    # Satisfaction and the payable amount track the ASSESSED principal ONLY.
-    # The v2 rent payment path (FEAT-OBL-001 / DOM-OBL-001 §V.1) satisfies the
-    # full assessed amount in a single PAYMENT event and never collects a late
-    # fee, so a late fee must not gate satisfaction nor inflate the amount owed
-    # — doing so left a fully-paid, past-grace obligation perpetually unsettled
-    # and made the Pay button overstate what the FEAT actually charges.
-    # `late_fee`/`total_due` remain available for informational display only.
     total_due = amount_due + late_fee
-    remaining_amount = max(Decimal('0.00'), amount_due - total_paid)
-    is_satisfied = has_waiver or (total_paid >= amount_due)
-    is_past_due = (not is_satisfied) and past_grace
-    is_preview = (not is_satisfied) and bool(due_date) and canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION,
-        canonical_execution_context=SimpleNamespace(class_id=class_id),
-        primitive="later_than",
-        candidate=due_date,
-        reference=now_utc,
-    ).is_later
+    remaining_amount = Decimal('0.00') if principal_settled else amount_due - total_paid
+    # Past due once the due date has ended (§VIII); "late" once grace has ended.
+    due_is_later, due_has_passed = False, False
+    if due_date:
+        due_is_later = canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION,
+            canonical_execution_context=SimpleNamespace(class_id=class_id),
+            primitive="later_than",
+            candidate=due_date,
+            reference=now_utc,
+        ).is_later
+        due_has_passed = canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION,
+            canonical_execution_context=SimpleNamespace(class_id=class_id),
+            primitive="later_than",
+            candidate=now_utc,
+            reference=obligations_service.past_due_after(class_id, due_date),
+        ).is_later
+    is_past_due = (not is_satisfied) and due_has_passed
+    is_late = (not is_satisfied) and past_grace
+    is_preview = (not is_satisfied) and due_is_later
     return {
         'amount_due': amount_due,
         'grace_end': grace_end,
@@ -193,6 +205,7 @@ def build_rent_policy_projection(
         'remaining_amount': remaining_amount,
         'is_satisfied': is_satisfied,
         'is_past_due': is_past_due,
+        'is_late': is_late,
         'is_preview': is_preview,
         'is_preview_period': is_preview,
     }
@@ -242,6 +255,7 @@ def _build_late_fee_rows(seat_id: int, class_id: str, now_utc) -> tuple[list, De
             'source_correlation_id': assessment.source_correlation_id,
             'amount_due': amount_due,
             'amount_paid': amount_paid,
+            'amount_waived': state.waived_amount,
             'remaining_amount': remaining,
             'is_paid': is_paid,
             'is_past_due': is_past_due,
@@ -430,12 +444,12 @@ def build_student_obligation_view(
     # current). Show the oldest bill with anything still owing (its rent or its
     # late fees), matching the default payment target (§VIII); with nothing
     # owing, the bill for the period in effect now; failing that, the newest.
-    late_fee_sources_due = set()
+    fee_rows, late_fees_total_due = [], Decimal('0.00')
     if obligation_type == 'RENT':
-        fee_rows, _ = _build_late_fee_rows(seat_id, class_id, now_utc)
-        late_fee_sources_due = {
-            row.get('source_correlation_id') for row in fee_rows if not row['is_paid']
-        }
+        fee_rows, late_fees_total_due = _build_late_fee_rows(seat_id, class_id, now_utc)
+    late_fee_sources_due = {
+        row.get('source_correlation_id') for row in fee_rows if not row['is_paid']
+    }
     current_assessment = _select_current_assessment(
         class_id, assessment_events, late_fee_sources_due, obligations_service, now_utc
     )
@@ -496,6 +510,11 @@ def build_student_obligation_view(
             now_utc=now_utc,
             total_paid=total_paid,
             has_waiver=has_waiver,
+            late_fee_due=sum(
+                (row['remaining_amount'] for row in fee_rows
+                 if not row['is_paid'] and row['source_correlation_id'] == assessment.correlation_id),
+                Decimal('0.00'),
+            ),
         )
         amount_due = projection['amount_due'] if obligation_type == 'RENT' else Decimal('0.00')
         grace_end = projection['grace_end']
@@ -503,6 +522,7 @@ def build_student_obligation_view(
         remaining_amount = projection['remaining_amount']
         is_satisfied = projection['is_satisfied']
         is_past_due = projection['is_past_due']
+        is_late = projection['is_late']
         is_preview = projection['is_preview']
         balance = (amount_due + late_fee) - total_paid if obligation_type == 'RENT' else (Decimal('0.00') - total_paid)
 
@@ -516,7 +536,8 @@ def build_student_obligation_view(
 
         # Whole elapsed days, measured by the resolver (is_preview / is_past_due
         # already establish the sign, so neither measurement can go negative).
-        days_until_due = None
+        # Zero on the due date itself: due, and not yet past due.
+        days_until_due = 0 if due_date and not (is_satisfied or is_past_due) else None
         if is_preview and due_date:
             days_until_due = canonical_temporal_resolver(
                 CLASS_LEVEL_EVALUATION,
@@ -527,7 +548,7 @@ def build_student_obligation_view(
             ).remaining_seconds // 86400
 
         days_overdue = None
-        if is_past_due and grace_end:
+        if is_late and grace_end:
             days_overdue = canonical_temporal_resolver(
                 CLASS_LEVEL_EVALUATION,
                 canonical_execution_context=SimpleNamespace(class_id=class_id),
@@ -551,14 +572,16 @@ def build_student_obligation_view(
             'amount_due': amount_due,
             'amount_paid': total_paid,
             'amount_waived': has_waiver,
+            'assessed_amount': state.assessed_amount,
+            'waived_amount': state.waived_amount,
             'balance': balance,
             'remaining_amount': remaining_amount,
             'total_paid': total_paid,
             'total_due': amount_due + late_fee if obligation_type == 'RENT' else amount_due,  # Alias for template compatibility
-            'is_paid': remaining_amount <= Decimal('0.00'),
+            'is_paid': is_satisfied,
             'is_waived': has_waiver,
             'is_past_due': is_past_due,
-            'is_late': is_past_due,  # Alias for template
+            'is_late': is_late,  # past grace: the late fee applies
             'is_preview': is_preview,
             'is_preview_period': is_preview,  # Alias for template
             # An issued bill is payable, including one issued ahead of its
@@ -588,7 +611,7 @@ def build_student_obligation_view(
                     if assessment.timestamp else 'Unknown'
                 ),
                 'amount': amount_due,
-                'status': 'paid' if period_info['is_paid'] else ('waived' if has_waiver else 'outstanding'),
+                'status': 'waived' if has_waiver else ('paid' if period_info['is_paid'] else 'outstanding'),
                 'due_date': due_date,
                 'is_past_due': is_past_due,
             })
@@ -630,12 +653,8 @@ def build_student_obligation_view(
     # they are grouped to their originating rent BILL via the lawful
     # source_correlation_id reference. The student sees the current bill as ONE
     # thing: a summed total with the rent principal and its late fees itemized.
-    late_fee_rows: list = []
-    late_fees_total_due = Decimal('0.00')
+    late_fee_rows = fee_rows
     if obligation_type == 'RENT':
-        late_fee_rows, late_fees_total_due = _build_late_fee_rows(
-            seat_id, class_id, now_utc
-        )
         # Attach THIS bill's late fees (lineage == current rent correlation) and
         # the group rollup to current_period, so satisfaction is defined over the
         # whole lineage: the bill is settled once rent + all its late fees are.
@@ -654,6 +673,15 @@ def build_student_obligation_view(
             current_period['late_fees_due'] = bill_fees_due
             current_period['group_remaining'] = group_remaining
             current_period['group_is_paid'] = group_remaining <= Decimal('0.00')
+            # An assessed late fee is part of the bill's one rent amount.
+            for total, own, fee_key in (
+                ('group_assessed', 'assessed_amount', 'amount_due'),
+                ('group_paid', 'amount_paid', 'amount_paid'),
+                ('group_waived', 'waived_amount', 'amount_waived'),
+            ):
+                current_period[total] = current_period[own] + sum(
+                    (row[fee_key] for row in bill_fees), Decimal('0.00')
+                )
 
     return StudentObligationView(
         obligation_type=obligation_type,
@@ -728,17 +756,18 @@ def build_class_obligation_summary(
                 continue
 
             # Map to status bucket
-            if current.get('is_paid') or current.get('is_waived'):
+            if current.get('is_paid'):
                 status = 'up_to_date'
                 status_counts['up_to_date'] += 1
             elif current.get('is_preview'):
                 status = 'outstanding'
                 status_counts['outstanding'] += 1
-            elif current.get('is_past_due'):
-                # TODO: Distinguish between grace period and truly overdue
-                # For now, lump all past_due together
+            elif current.get('is_late'):
                 status = 'past_due_overdue'
                 status_counts['past_due_overdue'] += 1
+            elif current.get('is_past_due'):
+                status = 'past_due_grace'
+                status_counts['past_due_grace'] += 1
             else:
                 status = 'outstanding'
                 status_counts['outstanding'] += 1
@@ -833,7 +862,7 @@ def get_outstanding_rent_by_seat(class_id: str) -> list[dict]:
                     'assessment_id': int,
                     'due_at': datetime,
                     'assessed_amount': Decimal,
-                    'remaining_amount': Decimal, # assessed - total_paid
+                    'remaining_amount': Decimal, # rent and late fees still owed
                     'is_past_due': bool,
                 },
                 ...
@@ -842,9 +871,9 @@ def get_outstanding_rent_by_seat(class_id: str) -> list[dict]:
 
     Per DOM-OBL-001 §V.6: waiver is a one-time satisfaction of a
     specific already-assessed liability. This projection surfaces the
-    exact set of assessments a teacher can lawfully waive right now
-    (i.e. `is_outstanding = not is_satisfied`). Assessments already
-    satisfied — either by payment or by prior waiver — are excluded.
+    exact set of bills a teacher can lawfully waive right now: the rent or a
+    late fee added to it is still outstanding (§IX.8). Bills settled by
+    payment or by prior waiver are excluded.
 
     Sorted by student_name ascending. Empty list if no student has any
     outstanding rent.
@@ -866,7 +895,29 @@ def get_outstanding_rent_by_seat(class_id: str) -> list[dict]:
     with obligations_service.class_obligation_snapshot(class_id):
         for seat in seats:
             assessments = get_rent_assessments_for_seat_class(seat.id, class_id)
-            outstanding = [a for a in assessments if a.is_outstanding]
+            # A bill is one amount (§IX.8): it is listed, and waivable, while the
+            # rent or any late fee assessed on it is unpaid.
+            fees = [
+                (event.source_correlation_id,
+                 obligations_service.get_obligation_state(event.correlation_id))
+                for event in obligations_service.get_assessment_events_for_seat_class(
+                    seat.id, class_id, "LATE_FEE")
+                if event.event_type == "ASSESSMENT"
+            ]
+            outstanding = []
+            for a in assessments:
+                unpaid = [
+                    state for source, state in fees
+                    if source == a.correlation_id and state.is_outstanding
+                ]
+                if a.is_outstanding or unpaid:
+                    owed = a.assessed_amount - a.total_paid if a.is_outstanding else Decimal('0.00')
+                    outstanding.append((
+                        a,
+                        owed + sum((state.remaining_amount for state in unpaid), Decimal('0.00')),
+                        a.is_past_due or any(
+                            obligations_service.is_obligation_past_due(state) for state in unpaid),
+                    ))
             if not outstanding:
                 continue
             profile = db.session.query(IdentityProfile).filter_by(seat_id=seat.id).first()
@@ -880,7 +931,7 @@ def get_outstanding_rent_by_seat(class_id: str) -> list[dict]:
                 'student_name': student_name,
                 'outstanding_count': len(outstanding),
                 'outstanding_total': sum(
-                    (a.assessed_amount - a.total_paid for a in outstanding),
+                    (owed for _a, owed, _late in outstanding),
                     Decimal('0.00'),
                 ),
                 'assessments': [
@@ -891,10 +942,10 @@ def get_outstanding_rent_by_seat(class_id: str) -> list[dict]:
                         'due_at_iso': _utc_iso(a.due_at),
                         'due_on_display': format_date(SimpleNamespace(class_id=class_id), a.due_at) if a.due_at else None,
                         'assessed_amount': a.assessed_amount,
-                        'remaining_amount': a.assessed_amount - a.total_paid,
-                        'is_past_due': a.is_past_due,
+                        'remaining_amount': owed,
+                        'is_past_due': past_due,
                     }
-                    for a in outstanding
+                    for a, owed, past_due in outstanding
                 ],
             })
 
@@ -1076,29 +1127,21 @@ def add_display_formatting_to_student_obligation_view(
         amount = Decimal(str(view.current_period['amount_due']))
         display_amount_due = f"${amount:.2f}"
 
-    display_total_due = "$0.00"
-    if view.current_period and view.current_period.get('total_due') is not None:
-        amount = Decimal(str(view.current_period['total_due']))
-        display_total_due = f"${amount:.2f}"
+    # Whole-bill figures (rent and its late fees); a view without them shows zero.
+    period = view.current_period or {}
 
-    display_amount_paid = "$0.00"
-    if view.current_period and view.current_period.get('amount_paid') is not None:
-        amount = Decimal(str(view.current_period['amount_paid']))
-        display_amount_paid = f"${amount:.2f}"
-
-    display_remaining = "$0.00"
-    if view.current_period and view.current_period.get('remaining_amount') is not None:
-        amount = Decimal(str(view.current_period['remaining_amount']))
-        display_remaining = f"${amount:.2f}"
+    def money(key):
+        return f"${Decimal(str(period.get(key) or 0)):.2f}"
 
     # Create new view with display fields populated using dataclasses.replace
     return replace(
         view,
         display_current_due_date=display_due_date,
         display_amount_due=display_amount_due,
-        display_total_due=display_total_due,
-        display_amount_paid=display_amount_paid,
-        display_remaining_amount=display_remaining,
+        display_amount_assessed=money('group_assessed'),
+        display_amount_paid=money('group_paid'),
+        display_amount_waived=money('group_waived'),
+        display_remaining_amount=money('group_remaining'),
     )
 
 

@@ -324,6 +324,21 @@ def get_class_feature_history(class_id: str, feature: str) -> list[ClassFeature]
     ).all()
 
 
+def is_feature_disabled_at(class_id: str, feature: str, instant: datetime) -> bool:
+    """Whether the timeline records ``feature`` as switched off at ``instant``.
+
+    Unlike ``get_class_feature`` returning None, an instant before the first row
+    is not a disablement.
+    """
+    for row in get_class_feature_history(class_id, feature):  # newest first
+        if not canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+            candidate=row.effective_at, reference=instant,
+        ).is_later:
+            return row.economic_version_id is None
+    return False
+
+
 # ============================================================================
 # 4. SETTINGS QUERIES (4 functions)
 # ============================================================================

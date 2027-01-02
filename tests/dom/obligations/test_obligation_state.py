@@ -43,8 +43,9 @@ pytestmark = pytest.mark.preset_classroom
 _FIRST_DUE = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
 _T_INITIAL = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
 # Class timezone is America/Los_Angeles: the Jan 1 due boundary is 08:00 UTC.
-_BEFORE_DUE = datetime(2026, 1, 1, 7, 0, tzinfo=timezone.utc)
-_AFTER_DUE = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)
+# Either side of 24:00 on the due date in Los Angeles (DOM-OBL-001 §VIII).
+_BEFORE_DUE = datetime(2026, 1, 2, 7, 0, tzinfo=timezone.utc)
+_AFTER_DUE = datetime(2026, 1, 2, 9, 0, tzinfo=timezone.utc)
 
 
 def _rent_class(classroom, *, allow_incremental=False):

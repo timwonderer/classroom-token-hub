@@ -75,6 +75,21 @@ Expand work intervals to see the original scans and payroll evidence. Use **Olde
 
 Three counters — **Total Earnings**, **Payroll Deposits**, **Manual Credits** — over a **Recent Earnings** table of the last 20 entries with Date, Type, Amount, and Description.
 
+## Rent tab
+
+The tab appears when rent is turned on for the class. **Rent Information** describes one bill: the oldest one with anything still owed, or otherwise the current one.
+
+| Row | What it shows |
+| --- | --- |
+| **Status** | **Due**, **Past due**, **Paid**, or **Waived** |
+| **Due Date** | When this bill was due |
+| **Amount Assessed** | The rent charged, plus any late fee already added to this bill |
+| **Paid** | What the student has paid toward it |
+| **Waived** | What a waiver forgave. Shows $0.00 when nothing was waived |
+| **Remaining** | Amount Assessed, less Paid, less Waived |
+
+A late fee is part of its bill, so waiving the bill covers it too. See [Rent Waivers](../bills/rent-waivers.md).
+
 ## Settings tab
 
 **Hall Pass Management**, showing the current balance and a form to change it:

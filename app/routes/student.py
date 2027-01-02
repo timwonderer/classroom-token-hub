@@ -1912,6 +1912,9 @@ def insurance_marketplace():
                 premiums_current=insurance_coverage.are_premiums_current(
                     class_id, grant.entitlement_id
                 ),
+                premium_due_today=insurance_coverage.is_premium_due_today(
+                    class_id, grant.entitlement_id
+                ),
                 # Set once renewal is stopped: the last day the coverage runs.
                 last_covered_day=last_covered_day,
                 # A continuation granted ahead of its boundary: the day it begins.
@@ -2471,10 +2474,14 @@ def view_policy(policy_uuid):
     # Derived from the Obligations read every render (DOM-STORE-001 §VIII.E.1);
     # never a cached payment flag (FEAT-STOR-007 §X).
     premiums_current = False
+    premium_due_today = False
     next_payment_due = None
     covered_through = None
     if entitlement is not None:
         premiums_current = insurance_coverage.are_premiums_current(
+            context.class_id, entitlement.entitlement_id
+        )
+        premium_due_today = insurance_coverage.is_premium_due_today(
             context.class_id, entitlement.entitlement_id
         )
         current_period = insurance_coverage.get_coverage_period(
@@ -2500,6 +2507,7 @@ def view_policy(policy_uuid):
         purchase_date=purchase_date,
         coverage_start_date=coverage_start_date,
         premiums_current=premiums_current,
+        premium_due_today=premium_due_today,
         status="active" if entitlement is not None else "inactive",
         next_payment_due=next_payment_due,
         covered_through=covered_through,
@@ -2646,10 +2654,13 @@ def shop():
             # Paid (not waived) for the rent period in effect now, as Obligations
             # derives it (DOM-OBL-001 §VIII); a billed future period does not count.
             if seat_id:
-                from app.services.obligations_service import get_seat_current_period_state
+                from app.services.obligations_service import (
+                    get_seat_current_period_state, is_rent_bill_satisfied,
+                )
                 period_state = get_seat_current_period_state(class_id, f"rent:{class_id}", seat_id)
                 has_paid_rent = bool(
-                    period_state and period_state.is_satisfied and not period_state.is_waived
+                    period_state and not period_state.is_waived
+                    and is_rent_bill_satisfied(period_state.correlation_id)
                 )
 
             # Which products this class's rent currently grants on payment.
@@ -2668,7 +2679,8 @@ def shop():
     if seat:
         active_entitlements = get_active_entitlements(seat_id=seat.id, class_id=class_id)
         for entitlement in active_entitlements:
-            if entitlement.product_id and entitlement.acquisition_type == "PERK":
+            if (entitlement.product_id and entitlement.acquisition_type == "PERK"
+                    and derive_display_status(entitlement.entitlement_id) in ("purchased", "processing")):
                 rent_free_entitlement_counts[entitlement.product_id] = (
                     rent_free_entitlement_counts.get(entitlement.product_id, 0) + 1
                 )

@@ -324,6 +324,13 @@ class ObligationState:
         return self.status is ObligationStatusCode.OUTSTANDING
 
     @property
+    def waived_amount(self) -> Decimal:
+        """What a waiver forgave: the liability payments left unmet (DOM-OBL-001 §V.6)."""
+        if not self.is_waived or self.is_withdrawn:
+            return Decimal("0.00")
+        return max(self.assessed_amount - self.satisfied_amount, Decimal("0.00"))
+
+    @property
     def is_payable(self) -> bool:
         return self.status is ObligationStatusCode.OUTSTANDING
 
@@ -579,7 +586,14 @@ def get_obligation_state(
     satisfied_amount = Decimal("0.00")
     is_waived = False
     cutoff = as_of
-    for event in get_satisfaction_events(correlation_id):
+    events = get_satisfaction_events(correlation_id)
+    if assessment.obligation_type == "LATE_FEE" and assessment.source_correlation_id:
+        # The fee is part of its rent bill, so a waiver of that bill covers it (§IX.8).
+        events = list(events) + [
+            e for e in get_satisfaction_events(assessment.source_correlation_id)
+            if e.event_type == "WAIVED"
+        ]
+    for event in events:
         if cutoff is not None and canonical_temporal_resolver(
             CLASS_LEVEL_EVALUATION,
             canonical_execution_context=_class_ctx(assessment.class_id),
@@ -633,12 +647,73 @@ def get_obligation_state(
     )
 
 
+def past_due_after(class_id: str, due_at: datetime) -> datetime:
+    """The instant after which an unpaid assessment due at ``due_at`` is past due.
+
+    Every obligation has the whole class-local due date: until 24:00 that day.
+    """
+    context = _class_ctx(class_id)
+    due_day = canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=context,
+        primitive="localize_timestamp", timestamp=due_at,
+    ).evaluation_date
+    return canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=context,
+        primitive="evaluation_day_boundaries", evaluation_date=due_day,
+    ).boundary_end_utc
+
+
+def late_fee_after(class_id: str, grace_boundary_at: datetime | None) -> datetime | None:
+    """The instant after which an unpaid rent bill takes its late fee; None without grace.
+
+    Grace counts from the end of the due date (DOM-OBL-001 §VIII). The cycle's persisted
+    boundary is 00:00 on due date + grace days, so that is the end of that class day.
+    """
+    if grace_boundary_at is None:
+        return None
+    return past_due_after(class_id, grace_boundary_at)
+
+
+def rent_changeover_passed(
+    class_id: str, due_at: datetime, *, reference_time_utc: datetime | None = None
+) -> bool:
+    """Whether the rent period falling due at ``due_at`` has taken over the perks.
+
+    Owner rulings 2027-01-01: one instant, the end of the due date. The ending
+    period's perks are held up to it and the new period's are granted after it.
+    """
+    context = _class_ctx(class_id)
+    return canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION,
+        canonical_execution_context=context,
+        primitive="later_than",
+        candidate=canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION, canonical_execution_context=context,
+            primitive="current_time", reference_time_utc=reference_time_utc,
+        ).canonical_now_utc,
+        reference=past_due_after(class_id, due_at),
+    ).is_later
+
+
+def rent_perk_period_over(
+    correlation_id: str, *, reference_time_utc: datetime | None = None
+) -> bool:
+    """Whether the perks of this rent bill's period have ended (§IX.9)."""
+    assessment = get_assessment_for_correlation(correlation_id)
+    if assessment is None or not assessment.bill_cycle_id:
+        return False
+    cycle = db.session.get(BillCycle, assessment.bill_cycle_id)
+    return bool(cycle and cycle.next_assessment_at) and rent_changeover_passed(
+        cycle.class_id, cycle.next_assessment_at, reference_time_utc=reference_time_utc
+    )
+
+
 def is_obligation_past_due(
     state: ObligationState,
     *,
     reference_time_utc: datetime | None = None,
 ) -> bool:
-    """Past due = OUTSTANDING and the reference time is after ``due_at``.
+    """Past due = OUTSTANDING and the reference time is after ``past_due_after``.
 
     "After" is evaluated through the canonical temporal resolver in the class's
     authority (INV-ARC-015 §VII), never against a database or process clock.
@@ -656,8 +731,40 @@ def is_obligation_past_due(
             primitive="current_time",
             reference_time_utc=reference_time_utc,
         ).canonical_now_utc,
-        reference=state.due_at,
+        reference=past_due_after(state.class_id, state.due_at),
     ).is_later
+
+
+def seat_has_past_due_obligation(
+    class_id: str,
+    seat_id: int,
+    obligation_types: tuple[str, ...],
+    *,
+    reference_time_utc: datetime | None = None,
+) -> bool:
+    """Whether any of the seat's assessments of these types is past due (§VIII).
+
+    Every assessment counts, not the one a page would show first. Grace has no
+    part in it: grace delays only the late fee.
+    """
+    return any(
+        is_obligation_past_due(
+            get_obligation_state(event.correlation_id), reference_time_utc=reference_time_utc
+        )
+        for obligation_type in obligation_types
+        for event in get_assessment_events_for_seat_class(seat_id, class_id, obligation_type)
+        if event.event_type == "ASSESSMENT"
+    )
+
+
+def is_rent_bill_satisfied(rent_correlation_id: str) -> bool:
+    """A rent bill is one amount: the rent and every late fee assessed on it."""
+    rent = get_obligation_state(rent_correlation_id)
+    return bool(rent and rent.is_satisfied) and not any(
+        get_obligation_state(fee.correlation_id).is_outstanding
+        for fee in get_obligations_arising_from(rent_correlation_id)
+        if fee.obligation_type == "LATE_FEE"
+    )
 
 
 def get_assessment_events_for_seat_class(
@@ -1004,9 +1111,10 @@ def are_required_obligations_satisfied(
     """Whether every required obligation of a bill-cycle lineage is satisfied (§VIII).
 
     Required = every assessment bound to one of the lineage's cycles whose due
-    boundary has arrived at the reference time, evaluated against facts recorded
-    at or before that time. Not-yet-due (including advance-assessed) and
-    WITHDRAWN assessments are not required. Product-blind; consumers MUST NOT
+    date has ended at the reference time, evaluated against facts recorded
+    at or before that time: false exactly when one of them is past due.
+    Not-yet-due (including advance-assessed) and WITHDRAWN assessments are not
+    required. Product-blind; consumers MUST NOT
     reconstruct this from obligation tables.
     """
     reference = canonical_temporal_resolver(
@@ -1034,17 +1142,7 @@ def are_required_obligations_satisfied(
     )
     for assessment in assessments:
         state = get_obligation_state(assessment.correlation_id, as_of=reference)
-        if state is None or state.is_withdrawn or state.due_at is None:
-            continue
-        if canonical_temporal_resolver(
-            CLASS_LEVEL_EVALUATION,
-            canonical_execution_context=_class_ctx(class_id),
-            primitive="later_than",
-            candidate=state.due_at,
-            reference=reference,
-        ).is_later:
-            continue  # not due yet
-        if not state.is_satisfied:
+        if state is not None and is_obligation_past_due(state, reference_time_utc=reference):
             return False
     return True
 

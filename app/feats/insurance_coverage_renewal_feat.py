@@ -147,9 +147,9 @@ def find_nonpayment_deadline(
 ) -> datetime | None:
     """The reached nonpayment deadline of a ``CANCEL_AFTER_X_DAYS`` lineage, if any.
 
-    For the earliest premium that lapsed unpaid — due at its coverage boundary
-    and still unsatisfied, as of ``boundary + cancel_after_days`` class-local
-    days, by facts recorded at or before that deadline — returns the deadline
+    For the earliest premium that lapsed unpaid — past due once its due date
+    ended, and still unsatisfied ``cancel_after_days`` class-local days after
+    that, by facts recorded at or before that deadline — returns the deadline
     once the reference time has reached it. Later assessments do not reset it:
     premiums are examined oldest period first, and a premium satisfied before
     its own deadline is no longer the earliest outstanding one. A withdrawn
@@ -164,12 +164,12 @@ def find_nonpayment_deadline(
         ).is_later:
             # Not yet due; later periods are later still.
             return None
-        # The due instant moved cancel_after_days class-local calendar days, keeping its local time.
+        # Counted from the end of the due date, the instant the premium lapses (DOM-OBL-001 §VIII).
         deadline = canonical_temporal_resolver(
             CLASS_LEVEL_EVALUATION,
             canonical_execution_context=_ctx(class_id),
             primitive="shift_calendar_days",
-            timestamp=due_at,
+            timestamp=obligations_service.past_due_after(class_id, due_at),
             days=cancel_after_days,
         ).shifted_timestamp_utc
         state_at_deadline = obligations_service.get_obligation_state(

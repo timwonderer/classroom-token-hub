@@ -3601,10 +3601,13 @@ def student_detail_public(actor_public_id):
             if policy:
                 # Derived from the Obligations read, never a cached flag
                 # (DOM-STORE-001 §VIII.E.1, FEAT-STOR-007 §X).
-                from app.services.insurance_coverage_service import are_premiums_current
+                from app.services.insurance_coverage_service import (
+                    are_premiums_current, is_premium_due_today,
+                )
                 active_insurance = SimpleNamespace(
                     policy=policy,
                     premiums_current=are_premiums_current(class_id, grant.entitlement_id),
+                    premium_due_today=is_premium_due_today(class_id, grant.entitlement_id),
                 )
                 break
 
@@ -5268,7 +5271,6 @@ def rent_settings():
             from app.models import _quantize_currency
 
             frequency_type = request.form.get('frequency_type', 'monthly')
-            late_penalty_type = request.form.get('late_penalty_type', 'once')
             first_due_date_str = request.form.get('first_rent_due_date')
 
             payload = {
@@ -5298,11 +5300,10 @@ def rent_settings():
                 'due_day_of_month': int(request.form.get('due_day_of_month', 1)),
                 'grace_period_days': int(request.form.get('grace_period_days', 3)),
                 'late_penalty_amount': _quantize_currency(request.form.get('late_penalty_amount', '10.0')),
-                'late_penalty_type': late_penalty_type,
-                'late_penalty_frequency_days': (
-                    int(request.form.get('late_penalty_frequency_days', 7))
-                    if late_penalty_type == 'recurring' else None
-                ),
+                # A late fee is charged once (DOM-OBL-001 §IX.8). Stated here so a
+                # stored 'recurring' is not carried forward onto the new version.
+                'late_penalty_type': 'once',
+                'late_penalty_frequency_days': None,
                 'bill_preview_enabled': request.form.get('bill_preview_enabled') == 'on',
                 'bill_preview_days': int(request.form.get('bill_preview_days', 7)),
                 'allow_incremental_payment': request.form.get('allow_incremental_payment') == 'on',

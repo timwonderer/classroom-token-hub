@@ -32,7 +32,7 @@ If no replacement is on sale when the app checks renewal, coverage ends at the p
 
 ## If a premium goes unpaid
 
-The app bills the next premium in advance and attempts payment from checking. If the premium is still unpaid when the new period starts, the student sees **Premium overdue**. Claims pause until the required premiums are paid.
+The app bills the next premium in advance and attempts payment from checking. The premium is due on the day the new period starts, and the student has that whole day (the page shows **Premium due today**). If it is still unpaid when the day ends (midnight, class time), the student sees **Premium overdue** and claims pause until the required premiums are paid.
 
 - **Keep billing** continues to add premiums while coverage is paused.
 - **Cancel after a number of days unpaid** ends coverage at the unpaid deadline. Later bills don’t restart the countdown.

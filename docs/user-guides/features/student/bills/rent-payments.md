@@ -27,6 +27,7 @@ Below it, a status card headed **Class: [your period]** shows one bill and a bad
 | --- | --- |
 | Rent will be due in N days / Rent due in N days | The bill is out and you can pay it now. Its period has not started yet |
 | Due, pay soon | Fewer than three days until it is due |
+| Past due, no late fee yet | The due date has passed. Pay within the grace period to avoid a late fee |
 | Past due, pay now | The grace period ended and a late fee was added |
 | Paid | Paid in full, including any late fees |
 | Waived | Your teacher cancelled this bill, with a reason |
@@ -41,6 +42,8 @@ The card also shows the rent amount with its real frequency (**Weekly Rent**, **
 
 Payment is applied to the rent first, then to late fees. When that bill is settled, the card moves on to your next bill.
 
+Unpaid rent is past due once its due date has ended (midnight, class time). If your class limits purchases for past-due rent, that starts then, not when the grace period ends, and lasts until the rent and any late fee are paid in full. Things you bought can still be redeemed, and so can a request already waiting for your teacher. Rent perks you already have end at the same moment and do not come back when you pay or when your teacher waives the bill. While any rent is past due, no new perks are given; once it is all paid, the current period's perks arrive if that period's bill is paid and has not given them already (this can take up to an hour).
+
 If your checking balance is short, the button is replaced by **Insufficient Funds** telling you exactly how much more you need.
 
 ## Paying part of a bill
@@ -53,8 +56,8 @@ If you don't see the box, your class requires each bill to be paid in full.
 
 When a bill arrives before its period starts, you can pay it straight away. Paying early locks that period in:
 
-- Anything the rent gives you (store perks, free uses) starts **when the period starts**, not when you pay. Paying early does not give you next period's perks now.
-- A period you have paid for, even partly, is yours even if your teacher later turns rent off. A partly paid bill still has its remainder owing, with the usual late fees.
+- Anything the rent gives you (store perks, free uses) starts **once the period's due date has ended** (midnight, class time), not when you pay. Until then you keep the current period's perks; the two never overlap. The new ones can take up to an hour to appear.
+- A period you have paid for, even partly, is yours even if your teacher later turns rent off. A bill you pay off while rent is turned off gives no new perks. A partly paid bill still has its remainder owing, with the usual late fees.
 
 ## Late Fee History
 
@@ -62,7 +65,7 @@ A separate card lists every late fee across all your bills, settled and outstand
 
 ## Rent Information
 
-This card states the rules your teacher set: the rent amount and how often it is charged, and the grace period — how many days late you can pay without a fee.
+This card states the rules your teacher set: the rent amount and how often it is charged, and the grace period — how many days late you can pay without a fee, counted from the end of the due date.
 
 ## Rent Obligation History
 
@@ -74,7 +77,7 @@ Turning rent off stops **new** rent. It never cancels what you already owe:
 
 - A bill for a period that has **not started yet**, that you have **paid nothing toward**, is cancelled. It disappears from your page and you owe nothing for it.
 - A bill you have paid anything toward stays. Its period still happens, including its perks.
-- Rent you still owe from before stays owed. The **Rent** page stays open, you can still pay, and late fees keep adding up until you do.
+- Rent you still owe from before stays owed. The **Rent** page stays open, you can still pay, and a bill still unpaid after its grace period gets one late fee.
 - Once everything is paid and your last period ends, the **Rent** page goes away. Paying off what you owe does not turn rent back on.
 
 ## What rent covers

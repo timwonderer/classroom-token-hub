@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-STOR-007 | 1.2 | 2026-10-14 | 1.1 | Normative |
+| FEAT-STOR-007 | 1.3 | 2027-01-01 | 1.2 | Normative |
 
 ## I. Purpose
 
@@ -68,7 +68,7 @@ Nonpayment (§VII) is examined first, as always: a lineage terminated for nonpay
 
 ## VI. Rollover
 
-At a coverage boundary the previous period ends unconditionally. The FEAT performs no write to make the new period usable: usability is derived (`DOM-STORE-001` §VIII.E.1). A premium satisfied before the boundary yields continuous coverage; an unsatisfied premium leaves the new period gated until satisfaction, and satisfaction restores usability from that moment forward only.
+At a coverage boundary the previous period ends unconditionally. The FEAT performs no write to make the new period usable: usability is derived (`DOM-STORE-001` §VIII.E.1). A premium satisfied before the boundary yields continuous coverage; an unsatisfied premium gates the new period from the end of its due date (`DOM-OBL-001` §VIII) until satisfaction, and satisfaction restores usability from that moment forward only.
 
 ## VII. Nonpayment
 
@@ -76,7 +76,7 @@ The purchased policy version's `nonpayment_mode` governs.
 
 **`ACCUMULATE`.** The FEAT continues §V on cadence regardless of outstanding premiums. It never terminates the entitlement for nonpayment.
 
-**`CANCEL_AFTER_X_DAYS`.** The nonpayment deadline is the coverage boundary at which the earliest outstanding required premium lapsed, plus `cancel_after_days` class-local calendar days. Later assessments do not reset it. §V continues until the deadline, so further premiums may be assessed while the delinquency is unresolved. When the deadline is reached and that premium is still unsatisfied, the FEAT SHALL, in one transaction:
+**`CANCEL_AFTER_X_DAYS`.** The nonpayment deadline is the end of the class-local due date of the earliest outstanding required premium (`DOM-OBL-001` §VIII), when it lapsed, plus `cancel_after_days` class-local calendar days. Later assessments do not reset it. §V continues until the deadline, so further premiums may be assessed while the delinquency is unresolved. When the deadline is reached and that premium is still unsatisfied, the FEAT SHALL, in one transaction:
 
 1. record `EXPIRED` for the insurance entitlement with a nonpayment cause, effective at the deadline (`FEAT-STOR-002`);
 2. terminate the premium lineage through the Obligations termination command with the deadline as its termination instant, so that no later period is assessed; any unpaid advance premium for a period beginning at or after the deadline is withdrawn in the same transaction (`DOM-OBL-001` §V.8).
@@ -129,6 +129,8 @@ A run that finds nothing due for an entitlement writes nothing.
 - `DOM-CLASS-001` §X (pure banking directives)
 
 ## XIII. Amendment
+
+**1.3 (2027-01-01)** §VI and §VII: a premium is past due from the end of the class-local day of its due date, and the nonpayment period counts from that instant (owner ruling 2027-01-01, unified rules for obligations).
 
 **1.2 (2026-10-14)** adds §V.A (owner ruling 2026-10-14): a holder of a superseded version continues under the successor through a new entitlement at the boundary, and a withdrawn version with no successor on sale stops renewing. Previously a superseded or withdrawn version renewed indefinitely. Terms still resolve only from the exact `policy_uuid` each lineage carries.
 

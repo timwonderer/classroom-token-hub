@@ -20,7 +20,7 @@ Which form you get depends on the policy's type, and the two are quite different
 
 Open **Bills → Insurance**, find the policy on the **My coverage** tab, and press **File a claim**. While the waiting period runs, the button reads *Claims open [date]* instead. You can only claim against coverage you currently hold — if you cancelled it and your coverage has ended, the button is gone and going to the page directly says *You don't hold active coverage for that policy.*
 
-Your premiums must be paid when you file. If the card shows **Premium overdue**, your coverage is paused and the claim is refused — pay the premium from **View policy** first. Paying brings coverage back from that moment on, so it does not cover anything that happened while it was paused. See [Insurance Coverage](insurance-coverage.md#paying-premiums).
+Your premiums must be paid when you file. If the card shows **Premium overdue**, your coverage is paused and the claim is refused — pay the premium from **View policy** first. A premium that is only **due today** does not pause coverage. Paying brings coverage back from that moment on, so it does not cover anything that happened while it was paused. See [Insurance Coverage](insurance-coverage.md#paying-premiums).
 
 The top of the form restates the policy's terms so you can check them before filing: what percentage it reimburses, the *up to N× premium* period ceiling, and how many days you have to file.
 

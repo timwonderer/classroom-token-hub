@@ -66,7 +66,7 @@ related:
 **Grace period active**
 
 - **Check:** Check the late penalty grace period setting.
-- **Fix:** Late penalties only apply *after* the grace period ends, not immediately on the due day.
+- **Fix:** Late penalties only apply *after* the grace period ends, not immediately on the due day. The grace period counts from the end of the due date.
 
 **Purchase prevention disabled**
 

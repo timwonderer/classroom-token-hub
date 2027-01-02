@@ -34,3 +34,22 @@ def test_DOM_CLASS_001__rent_settings_update_persists_class_scoped_row(client):
     assert saved is not None
     assert float(saved.rent_amount) == 75.0
     assert saved.class_id == classroom.class_id
+
+
+def test_DOM_OBL_001__a_late_fee_cannot_be_set_to_recur(client):
+    classroom = initialize_as_teacher("chemistry_p1", client, client.application)
+    enable_class_feature(class_id=classroom.class_id, feature="rent")
+
+    page = class_request(client, classroom.class_id).get("/admin/rent-settings").get_data(as_text=True)
+    assert "late_penalty_amount" in page
+    assert "late_penalty_type" not in page and "late_penalty_frequency_days" not in page
+
+    # A crafted or stale submission is ignored, not honoured.
+    update_rent_settings(
+        class_request(client, classroom.class_id),
+        is_enabled="on", rent_amount="75.00", frequency_type="weekly",
+        late_penalty_amount="10.00", late_penalty_type="recurring",
+        late_penalty_frequency_days="2", bill_preview_days="7",
+    )
+    saved = get_rent_settings(classroom.class_id)
+    assert (saved.late_penalty_type, saved.late_penalty_frequency_days) == ("once", None)

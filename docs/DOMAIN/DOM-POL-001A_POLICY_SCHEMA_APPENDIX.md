@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-POL-001A | 2.7 | 2026-12-23 | 2.6 | Constitutional Appendix |
+| DOM-POL-001A | 2.8 | 2027-01-01 | 2.7 | Constitutional Appendix |
 
 ## I. Purpose
 
@@ -163,7 +163,7 @@ A recurring policy family carries the terms that schedule its obligations. Each 
 
 **Insurance cadence.** `charge_frequency` is the canonical cadence of an insurance definition: `WEEKLY` or `MONTHLY`, resolved as anchored recurrence from the class-local calendar date of purchase (`SPEC-TIME-001` §IX.12). Monthly recurrence rolls forward when the anchor day does not exist in a month; it never clamps backward.
 
-**Insurance nonpayment.** Each insurance definition fixes, at authoring, what happens when a required premium is not satisfied by its coverage boundary (`DOM-STORE-001` §VIII.E.1):
+**Insurance nonpayment.** Each insurance definition fixes, at authoring, what happens when a required premium is not satisfied by the end of its due date, the class-local day of its coverage boundary (`DOM-OBL-001` §VIII; `DOM-STORE-001` §VIII.E.1):
 
 - `nonpayment_mode` — `ACCUMULATE` or `CANCEL_AFTER_X_DAYS`;
 - `cancel_after_days` — required, and greater than zero, when the mode is `CANCEL_AFTER_X_DAYS`; absent otherwise. It may exceed one billing period.
@@ -282,6 +282,8 @@ and display `name`. Class deletion cascades groups. Policies reference it throug
 class-scoped composite foreign key. This is group identity, not policy versioning.
 
 ## VIII. Amendment
+
+**2.8 (2027-01-01)** §V.E: the nonpayment behavior applies from the end of the premium's due date (owner ruling 2027-01-01, unified rules for obligations).
 
 **2.7 (2026-12-23)** adds §V.G, the `job_postings` family (owner rulings 2026-12-23; `DOM-JOB-001`).
 

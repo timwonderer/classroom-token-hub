@@ -65,18 +65,20 @@
                             {% endif %}
                         </p>
                         <p><strong>Payment Status:</strong>
-                            {% if enrollment.premiums_current %}
+                            {% if enrollment.premium_due_today %}
+                            <span class="badge bg-warning text-dark">Premium due today</span>
+                            {% elif enrollment.premiums_current %}
                             <span class="badge bg-success">Current</span>
                             {% else %}
                             <span class="badge bg-danger">Premium overdue &mdash; coverage paused</span>
                             {% endif %}
                         </p>
-                        {% if not enrollment.premiums_current %}
+                        {% if not enrollment.premiums_current or enrollment.premium_due_today %}
                         <form action="{{ url_for('student.pay_insurance_premium', policy_uuid=enrollment.id) }}" method="POST" class="mt-2">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <label for="premium-passphrase" class="form-label">Passphrase</label>
                             <input type="password" id="premium-passphrase" name="passphrase" class="form-control mb-2" autocomplete="current-password" required>
-                            <button type="submit" class="btn btn-primary">Pay overdue premium</button>
+                            <button type="submit" class="btn btn-primary">{{ 'Pay premium due today' if enrollment.premium_due_today else 'Pay overdue premium' }}</button>
                         </form>
                         {% endif %}
                     </div>

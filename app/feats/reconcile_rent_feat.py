@@ -8,7 +8,7 @@ class. It is idempotent and safe to run repeatedly (on a schedule or on demand):
     succession (empty, or its current cycle's ``next_assessment_at`` reached),
     request the next cycle through ``schedule_next_bill_cycle`` (DOM-OBL-001
     §V.7); for every successor after cycle 1, expire the PRIOR cycle's PERK hall
-    passes at the rent boundary (DOM-OBL-001 §IX.9 / DOM-STORE-001 §VIII.6).
+    passes when that successor's due date ends (DOM-OBL-001 §IX.9 / DOM-STORE-001 §VIII.6).
   - Every run, regardless of the above: assess one RENT ASSESSMENT per claimed,
     non-exempt student seat against whichever cycle is now current. A cycle's
     frozen ``policy_uuid`` fixes its TERMS (amount, cadence, penalty, due
@@ -23,8 +23,8 @@ class. It is idempotent and safe to run repeatedly (on a schedule or on demand):
     the period was open (claimed before it ended, and not only while rent was
     disabled), and not for a period that began while rent was disabled or not
     yet enabled (DOM-OBL-001 §VII.2, §VIII, §IX.15, §IX.16).
-  - Runs before the boundary with no roster change, or for a disabled class,
-    are no-ops.
+  - Runs before the boundary with no roster change are no-ops. For a disabled
+    class a run creates no new rent and only resolves what already exists.
 
 Layering (INV-ARC-006 / INV-ARC-021): reconciliation is a FEAT orchestrator. It
 reads schedule INTENT from RentSettings, resolves concrete instants through the
@@ -53,7 +53,8 @@ from app.services import rent_schedule_service
 from app.services import entitlement_service
 from app.services.identity_service import resolve_teacher_seat_for_class
 from app.services.class_configuration_query_service import (
-    get_class_feature, get_class_feature_history, get_rent_settings, is_feature_enabled,
+    get_class_feature, get_class_feature_history, get_rent_settings, is_feature_disabled_at,
+    is_feature_enabled,
 )
 from app.services.ledger_recovery_service import lock_ledger_seats
 from app.feats.base import requires_feat_context, FEATContext
@@ -74,12 +75,6 @@ logger = logging.getLogger(__name__)
 # Safety bound on catch-up: never materialize more than this many cycles in one
 # reconciliation run (guards against a mis-configured tiny frequency looping).
 _MAX_CATCHUP_CYCLES = 120
-
-# Safety bound on recurring late-fee accrual: never materialize more than this
-# many late-fee periods for a single delinquent rent obligation in one run
-# (guards against a mis-configured tiny late_penalty_frequency_days looping).
-_MAX_LATE_FEE_PERIODS = 60
-
 
 @dataclass
 class ReconcileRentRequest:
@@ -163,53 +158,8 @@ def _expire_prior_cycle_perks(class_id: str, prior_cycle, actor_seat_id: int) ->
     return expired
 
 
-def _late_fee_periods_elapsed(settings: RentSettings, grace_boundary_at, now) -> int:
-    """How many late-fee periods a delinquent obligation has accrued by ``now``.
-
-    - ``once``: exactly one flat penalty the moment grace lapses.
-    - ``recurring``: the first penalty the moment grace lapses, then one more at
-      each class-local midnight ``late_penalty_frequency_days`` calendar days
-      apart, counted from the grace boundary's class-local date (INV-ARC-015
-      §VIII.1: a day is [00:00, 24:00) in class time, never 24 hours), capped by
-      ``_MAX_LATE_FEE_PERIODS``.
-
-    The count is DERIVED from elapsed time, never by counting prior late-fee
-    events — so it cannot race and is stable across reconciliation replays.
-    """
-    penalty_type = (settings.late_penalty_type or 'once').strip().lower()
-    if penalty_type != 'recurring':
-        return 1
-    freq_days = settings.late_penalty_frequency_days
-    if not freq_days or freq_days <= 0:
-        # Recurring configured without a valid cadence → degrade to a single fee.
-        return 1
-    if canonical_temporal_resolver(
-        SYSTEM_LEVEL_EVALUATION, primitive="earlier_than",
-        candidate=now, reference=grace_boundary_at,
-    ).is_earlier:
-        return 0
-    class_ctx = SimpleNamespace(class_id=settings.class_id)
-    grace_date = canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION, canonical_execution_context=class_ctx,
-        primitive="localize_timestamp", timestamp=grace_boundary_at,
-    ).evaluation_date
-    periods = 1
-    while periods < _MAX_LATE_FEE_PERIODS:
-        period_start = canonical_temporal_resolver(
-            CLASS_LEVEL_EVALUATION, canonical_execution_context=class_ctx,
-            primitive="shift_calendar_days", date=grace_date, days=int(freq_days) * periods,
-        ).boundary_start_utc
-        if canonical_temporal_resolver(
-            SYSTEM_LEVEL_EVALUATION, primitive="earlier_than",
-            candidate=now, reference=period_start,
-        ).is_earlier:
-            break
-        periods += 1
-    return periods
-
-
 def _assess_late_fees(settings: RentSettings, class_id: str, cycle, now) -> int:
-    """Assess LATE_FEE obligations for delinquent rent in ``cycle``. Idempotent.
+    """Assess the one LATE_FEE of each delinquent rent bill in ``cycle``. Idempotent.
 
     A late fee is its OWN immutable obligation with its OWN correlation. It is
     linked to the rent obligation it AROSE FROM through the lawful, persisted
@@ -218,20 +168,15 @@ def _assess_late_fees(settings: RentSettings, class_id: str, cycle, now) -> int:
     Preconditions for any fee to accrue on a seat's rent obligation:
       - the class configures a positive ``late_penalty_amount`` (the enable
         signal, matching v1 where amount > 0 turned penalties on);
-      - the cycle's persisted ``grace_boundary_at`` has lapsed by ``now``;
-      - the seat's rent obligation for this cycle is still UNSATISFIED (once the
-        rent principal is paid or waived, no further penalties accrue — already
-        assessed late fees stand as their own debts).
+      - grace has ended by ``now`` (``obligations_service.late_fee_after``);
+      - the seat's rent bill for this cycle is still UNSATISFIED: the rent or
+        an assessed late fee is unpaid, and the bill is not waived.
     """
     penalty_amount = settings.late_penalty_amount
     if penalty_amount is None or Decimal(str(penalty_amount)) <= Decimal('0.00'):
         return 0
-    grace_boundary_at = getattr(cycle, 'grace_boundary_at', None)
-    if grace_boundary_at is None or not canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=now, reference=grace_boundary_at).is_later:
-        return 0
-
-    periods = _late_fee_periods_elapsed(settings, grace_boundary_at, now)
-    if periods <= 0:
+    grace_end = obligations_service.late_fee_after(class_id, getattr(cycle, 'grace_boundary_at', None))
+    if grace_end is None or not canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=now, reference=grace_end).is_later:
         return 0
 
     created = 0
@@ -241,32 +186,32 @@ def _assess_late_fees(settings: RentSettings, class_id: str, cycle, now) -> int:
         if rent_assessment is None:
             continue
 
-        # No new penalties once the rent principal is no longer outstanding
-        # (paid or waived), per the canonical Obligations state.
-        if not obligations_service.get_obligation_state(rent_correlation_id).is_outstanding:
+        if (obligations_service.get_obligation_state(rent_correlation_id).is_withdrawn
+                or obligations_service.is_rent_bill_satisfied(rent_correlation_id)):
             continue
 
+        # One fee per bill (DOM-OBL-001 §IX.8): its fixed correlation makes a
+        # re-run a replay, and fees already charged beside it are left alone.
         late_internal_ref = f"rent:{class_id}:{seat.id}:late"
-        for n in range(1, periods + 1):
-            late_correlation_id = f"{rent_correlation_id}:late:{n}"
-            before = obligations_service.check_idempotency_assessment(
-                late_internal_ref, late_correlation_id
-            )
-            assess_obligation(
-                AssessmentRequest(
-                    seat_id=seat.id,
-                    class_id=class_id,
-                    internal_ref=late_internal_ref,
-                    correlation_id=late_correlation_id,
-                    obligation_type="LATE_FEE",
-                    policy_uuid=settings.policy_uuid,
-                    bill_cycle_id=cycle.id,
-                    source_correlation_id=rent_correlation_id,
-                ),
-                context=None,
-            )
-            if not before:
-                created += 1
+        late_correlation_id = f"{rent_correlation_id}:late:1"
+        before = obligations_service.check_idempotency_assessment(
+            late_internal_ref, late_correlation_id
+        )
+        assess_obligation(
+            AssessmentRequest(
+                seat_id=seat.id,
+                class_id=class_id,
+                internal_ref=late_internal_ref,
+                correlation_id=late_correlation_id,
+                obligation_type="LATE_FEE",
+                policy_uuid=settings.policy_uuid,
+                bill_cycle_id=cycle.id,
+                source_correlation_id=rent_correlation_id,
+            ),
+            context=None,
+        )
+        if not before:
+            created += 1
     return created
 
 
@@ -281,10 +226,7 @@ def _rent_disabled_for_period(class_id: str, boundary, now) -> bool:
     """
     if canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=now, reference=boundary).is_later:
         return False
-    for row in get_class_feature_history(class_id, "rent"):  # newest first
-        if not canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=row.effective_at, reference=boundary).is_later:
-            return row.economic_version_id is None
-    return False
+    return is_feature_disabled_at(class_id, "rent", boundary)
 
 
 def _rent_enabled_at(class_id: str, instant) -> bool:
@@ -344,43 +286,51 @@ def _on_time_run_reached(class_id: str, cycle, seat) -> bool:
 
 
 def _expire_ended_period_perks(class_id: str, now, actor_seat_id_fn) -> int:
-    """Expire the PERK passes of every rent period that has ended by ``now``.
+    """Expire the PERK passes of every rent period whose perks have ended by ``now``.
 
-    Perks belong to their period and end at its boundary (DOM-OBL-001 §IX.9) —
-    at the period's end, never when a successor is created: under advance
-    assessment the successor exists days before the boundary. Idempotent.
+    Perks belong to their period and end when the next due date ends
+    (DOM-OBL-001 §IX.9), never when a successor is created: under advance
+    assessment the successor exists days before that. Idempotent.
     """
     expired = 0
     for cycle in obligations_service.get_bill_cycles_for_internal_ref(f"rent:{class_id}"):
         if cycle.class_id != class_id or cycle.next_assessment_at is None:
             continue
-        if canonical_temporal_resolver(SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=cycle.next_assessment_at, reference=now).is_later:
+        if not obligations_service.rent_changeover_passed(
+            class_id, cycle.next_assessment_at, reference_time_utc=now
+        ):
             continue
         expired += _expire_prior_cycle_perks(class_id, cycle, actor_seat_id_fn())
     return expired
 
 
-def _grant_period_start_perks(class_id: str, cycle) -> int:
-    """Grant the perks of a period that was paid before it began (DOM-OBL-001 §IX.13).
+def _grant_period_start_perks(class_id: str, now) -> int:
+    """Grant the perks of the period whose due date has ended, where its bill is paid.
 
-    Payment made during the preview window grants nothing early; the perks are
-    granted here once that period is current. Idempotent: a correlation that
-    already carries a PERK grant is skipped.
+    Covers a bill paid before then (DOM-OBL-001 §IX.13; such a payment grants
+    nothing) and one paid while other rent was still past due. Idempotent:
+    ``rent_perks_due`` skips a correlation that already carries a PERK grant.
     """
-    from app.feats.rent_payment_feat import _award_satisfaction_perks, perks_already_granted
+    from app.feats.rent_payment_feat import _award_satisfaction_perks, rent_perks_due
 
     awarded = 0
-    for assessment in obligations_service.get_assessments_for_bill_cycle(cycle.id, obligation_type="RENT"):
-        state = obligations_service.get_obligation_state(assessment.correlation_id)
-        if state is None or not state.is_satisfied or state.is_waived:
+    for cycle in obligations_service.get_bill_cycles_for_internal_ref(f"rent:{class_id}"):
+        if cycle.class_id != class_id or not obligations_service.rent_changeover_passed(
+            class_id, cycle.cycle_boundary_at, reference_time_utc=now
+        ) or (cycle.next_assessment_at and obligations_service.rent_changeover_passed(
+            class_id, cycle.next_assessment_at, reference_time_utc=now
+        )):
             continue
-        if perks_already_granted(class_id, assessment.correlation_id):
-            continue
-        settings = RentSettings.query.filter_by(policy_uuid=assessment.policy_uuid).first()
-        seat = Seat.query.filter_by(id=assessment.seat_id, class_id=class_id).first()
-        if settings is None or seat is None:
-            continue
-        awarded += _award_satisfaction_perks(settings, seat, assessment.correlation_id)
+        for assessment in obligations_service.get_assessments_for_bill_cycle(cycle.id, obligation_type="RENT"):
+            if not rent_perks_due(
+                class_id, assessment.seat_id, assessment.correlation_id, reference_time_utc=now
+            ):
+                continue
+            settings = RentSettings.query.filter_by(policy_uuid=assessment.policy_uuid).first()
+            seat = Seat.query.filter_by(id=assessment.seat_id, class_id=class_id).first()
+            if settings is None or seat is None:
+                continue
+            awarded += _award_satisfaction_perks(settings, seat, assessment.correlation_id)
     return awarded
 
 
@@ -619,8 +569,12 @@ def reconcile_rent(
 
     # Surviving-state work runs whether or not rent is enabled (§IX.16).
     result.perks_expired += _expire_ended_period_perks(class_id, now, actor_seat_id)
-    if current is not None:
-        _grant_period_start_perks(class_id, current)
+    # Held perks end at the due instant of any unpaid rent.
+    from app.feats.rent_payment_feat import expire_past_due_rent_perks
+
+    for seat in Seat.query.filter_by(class_id=class_id, role="student").order_by(Seat.id.asc()).all():
+        result.perks_expired += expire_past_due_rent_perks(class_id, seat.id, reference_time_utc=now)
+    _grant_period_start_perks(class_id, now)
 
     # Late-fee accrual: assess penalties on any cycle whose grace boundary has
     # lapsed while its rent is still unsatisfied. Runs over every cycle (not just

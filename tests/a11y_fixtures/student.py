@@ -166,3 +166,40 @@ def _closed_requester_ticket():
 
 register("student_requester_ticket.html", "closed-with-resolution", _closed_requester_ticket,
          path="/student/help-support/tickets/issue-ref-a11y-42", actor="student")
+
+
+# ---- student_rent.html ------------------------------------------------------
+
+def _rent_page(*, late_fee: bool):
+    """A past-due bill: before the late fee (inside grace), or with it added."""
+    def build():
+        due = _NOW - timedelta(days=10)
+        fee = {"due_date": due + timedelta(days=4), "due_date_display": "Jan 9, 2030",
+               "remaining_amount": 10.0, "amount_due": 10.0, "is_paid": False}
+        fees = [fee] if late_fee else []
+        total = 60.0 if late_fee else 50.0
+        current = {
+            "correlation_id": "rent-a11y-1", "is_paid": False, "is_waived": False, "group_is_paid": False,
+            "is_late": late_fee, "is_past_due": True, "is_preview_period": False, "rent_is_active": True,
+            "days_until_due": None, "due_date": due, "due_date_display": "Jan 5, 2030",
+            "grace_last_day": date(2030, 1, 8), "grace_last_day_display": "Jan 8",
+            "amount_due": 50.0, "remaining_amount": 50.0, "group_paid": 0, "group_assessed": total,
+            "group_remaining": total, "late_fees": fees,
+        }
+        view = SimpleNamespace(
+            current_period=current, current_block="A", active_waivers=[], late_fees=fees,
+            late_fees_total_due=10.0 if late_fee else 0, payment_history=[],
+            status_counts=SimpleNamespace(SATISFIED=0, OUTSTANDING=0, PAST_DUE=1),
+            settings={"frequency_type": "monthly", "grace_period_days": 3, "allow_incremental_payment": True},
+        )
+        return {
+            **student_layout(current_page="rent"),
+            "view": view, "checking_balance": 100.0, "savings_balance": 25.0, "payment_nonce": "a11y-nonce",
+        }
+    return build
+
+
+register("student_rent.html", "past-due-no-late-fee", _rent_page(late_fee=False),
+         path="/student/rent", actor="student")
+register("student_rent.html", "past-due-with-late-fee", _rent_page(late_fee=True),
+         path="/student/rent", actor="student")

@@ -258,6 +258,26 @@ def is_insurance_usable(
     ).usable
 
 
+def is_premium_due_today(class_id: str, entitlement_id: str) -> bool:
+    """Whether an unpaid premium is on its due date: payable now, not yet past due."""
+    state = obligations_service.get_default_payment_target(
+        class_id, premium_lineage_ref(entitlement_id)
+    )
+    if state is None or state.due_at is None or obligations_service.is_obligation_past_due(state):
+        return False
+    context = _ctx(class_id)
+    return not canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION,
+        canonical_execution_context=context,
+        primitive="later_than",
+        candidate=state.due_at,
+        reference=canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION, canonical_execution_context=context,
+            primitive="current_time",
+        ).canonical_now_utc,
+    ).is_later
+
+
 def are_premiums_current(
     class_id: str,
     entitlement_id: str,
