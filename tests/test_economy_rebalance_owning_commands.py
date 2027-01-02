@@ -21,6 +21,7 @@ from decimal import Decimal
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import RentSettings, StoreProduct
+from app.services import store_service
 from app.services.class_configuration_query_service import get_rent_settings
 from app.services.store_service import get_current_version
 from tests.helpers.class_domain import customize_rent_settings, update_expected_weekly_hours
@@ -123,6 +124,55 @@ def test_scheduled_rent_and_late_penalty_become_one_dated_rent_row(client, app):
         assert new.rent_amount > Decimal("1.00")
         assert new.late_penalty_amount > Decimal("0.01")
         assert new.rent_effective_at is not None
+
+
+def test_INV_ARC_017__a_refused_republication_persists_none_of_the_rebalance(client, app, monkeypatch):
+    """Rent and the first price are written before the second republication is refused."""
+    classroom = _teacher_class(client, app)
+    with app.app_context():
+        customize_rent_settings(classroom.class_id, rent_amount=Decimal("1.00"))
+        db.session.commit()
+    products = [_overpriced_store_item(classroom)]
+    with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"rebalance-refused:store:{classroom.class_id}"):
+        products.append(publish_store_product(
+            class_id=classroom.class_id, entitlement_type="DELAYED_USE", name="Second Overpriced Pass",
+            price="8888.00", economic_role="necessity",
+        ))
+    db.session.commit()
+    keys = ["rent"] + [f"store:{product.product_lineage_uuid}" for product in products]
+    assert set(keys) <= _offered(client)
+    with app.app_context():
+        rent_rows = RentSettings.query.filter_by(class_id=classroom.class_id).count()
+
+    # Publication refuses no term these items can lawfully hold, so the refusal is injected.
+    publish = store_service.publish_product
+    published = []
+
+    def _publish_or_refuse(**kwargs):
+        if published:
+            raise store_service.InvalidDefinition("injected refusal")
+        published.append(kwargs)
+        return publish(**kwargs)
+
+    monkeypatch.setattr(store_service, "publish_product", _publish_or_refuse)
+
+    response = class_request(client, classroom.class_id).post(
+        "/admin/economy-policy/rebalance", data={"selected_changes": keys},
+    )
+
+    assert published, "no change was written before the refusal"
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/admin/economic-engine?review_rebalance=1")
+    with client.session_transaction() as session:
+        assert ("error", "The rebalance was not applied: injected refusal") in session["_flashes"]
+    with app.app_context():
+        db.session.rollback()  # only what the request committed counts
+        assert RentSettings.query.filter_by(class_id=classroom.class_id).count() == rent_rows
+        assert get_rent_settings(classroom.class_id).rent_amount == Decimal("1.00")
+        assert StoreProduct.query.filter_by(class_id=classroom.class_id).count() == len(products)
+        for product in products:
+            current = get_current_version(classroom.class_id, product.product_lineage_uuid)
+            assert current.policy_uuid == product.policy_uuid
 
 
 def test_a_selection_past_an_advisory_insurance_row_is_applied(client, app):

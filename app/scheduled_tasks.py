@@ -897,6 +897,9 @@ def run_store_item_expiry_job():
                 ).exists(),
             )
             .order_by(EntitlementEvent.class_id.asc(), EntitlementEvent.timestamp.asc())
+            # Plain rows: a rollback expires ORM objects, and reloading a
+            # since-deleted one would stop the sweep.
+            .with_entities(*EntitlementEvent.__table__.columns)
             .all()
         )
     except Exception:
