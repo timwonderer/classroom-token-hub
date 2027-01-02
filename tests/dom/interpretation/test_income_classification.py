@@ -2,6 +2,7 @@
 
 import csv
 import io
+import re
 from datetime import date
 from decimal import Decimal
 
@@ -113,19 +114,20 @@ def test_SPEC_ITR_001__every_earnings_surface_shows_labor_income(client, app):
     def page(url):
         return client.get(url).get_data(as_text=True)
 
+    def stat(label, value, html):
+        return re.search(rf'{label}</div>\s*<div class="stat-value text-success">{re.escape(value)}</div>', html) is not None
+
     detail = page(_detail_url(client, student.seat.public_id))
     export = page("/admin/export-students")
     totals = [row["Total Earnings"] for row in csv.DictReader(io.StringIO(export))]
     figures = {
-        "student detail": f'<h3 class="text-success">{shown}</h3>' in detail,
+        "student detail": stat("Total Earnings", shown, detail),
         "student export": f"{expected:.2f}" in totals,
     }
     login_student(client, student)
     figures["payroll page"] = f'text-info">{shown}</h3>' in page("/student/payroll")
     figures["transfer page"] = f'text-primary">{shown}</div>' in page("/student/transfer")
-    figures["dashboard week"] = (
-        f'<div class="h2 fw-bold text-success mb-0 mt-2">${expected:.0f}</div>'
-        in page("/student/dashboard"))
+    figures["dashboard week"] = stat("Earned This Week", f"${expected:.0f}", page("/student/dashboard"))
 
     assert [surface for surface, right in figures.items() if not right] == []
 
