@@ -384,6 +384,7 @@ CARD_RAW_ARGUMENTS = {
     "top_card": {"header_actions": 2},
     "nested_card": {"header_actions": 2},
     "alert_card": {"attrs": 8, "body_attrs": 9},
+    "bill_card": {},
 }
 
 

@@ -211,7 +211,7 @@ def test_deny_ends_the_entitlement_without_refund(app, client, requested):
         assert decided.decision_note == "Assignment window closed."
 
         from app.services.entitlement_read_service import derive_display_status
-        assert derive_display_status(requested["entitlement_id"]) == "denied"
+        assert derive_display_status(requested["entitlement_id"], classroom.class_id) == "denied"
 
 
 @pytest.mark.parametrize("first, second", [
@@ -354,7 +354,7 @@ def test_return_gives_the_item_back_unused(app, client, requested):
         assert list_pending_redemptions(classroom.class_id) == []
 
         from app.services.entitlement_read_service import derive_display_status
-        assert derive_display_status(requested["entitlement_id"]) == "purchased"
+        assert derive_display_status(requested["entitlement_id"], classroom.class_id) == "purchased"
 
     # The request itself is closed for good.
     again = class_request(client, classroom.class_id).post("/api/approve-redemption", json={"request_id": requested["request_id"]})
@@ -429,7 +429,7 @@ def test_buying_an_immediate_use_item_queues_a_reminder(app, immediate):
         assert ack.price_paid == Decimal("8.00")
 
         from app.services.entitlement_read_service import derive_display_status
-        assert derive_display_status(immediate["entitlement_id"]) == "consumed"
+        assert derive_display_status(immediate["entitlement_id"], classroom.class_id) == "consumed"
 
 
 def test_mark_as_complete_deletes_the_reminder_only(app, client, immediate):
@@ -514,7 +514,7 @@ def test_a_verdict_relocks_the_row_inside_its_own_transaction(app, client, reque
             seat_id=classroom.teacher_seat_id, actor_role="teacher",
         )
         stale = db.session.get(PendingAction, requested["request_id"])
-        entitlement = latest_entitlement_grant(requested["entitlement_id"])
+        entitlement = latest_entitlement_grant(requested["entitlement_id"], classroom.class_id)
         store_item = store_service.resolve_entitlement_product(entitlement)
 
         execute_return_redemption(

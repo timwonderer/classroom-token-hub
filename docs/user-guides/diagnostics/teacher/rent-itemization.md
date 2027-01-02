@@ -22,7 +22,7 @@ Changes apply from the next rent cycle. A cycle already underway keeps the terms
 ## A student has no benefit badge
 
 - Check the student’s rent assessment and whether it has been satisfied.
-- Check the period the assessment covers. Paying early grants the benefit when that period begins.
+- Check the period the assessment covers. Paying early grants the benefit once that period's due date has ended.
 - Check the student’s **Items** tab and **Active Rent Privileges** on their detail page.
 - Rent-granted benefits expire at the period boundary. An individually purchased item follows its own terms.
 

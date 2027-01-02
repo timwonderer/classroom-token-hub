@@ -300,11 +300,13 @@ def test_DOM_OBL_001__late_fees_on_caught_up_periods_match_on_time_runs(app):
         _reconcile(on_time, _T_INITIAL)
         _reconcile(on_time, _T_DAY_2)
         _reconcile(on_time, _T_LATE)
+        for classroom in (late, on_time):
+            _reconcile(classroom, _utc(2026, 1, 4, 18, 0))
 
         late_fees = _late_fees_by_cycle(late)
         assert late_fees == _late_fees_by_cycle(on_time)
         roster = len(late.students)
-        # Grace is one day: cycles 1 and 2 are past grace at _T_LATE, cycle 3 is not.
+        # Grace is one day after the due date ends: by Jan 4 18Z cycles 1 and 2 are past it, cycle 3 is not.
         assert [len(late_fees[n]) for n in (1, 2, 3)] == [roster, roster, 0]
 
 
@@ -321,7 +323,7 @@ def test_DOM_OBL_001__late_run_expires_ended_period_perks_and_grants_none_unpaid
                 description="Test funding",
             )
         correlation_id = f"rent:{class_id}:{seat_id}:cycle:1"
-        with temporal.pinned_clock(_utc(2026, 1, 1, 13, 0)):
+        with temporal.pinned_clock(_utc(2026, 1, 2, 13, 0)):
             paid = execute_rent_payment(
                 class_id, seat_id, correlation_id, idempotency_key=f"pay:{correlation_id}",
             )

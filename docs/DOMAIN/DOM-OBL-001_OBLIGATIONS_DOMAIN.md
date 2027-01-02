@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-OBL-001 | 3.7 | 2027-01-02 | 3.5 | Constitutional |
+| DOM-OBL-001 | 3.8 | 2027-01-02 | 3.7 | Constitutional |
 
 ---
 
@@ -157,7 +157,7 @@ Bill cycle does not know the teacher's intent beyond the persisted policy UUID a
 
 Bill cycle may carry the exact `policy_uuid` that it invokes. That reference freezes the cycle's terms by reference (`DOM-POL-001` §VII): every term the cycle depends on, its amount and its scheduling terms alike, resolves from that exact immutable version and never from the family's current or latest row.
 
-**Period.** A cycle's period is the half-open interval `[cycle_boundary_at, next_assessment_at)`. `cycle_boundary_at` is the cycle's coverage/due boundary, where its period begins; `next_assessment_at` is where it ends and where the successor's period begins. The calendar day before `next_assessment_at` is the period's final covered day and its payment deadline; it is never itself called a boundary.
+**Period.** A cycle's period is the half-open interval `[cycle_boundary_at, next_assessment_at)`. `cycle_boundary_at` is the cycle's coverage/due boundary, where its period begins; `next_assessment_at` is where it ends and where the successor's period begins. The calendar day before `next_assessment_at` is the period's final covered day; it is never itself called a boundary. A period boundary is not a payment deadline: when an unpaid obligation becomes past due is §VIII's rule alone.
 
 **Current cycle.** The current cycle of a lineage at a reference time is the non-terminal cycle whose period contains that time, `cycle_boundary_at ≤ reference_time < next_assessment_at`, provided no terminal row of the lineage takes effect at or before that time. The highest cycle number, or the most recently created cycle, MUST NOT be used as a proxy for the current cycle. Under advance assessment the latest cycle is routinely an upcoming one whose period has not begun.
 
@@ -329,7 +329,7 @@ For one assessment:
 
 ```text
 paid_amount = sum(authoritative Ledger amounts referenced by PAYMENT events for the same correlation_id)
-has_waiver = exists(WAIVED for the same correlation_id)
+has_waiver = exists(WAIVED for the same correlation_id, or, for a late fee, for the rent bill it was added to)
 is_withdrawn = exists(WITHDRAWN for the same correlation_id)
 
 if is_withdrawn:
@@ -344,7 +344,7 @@ else:
 
 An assessment bound to a bill cycle is due at that cycle's `cycle_boundary_at`, regardless of when it was assessed.
 
-For one lineage at a reference time, **required obligations satisfied** is derived as: every assessment on the lineage that is due at or before the reference time is SATISFIED by facts recorded at or before that time. Assessments not yet due, including advance-assessed ones, are not required yet, and a `WITHDRAWN` assessment is never required. This is the product-blind domain read other domains consume; they MUST NOT inspect obligation tables or reconstruct payment status. It evaluates persisted obligations only and never synthesizes a hypothetical liability from `next_assessment_at`.
+For one lineage at a reference time, **required obligations satisfied** is derived as: every assessment on the lineage whose due date has ended at the reference time is SATISFIED by facts recorded at or before that time. Assessments not yet past that instant, including advance-assessed ones, are not required yet, and a `WITHDRAWN` assessment is never required. This is the product-blind domain read other domains consume; they MUST NOT inspect obligation tables or reconstruct payment status. It evaluates persisted obligations only and never synthesizes a hypothetical liability from `next_assessment_at`.
 
 **Default payment target.** When a payment is requested against a lineage without selecting a specific assessment, the target is the oldest OUTSTANDING assessment on that lineage, by due boundary. An explicitly selected assessment is honored when it is lawfully payable. This is a domain read; callers do not order assessments themselves.
 
@@ -354,19 +354,21 @@ Past due is derived as:
 status == OUTSTANDING and canonical_now > due_at
 ```
 
+For every obligation, whatever its type, the whole class-local calendar day of `due_at` is inside the term: `canonical_now > due_at` is read against 24:00 of that day in the class timezone, and no consequence of nonpayment applies before it. A grace period or nonpayment period counts from that same instant; for the rent late fee, with no grace days the fee applies from it.
+
 ---
 
 ## IX. Operational Rules
 
 1. All obligation mutation SHALL occur through the canonical business operations owned by this domain.
 2. GET and read-time logic SHALL remain pure.
-3. Neither a cycle's assessment point nor its boundary mutates canonical truth by itself. The assessment point makes succession and assessment eligible (§V.7); the boundary makes the period's consequences eligible (coverage, grace, late fees, period benefits).
+3. Neither a cycle's assessment point nor its boundary mutates canonical truth by itself. The assessment point makes succession and assessment eligible (§V.7); the boundary opens the period. When the consequences of nonpayment begin is governed by §VIII alone.
 4. Assessment creation must remain idempotent for the same lawful lineage and correlation.
 5. A lawful assessment SHALL NOT be deleted, reversed, or retroactively rewritten.
 6. Monetary correction after settlement SHALL occur through Ledger, not by editing obligation history.
 7. Insurance cancellation or termination prevents future recurring assessments; it does not rewrite prior obligation events.
-8. Rent waiver is lawful only for rent assessments.
-9. At a rent boundary, previously granted rent perks expire regardless of whether the current policy UUID remains the same.
+8. Rent waiver is lawful only for rent assessments. An assessed late fee is part of the rent bill it was added to, and the two are one amount owed: a waiver of that bill covers the fee, the bill is satisfied only when the fee is satisfied, and a late fee is assessed once per rent bill, when its grace period ends with any part of it unpaid; no late fee recurs.
+9. A rent period's perks take over when its due date ends (§VIII): previously granted rent perks expire then, regardless of whether the current policy UUID remains the same, and the new period's are granted from then, so the two never overlap. They also expire when the seat's rent becomes past due (§VIII: the end of the class-local day of the due date). A perk ended this way is not issued again, and a waiver grants no perk and restores none.
 10. Current rent is determined by the cycle whose period contains the reference time (§V.7), not by the latest cycle and not by a mutable current flag.
 11. A qualifying rent outcome MAY coordinate a Store entitlement grant, but the
     grant is a separate cross-domain effect with `acquisition_type = GRANT`.
@@ -375,7 +377,7 @@ status == OUTSTANDING and canonical_now > due_at
 12. A coordinating FEAT MAY attempt satisfaction of an obligation immediately upon assessment. A failed attempt leaves the obligation OUTSTANDING; it remains satisfiable by any later lawful payment, before or after its due boundary.
 13. A benefit granted for satisfying a period's obligation belongs to that period. Satisfying it early grants nothing before the period begins; the benefit is granted when the period takes effect.
 14. Termination of a lineage stops future assessment only. Obligations already assessed remain due and satisfiable, except an unpaid advance assessment for a period that never becomes effective, which is withdrawn (§V.8); satisfying one after termination settles that obligation and nothing else.
-15. Rent succession and advance rent assessment are lawful only if rent is enabled at the successor period's `cycle_boundary_at` according to the class feature timeline known at that time. When rent is disabled effective at or before the boundary of an already-assessed future period, the outcome is decided per seat (§V.8): an assessment with no satisfaction is withdrawn, and that seat has no rent for the period; an assessment with any satisfaction is committed, and that seat's period takes effect with its ordinary benefits (granted when the period begins, under the existing satisfaction requirements) and any unpaid remainder stays owed. The disabling FEAT coordinates the withdrawals. No later rent period is scheduled for any seat while rent is disabled.
+15. Rent succession and advance rent assessment are lawful only if rent is enabled at the successor period's `cycle_boundary_at` according to the class feature timeline known at that time. When rent is disabled effective at or before the boundary of an already-assessed future period, the outcome is decided per seat (§V.8): an assessment with no satisfaction is withdrawn, and that seat has no rent for the period; an assessment with any satisfaction is committed, and that seat's period takes effect with its ordinary benefits (granted when the period's due date ends, under the existing satisfaction requirements, §IX.9) and any unpaid remainder stays owed. A payment or waiver recorded while rent is disabled earns no new benefit grant. The disabling FEAT coordinates the withdrawals. No later rent period is scheduled for any seat while rent is disabled. Disabling rent neither shortens nor extends perks already held: they end at the end of the class-local day on which the next period falls or would have fallen due (§IX.9).
 16. Disabling the creation of new obligation state MUST NOT make surviving lawful obligation state impossible to resolve. While rent is disabled, succession and new rent assessment stop; everything needed to resolve what already exists continues: existing obligations remain viewable and payable, and grace and late-fee rules keep applying to them under the policy version each is frozen to. Resolving the last surviving obligation does not re-enable rent or schedule a successor. A feature toggle is never a debt-forgiveness mechanism.
 
 ---
@@ -413,6 +415,8 @@ For the explicit `class_id`:
 ---
 
 ## XI. Amendment
+
+> **v3.8 (2027-01-02), owner ruling 2026-12-31.** §VIII and §IX.8: an assessed late fee is part of its rent bill, so a waiver of the bill covers it, the bill is satisfied only with the fee, and (owner ruling 2027-01-01) a bill takes one late fee, when its grace period ends; the recurring late fee is removed, a stored recurring setting is read as once, and fees already assessed stand. §VIII and §IX.9: rent is past due from the end of the class-local day of the due date, rent perks end then, an ended perk is not reissued, and a waiver grants none. Owner rulings 2027-01-01: the late-fee grace period counts from that same instant. §IX.9: rent perks change over when the due date ends, so the ending period's perks are held until then and the new period's are granted from then, with no overlap. §IX.15: a committed period paid before rent is disabled keeps its benefits; a payment or waiver recorded while rent is disabled earns no new grant, and disabling rent neither shortens nor extends perks already held. Owner ruling 2027-01-01 ("unified rules for obligations"): §VIII's end-of-due-date rule applies to every obligation type, not rent alone, including required-obligations-satisfied; §V.7 no longer calls a period's final covered day a payment deadline. §IX.3 no longer says the boundary makes a period's consequences eligible: the boundary opens the period, and when nonpayment consequences begin is §VIII's rule alone.
 
 > **v3.7 (2026-12-31; amended 2027-01-02 before merge).** §X designates the actor and target of rent payments, student-made premium payments and waivers (owner ruling 2027-01-02), and names the student as actor and target of an automatic premium payment, with mechanism `SYSTEM` (owner ruling 2026-12-31).
 

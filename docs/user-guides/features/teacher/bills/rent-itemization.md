@@ -24,7 +24,7 @@ Collective goals cannot be linked to rent. See [Store Items](../economy/store-it
 ## Important notes
 
 > [!IMPORTANT]
-> **Rent benefits follow the rent period.** Changes to the linked set apply to the next period whose terms have not been fixed. Benefits granted through rent expire at the period boundary.
+> **Rent benefits follow the rent period.** Changes to the linked set apply to the next period whose terms have not been fixed. Benefits granted through rent expire when the next period's due date ends.
 
 **Direct purchases have their own terms.** A purchased rent-linked item does not automatically expire when the rent period ends. Check the item's configured expiry.
 

@@ -26,7 +26,7 @@ Two cards head the tab: **Current on Rent** and **Behind on Rent**, each a headc
 | Field | What it shows |
 | --- | --- |
 | **Rent Amount** | The amount with its frequency suffix — *per day*, *per week*, *per month*, or *every X [unit]* |
-| **Late Penalty** | The amount, plus *once per period* or *every X days* |
+| **Late Penalty** | The amount, charged *once per bill* |
 | **Grace Period** | Days |
 | **First Due Date** | A date, or *Day X of each month* |
 | **Current Rent Period** | The period in effect now, from its first day to its last covered day, or *Not active yet* |
@@ -60,7 +60,7 @@ Turning rent off in your class features stops **new** rent. It never erases what
 
 - Bills for a period that has not started, that a student has paid **nothing** toward, are cancelled. The student owes nothing for that period.
 - A student who has paid **anything** toward a future period keeps it: that period happens for them, perks included, and any remainder stays owed.
-- Rent already owed stays owed. Students keep their **Rent** page, can still pay, and late fees keep accruing under the terms each bill was issued with.
+- Rent already owed stays owed. Students keep their **Rent** page, can still pay, and a bill still unpaid when its grace period ends takes its one late fee, under the terms it was issued with.
 - No new periods are scheduled while rent is off, and paying off the last bill does not turn rent back on. When you turn rent back on, billing resumes from the next period.
 
 ## Setting the amount and frequency

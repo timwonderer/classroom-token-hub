@@ -40,6 +40,68 @@ and this project follows semantic versioning principles.
   buying a store item now answer a record outside the current class the same way as one that does not exist.
   Refusals that apply to your own records keep their specific messages.
 
+- <!-- notes: fixed -->
+
+  **Past-due rent now applies from the due date, to the whole bill.** When a class blocks purchases while
+  rent is past due, the restriction now starts when the due date ends (24:00 class time; the grace period delays only the late fee),
+  checks every rent bill, and lifts only when the whole bill, rent and any late fee, is paid or waived. Rent perks are granted only once the whole bill is paid, only while that rent
+  period is still running, and only once per bill. Rent perks a student already holds now end when
+  the due date of any unpaid rent ends, and a later waiver does not bring them back; and no perk is granted while any rent is past due; the current period's perks
+  arrive once it is all paid. A period's perks now change over when its due date ends: the previous
+  period's perks last until then and the new ones start then, and a bill paid or waived while rent is turned
+  off gives no new perks. Purchased items already held stay redeemable, as does a request already
+  waiting for the teacher. `DOM-OBL-001` 3.8, `DOM-STORE-001` 5.14 and `SPEC-STORE-001` 1.8 record the rule.
+
+- <!-- notes: new -->
+
+  **The student dashboard now says when rent or an insurance premium is past due.** The notice appears
+  once the due date has ended and the amount is still unpaid, says what that means, and links to where it
+  is paid. A past-due rent bill still shows after a teacher turns rent off, because it is still owed.
+
+- <!-- notes: fixed -->
+
+  **An unpaid insurance premium is shown the same way as rent.** Its card and status use the rent page's
+  states (due soon, past due, paid), with a pay button as soon as the premium is billed and unpaid,
+  instead of reading **Paid** until it was overdue. Teachers see the same Due, Past due or Paid status on the student's page.
+
+- <!-- notes: fixed -->
+
+  **An unpaid insurance premium now has its whole due date, like rent.** Coverage pauses, and claims are
+  refused, only after 24:00 class time on the day the premium is due, and a policy that cancels after a
+  number of unpaid days counts them from then, so it ends one day later than before. `DOM-OBL-001` 3.8, `DOM-STORE-001` 5.14,
+  `DOM-POL-001A` 2.8 and `FEAT-STOR-007` 1.3 record the rule for every obligation.
+
+- <!-- notes: fixed -->
+
+  **A late fee is now part of its rent bill.** Waiving a bill also covers the late fees added to it, a bill
+  whose rent is paid but whose fee is not can still be waived, and a class without partial payments can no longer take a payment of the rent
+  alone that leaves the fee behind. The late-fee grace period now counts from the end of the due date, so
+  with no grace days the fee is added when that date ends rather than when it begins.
+
+- <!-- notes: fixed -->
+
+  **A waived rent bill no longer shows money owed.** After a teacher waived a bill that was past its grace
+  period, the teacher's student page showed it as waived but still added a late fee to the amount due and
+  listed the rent as remaining. A waived bill now shows nothing remaining and no added late fee, and the
+  student's rent page no longer lists a total due for it.
+
+- <!-- notes: fixed -->
+
+  **The student page's rent card shows what was assessed, paid, waived and remaining.** It now lists Amount
+  Assessed (rent plus any late fee already charged), Paid, Waived (shown even when zero) and Remaining.
+
+- <!-- notes: fixed -->
+
+  **An expired privilege is no longer shown as active.** The roster and the student page could keep showing a
+  privilege's badge after it expired, until the hourly clean-up ran. The badge now goes away when the privilege
+  expires.
+
+- <!-- notes: internal -->
+
+  **Follow-ups to the past-due rent change.** Class statistics count a late fee covered by its bill's waiver as
+  waived, not unmet. A rent bill with nothing to pay grants its perks again. The teacher roster reads the
+  class's rent history once instead of once per rent-granted pass.
+
 ### Changed
 - <!-- notes: accessibility -->
 
@@ -125,11 +187,31 @@ and this project follows semantic versioning principles.
   signed-in seat through `identity_service.get_context_seat`, which filters on both the
   context's seat and class. `tests/guards/context_seat_reads.py` holds the rule.
 
+- <!-- notes: internal -->
+
+  **Entitlement reads and endings are bounded by class and seat.** The grant, terminal-event, waiting-request and
+  display-status lookups require a `class_id`, and a lineage the class did not grant is not exercisable.
+  The consume, expire and revoke commands now check for themselves, for every caller including scheduled
+  jobs, that the class granted the entitlement to the target seat and that the disposition is still allowed
+  (FEAT-STOR-002 §V, §VIII, §IX): expiry needs a reached boundary; use and revocation refuse an expired item,
+  and an item with a waiting request unless the verdict on that request ends it; hall passes and insurance
+  are not consumed by Store, and insurance is never revoked. Removing teacher-granted hall passes skips
+  expired ones. Rent-perk expiry and the immediate-use purchase now record through the same commands; rent-perk
+  expiry refuses a rent boundary that has not been reached. FEAT-STOR-002 §IX.D (v2.8) states that denying a
+  redemption request revokes a rent perk too, as DOM-STORE-001 §VIII.E.4 already required.
+
 ### Removed
 - <!-- notes: internal -->
 
   **The static design preview page.** `static/design-preview.html` was a February mock-up with its own copy of
   the colours, which no longer matched `static/css/tokens.css`. Nothing linked to it.
+
+- <!-- notes: fixed -->
+
+  **Recurring late fees are removed.** A late fee is now charged once on each rent bill, when the grace
+  period ends and the bill is still unpaid, including while rent is turned off. Classes set to repeat the
+  fee stop being charged again; fees already charged stay owed. The rent settings page no longer offers the
+  choice. Configuration files exported earlier still import.
 
 ## [2.9.2] - 2026-12-31 — Class selection, class deletion and support tickets
 

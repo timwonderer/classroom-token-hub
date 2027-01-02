@@ -2,6 +2,18 @@
 {% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 {% set page_title = identity_view.full_name ~ " - Student Detail" %}
+{% macro bill_status_badge(period, classes='') %}
+{% if period.is_waived and period.group_is_paid %}
+{{ ui.status_badge('waived', classes=classes) }}
+{% elif period.group_is_paid %}
+{{ ui.status_badge('paid', classes=classes) }}
+{% elif period.is_past_due or period.late_fees_due %}
+{{ ui.status_badge('past_due', classes=classes) }}
+{% else %}
+{{ ui.status_badge('due', classes=classes) }}
+{% endif %}
+{% endmacro %}
+
 {% block title %}{{ identity_view.full_name }} - Detail{% endblock %}
 {% block page_icon %}person{% endblock %}
 
@@ -197,9 +209,7 @@
                                 <td>
                                     {% if active_insurance %}
                                     <span class="badge bg-info">{{ active_insurance.policy.title }}</span>
-                                    {% if not active_insurance.premiums_current %}
-                                    {{ ui.status_badge('overdue', classes='ms-1') }}
-                                    {% endif %}
+                                    {{ bill_status_badge(active_insurance.premium_status, classes='ms-1') }}
                                     {% else %}
                                     <span class="text-muted">None</span>
                                     {% endif %}
@@ -554,15 +564,7 @@
                             <tr>
                                 <td class="fw-bold">Status:</td>
                                 <td>
-                                    {% if rent_period.is_waived %}
-                                    {{ ui.status_badge('waived') }}
-                                    {% elif rent_period.is_paid %}
-                                    {{ ui.status_badge('paid') }}
-                                    {% elif rent_period.is_past_due %}
-                                    {{ ui.status_badge('past_due') }}
-                                    {% else %}
-                                    {{ ui.status_badge('due') }}
-                                    {% endif %}
+                                    {{ bill_status_badge(rent_period) }}
                                 </td>
                             </tr>
                             <tr>
@@ -570,12 +572,16 @@
                                 <td>{{ rent_view.display_current_due_date or 'N/A' }}</td>
                             </tr>
                             <tr>
-                                <td class="fw-bold">Amount Due:</td>
-                                <td>{{ rent_view.display_total_due }}</td>
+                                <td class="fw-bold">Amount Assessed:</td>
+                                <td>{{ rent_view.display_amount_assessed }}</td>
                             </tr>
                             <tr>
                                 <td class="fw-bold">Paid:</td>
                                 <td>{{ rent_view.display_amount_paid }}</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold">Waived:</td>
+                                <td>{{ rent_view.display_amount_waived }}</td>
                             </tr>
                             <tr>
                                 <td class="fw-bold">Remaining:</td>

@@ -136,6 +136,6 @@ def test_scheduled_job_start_and_completion_lines_reach_the_journal_sink(app):
     # found missing.
     assert re.search(
         r"Rent reconciliation job completed\. "
-        r"Reconciled \d+ class\(es\), skipped \d+, failed 0",
+        r"Reconciled \d+ class\(es\), failed 0",
         output,
     ), output

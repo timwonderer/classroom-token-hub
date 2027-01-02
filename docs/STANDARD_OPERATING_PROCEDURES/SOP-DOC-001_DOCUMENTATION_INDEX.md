@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.106 | 2027-01-02 | 3.105 | Normative |
+| SOP-DOC-001 | 3.107 | 2027-01-02 | 3.106 | Normative |
 
 ---
 
@@ -293,6 +293,12 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.107 (2027-01-02):**
+- Register FEAT-STOR-002 v2.8: §IX.D excepts denial of a delayed-use redemption request from the bar on revoking a `PERK` entitlement, following DOM-STORE-001 §VIII.E.4.
+- Register SPEC-STORE-001 v1.8: rent-granted entitlements end at the instant the seat's rent becomes past due, and none are granted while any is past due (owner ruling 2026-12-31).
+- Register DOM-OBL-001 v3.8 and DOM-STORE-001 v5.15: rent is past due from the end of the due date's class day, rent perks end then and are not restored, and an assessed late fee is part of its rent bill, including under waiver (owner ruling 2026-12-31). The late-fee grace period counts from the end of the due date; rent perks change over when the due date ends, and a payment or waiver recorded while rent is disabled earns no new grant; a rent bill takes one late fee and recurring late fees are removed (owner rulings 2027-01-01).
+- Register DOM-POL-001A v2.8 and FEAT-STOR-007 v1.3, and extend DOM-OBL-001 v3.8 and DOM-STORE-001 v5.15: every obligation, insurance premiums included, is past due from the end of the class-local day of its due date (owner ruling 2027-01-01). DOM-OBL-001 §IX.3 is reworded so the period boundary opens the period and §VIII alone says when nonpayment consequences begin.
 
 **Version 3.106 (2027-01-02):**
 

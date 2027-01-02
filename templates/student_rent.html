@@ -16,7 +16,7 @@
 
 {% call help.topic('rent-due', 'event', 'Due date, then grace period') %}
 <p>Rent is due on the date shown. After that you still have a grace period, listed at the bottom of the page, to pay without a penalty.</p>
-<p class="mb-0">The bill is only late once the grace period ends. That is when a late fee is added — not on the due date itself.</p>
+<p class="mb-0">Unpaid rent is past due once the due date ends, and your class may limit Store purchases until it and any late fee are paid. The grace period starts when the due date ends and only delays the late fee.</p>
 {% endcall %}
 
 {% call help.topic('rent-late', 'gavel', 'A late fee does not go away') %}
@@ -84,46 +84,6 @@
 {% set status = view.current_period %}
 {% set current_block = view.current_block %}
 
-{# Derive status display from canonical obligation state #}
-{% if status.is_paid %}
-    {% set card_border = "border-success" %}
-    {% set card_header_bg = "bg-success text-white" %}
-    {% set status_icon = "check_circle" %}
-    {% set status_text = "Waived" if status.is_waived else "Paid" %}
-{% elif status.is_late %}
-    {% set card_border = "border-dark" %}
-    {% set card_header_bg = "bg-dark text-white" %}
-    {% set status_icon = "cancel" %}
-    {% set status_text = "Past due, pay now" %}
-{% elif not status.rent_is_active %}
-    {% set card_border = "border-primary" %}
-    {% set card_header_bg = "bg-primary text-white" %}
-    {% set status_icon = "info" %}
-    {% set status_text = "No rent is due yet" %}
-{% elif status.days_until_due is not none %}
-    {% if status.days_until_due < 3 %}
-        {% set card_border = "border-danger" %}
-        {% set card_header_bg = "bg-danger text-white" %}
-        {% set status_icon = "warning" %}
-        {% set status_text = "Due, pay soon" %}
-    {% elif status.days_until_due <= 7 %}
-        {% set card_border = "border-danger" %}
-        {% set card_header_bg = "bg-danger-subtle text-danger" %}
-        {% set status_icon = "schedule" %}
-        {% set status_text = "Rent due in " ~ status.days_until_due ~ " days" %}
-    {% else %}
-        {% set card_border = "border-warning" %}
-        {% set card_header_bg = "bg-warning text-dark" %}
-        {% set status_icon = "calendar_today" %}
-        {% set status_text = "Rent will be due in " ~ status.days_until_due ~ " days" %}
-    {% endif %}
-{% else %}
-    {% set card_border = "border-warning" %}
-    {% set card_header_bg = "bg-warning text-dark" %}
-    {% set status_icon = "calendar_today" %}
-    {% set status_text = "Upcoming - Not Yet Paid" %}
-{% endif %}
-
 <div class="card mb-4">
     <div class="card-header">
         <h2 class="h6 mb-0 d-flex align-items-center gap-2">
@@ -142,17 +102,7 @@
     </div>
 </div>
 
-<div class="card mb-4 {{ card_border }}">
-    <div class="card-header {{ card_header_bg }}">
-        <h2 class="h6 mb-0 d-flex align-items-center justify-content-between">
-            <span>Class: {{ current_block|upper }}</span>
-            <span>
-                <span class="material-symbols-outlined icon-middle" aria-hidden="true">{{ status_icon }}</span> {{
-                status_text }}
-            </span>
-        </h2>
-    </div>
-    <div class="card-body student-theme">
+{% call cards.bill_card(status.presentation, 'Class: ' ~ current_block|upper) %}
         <div class="mb-3">
             <p class="mb-1 text-muted"><strong>{% if view.settings.frequency_type == 'daily' %}Daily Rent{% elif view.settings.frequency_type == 'weekly' %}Weekly Rent{% elif view.settings.frequency_type == 'custom' and view.settings.custom_frequency_value and view.settings.custom_frequency_unit %}Rent Every {{ view.settings.custom_frequency_value }} {{ view.settings.custom_frequency_unit }}{% else %}Monthly Rent{% endif %}:</strong></p>
             {% set expected_rent = view.settings.get('amount_expected') %}
@@ -160,11 +110,11 @@
         </div>
 
         <div class="mb-3">
-            <p class="mb-1 text-muted"><strong>{% if status.is_late %}Overdue Since:{% elif status.is_preview_period
+            <p class="mb-1 text-muted"><strong>{% if status.is_past_due %}Overdue Since:{% elif status.is_preview_period
                     %}Upcoming Due Date:{% else %}Due Date:{% endif %}</strong></p>
             <p class="mb-0">
                 {% if status.due_date %}{{ status.due_date_display }}{% else %}TBD{% endif %}
-                {% if status.is_late %}
+                {% if status.is_past_due %}
                 <span class="text-danger fw-semibold ms-2">Overdue</span>
                 {% elif status.is_preview_period %}
                 <span class="text-info fw-semibold ms-2">Preview period</span>
@@ -196,11 +146,11 @@
             <p class="mb-0">Great work! You have paid your rent{% if status.late_fees %} and any late fees{% endif %}
             for <strong>Period {{ current_block|upper }}</strong>.</p>
         {% endcall %}
-        {% elif status.amount_paid > 0 %}
+        {% elif status.group_paid > 0 %}
         {% call cards.alert_card('warning', 'Partial payment made', icon='payments', body_class='mb-3') %}
-            <p class="mb-0">${{ "%.2f"|format(status.amount_paid) }} of ${{
-            "%.2f"|format(status.amount_due) }}
-            <br>Remaining: <strong>${{ "%.2f"|format(status.remaining_amount) }}</strong></p>
+            <p class="mb-0">${{ "%.2f"|format(status.group_paid) }} of ${{
+            "%.2f"|format(status.group_assessed) }}
+            <br>Remaining: <strong>${{ "%.2f"|format(status.group_remaining) }}</strong></p>
         {% endcall %}
         {% if status.is_late %}
         {% call cards.alert_card('danger', 'Rent is late', icon='error', body_class='mb-3') %}
@@ -305,8 +255,7 @@
             {% endif %}
         {% endif %}
         {% endif %}
-    </div>
-</div>
+{% endcall %}
 
 {# Full late-fee ledger. Each late fee is its own immutable obligation (its own
    correlation), linked to the rent it arose from via source_correlation_id. The
@@ -368,7 +317,7 @@
                     late fees.
                 </li>
                 <li class="mb-2">
-                    Grace period: {{ view.settings.grace_period_days }} days after due date.
+                    Grace period: {{ view.settings.grace_period_days }} days after the due date ends.
                 </li>
             </ul>
         </div>

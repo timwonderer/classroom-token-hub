@@ -17,7 +17,7 @@ The **Waivers** tab of **Bills > Rent** has two cards: **Outstanding Rent** (wha
 
 1. Open the **Waivers** tab.
 2. Under **Outstanding Rent**, find the student. Each row shows their name, a **N outstanding** badge, and a **$X total**.
-3. Expand the student. You get a table of their unpaid assessments with **Assessment period (due)**, **Remaining**, and a **Status** badge of either **Past due** or **Outstanding**.
+3. Expand the student. You get a table of their unpaid bills (rent plus any late fees added to it) with **Assessment period (due)**, **Remaining**, and a **Status** badge of either **Past due** or **Outstanding**.
 4. Tick the specific assessments you want to forgive. Only the ticked ones are affected.
 5. Optionally fill in **Notes (optional, visible to you and the student)** — the placeholder suggests *e.g., excused absence during illness*.
 6. Choose **Waive selected rent**.
@@ -39,7 +39,7 @@ This is the record of what you forgave and why, which is the reason the Notes fi
 
 **Waiving is not the same as lowering rent.** A waiver clears one bill for one student. If rent is too high for the whole class, change the amount on the **Settings** tab instead — see [Rent Settings](rent-settings.md).
 
-Waive before the late penalty lands rather than after. A penalty is a separate charge, so forgiving the rent does not automatically forgive the fine that accrued on it.
+A late fee is part of the bill it was added to, so waiving the bill also covers its late fees, including when the rent was already paid and only the fee is left. A waiver grants no rent perks and does not bring back perks that already ended.
 
 ## Related guides
 

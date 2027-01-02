@@ -34,11 +34,13 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from datetime import datetime
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from types import SimpleNamespace
 
-from app.models import ObligationAssessment, Seat, RentSettings, _quantize_currency
+from app.extensions import db
+from app.models import BillCycle, ObligationAssessment, Seat, RentSettings, _quantize_currency
 from app.services.tlcp import class_log_ref
 from app.services import obligations_service
 from app.services.identity_service import resolve_teacher_seat_for_class
@@ -46,11 +48,13 @@ from app.services.ledger_balance_query_service import get_available_balance
 from app.services.ledger_posting_service import create_pending_transaction_idempotent
 from app.services import entitlement_service
 from app.services import store_service
-from app.services.class_configuration_query_service import get_rent_settings,get_banking_directive
+from app.services.class_configuration_query_service import get_rent_settings,get_banking_directive,is_feature_disabled_at
 from app.services.ledger_resolution_service import build_intended_ledger_plan,resolve_intended_ledger_plan,apply_resolved_ledger_plan
 from app.feats.base import get_active_feat_name, requires_feat_context, FEATContext
 from app.feats.satisfy_obligation_feat import satisfy_obligation, SatisfyObligationRequest
-from app.utils.canonical_temporal_resolver import CLASS_LEVEL_EVALUATION, canonical_temporal_resolver
+from app.utils.canonical_temporal_resolver import (
+    CLASS_LEVEL_EVALUATION, SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -58,9 +62,6 @@ logger = logging.getLogger(__name__)
 
 def _bill_period_label(class_id: str, assessment) -> str | None:
     """The class-local days a rent bill covers, e.g. "Sep 25 – Oct 24", else None."""
-    from app.extensions import db
-    from app.models import BillCycle
-
     cycle = db.session.get(BillCycle, assessment.bill_cycle_id) if assessment.bill_cycle_id else None
     if cycle is None or cycle.cycle_boundary_at is None or cycle.next_assessment_at is None:
         return None
@@ -164,21 +165,109 @@ def perks_already_granted(class_id: str, correlation_id: str) -> bool:
     )
 
 
-def _period_has_begun(class_id: str, state) -> bool:
-    """Whether the obligation's period has begun (its due boundary has arrived)."""
-    if state.due_at is None:
-        return True
-    return not canonical_temporal_resolver(
-        CLASS_LEVEL_EVALUATION,
-        canonical_execution_context=SimpleNamespace(class_id=class_id),
-        primitive="later_than",
-        candidate=state.due_at,
-        reference=canonical_temporal_resolver(
-            CLASS_LEVEL_EVALUATION,
-            canonical_execution_context=SimpleNamespace(class_id=class_id),
-            primitive="current_time",
-        ).canonical_now_utc,
-    ).is_later
+def _rent_made_grantable_at(class_id: str, seat_id: int, rent_correlation_id: str):
+    """The satisfaction that last stood between a paid bill and its perks.
+
+    The later of: the bill being paid or waived in full, and any of the seat's
+    other rent bills being cleared after it had become past due. A bill with
+    nothing to pay has no satisfaction event and counts from its assessment.
+    """
+    latest = None
+    for event in obligations_service.get_assessment_events_for_seat_class(seat_id, class_id, "RENT"):
+        bill_id = event.correlation_id
+        if event.event_type != "ASSESSMENT" or not obligations_service.is_rent_bill_satisfied(bill_id):
+            continue
+        bill_ids = [bill_id] + [
+            fee.correlation_id for fee in obligations_service.get_obligations_arising_from(bill_id)
+        ]
+        cleared_at = None
+        for satisfaction in (
+            row for each in bill_ids for row in obligations_service.get_satisfaction_events(each)
+        ):
+            if cleared_at is None or canonical_temporal_resolver(
+                SYSTEM_LEVEL_EVALUATION, primitive="later_than",
+                candidate=satisfaction.timestamp, reference=cleared_at,
+            ).is_later:
+                cleared_at = satisfaction.timestamp
+        if cleared_at is None and bill_id == rent_correlation_id:
+            cleared_at = event.timestamp
+        if cleared_at is None or (
+            bill_id != rent_correlation_id
+            and not obligations_service.rent_changeover_passed(
+                class_id, obligations_service.get_obligation_state(bill_id).due_at,
+                reference_time_utc=cleared_at,
+            )
+        ):
+            continue
+        if latest is None or canonical_temporal_resolver(
+            SYSTEM_LEVEL_EVALUATION, primitive="later_than", candidate=cleared_at, reference=latest,
+        ).is_later:
+            latest = cleared_at
+    return latest
+
+
+def rent_perks_due(
+    class_id: str, seat_id: int, rent_correlation_id: str, *,
+    reference_time_utc: datetime | None = None,
+) -> bool:
+    """Whether a rent bill's perks are to be granted now; one rule for payment and job.
+
+    Only between the end of its due date and the end of the next one (§IX.9), for
+    a whole bill paid (not waived), once, with nothing past due. A payment or
+    waiver recorded while rent is switched off earns no new grant (§IX.15, owner
+    ruling 2027-01-01).
+    """
+    assessment = obligations_service.get_assessment_for_correlation(rent_correlation_id)
+    if assessment is None or not assessment.bill_cycle_id:
+        return False
+    cycle = db.session.get(BillCycle, assessment.bill_cycle_id)
+    if (
+        not obligations_service.rent_changeover_passed(
+            class_id, cycle.cycle_boundary_at, reference_time_utc=reference_time_utc
+        )
+        or obligations_service.rent_perk_period_over(
+            rent_correlation_id, reference_time_utc=reference_time_utc
+        )
+        or obligations_service.get_obligation_state(rent_correlation_id).is_waived
+        or not obligations_service.is_rent_bill_satisfied(rent_correlation_id)
+        or perks_already_granted(class_id, rent_correlation_id)
+        or obligations_service.seat_has_past_due_obligation(
+            class_id, seat_id, ("RENT", "LATE_FEE"), reference_time_utc=reference_time_utc
+        )
+    ):
+        return False
+    grantable_at = _rent_made_grantable_at(class_id, seat_id, rent_correlation_id)
+    return grantable_at is not None and not is_feature_disabled_at(class_id, "rent", grantable_at)
+
+
+def expire_past_due_rent_perks(
+    class_id: str, seat_id: int, *, reference_time_utc: datetime | None = None
+) -> int:
+    """End the rent perks a seat holds once any of its rent is past due.
+
+    Due instant, not grace end. Goes through the same expiry the period boundary
+    uses, so a used pass or a waiting request is left alone.
+    """
+    granted = [
+        event.correlation_id
+        for event in obligations_service.get_assessment_events_for_seat_class(seat_id, class_id, "RENT")
+        if event.event_type == "ASSESSMENT" and perks_already_granted(class_id, event.correlation_id)
+    ]
+    if not granted:
+        return 0
+    past_due_since = obligations_service.seat_past_due_since(
+        class_id, seat_id, ("RENT", "LATE_FEE"), reference_time_utc=reference_time_utc
+    )
+    if past_due_since is None:
+        return 0
+    actor_seat_id = resolve_teacher_seat_for_class(class_id).id
+    return sum(
+        entitlement_service.expire_rent_perks(
+            correlation_id=correlation_id, class_id=class_id, actor_seat_id=actor_seat_id,
+            boundary_at=past_due_since, reference_time_utc=reference_time_utc,
+        )
+        for correlation_id in granted
+    )
 
 
 def _award_satisfaction_perks(settings: RentSettings, seat: Seat, correlation_id: str) -> int:
@@ -455,6 +544,9 @@ def pay_rent(
             error_code="INSUFFICIENT_FUNDS",
             error_message="Checking, with any overdraft-protection transfer, does not cover this payment",
         )
+    # Perks that ended at the due instant stay ended even if this payment clears
+    # the debt before the scheduled job has recorded their expiry.
+    expire_past_due_rent_perks(class_id, seat_id)
     applied = apply_resolved_ledger_plan(resolved_plan=resolved,idempotency_key=ledger_key)
     transaction = applied['principal']
     _created = applied['created']
@@ -480,14 +572,13 @@ def pay_rent(
     #     transitions the obligation from underpaid to fully paid.
     fully_paid = (paid_before + this_payment) >= assessed_amount
     newly_fully_paid = fully_paid and (paid_before < assessed_amount) and _created
-    # Satisfaction PERKs are a RENT benefit only; settling a LATE_FEE grants none.
-    # A period paid in advance grants nothing before it begins (DOM-OBL-001
-    # §IX.13); reconciliation grants its perks once the period is current.
+    # Satisfaction PERKs are a RENT benefit, earned only when the whole bill
+    # (rent and its assessed late fees) is satisfied, whichever slice is last.
+    bill_id = correlation_id if assessment.obligation_type == "RENT" else assessment.source_correlation_id
+    # Nothing is granted before the due date has ended; reconciliation grants then.
     passes_awarded = (
-        _award_satisfaction_perks(settings, seat, correlation_id)
-        if newly_fully_paid
-        and assessment.obligation_type == "RENT"
-        and _period_has_begun(class_id, state)
+        _award_satisfaction_perks(settings, seat, bill_id)
+        if newly_fully_paid and rent_perks_due(class_id, seat.id, bill_id)
         else 0
     )
 
@@ -663,6 +754,18 @@ def pay_rent_bill(
             ),
             banking_directive=get_banking_directive(class_id),
         )
+        # Rent and its late fees are one amount: without incremental payment the
+        # command must cover all of it, not the rent principal alone.
+        terms = (
+            RentSettings.query.filter_by(policy_uuid=obligations[0].policy_uuid, class_id=class_id).first()
+            if obligations[0].policy_uuid else None
+        ) or get_rent_settings(class_id)
+        if budget < group_remaining and not (terms and terms.allow_incremental_payment):
+            return RentBillPaymentResult(
+                success=False, rent_correlation_id=rent_correlation_id,
+                error_code="PARTIAL_NOT_ALLOWED",
+                error_message="Partial rent payments are not enabled for this class",
+            )
         if funding.checking_after < 0:
             return RentBillPaymentResult(
                 success=False, rent_correlation_id=rent_correlation_id,

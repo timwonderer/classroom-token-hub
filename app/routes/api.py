@@ -380,12 +380,12 @@ def use_item():
         return jsonify({"status": "error", "message": "Incorrect passphrase."}), 403
 
     # 2. Get the entitlement lineage
-    entitlement = latest_entitlement_grant(entitlement_id)
+    entitlement = latest_entitlement_grant(entitlement_id, context.class_id)
     if not entitlement or entitlement.target_seat_id != student.id:
         return jsonify({"status": "error", "message": "Invalid item."}), 404
 
     # Check availability via canonical display status
-    display_status = derive_display_status(entitlement.entitlement_id)
+    display_status = derive_display_status(entitlement.entitlement_id, context.class_id)
     if display_status not in ('purchased', 'processing'):
         return jsonify({"status": "error", "message": "This item is not available for redemption."}), 400
 
@@ -393,7 +393,7 @@ def use_item():
     if not store_item or store_item.class_id != entitlement.class_id:
         return jsonify({"status": "error", "message": "Invalid item."}), 404
 
-    current_action = pending_action_for_entitlement(entitlement.entitlement_id)
+    current_action = pending_action_for_entitlement(entitlement.entitlement_id, context.class_id)
     if current_action:
         return jsonify({"status": "error", "message": "This item is already pending approval."}), 400
 
@@ -405,7 +405,7 @@ def use_item():
         }), 400
 
     if store_item.item_type == 'immediate':
-        terminal = entitlement_terminal_event(entitlement.entitlement_id)
+        terminal = entitlement_terminal_event(entitlement.entitlement_id, context.class_id)
         if terminal:
             return jsonify({"status": "error", "message": "This item is not available for redemption."}), 400
         from app.feats.entitlement_lifecycle_feat import execute_use_item_immediate
@@ -462,7 +462,7 @@ def use_item():
     # already refused by the pending-action check above.
     request_attempt = (
         PendingAction.query
-        .filter(PendingAction.entitlement_id == entitlement.entitlement_id)
+        .filter(PendingAction.class_id == context.class_id, PendingAction.entitlement_id == entitlement.entitlement_id)
         .count()
     )
     from app.feats.entitlement_lifecycle_feat import execute_use_item_request
@@ -531,10 +531,9 @@ def _load_redemption_for_decision(ctx, data):
             "This request has already been decided, or it is not in this class.", 409
         )
 
-    entitlement = latest_entitlement_grant(pending_action.entitlement_id)
+    entitlement = latest_entitlement_grant(pending_action.entitlement_id, active_class_id)
     if (
         entitlement is None
-        or entitlement.class_id != active_class_id
         or entitlement.target_seat_id != pending_action.seat_id
     ):
         raise _RedemptionDecisionRefused("Invalid item.", 404)

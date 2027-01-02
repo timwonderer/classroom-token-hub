@@ -3,6 +3,10 @@
 {% set page_title = "Insurance" %}
 {% set current_page = "insurance" %}
 {% import "macros/cards.html" as cards %}
+{% macro premium_badge(status) %}
+{{ ui.badge(status.presentation.tone, status.presentation.text, status.presentation.icon) }}
+{% endmacro %}
+
 {% block title %}Insurance{% endblock %}
 {% block page_icon %}shield{% endblock %}
 
@@ -23,7 +27,7 @@
 {% endcall %}
 
 {% call help.topic('ins-paying', 'payments', 'Keep the premium paid') %}
-<p class="mb-0">Each premium is billed a few days before its period starts and taken from checking right away. If checking is short and overdraft protection is enabled, savings funds the shortfall only when it can cover the whole shortfall. Otherwise savings stays unchanged and checking can fall below zero. If a premium remains unpaid, your coverage pauses when the new period starts, so claims are refused until you pay it on the policy page. Depending on the policy, unpaid premiums either keep adding up or end your coverage after a set number of days. Some policies also make you wait before you can buy them again.</p>
+<p class="mb-0">Each premium is billed a few days before its period starts and taken from checking right away. If checking is short and overdraft protection is enabled, savings funds the shortfall only when it can cover the whole shortfall. Otherwise savings stays unchanged and checking can fall below zero. If a premium remains unpaid, your coverage pauses when its due date (the day the new period starts) ends, so claims are refused until you pay it on the policy page. Depending on the policy, unpaid premiums either keep adding up or end your coverage after a set number of days. Some policies also make you wait before you can buy them again.</p>
 {% endcall %}
 
 {% call help.topic('ins-claims', 'assignment_turned_in', 'Filing and tracking claims') %}
@@ -183,8 +187,8 @@
               {{ badge_pill(cov) }}
               {% if cov.starts_on %}
               {{ ui.badge('info', 'Starts ' ~ cov.starts_on_display, 'event') }}
-              {% elif not cov.premiums_current %}
-              {{ ui.status_badge('overdue', 'Premium overdue') }}
+              {% elif not cov.premium_status.is_paid %}
+              {{ premium_badge(cov.premium_status) }}
               {% elif cov.change and cov.change.kind in ('moving', 'continued') %}
               {{ ui.badge('info', 'Plan changing', 'sync') }}
               {% elif cov.change and cov.change.kind in ('ending', 'withdrawn') %}
@@ -207,7 +211,7 @@
               </div>
               <div class="insurance-fact">
                 <dt>Premium status</dt>
-                <dd class="{{ 'text-success' if cov.premiums_current else 'text-danger' }}">{{ 'Paid' if cov.premiums_current else 'Overdue' }}</dd>
+                <dd>{{ premium_badge(cov.premium_status) }}</dd>
               </div>
               <div class="insurance-fact">
                 <dt>Claims</dt>
@@ -266,11 +270,12 @@
 
           <div class="col-lg-4">
             <div class="d-grid gap-2">
-              {% if not cov.premiums_current %}
-              <a href="{{ url_for('student.view_policy', policy_uuid=cov.policy_uuid) }}" class="btn btn-danger">Pay overdue premium</a>
-              {% elif cov.claims_open_on %}
+              {% if not cov.premium_status.is_paid %}
+              <a href="{{ url_for('student.view_policy', policy_uuid=cov.policy_uuid) }}" class="btn btn-primary">Pay premium (${{ "%.2f"|format(cov.premium_status.amount_due) }})</a>
+              {% endif %}
+              {% if cov.premiums_current and cov.claims_open_on %}
               <button type="button" class="btn btn-outline-secondary" disabled>Claims open {{ cov.claims_open_on_display }}</button>
-              {% else %}
+              {% elif cov.premiums_current %}
               <a href="{{ url_for('student.file_claim', policy_uuid=cov.policy_uuid) }}" class="btn btn-primary">File a claim</a>
               {% endif %}
               <a href="{{ url_for('student.view_policy', policy_uuid=cov.policy_uuid) }}" class="btn btn-outline-secondary">View policy</a>

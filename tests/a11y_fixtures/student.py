@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from flask import flash
 
 from app.forms import InsuranceClaimForm
+from app.services.obligation_view_model import bill_presentation
 from tests.a11y_fixtures import register
 from tests.a11y_fixtures._layout import student_layout
 
@@ -110,6 +111,12 @@ def _claim_row(claim_id: int, status: str, **extra):
     return SimpleNamespace(**values)
 
 
+def _premium_status(paid: bool) -> dict:
+    status = {"is_paid": paid, "is_past_due": not paid, "rent_is_active": True,
+              "amount_due": None if paid else 5.0, "due_date_display": None if paid else "Jan 12, 2030"}
+    return {**status, "presentation": bill_presentation(status, "Premium", "Past due, pay now")}
+
+
 def _policy_enrollment(*, premiums_current: bool):
     policy = SimpleNamespace(
         id="policy-a11y-1", title="Lunch Replacement Cover", description="Replaces a **lost** lunch purchase.",
@@ -121,7 +128,8 @@ def _policy_enrollment(*, premiums_current: bool):
         id="policy-a11y-1", policy=policy, contract_title=policy.title, contract_description=policy.description,
         purchase_date=_NOW - timedelta(days=20),
         coverage_start_date=_NOW - timedelta(days=17) if premiums_current else _NOW + timedelta(days=3),
-        premiums_current=premiums_current, status="active",
+        status="active",
+        premium_status=_premium_status(premiums_current),
         coverage_not_started=not premiums_current, in_waiting_period=not premiums_current,
         next_payment_due=_NOW + timedelta(days=4), covered_through=date(2030, 1, 19),
         purchase_date_display="Dec 26, 2029",
@@ -178,12 +186,14 @@ def _rent(*, checking: float, late_fees=(), payments=(), counts=(0, 1, 0), **per
     def build():
         current = {
             "amount_due": 50.0, "amount_paid": 0.0, "remaining_amount": 50.0, "group_remaining": 50.0,
+            "group_paid": 0.0, "group_assessed": 50.0,
             "is_paid": False, "group_is_paid": False, "is_waived": False, "is_late": False,
             "is_preview_period": False, "rent_is_active": True, "days_until_due": 5,
             "due_date": _NOW, "due_date_display": "Jan 20, 2030",
             "grace_last_day": _NOW, "grace_last_day_display": "Jan 23",
-            "late_fees": [], "correlation_id": "rent-a11y-1", **period,
+            "late_fees": [], "correlation_id": "rent-a11y-1", "is_past_due": period.get("is_late", False), **period,
         }
+        current["presentation"] = bill_presentation(current, "Rent")
         return {
             **student_layout(current_page="rent", features={"rent_enabled": True, "insurance_enabled": True}),
             "view": SimpleNamespace(
@@ -211,3 +221,5 @@ register("student_rent.html", "paid-with-history", _rent(
     payments=[{"date_display": "Jan 14, 2030", "amount": 50.0, "type": "PAYMENT", "status": "completed"},
               {"date_display": "Dec 15, 2029", "amount": None, "type": "WAIVED", "status": "completed"}],
 ), path="/student/rent", actor="student")
+register("student_rent.html", "past-due-no-late-fee", _rent(checking=80.0, is_past_due=True, days_until_due=None),
+         path="/student/rent", actor="student")

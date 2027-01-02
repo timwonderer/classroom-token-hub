@@ -44,7 +44,7 @@ Every policy bills a premium each period for as long as the student keeps it. Ea
 | **If a premium goes unpaid** | **Keep billing; coverage pauses until every premium is paid**, or **Cancel coverage after a number of days unpaid**. |
 | **Cancel after (days unpaid)** | Only for the cancel option. The count starts when the student's coverage first pauses and does not reset if they pay some of what they owe. It may be longer than one period. |
 
-A premium the automatic payment could not cover stays owing, and the student can pay it from their policy page at any time. Until every premium that has come due is paid, their coverage is **paused**: claims are refused, and paying later restores coverage from that moment on, never for the time it was paused.
+A premium the automatic payment could not cover stays owing, and the student can pay it from their policy page at any time. Until every premium whose due date has ended is paid, their coverage is **paused**: claims are refused, and paying later restores coverage from that moment on, never for the time it was paused.
 
 Under the cancel option, coverage that stays unpaid past the limit **expires** — it is not revoked. The student still owes the premiums for periods that had already started, and paying them afterwards does not bring the coverage back.
 

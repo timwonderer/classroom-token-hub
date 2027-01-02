@@ -2,7 +2,7 @@
 
 The view must agree with when rent consequences actually happen. A late fee is
 charged by ``reconcile_rent_feat`` once the cycle's persisted
-``grace_boundary_at`` has passed, so the view reads that same instant and never
+``grace_boundary_at`` day has ended, so the view reads that same instant and never
 re-derives one. The old fallback re-derived it as ``due + grace × 24h``: after
 the November fall-back that is 23:00 the previous class day, and for a cycle
 with no grace boundary at all it reported a bill late — with a late fee — that
@@ -71,11 +71,13 @@ def _reconcile(classroom, reference):
     )
 
 
-# US fall-back 2025-11-02. A Pacific bill due Fri Oct 31 with three grace days
-# is late from 00:00 PST Mon Nov 3 (08:00 UTC). Three 24-hour days from 00:00 PDT
-# Oct 31 (07:00 UTC) end at 07:00 UTC — 23:00 PST on Sunday Nov 2.
+# US fall-back 2025-11-02. A Pacific bill due Fri Oct 31 with two grace days
+# persists 00:00 PDT Sun Nov 2 (07:00 UTC) and is late from the end of that
+# 25-hour day, 00:00 PST Mon Nov 3 (08:00 UTC); 24 hours after 07:00 UTC Nov 2
+# would be 23:00 PST on Sunday.
 DUE_LOCAL = date(2025, 10, 31)
-GRACE_BOUNDARY = _utc(2025, 11, 3, 8, 0)
+GRACE_BOUNDARY = _utc(2025, 11, 2, 7, 0)
+FEE_AFTER = _utc(2025, 11, 3, 8, 0)
 SUNDAY_2330_PST = _utc(2025, 11, 3, 7, 30)
 MONDAY_JUST_AFTER_MIDNIGHT_PST = _utc(2025, 11, 3, 8, 0, 1)
 
@@ -88,7 +90,7 @@ def _pacific_rent_due_before_the_fall_back(app):
             classroom.class_id,
             frequency_type="weekly",
             first_rent_due_date=_class_midnight(classroom.class_id, DUE_LOCAL),
-            grace_period_days=3,
+            grace_period_days=2,
             rent_amount=Decimal("50.00"),
             bill_preview_enabled=False,
             late_penalty_amount=Decimal("5.00"),
@@ -111,7 +113,7 @@ def test_INV_ARC_015__late_status_matches_reconcile_across_the_fall_back(app):
         card = _view(classroom, seat_id, SUNDAY_2330_PST)
         assert not card["is_late"], "so the page must not call the bill late yet"
         assert card["late_fee"] == Decimal("0.00")
-        assert card["grace_end"] == GRACE_BOUNDARY
+        assert card["grace_end"] == FEE_AFTER
 
         _reconcile(classroom, MONDAY_JUST_AFTER_MIDNIGHT_PST)
         assert _late_fees(classroom, seat_id) == 1

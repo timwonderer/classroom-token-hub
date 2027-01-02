@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-STORE-001 | 5.14 | 2027-01-02 | 5.13 | Constitutional |
+| DOM-STORE-001 | 5.15 | 2027-01-02 | 5.14 | Constitutional |
 
 ## I. Purpose
 
@@ -321,7 +321,7 @@ An individual insurance claim is not a consumption event (§VIII.E.1). No except
 
 `EXPIRED` records that the entitlement ceased to be exercisable because the configured validity period or goal boundary ended without further lawful exercise.
 
-Rent-granted entitlements expire at the rent-period boundary. Purchased rent-linked entitlements do not automatically expire just because the rent cycle rolled unless the product contract explicitly says so.
+Rent-granted entitlements expire when the next rent period's perks take over (`DOM-OBL-001` §IX.9), and also when the seat's rent becomes past due (`DOM-OBL-001` §IX.9), after which they are not reissued or restored. Purchased rent-linked entitlements do not automatically expire just because the rent cycle rolled unless the product contract explicitly says so.
 
 For insurance, the lawful coverage-end boundaries are the end of the last period when renewal stops, and the nonpayment deadline of a `CANCEL_AFTER_X_DAYS` policy (§VIII.E.1). An expiry at the nonpayment deadline is recorded as `EXPIRED` with a nonpayment cause in its payload. It is not a revocation.
 
@@ -365,14 +365,14 @@ The insurance entitlement terminates only through its coverage lifecycle: `EXPIR
 
 Store consumes that answer as a boolean. It does not inspect obligation tables, reconstruct payment status, or persist a cached `SUSPENDED`, `payment_current`, or similar authorization state. Because the answer covers every required obligation on the lineage, paying only the newest premium does not restore usability while an older one is outstanding.
 
-**Advance premium and rollover.** Each period's premium is assessed at the bill preview point before the period begins (`DOM-OBL-001` §V.7), and the coordinating FEAT attempts automatic satisfaction from available funds when it is assessed. A failed attempt leaves the premium outstanding; the student may satisfy it manually before or after the boundary. At the boundary, a satisfied premium makes the new period usable immediately, giving continuous coverage; an unsatisfied premium leaves the new period gated.
+**Advance premium and rollover.** Each period's premium is assessed at the bill preview point before the period begins (`DOM-OBL-001` §V.7), and the coordinating FEAT attempts automatic satisfaction from available funds when it is assessed. A failed attempt leaves the premium outstanding; the student may satisfy it manually before or after the boundary. At the boundary, a satisfied premium makes the new period usable immediately, giving continuous coverage; an unsatisfied premium gates the new period from the end of its due date (`DOM-OBL-001` §VIII).
 
 **Prospective restoration.** Usability is evaluated from facts recorded at or before the reference time. Satisfying a premium late restores usability from the moment of satisfaction forward; it never retroactively restores the gated interval. A claim's eligibility is fixed at filing (§IX, `FEAT-STOR-003`), so a claim filed while gated is not validated by a later payment, and a claim filed while usable is not invalidated by a later lapse, expiry, or termination.
 
 **Nonpayment.** The policy version's frozen `nonpayment_mode` (`DOM-POL-001A` §V.E) governs an unsatisfied premium:
 
 - `ACCUMULATE` — Premiums continue to be assessed on cadence and may accumulate as outstanding obligations. The entitlement stays gated until every required premium is satisfied, and then becomes usable again for the then-current period, provided it has not otherwise terminated. Nonpayment alone never terminates it.
-- `CANCEL_AFTER_X_DAYS` — The nonpayment deadline is the coverage boundary at which the earliest outstanding required premium lapsed, plus `cancel_after_days` class-local calendar days. Later assessments do not reset it. `cancel_after_days` may exceed one period, so further premiums may lawfully be assessed before the deadline. If that premium is still unsatisfied at the deadline, the entitlement records `EXPIRED` with a nonpayment cause, effective at the deadline, and its premium lineage is terminated with the deadline as its termination instant (`DOM-OBL-001` §V.7). No premium is assessed for any period after termination. The interval before the deadline is not free coverage: the entitlement is gated throughout.
+- `CANCEL_AFTER_X_DAYS` — The nonpayment deadline is the end of the class-local due date of the earliest outstanding required premium (`DOM-OBL-001` §VIII), when it lapsed, plus `cancel_after_days` class-local calendar days. Later assessments do not reset it. `cancel_after_days` may exceed one period, so further premiums may lawfully be assessed before the deadline. If that premium is still unsatisfied at the deadline, the entitlement records `EXPIRED` with a nonpayment cause, effective at the deadline, and its premium lineage is terminated with the deadline as its termination instant (`DOM-OBL-001` §V.7). No premium is assessed for any period after termination. The interval before the deadline is not free coverage: the entitlement is gated throughout.
 
 **Stopping renewal.** Stopping renewal ends coverage at the end of the last committed period (`DOM-OBL-001` §V.7), and the entitlement records `EXPIRED` then:
 
@@ -649,6 +649,8 @@ This domain guarantees:
 ---
 
 ## XIII. Amendment
+
+> **v5.15 (2027-01-02), owner rulings 2026-12-31 and 2027-01-01.** §VIII.C: rent-granted entitlements expire when the next period's perks take over, at the end of its due date (`DOM-OBL-001` §IX.9). They also expire when the seat's rent becomes past due, and are not reissued or restored (`DOM-OBL-001` §IX.9). §VIII.E.1 (owner ruling 2027-01-01): an unpaid premium gates coverage, and its `CANCEL_AFTER_X_DAYS` period counts, from the end of its due date (`DOM-OBL-001` §VIII).
 
 > **v5.14 (2026-12-31; amended 2027-01-02 before merge), unmet collective-goal refund (owner ruling 2026-12-31).** §VII.A designates the actor, target and mechanism of the refund.
 

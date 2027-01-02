@@ -3182,15 +3182,18 @@ def _get_rent_privileges_for_student(student, class_id, seat_id):
     if not granted:
         return rent_privileges
 
-    # Drop anything already consumed, expired, or revoked, and any hall pass a
-    # hall-pass log has used.
-    from app.services.entitlement_read_service import ended_entitlement_ids
+    # Drop anything already consumed, expired, or revoked, and any grant past
+    # its expiry that the sweep has not written EXPIRED for yet.
+    from app.services.entitlement_read_service import (
+        ended_entitlement_ids,
+        entitlement_past_expiry,
+    )
 
     terminal_ids = ended_entitlement_ids(class_id, [e.entitlement_id for e in granted])
 
     seen_lineages = set()
     for event in granted:
-        if event.entitlement_id in terminal_ids:
+        if event.entitlement_id in terminal_ids or entitlement_past_expiry(event):
             continue
         if event.product_id in seen_lineages:
             continue
@@ -3394,7 +3397,7 @@ def student_detail_public(actor_public_id):
             class_id=ent.class_id,
             store_item=store_service.resolve_entitlement_product(ent),
             store_item_id=ent.product_id,
-            status=derive_display_status(ent.entitlement_id),
+            status=derive_display_status(ent.entitlement_id, class_id),
             purchased_at=ent.timestamp,
             purchase_date=ent.timestamp,
             expiry_date=None,
@@ -3596,10 +3599,10 @@ def student_detail_public(actor_public_id):
             if policy:
                 # Derived from the Obligations read, never a cached flag
                 # (DOM-STORE-001 §VIII.E.1, FEAT-STOR-007 §X).
-                from app.services.insurance_coverage_service import are_premiums_current
+                from app.services.obligation_view_model import build_premium_bill_status
                 active_insurance = SimpleNamespace(
                     policy=policy,
-                    premiums_current=are_premiums_current(class_id, grant.entitlement_id),
+                    premium_status=build_premium_bill_status(class_id, grant.entitlement_id),
                 )
                 break
 
@@ -4709,7 +4712,7 @@ def store_management():
             student_name=profile.full_name if profile else 'Unknown',
             class_id=entitlement.class_id,
             store_item=item,
-            status=derive_display_status(entitlement.entitlement_id),
+            status=derive_display_status(entitlement.entitlement_id, selected_scope['class_id']),
             purchased_at=entitlement.timestamp,
             purchase_date=entitlement.timestamp,
             quantity=quantity_total,
@@ -5271,7 +5274,6 @@ def rent_settings():
             from app.models import _quantize_currency
 
             frequency_type = request.form.get('frequency_type', 'monthly')
-            late_penalty_type = request.form.get('late_penalty_type', 'once')
             first_due_date_str = request.form.get('first_rent_due_date')
 
             payload = {
@@ -5301,11 +5303,10 @@ def rent_settings():
                 'due_day_of_month': int(request.form.get('due_day_of_month', 1)),
                 'grace_period_days': int(request.form.get('grace_period_days', 3)),
                 'late_penalty_amount': _quantize_currency(request.form.get('late_penalty_amount', '10.0')),
-                'late_penalty_type': late_penalty_type,
-                'late_penalty_frequency_days': (
-                    int(request.form.get('late_penalty_frequency_days', 7))
-                    if late_penalty_type == 'recurring' else None
-                ),
+                # A late fee is charged once (DOM-OBL-001 §IX.8). Stated here so a
+                # stored 'recurring' is not carried forward onto the new version.
+                'late_penalty_type': 'once',
+                'late_penalty_frequency_days': None,
                 'bill_preview_enabled': request.form.get('bill_preview_enabled') == 'on',
                 'bill_preview_days': int(request.form.get('bill_preview_days', 7)),
                 'allow_incremental_payment': request.form.get('allow_incremental_payment') == 'on',

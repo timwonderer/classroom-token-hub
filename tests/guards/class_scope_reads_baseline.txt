@@ -25,8 +25,6 @@ app/services/classroom_setup.py::delete_seat_with_profile::ActorRequestTrace 1
 app/services/classroom_setup.py::delete_seat_with_profile::IdentityProfile 1
 app/services/classroom_setup.py::update_or_create_roster_seat::IdentityProfile 1
 app/services/entitlement_read_service.py::_unresolved_pending_actions::PendingAction 1
-app/services/entitlement_read_service.py::entitlement_terminal_event::EntitlementEvent 1
-app/services/entitlement_read_service.py::latest_entitlement_grant::EntitlementEvent 1
 app/services/hall_pass_request_queue.py::list_class_ids_with_pending_hall_pass_requests::PendingAction 1
 app/services/insurance_claim_service.py::add_productivity_claim_dates::InsuranceClaimProductivityDate 1
 app/services/insurance_claim_service.py::create_claim::InsuranceClaim 1

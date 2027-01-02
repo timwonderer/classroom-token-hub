@@ -21,6 +21,7 @@ from app.models import IdentityProfile, Seat
 from app.services.class_configuration_query_service import verify_teacher_owns_class
 from app.services.entitlement_service import get_hall_pass_balance
 from app.services.ledger_balance_query_service import get_batch_balances_by_class_seat
+from app.services.obligations_service import class_obligation_snapshot
 
 
 def _money(amount: Decimal) -> str:
@@ -221,40 +222,43 @@ def build_class_roster_view(
     balances = get_batch_balances_by_class_seat([(class_id, seat.id) for seat in claimed])
 
     student_rows = []
-    for seat in claimed:
-        profile = seat.identity_profile
-        scoped = balances.get((str(class_id), seat.id)) or {
-            "checking_cents": 0, "savings_cents": 0, "earnings": Decimal("0.00"),
-        }
-        checking = Decimal(scoped["checking_cents"]) / 100
-        savings = Decimal(scoped["savings_cents"]) / 100
-        earnings = Decimal(scoped.get("earnings") or 0)
-        notes = (profile.notes if profile and profile.notes else "") or ""
-        privileges = (
-            privilege_resolver(seat, class_id, seat.id) if privilege_resolver else []
-        )
-        student_rows.append(
-            RosterStudentRow(
-                seat_id=seat.id,
-                public_id=seat.public_id,
-                class_id=seat.class_id,
-                full_name=profile.full_name if profile else "",
-                first_name=profile.first_name if profile else "",
-                last_name=profile.last_name if profile else "",
-                notes=notes,
-                has_notes=bool(notes.strip()),
-                # The roster shows whether a login exists, never the username
-                # itself: it is stored only as an unsalted lookup digest.
-                username_display="Set" if seat.user_id else "Not Set",
-                claim_generation=seat.claim_generation,
-                display_checking=_money(checking),
-                display_savings=_money(savings),
-                display_earnings=_money(earnings),
-                checking_is_negative=checking < 0,
-                hall_pass_balance=get_hall_pass_balance(seat.id, class_id),
-                privileges=_privilege_badges(privileges),
+    # Each rent-granted item asks whether its seat owes past-due rent, so the
+    # class's rent history is loaded once rather than rescanned per item.
+    with class_obligation_snapshot(class_id):
+        for seat in claimed:
+            profile = seat.identity_profile
+            scoped = balances.get((str(class_id), seat.id)) or {
+                "checking_cents": 0, "savings_cents": 0, "earnings": Decimal("0.00"),
+            }
+            checking = Decimal(scoped["checking_cents"]) / 100
+            savings = Decimal(scoped["savings_cents"]) / 100
+            earnings = Decimal(scoped.get("earnings") or 0)
+            notes = (profile.notes if profile and profile.notes else "") or ""
+            privileges = (
+                privilege_resolver(seat, class_id, seat.id) if privilege_resolver else []
             )
-        )
+            student_rows.append(
+                RosterStudentRow(
+                    seat_id=seat.id,
+                    public_id=seat.public_id,
+                    class_id=seat.class_id,
+                    full_name=profile.full_name if profile else "",
+                    first_name=profile.first_name if profile else "",
+                    last_name=profile.last_name if profile else "",
+                    notes=notes,
+                    has_notes=bool(notes.strip()),
+                    # The roster shows whether a login exists, never the username
+                    # itself: it is stored only as an unsalted lookup digest.
+                    username_display="Set" if seat.user_id else "Not Set",
+                    claim_generation=seat.claim_generation,
+                    display_checking=_money(checking),
+                    display_savings=_money(savings),
+                    display_earnings=_money(earnings),
+                    checking_is_negative=checking < 0,
+                    hall_pass_balance=get_hall_pass_balance(seat.id, class_id),
+                    privileges=_privilege_badges(privileges),
+                )
+            )
 
     unclaimed_rows = tuple(
         UnclaimedSeatRow(

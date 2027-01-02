@@ -38,7 +38,7 @@ from app.models import Seat, EntitlementEvent, ClassEconomy
 from app.services.context_resolver import CanonicalContext
 from app.services.class_configuration_query_service import get_banking_directive
 from app.services.class_configuration_query_service import get_rent_settings
-from app.services.obligation_view_model import build_student_obligation_view
+from app.services.obligations_service import seat_has_past_due_obligation
 from app.services.store_policy_resolver import StorePolicyResolver, PolicyNotFound, PolicyParseError, PolicyValidationError
 from app.utils.canonical_temporal_resolver import (
     canonical_temporal_resolver,
@@ -238,30 +238,30 @@ def _execute_store_purchase_impl(
             error_message=f"Policy validation failed: {str(e)}",
         )
 
-    # Rent policy owns the late-purchase consequence. Resolve lateness from the
-    # canonical obligation projection; while it is late, only a product the
-    # teacher explicitly marked as available despite overdue rent may be bought
-    # (SPEC-STORE-001 §IV.D). Being rent-linked is not that authorization: a
-    # rent perk is granted through its own path and never reaches this FEAT
-    # (FEAT-OBL-003 §IV.4). The check is server-side so a hidden or disabled UI
-    # control cannot bypass the class policy.
+    # Rent policy owns the late-purchase consequence. Whether rent is past due
+    # (rent or its late fee unpaid after the due instant) is the Obligations
+    # domain's answer over every bill of the seat; while it is, only a product
+    # the teacher explicitly marked as available despite overdue rent may be bought (SPEC-STORE-001
+    # §IV.D). Being rent-linked is not that authorization: a rent perk is granted
+    # through its own path and never reaches this FEAT (FEAT-OBL-003 §IV.4). The
+    # check is server-side so a hidden or disabled UI control cannot bypass the
+    # class policy.
     rent_settings = get_rent_settings(canonical_context.class_id)
-    if rent_settings and rent_settings.prevent_purchase_when_late:
-        rent_view = build_student_obligation_view(
-            canonical_context.seat_id,
-            canonical_context.class_id,
-            "RENT",
+    if (
+        rent_settings
+        and rent_settings.prevent_purchase_when_late
+        and not policy_config.available_with_overdue_obligations
+        and seat_has_past_due_obligation(
+            canonical_context.class_id, canonical_context.seat_id, ("RENT", "LATE_FEE")
         )
-        current_period = rent_view.current_period if rent_view else {}
-        is_late = bool(current_period.get("is_late") or current_period.get("is_past_due"))
-        if is_late and not policy_config.available_with_overdue_obligations:
-            return StorePurchaseResult(
-                success=False,
-                correlation_id="",
-                quantity_granted=0,
-                error_code="RENT_PAST_DUE_PURCHASE_BLOCKED",
-                error_message="Store purchases are blocked while rent is past due",
-            )
+    ):
+        return StorePurchaseResult(
+            success=False,
+            correlation_id="",
+            quantity_granted=0,
+            error_code="RENT_PAST_DUE_PURCHASE_BLOCKED",
+            error_message="Store purchases are blocked while rent is past due",
+        )
 
     # Validate is_purchasable (FEAT-STOR-001 specific constraint)
     if not policy_config.is_purchasable:
@@ -556,9 +556,9 @@ def _execute_store_purchase_impl(
 
     if instant_use:
         # Create CONSUMED event for each granted entitlement in the same transaction
+        from app.services.entitlement_service import consume_entitlement
         for entitlement_id in entitlement_ids:
-            consumed_event = EntitlementEvent(
-                event_id=str(uuid.uuid4()),
+            consume_entitlement(
                 entitlement_id=entitlement_id,
                 class_id=canonical_context.class_id,
                 target_seat_id=canonical_context.seat_id,
@@ -566,18 +566,14 @@ def _execute_store_purchase_impl(
                 product_id=policy_config.product_id,  # From resolved policy
                 entitlement_type=policy_config.entitlement_type,  # From resolved policy
                 acquisition_type="PURCHASE",
-                event_type="CONSUMED",
                 correlation_id=corr_id,
                 payload={
                     "consumed_at_purchase": True,
                     "purchase_instant_use": True,
                     "policy_uuid": policy_config.policy_uuid,
                 },
-                timestamp=timestamp_utc,
+                consumed_at=timestamp_utc,
             )
-            db.session.add(consumed_event)
-
-        db.session.flush()
 
         # DOM-STORE-001 §VIII.E.3: each immediate-use unit is also queued for
         # the teacher, who may still have to deliver it in class. The row is

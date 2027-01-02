@@ -22,6 +22,9 @@ related:
 
 - Did your teacher enable "prevent purchases when late"?
 - If purchases are restricted, only items your teacher specifically allowed while rent is overdue can be bought. Being linked to rent does not make an item eligible.
+- Any rent bill counts from the end of its due date (class time) until the rent and any late fee are paid in full. The grace period only delays the late fee.
+- A period's rent perks start once its due date has ended, and the previous period's last until then.
+- Rent perks also end when the due date of unpaid rent ends, and neither paying nor a waiver brings them back. Once all of it is paid, the current period's perks are given if that bill is paid and has not given them already.
 
 ## If you cannot buy insurance
 
@@ -30,16 +33,16 @@ related:
 - Are there repurchase cooldowns or no-repurchase rules active?
 - Do you have enough checking balance for the premium?
 
-## If your coverage says Premium overdue
+## If your coverage says Past due
 
 - The automatic premium payment ran when checking was too low. The premium is still owed.
-- Open **View policy** on the coverage card, enter your passphrase, and press **Pay overdue premium**.
+- Open **View policy** on the coverage card, enter your passphrase, and press **Pay premium**.
 - Coverage comes back from the moment you pay. Anything that happened while it was paused is not covered.
 
 ## If a claim is rejected before submission
 
 - Has coverage started yet, or are you in a waiting period?
-- Is your premium paid? Claims are refused while your coverage card shows **Premium overdue**.
+- Is your premium paid? Claims are refused while your coverage card shows **Past due, pay now**.
 - Have you reached the claim window or max claims for this coverage period?
 
 ## What to expect

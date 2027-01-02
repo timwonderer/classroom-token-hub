@@ -20,6 +20,7 @@ from app.services.entitlement_service import (
     revoke_entitlement,
 )
 from app.utils.canonical_temporal_resolver import utc_now
+from tests.helpers import temporal
 from tests.helpers.canonical_classroom import provision_classroom
 
 # Rent and hall pass settings are prerequisites here: start from the preset classroom database.
@@ -124,7 +125,7 @@ def test_rent_perk_expiry_skips_the_reserved_pass(app, seat):
 
         with FEATContext("FEAT-TEST-ENTITLEMENT", idempotency_key="reserve:expire"):
             expired = expire_rent_perks(correlation_id="reserve-rent", class_id=seat["class_id"],
-                                        actor_seat_id=seat["teacher"].seat_id)
+                                        actor_seat_id=seat["teacher"].seat_id, boundary_at=temporal.now())
         db.session.commit()
 
         assert expired == 1
