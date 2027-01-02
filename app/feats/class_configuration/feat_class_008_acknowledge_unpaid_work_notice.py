@@ -16,6 +16,7 @@ from datetime import datetime
 from app.extensions import db
 from app.feats.base import requires_feat_context
 from app.models import Seat
+from app.services.identity_service import get_context_seat
 from app.services.class_configuration_query_service import verify_teacher_owns_class
 from app.services.class_notice_service import record_unpaid_work_notice_acknowledgement
 from app.services.context_resolver import CanonicalContext
@@ -77,7 +78,7 @@ def _execute_acknowledge_unpaid_work_notice_impl(
 
     # The acting seat must be this class's teacher seat (INV-ARC-019): the seat
     # is who acted in the class; owning the class is not enough on its own.
-    acting_seat = db.session.get(Seat, ctx.seat_id)
+    acting_seat = get_context_seat(ctx)
     if (
         acting_seat is None
         or acting_seat.class_id != class_id

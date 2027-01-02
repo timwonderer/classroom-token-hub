@@ -48,6 +48,7 @@ from app.extensions import db, limiter, login_account_limit_key, login_totp_repl
 from app.feats.base import requires_feat_context, FEATContext, InvariantViolation, generate_correlation_id
 from app.access.scope import Scope
 from app.access import AccessScopeDenied, resolve_scope
+from app.services.identity_service import get_context_seat
 from app.models import (
     ClassEconomy, Transaction, AttendanceSession, StoreProduct, StoreItemVisibility,
     # Legacy tap table removed; use attendance_sessions (DOM-PROD-001).
@@ -183,7 +184,7 @@ from app.services.class_configuration_query_service import (
     get_rent_settings,
     get_current_economic_engine,
     get_hall_pass_settings,
-    has_personalized_class,
+    class_is_personalized,
 )
 from app.services.class_configuration_view_models import (
     build_economic_policy_dates_view,
@@ -894,17 +895,11 @@ def _require_payroll_feature_scope_from_request(
         raise InvariantViolation("Missing canonical seat_id context.")
 
     # 2. Retrieve Seat first to verify against the class_id before anything else
-    canonical_seat = Seat.query.filter_by(id=resolved_seat_id).first()
+    canonical_seat = Seat.query.filter_by(id=resolved_seat_id, class_id=resolved_class_id).first()
     if not canonical_seat:
         raise InvariantViolation(
-            f"Seat not found for seat_id={resolved_seat_id}. "
+            f"Seat not found for seat_id={resolved_seat_id} in class_id={resolved_class_id}. "
             "Canonical context construction failed."
-        )
-
-    # Verify the seat.seat_id against the class_id before anything else
-    if canonical_seat.class_id != resolved_class_id:
-        raise InvariantViolation(
-            f"Seat class mismatch: seat.class_id={canonical_seat.class_id} != requested class_id={resolved_class_id}"
         )
 
     # 3. Ensure the Seat has teacher role/authority
@@ -3071,7 +3066,7 @@ def customizations():
     if not admin:
         abort(404)
 
-    teacher_seat = db.session.get(Seat, seat_id) if seat_id else None
+    teacher_seat = get_context_seat(ctx) if seat_id else None
     teacher_profile = teacher_seat.identity_profile if teacher_seat else None
 
     if request.method == 'POST':
@@ -3082,7 +3077,7 @@ def customizations():
         db.session.rollback()
         with FEATContext("FEAT-IDEN-001", idempotency_key=idempotency_key):
             admin = db.session.get(User, user_id)
-            teacher_seat = db.session.get(Seat, seat_id) if seat_id else None
+            teacher_seat = get_context_seat(ctx) if seat_id else None
             teacher_profile = teacher_seat.identity_profile if teacher_seat else None
 
             first_name = request.form.get('first_name', '').strip()
@@ -6362,15 +6357,12 @@ def void_transaction(transaction_id):
         flash(message, "error")
         return _safe_referrer_redirect()
 
-    tx = db.session.get(Transaction, transaction_id)
+    ctx = g.canonical_context
+    tx = Transaction.query.filter_by(id=transaction_id, class_id=ctx.class_id).first()
     if tx is None:
         abort(404)
 
     try:
-        ctx = g.canonical_context
-        if tx.class_id != ctx.class_id:
-            raise access_policy_service.AccessPolicyDenied(reason_code="foreign_class_scope", message="You do not have permission to void this transaction.")
-
         execute_void_transaction(
             tx,
             correlation_id=f"{tx.correlation_id}:void:{transaction_id}",
@@ -9345,7 +9337,7 @@ def help_support():
         else []
     )
 
-    teacher_seat = db.session.get(Seat, canonical_context.seat_id) if canonical_context.seat_id else None
+    teacher_seat = get_context_seat(canonical_context) if canonical_context.seat_id else None
     actor_public_id = teacher_seat.public_id if teacher_seat else None
 
     def _support_report_views(issues):
@@ -9940,7 +9932,7 @@ def onboarding_status():
         active_class_id = (getattr(g.canonical_context, "class_id", None) or "").strip() or None
 
         if not active_class_id:
-            roster_done = payroll_done = store_done = banking_done = rent_done = hall_pass_done = insurance_done = False
+            roster_done = payroll_done = store_done = banking_done = rent_done = hall_pass_done = insurance_done = personalization_done = False
         else:
             # The first required task is "Create a class". onboarding_status only
             # resolves an active_class_id when the teacher actually owns/occupies
@@ -9964,6 +9956,7 @@ def onboarding_status():
             insurance_done = InsurancePolicy.query.filter(
                 InsurancePolicy.class_id == active_class_id
             ).first() is not None
+            personalization_done = class_is_personalized(active_class_id)
 
         completion = {
             'roster': roster_done,
@@ -9973,7 +9966,7 @@ def onboarding_status():
             'rent': rent_done,
             'insurance': insurance_done,
             'hall_pass': hall_pass_done,
-            'personalization': has_personalized_class(user_id),
+            'personalization': personalization_done,
             'passkey': admin_has_passkeys(user_id),
         }
 

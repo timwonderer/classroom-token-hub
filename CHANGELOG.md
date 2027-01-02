@@ -29,6 +29,17 @@ and this project follows semantic versioning principles.
   PostgreSQL quotes row values and internal ids in it (INV-ARC-005 §V, DOM-OPS-001 §7). The responses are
   unchanged.
 
+- <!-- notes: fixed -->
+
+  **The Getting Started checklist reads only the active class.** "Personalize your class" counted a name on any
+  of the teacher's classes; it now checks the class in view, as the other class tasks do (INV-ARC-004 §V.1).
+
+- <!-- notes: security-reliability -->
+
+  **Consistent responses for records outside your class.** Reversing a transaction, updating a hall pass and
+  buying a store item now answer a record outside the current class the same way as one that does not exist.
+  Refusals that apply to your own records keep their specific messages.
+
 - <!-- notes: internal -->
 
   **A failure in one class no longer stops two scheduled jobs for the others.** A Store item whose expiry
@@ -119,6 +130,12 @@ and this project follows semantic versioning principles.
   **Agent guidance no longer tells agents to run the full test suite before every commit.** It now
   matches `INV-ARC-017` §V.4 and `SOP-TEST-001`: run the narrowest tests that prove the change.
   Guidance only; no rule or test changes.
+
+- <!-- notes: internal -->
+
+  **A context's seat is read within its class.** Routes, FEATs and services read the
+  signed-in seat through `identity_service.get_context_seat`, which filters on both the
+  context's seat and class. `tests/guards/context_seat_reads.py` holds the rule.
 
 ### Removed
 - <!-- notes: internal -->
