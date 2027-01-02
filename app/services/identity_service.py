@@ -43,6 +43,11 @@ def create_system_principal(username: str) -> str | None:
     return secret
 
 
+def get_context_seat(context) -> Seat | None:
+    """The seat a canonical context names, read within that context's class."""
+    return Seat.query.filter_by(id=context.seat_id, class_id=context.class_id).one_or_none()
+
+
 def resolve_teacher_seat_for_class(class_id: str) -> Seat:
     """Resolve the canonical teacher seat for an explicit class scope.
 
