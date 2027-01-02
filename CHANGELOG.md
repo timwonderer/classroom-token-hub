@@ -191,6 +191,12 @@ Released as `5b16732` on 2026-12-31 at 02:37 UTC by release run [52887653271](ht
   debits, and the class weekly income can be read as of any instant. Existing debits,
   retries and stored fingerprints are unchanged, and nothing uses the new paths yet.
 
+- <!-- notes: internal -->
+
+  **Agent guidance no longer tells agents to run the full test suite before every commit.** It now
+  matches `INV-ARC-017` §V.4 and `SOP-TEST-001`: run the narrowest tests that prove the change.
+  Guidance only; no rule or test changes.
+
 ### Fixed
 - <!-- notes: internal -->
 
