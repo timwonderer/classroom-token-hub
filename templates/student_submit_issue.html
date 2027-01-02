@@ -1,4 +1,5 @@
 {% extends "layout_student.html" %}
+{% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 
 {% block page_icon %}support_agent{% endblock %}
@@ -21,6 +22,7 @@
 {% endblock %}
 
 {% block extra_styles %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css">{# EasyMDE toolbar icons #}
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/easymde@2.21.0/dist/easymde.min.css" integrity="sha384-ZoLYv3S+AsZX+zhbN1D1+WPpc8f+DmLfxfgw+qn0Nq8wJPOYQQXEW5ZrRhcGozlG" crossorigin="anonymous">
 <style>
     .EasyMDEContainer .CodeMirror {
@@ -94,24 +96,16 @@
                         <!-- Category Selection -->
                         <div class="mb-3 text-primary fw-bold">
                             {{ form.category_id.label(class="form-label required") }}
-                            {{ form.category_id(class="form-select" ~ (" is-invalid" if form.category_id.errors else "")) }}
-                            {% if form.category_id.errors %}
-                                <div class="invalid-feedback">
-                                    {{ form.category_id.errors[0] }}
-                                </div>
-                            {% endif %}
+                            {{ ui.control(form.category_id, class='form-select') }}
+                            {{ ui.field_errors(form.category_id) }}
                             <small class="form-text text-muted fw-normal">Select the type of issue you're experiencing.</small>
                         </div>
 
                         <!-- Explanation -->
                         <div class="mb-3 text-primary fw-bold">
                             {{ form.explanation.label(class="form-label required") }}
-                            {{ form.explanation(class="form-control" ~ (" is-invalid" if form.explanation.errors else ""), rows=5, placeholder="Describe what happened. Be specific!") }}
-                            {% if form.explanation.errors %}
-                                <div class="invalid-feedback">
-                                    {{ form.explanation.errors[0] }}
-                                </div>
-                            {% endif %}
+                            {{ ui.control(form.explanation, rows=5, placeholder="Describe what happened. Be specific!") }}
+                            {{ ui.field_errors(form.explanation) }}
                             <small class="form-text text-muted fw-normal">
                                 <span id="explanation-counter" aria-live="polite" aria-atomic="true">0</span> / 1000 characters
                             </small>
@@ -120,12 +114,8 @@
                         <!-- Expected Outcome -->
                         <div class="mb-3 text-primary fw-bold">
                             {{ form.expected_outcome.label(class="form-label") }}
-                            {{ form.expected_outcome(class="form-control" ~ (" is-invalid" if form.expected_outcome.errors else ""), rows=3, placeholder="What should it be instead? (Optional)") }}
-                            {% if form.expected_outcome.errors %}
-                                <div class="invalid-feedback">
-                                    {{ form.expected_outcome.errors[0] }}
-                                </div>
-                            {% endif %}
+                            {{ ui.control(form.expected_outcome, rows=3, placeholder="What should it be instead? (Optional)") }}
+                            {{ ui.field_errors(form.expected_outcome) }}
                             <small class="form-text text-muted fw-normal">
                                 Optional: What did you expect to happen?
                                 <span id="expected-outcome-counter" aria-live="polite" aria-atomic="true">0</span> / 500 characters

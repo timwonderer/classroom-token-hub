@@ -1,4 +1,5 @@
 {% extends "layout_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 {% set page_title = "Store Management" %}
 {% block title %}Store Management{% endblock %}
@@ -117,6 +118,7 @@
 
 
 {% block extra_head %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css">{# EasyMDE toolbar icons #}
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/easymde@2.21.0/dist/easymde.min.css" integrity="sha384-ZoLYv3S+AsZX+zhbN1D1+WPpc8f+DmLfxfgw+qn0Nq8wJPOYQQXEW5ZrRhcGozlG" crossorigin="anonymous">
 <script src="{{ static_url('js/economy-balance.js') }}"></script>
 <script src="{{ static_url('js/item-form-economy.js') }}"></script>
@@ -266,25 +268,7 @@
                 <td>{% if entitlement.store_item.price is not none %}${{ "%.2f"|format(entitlement.store_item.price) }}{% else %}Grant only{% endif %}</td>
                 <td><small class="text-muted">{{ entitlement.purchased_at_display }}</small></td>
                 <td>
-                  {% if entitlement.status == 'purchased' %}
-                    <span class="badge bg-success">Purchased</span>
-                  {% elif entitlement.status == 'processing' %}
-                    <span class="badge bg-warning text-dark">Processing</span>
-                  {% elif entitlement.status == 'pending' %}
-                    <span class="badge bg-secondary">Pending</span>
-                  {% elif entitlement.status == 'redeemed' %}
-                    <span class="badge bg-primary">Redeemed</span>
-                  {% elif entitlement.status == 'completed' %}
-                    <span class="badge bg-success">Completed</span>
-                  {% elif entitlement.status == 'expired' %}
-                    <span class="badge bg-danger">Expired</span>
-                  {% elif entitlement.status == 'revoked' %}
-                    <span class="badge bg-dark">Revoked</span>
-                  {% elif entitlement.status == 'denied' %}
-                    <span class="badge bg-secondary">Denied</span>
-                  {% else %}
-                    <span class="badge bg-secondary">{{ entitlement.status|title }}</span>
-                  {% endif %}
+                  {{ ui.status_badge(entitlement.status) }}
                 </td>
               </tr>
               {% endfor %}
@@ -292,10 +276,7 @@
           </table>
         </div>
         {% else %}
-        <div class="text-center text-muted py-3">
-          <span class="material-symbols-outlined icon-xl" aria-hidden="true">remove_shopping_cart</span>
-          <p class="mb-0">No purchases yet</p>
-        </div>
+        {{ ui.empty_state('No purchases yet', icon='remove_shopping_cart') }}
         {% endif %}
       </div>
     </div>
@@ -316,7 +297,7 @@
                 </div>
               </div>
               <div class="text-end">
-                <span class="badge {{ 'bg-success' if item.availability_state == 'IN_USE' else 'bg-secondary' }}">{{ 'Active' if item.availability_state == 'IN_USE' else 'Hidden' }}</span>
+                {{ ui.status_badge('active' if item.availability_state == 'IN_USE' else 'hidden') }}
                 {% if item.product_lineage_uuid in view.rent_managed_item_ids %}
                   <span class="badge bg-info">Rent Perk</span>
                 {% endif %}
@@ -419,9 +400,7 @@
         {% endfor %}
       {% else %}
         <div class="col">
-          {% call cards.alert_card('info', 'No store items yet', icon='storefront', body_class='mb-0') %}
-            <p class="mb-0">Use the Add New Item tab to get started.</p>
-          {% endcall %}
+          {{ ui.empty_state('No store items yet', "Use the Add New Item tab to get started.", icon='storefront') }}
         </div>
       {% endif %}
     </div>
@@ -493,15 +472,13 @@
                     <td>
                         {{ entitlement.purchased_at_display }}
                     </td>
-                    <td><span class="badge bg-{{ 'success' if entitlement.status in ('redeemed', 'completed') else 'warning' }}">{{ entitlement.status|title }}</span></td>
+                    <td>{{ ui.status_badge(entitlement.status) }}</td>
                     <td>{{ entitlement.quantity }}</td>
                   </tr>
                   {% endfor %}
                 {% endfor %}
               {% else %}
-              <tr>
-                <td colspan="6" class="text-center text-muted">No purchases yet</td>
-              </tr>
+              {{ ui.empty_row(6, 'No purchases yet') }}
               {% endif %}
             </tbody>
           </table>
@@ -532,10 +509,7 @@
         {% endfor %}
       </div>
       {% else %}
-      <div class="card-body text-center text-muted py-4">
-        <span class="material-symbols-outlined icon-xl" aria-hidden="true">check_circle</span>
-        <p class="mb-0">Nothing is waiting for a decision.</p>
-      </div>
+      {{ ui.empty_state('Nothing is waiting for a decision.', icon='check_circle') }}
       {% endif %}
     </div>
 
@@ -581,9 +555,9 @@
           </div>
           <span class="d-flex align-items-center gap-2 flex-shrink-0">
             {% if req.outcome == 'APPROVED' %}
-            <span class="badge bg-success-subtle text-body d-inline-flex align-items-center gap-1"><span class="material-symbols-outlined icon-sm" aria-hidden="true">check_circle</span>Accepted</span>
+            {{ ui.status_badge('accepted') }}
             {% else %}
-            <span class="badge bg-danger-subtle text-body d-inline-flex align-items-center gap-1"><span class="material-symbols-outlined icon-sm" aria-hidden="true">cancel</span>Denied</span>
+            {{ ui.status_badge('denied') }}
             {% endif %}
             <span class="material-symbols-outlined text-muted" aria-hidden="true">chevron_right</span>
           </span>
@@ -591,9 +565,7 @@
         {% endfor %}
       </div>
       {% else %}
-      <div class="card-body text-center text-muted py-4">
-        <p class="mb-0">Requests you approve or deny will appear here.</p>
-      </div>
+      {{ ui.empty_state('No decisions yet', 'Requests you approve or deny will appear here.', icon='task_alt') }}
       {% endif %}
     </div>
 
