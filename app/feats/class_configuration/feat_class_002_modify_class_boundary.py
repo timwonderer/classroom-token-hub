@@ -26,6 +26,7 @@ from app.extensions import db
 from app.feats.base import requires_feat_context
 from app.feats.job_evidence import signed_seat_destruction
 from app.models import Seat
+from app.services.identity_service import get_context_seat
 from app.services.class_configuration_query_service import get_class_economy
 from app.services.context_resolver import CanonicalContext
 from app.services.classroom_setup import update_or_create_roster_seat, delete_seat_with_profile
@@ -147,7 +148,7 @@ def _execute_modify_student_impl(
         )
 
     # Validate teacher seat exists and belongs to class
-    teacher_seat = db.session.get(Seat, canonical_context.seat_id)
+    teacher_seat = get_context_seat(canonical_context)
     if not teacher_seat or teacher_seat.class_id != class_id or teacher_seat.role != "teacher" or teacher_seat.user_id != canonical_context.user_id:
         return ModifyStudentResult(
             success=False,
@@ -316,7 +317,7 @@ def _execute_remove_student_seat_impl(
         )
 
     # Validate teacher seat exists and belongs to class
-    teacher_seat = db.session.get(Seat, canonical_context.seat_id)
+    teacher_seat = get_context_seat(canonical_context)
     if not teacher_seat or teacher_seat.class_id != class_id or teacher_seat.role != "teacher" or teacher_seat.user_id != canonical_context.user_id:
         return RemoveStudentSeatResult(
             success=False,

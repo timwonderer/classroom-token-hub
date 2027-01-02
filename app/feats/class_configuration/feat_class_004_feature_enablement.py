@@ -23,6 +23,7 @@ import uuid
 from app.extensions import db
 from app.feats.base import requires_feat_context
 from app.models import ClassEconomy, ClassFeature, Seat
+from app.services.identity_service import get_context_seat
 from app.services.context_resolver import CanonicalContext
 from app.services.class_configuration_query_service import (
     get_class_economy,
@@ -238,7 +239,7 @@ def _execute_enable_feature_impl(
         )
 
     # Validate teacher seat exists and belongs to class
-    teacher_seat = db.session.get(Seat, canonical_context.seat_id)
+    teacher_seat = get_context_seat(canonical_context)
     if not teacher_seat or teacher_seat.class_id != class_id:
         return FeatureEnablementResult(
             success=False,
@@ -437,7 +438,7 @@ def _execute_disable_feature_impl(
         )
 
     # Validate teacher seat exists and belongs to class
-    teacher_seat = db.session.get(Seat, canonical_context.seat_id)
+    teacher_seat = get_context_seat(canonical_context)
     if not teacher_seat or teacher_seat.class_id != class_id:
         return FeatureDisablementResult(
             success=False,
