@@ -20,6 +20,14 @@ and this project follows semantic versioning principles.
   buying a store item now answer a record outside the current class the same way as one that does not exist.
   Refusals that apply to your own records keep their specific messages.
 
+- <!-- notes: internal -->
+
+  **A failed class deletion now leaves its cause in the log.** `POST /admin/join-code/delete` answered a
+  generic failure and logged nothing since #1972. It now logs the error type, the SQLSTATE, table and
+  constraint of a database error, and the line that failed. The exception text stays out, because
+  PostgreSQL quotes row values and internal ids in it (INV-ARC-005 §V, DOM-OPS-001 §7). The responses are
+  unchanged.
+
 ### Changed
 - <!-- notes: internal -->
 
@@ -27,6 +35,8 @@ and this project follows semantic versioning principles.
   deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
   deleting a class needs a current authenticator code; the district brief also says a request from a page
   opened for another class is refused. The learn-more page says students can follow a support ticket.
+
+- <!-- notes: internal -->
 
   **A context's seat is read within its class.** Routes, FEATs and services read the
   signed-in seat through `identity_service.get_context_seat`, which filters on both the
