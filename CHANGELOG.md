@@ -16,6 +16,14 @@ and this project follows semantic versioning principles.
   deleting a class needs a current authenticator code; the district brief also says a request from a page
   opened for another class is refused. The learn-more page says students can follow a support ticket.
 
+- <!-- notes: internal -->
+
+  **Unused seat removal entry points removed.** Two seat removal functions with no
+  application caller (`execute_remove_student_seat`, `remove_pending_student_seat`)
+  and the service helper only they used (`delete_seat_with_profile`) were removed.
+  Teachers remove students through the roster as before; tests of removal behaviour
+  now exercise that path.
+
 ### Fixed
 - <!-- notes: fixed -->
 

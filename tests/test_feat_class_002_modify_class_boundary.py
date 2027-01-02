@@ -2,11 +2,10 @@
 Tests for FEAT-CLASS-002: Modify Class Boundary
 
 Covers:
-- Authorization: non-teacher role rejected across all three operations
-- Scope mismatch: class_id in context != provided class_id
-- Idempotency: remove on already-missing seat returns success
-- Claimed-seat force guard: remove blocked without force=True
-- Happy paths: modify, provision, remove
+- Authorization: non-teacher role rejected
+- Scope mismatch: a seat or class outside the context is refused
+- Confirmation: removal is blocked without the typed confirmation
+- Happy paths: modify, provision, remove (roster deletion route)
 """
 
 import pytest
@@ -16,10 +15,10 @@ from app.models import Seat
 from app.services.context_resolver import CanonicalContext
 from app.feats.class_configuration.feat_class_002_modify_class_boundary import (
     execute_modify_student,
-    execute_remove_student_seat,
 )
 from app.feats.identity_feat import execute_provision_student_seat
-from tests.helpers.canonical_classroom import provision_classroom
+from tests.dom.identity.helpers import valid_destruction_gate
+from tests.helpers.canonical_classroom import login_student, login_teacher, provision_classroom
 from tests.helpers.canonical_session import request_principal
 
 
@@ -220,22 +219,31 @@ class TestProvisionStudentSeat:
 
 
 # ---------------------------------------------------------------------------
-# FEAT-CLASS-002: execute_remove_student_seat
+# FEAT-CLASS-002 §IV.3: individual student removal (roster deletion route)
 # ---------------------------------------------------------------------------
 
 
-class TestRemoveStudentSeat:
-    """Tests for execute_remove_student_seat."""
+def _remove(client, seat_id, **gate):
+    return client.post("/admin/students/bulk-delete", json={"student_ids": [seat_id], **gate})
 
-    def test_happy_path_removes_unclaimed_seat(self, app):
-        """Happy path: teacher removes an unclaimed student seat."""
+
+def _confirmed():
+    return valid_destruction_gate("DELETE STUDENTS")
+
+
+def _exists(seat_id):
+    db.session.expire_all()
+    return db.session.get(Seat, seat_id) is not None
+
+
+class TestRemoveStudentSeat:
+    """Removal behaviour of /admin/students/bulk-delete."""
+
+    def test_happy_path_removes_unclaimed_seat(self, client, app):
         with app.app_context():
             classroom = provision_classroom("chemistry_p1")
-            ctx = _signed_in_teacher(classroom)
-
-            # First provision a new unclaimed seat (no user_id set)
-            provision_result = execute_provision_student_seat(
-                canonical_context=ctx,
+            provisioned = execute_provision_student_seat(
+                canonical_context=_signed_in_teacher(classroom),
                 class_id=classroom.class_id,
                 first_name="Temp",
                 last_name="Student",
@@ -245,108 +253,57 @@ class TestRemoveStudentSeat:
                 idempotency_key="test:iden:provision:remove",
                 principal=request_principal(),
             )
-            assert provision_result.success is True
-            new_seat_id = provision_result.seat_id
+            assert provisioned.success is True
+            db.session.commit()
+            login_teacher(client, classroom)
 
-            result = execute_remove_student_seat(
-                canonical_context=ctx,
-                class_id=classroom.class_id,
-                seat_id=new_seat_id,
-                correlation_id="test:iden:remove:happy",
-                idempotency_key="test:iden:remove:happy",
-            )
+            response = _remove(client, provisioned.seat_id, **_confirmed())
 
-            assert result.success is True
-            assert result.seat_id == new_seat_id
+            assert response.status_code == 200, response.get_json()
+            assert not _exists(provisioned.seat_id)
 
-    def test_idempotency_missing_seat_returns_success(self, app):
-        """Idempotency: removing an already-gone seat returns success."""
+    def test_claimed_seat_blocked_without_confirmation(self, client, app):
         with app.app_context():
             classroom = provision_classroom("chemistry_p1")
-            ctx = _teacher_context(classroom)
+            seat_id = classroom.students[0].seat_id
+            login_teacher(client, classroom)
 
-            result = execute_remove_student_seat(
-                canonical_context=ctx,
-                class_id=classroom.class_id,
-                seat_id=999999,
-                correlation_id="test:iden:remove:missing",
-                idempotency_key="test:iden:remove:missing",
-            )
+            response = _remove(client, seat_id)
 
-            assert result.success is True
+            assert response.status_code == 400, response.get_json()
+            assert _exists(seat_id)
 
-    def test_claimed_seat_blocked_without_force(self, app):
-        """Force guard: claimed seat (user_id set) blocked without force=True."""
+    def test_claimed_seat_removed_with_confirmation(self, client, app):
         with app.app_context():
             classroom = provision_classroom("chemistry_p1")
-            ctx = _teacher_context(classroom)
-            # Roster students are claimed (have user_id bound)
-            claimed_student = classroom.students[0]
+            seat_id = classroom.students[0].seat_id
+            login_teacher(client, classroom)
 
-            result = execute_remove_student_seat(
-                canonical_context=ctx,
-                class_id=classroom.class_id,
-                seat_id=claimed_student.seat_id,
-                force=False,
-                correlation_id="test:iden:remove:claimed",
-                idempotency_key="test:iden:remove:claimed",
-            )
+            response = _remove(client, seat_id, **_confirmed())
 
-            assert result.success is False
-            assert result.error_code == "SEAT_CLAIMED"
+            assert response.status_code == 200, response.get_json()
+            assert not _exists(seat_id)
 
-    def test_claimed_seat_removed_with_force(self, app):
-        """Force: claimed seat is removed when force=True."""
+    def test_unauthorized_non_teacher_rejected(self, client, app):
         with app.app_context():
             classroom = provision_classroom("chemistry_p1")
-            ctx = _teacher_context(classroom)
-            claimed_student = classroom.students[0]
+            student, classmate = classroom.students[:2]
+            login_student(client, student)
 
-            result = execute_remove_student_seat(
-                canonical_context=ctx,
-                class_id=classroom.class_id,
-                seat_id=claimed_student.seat_id,
-                force=True,
-                correlation_id="test:iden:remove:forced",
-                idempotency_key="test:iden:remove:forced",
-            )
+            response = _remove(client, classmate.seat_id, **_confirmed())
 
-            assert result.success is True
-            assert result.seat_id == claimed_student.seat_id
+            assert response.status_code in (302, 401, 403)
+            assert _exists(classmate.seat_id)
 
-    def test_unauthorized_non_teacher_rejected(self, app):
-        """Authorization: student actor_role is rejected."""
+    def test_scope_mismatch_rejected(self, client, app):
+        """A seat outside the teacher's active class is not removed."""
         with app.app_context():
+            other = provision_classroom("ap_csp_p3")
+            foreign_seat_id = other.students[0].seat_id
             classroom = provision_classroom("chemistry_p1")
-            student = classroom.students[0]
-            student_ctx = _student_context(classroom, student)
+            login_teacher(client, classroom)
 
-            result = execute_remove_student_seat(
-                canonical_context=student_ctx,
-                class_id=classroom.class_id,
-                seat_id=student.seat_id,
-                force=True,
-                correlation_id="test:iden:remove:unauthorized",
-                idempotency_key="test:iden:remove:unauthorized",
-            )
+            response = _remove(client, foreign_seat_id, **_confirmed())
 
-            assert result.success is False
-            assert result.error_code == "UNAUTHORIZED"
-
-    def test_scope_mismatch_rejected(self, app):
-        """Scope: class_id mismatch is rejected."""
-        with app.app_context():
-            classroom = provision_classroom("chemistry_p1")
-            student = classroom.students[0]
-            ctx = _teacher_context(classroom)
-
-            result = execute_remove_student_seat(
-                canonical_context=ctx,
-                class_id="wrong-class-id",
-                seat_id=student.seat_id,
-                correlation_id="test:iden:remove:scope",
-                idempotency_key="test:iden:remove:scope",
-            )
-
-            assert result.success is False
-            assert result.error_code == "CLASS_SCOPE_MISMATCH"
+            assert response.status_code == 404
+            assert _exists(foreign_seat_id)

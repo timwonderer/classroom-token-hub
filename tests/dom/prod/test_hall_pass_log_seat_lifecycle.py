@@ -3,16 +3,15 @@
 Before migration ``e6f0a4b8c2d5`` both seat columns of ``hall_pass_logs`` were
 NOT NULL while their foreign keys were ``ON DELETE SET NULL``. Removing a seat
 that a log referenced failed on the NOT NULL constraint whenever the removal
-path did not delete the logs first: FEAT-CLASS-002 forced removal, and removal
-of a seat that was claimed, used a pass, and was later unclaimed.
+path did not delete the logs first, including removal of a seat that was claimed,
+used a pass, and was later unclaimed.
 
 The requesting seat owns the row: its foreign key is now ``ON DELETE CASCADE``.
 The approver column is retired (nullable, ``ON DELETE SET NULL``), so removing
 an approving seat never erases or alters another student's history or usage.
 
-Mutation proof: ``test_..._forced_removal`` and ``test_..._unclaimed_seat`` were
-run red against ``c4d8e2f6a1b3`` (NotNullViolation on seat deletion) and green
-at ``e6f0a4b8c2d5``.
+The roster removal route deletes a seat's logs itself, so the route tests here
+cover the teacher path; the schema and direct-SQL tests hold the cascade.
 """
 
 from __future__ import annotations
@@ -21,17 +20,12 @@ import sqlalchemy as sa
 
 from app.extensions import db
 from app.feats.base import FEATContext
-from app.feats.class_configuration.feat_class_002_modify_class_boundary import (
-    execute_remove_student_seat,
-)
-from app.feats.identity_feat import remove_pending_student_seat
 from app.models import ClassEconomy, HallPassLog, Seat, User
 from app.services.context_resolver import CanonicalContext
 from app.services.entitlement_service import get_hall_pass_balance
 from tests.helpers.destruction import manual_proof
 from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
-from tests.helpers.canonical_session import request_principal
 from tests.helpers.class_request import class_request
 import pytest
 
@@ -79,6 +73,11 @@ def _unclaim(client, seat):
         seat_id=seat.id, claim_generation=seat.claim_generation,
         first_name="Fresh", last_name="Claim", confirmation="UNCLAIM",
     ))
+
+
+def _remove(client, seat_id):
+    return client.post("/admin/students/bulk-delete",
+                       json={"student_ids": [seat_id], **valid_destruction_gate("DELETE STUDENTS")})
 
 
 def test_INV_PROD_007__schema_binds_the_row_to_its_requesting_seat(app):
@@ -132,20 +131,15 @@ def test_INV_PROD_007__removing_a_non_requesting_seat_keeps_the_requesters_histo
         assert get_hall_pass_balance(requester, classroom.class_id) == balance_before == 2
 
 
-def test_INV_PROD_007__forced_removal_of_a_claimed_seat_with_hall_passes_succeeds(app):
-    classroom = initialize("chemistry_p1", app)
+def test_INV_PROD_007__removal_of_a_claimed_seat_with_hall_passes_succeeds(client, app):
+    classroom = initialize_as_teacher("chemistry_p1", client, app)
     with app.app_context():
         removed, kept = classroom.students[0].seat.id, classroom.students[1].seat.id
         _seed_hall_pass(classroom, removed, "forced")
         kept_log = _seed_hall_pass(classroom, kept, "forced-kept")
 
-        result = execute_remove_student_seat(
-            canonical_context=_teacher_ctx(classroom), class_id=classroom.class_id,
-            seat_id=removed, force=True,
-            correlation_id="hp-life:forced", idempotency_key="hp-life:forced",
-        )
-        assert result.success is True, result
-        db.session.commit()
+        response = _remove(client, removed)
+        assert response.status_code == 200, response.get_json()
         db.session.expire_all()
 
         assert db.session.get(Seat, removed) is None
@@ -166,20 +160,10 @@ def test_INV_PROD_007__removing_a_previously_claimed_now_unclaimed_seat_succeeds
     assert db.session.get(Seat, seat_id).user_id is None
     assert _logs(requested_by_seat_id=seat_id) == 1  # unclaim keeps seat-owned history
 
-    # The direct FEAT call runs in pytest-flask's request, outside the client.
-    from flask import session
-    with client.session_transaction() as signed_in:
-        session.update(signed_in)
-    outcome = remove_pending_student_seat(
-        canonical_context=_teacher_ctx(classroom), seat_id=seat_id,
-        correlation_id="hp-life:remove-unclaimed",
-        idempotency_key="hp-life:remove-unclaimed",
-        principal=request_principal(),
-    )
-    db.session.commit()
+    response = _remove(client, seat_id)
+    assert response.status_code == 200, response.get_json()
     db.session.expire_all()
 
-    assert outcome == "REMOVED"
     assert db.session.get(Seat, seat_id) is None
     assert _logs(requested_by_seat_id=seat_id) == 0
     assert db.session.get(HallPassLog, kept_log) is not None

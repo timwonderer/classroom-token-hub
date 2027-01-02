@@ -383,27 +383,3 @@ def create_roster_student_seat(
     db.session.add(profile)
     db.session.flush()
     return seat
-
-
-def delete_seat_with_profile(seat: Seat) -> None:
-    """Delete a seat and its identity profile in canonical order.
-
-    The FEAT wraps this call in ``signed_seat_destruction`` (DOM-OPS-002 §2.6).
-    """
-    from app.models import ActorRequestTrace, Issue
-    from app.utils.student_deletion import lock_seats_for_deletion
-
-    # Hold the seat exclusively first: a ticket written between this cleanup and
-    # the seat DELETE would have nothing left to attach to (DOM-SUP-001 §X).
-    lock_seats_for_deletion([seat.id], class_id=seat.class_id)
-
-    # Support references a seat by public ID only (DOM-SUP-001 §X). An unclaimed
-    # seat keeps the tickets and traces of its earlier claimant, so they go here.
-    Issue.query.filter(Issue.actor_public_id == seat.public_id).delete(synchronize_session=False)
-    ActorRequestTrace.query.filter(
-        ActorRequestTrace.actor_public_id == seat.public_id
-    ).delete(synchronize_session=False)
-    profile = IdentityProfile.query.filter_by(seat_id=seat.id).first()
-    if profile:
-        db.session.delete(profile)
-    db.session.delete(seat)

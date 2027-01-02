@@ -24,7 +24,6 @@ from tests.helpers.canonical_classroom import login_teacher
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.destruction import manual_proof
 from tests.helpers.jobs_domain import job_posting, record_job_row
-from tests.helpers.canonical_session import request_principal
 from tests.helpers.class_request import class_request
 from tests.helpers.destruction import account_gate_phrase
 
@@ -37,17 +36,6 @@ def _bulk(client, seat_ids, phrase, **proof):
 
 def _phrase(room):
     return f"DELETE {room.economy.display_name}".upper()
-
-
-def _keys():
-    return dict(correlation_id=f"corr_{uuid4().hex}", idempotency_key=f"jobs-destroy:{uuid4()}")
-
-
-def _signed_in(client):
-    """Direct FEAT calls run in pytest-flask's request; give it the client's session."""
-    from flask import session
-    with client.session_transaction() as signed_in:
-        session.update(signed_in)
 
 
 def _context(room):
@@ -66,35 +54,23 @@ def _seat_by_roster(client, room, seat_id):
     _bulk(class_request(client, room.class_id), [seat_id], "DELETE STUDENTS")
 
 
-def _seat_by_class_configuration(client, room, seat_id):
-    from app.feats.class_configuration import execute_remove_student_seat
-    assert execute_remove_student_seat(
-        canonical_context=_context(room), class_id=room.class_id, seat_id=seat_id, force=True, **_keys()).success
-
-
-def _seat_by_pending_removal(client, room, seat_id):
-    from app.feats.identity_feat import remove_pending_student_seat
+def _seat_after_unclaim(client, room, seat_id):
     with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"unclaim:{uuid4()}"):
         seat = db.session.get(Seat, seat_id)
         user = seat.user
         user.last_active_class_id = user.last_active_seat_id = None
         seat.user_id = seat.claimed_at = None
     db.session.commit()
-    _signed_in(client)
-    assert remove_pending_student_seat(canonical_context=_context(room), seat_id=seat_id,
-                                       principal=request_principal(), **_keys()) == "REMOVED"
-    db.session.commit()
+    _seat_by_roster(client, room, seat_id)
 
 
-@pytest.mark.parametrize("destroy", [_seat_by_roster, _seat_by_class_configuration, _seat_by_pending_removal],
-                         ids=["roster", "class-configuration", "pending"])
+@pytest.mark.parametrize("destroy", [_seat_by_roster, _seat_after_unclaim], ids=["claimed", "unclaimed"])
 def test_destroying_a_seat_is_lawful_and_later_deletion_is_not(client, app, destroy):
     room = initialize("chemistry_p1", app)
     login_teacher(client, room)
     student, other = (s.seat.id for s in room.students[:2])
-    # Without a deposit: two of these commands cannot yet delete a Seat that has Ledger rows.
     with command():
-        posting = record_job_row(job_posting(room.class_id, deposit_cents=0))
+        posting = record_job_row(job_posting(room.class_id))
     doomed, kept = accept(posting, student).id, accept(posting, other).id
     act(db.session.get(JobContract, doomed), 1, "SUBMITTED", student, body="Mine")
 
@@ -277,7 +253,7 @@ def test_a_failed_class_destruction_changes_nothing(jobs_room, monkeypatch, modu
 
 # --- every deletion path, and the layering ----------------------------------------------------
 
-SEAT_DELETIONS = {"delete_seat_with_profile", "remove_student_from_teacher_scope"}
+SEAT_DELETIONS = {"remove_student_from_teacher_scope"}
 
 
 def _name(call):
@@ -296,12 +272,12 @@ def unsigned_seat_deletions(source):
 def test_every_seat_deletion_is_signed():
     sources = {path: path.read_text() for path in (Path(__file__).parents[3] / "app").rglob("*.py")}
     assert not {str(path): lines for path, text in sources.items() if (lines := unsigned_seat_deletions(text))}
-    assert sum(text.count("with signed_seat_destruction(") for text in sources.values()) == 3
+    assert sum(text.count("with signed_seat_destruction(") for text in sources.values()) == 1
 
 
 def test_the_guard_sees_an_unsigned_seat_deletion():
-    assert unsigned_seat_deletions("with other(a):\n    setup.delete_seat_with_profile(seat)") == [2]
-    assert unsigned_seat_deletions("with signed_seat_destruction(c, s):\n    delete_seat_with_profile(seat)") == []
+    assert unsigned_seat_deletions("with other(a):\n    deletion.remove_student_from_teacher_scope(s, u, c)") == [2]
+    assert unsigned_seat_deletions("with signed_seat_destruction(c, s):\n    remove_student_from_teacher_scope(s, u, c)") == []
 
 
 def foreign_models(source):
