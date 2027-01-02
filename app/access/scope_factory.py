@@ -8,6 +8,7 @@ from app.access.scope import Scope
 from app.auth import _column_exists
 from app.extensions import db
 from app.models import ClassEconomy, Seat
+from app.services.identity_service import get_context_seat
 from app.utils.join_code import get_display_join_code
 
 
@@ -31,7 +32,7 @@ def _store_session_class_context(*, class_id: str | None, join_code: str | None)
 def _scope_from_runtime_seat(*, actor, context, selected_class_id: str | None) -> Scope | None:
     if not context:
         return None
-    current_seat = db.session.get(Seat, context.seat_id)
+    current_seat = get_context_seat(context)
     if not current_seat:
         return None
     if selected_class_id and current_seat.class_id != selected_class_id:

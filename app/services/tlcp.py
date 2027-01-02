@@ -13,6 +13,7 @@ from flask import has_request_context, request, current_app
 from app import rls
 from app.extensions import db
 from app.models import ActorRequestTrace, ClassEconomy, Seat
+from app.services.identity_service import get_context_seat
 from app.services.context_resolver import CanonicalContext
 from app.utils.canonical_temporal_resolver import SYSTEM_LEVEL_EVALUATION, canonical_temporal_resolver
 
@@ -445,7 +446,7 @@ def resolve_actor_context(context: CanonicalContext | None, *, observation: dict
     if context is None:
         return None
 
-    seat = db.session.get(Seat, context.seat_id)
+    seat = get_context_seat(context)
     if not seat:
         _log_invariant_violation("missing canonical seat", context=context)
         return None

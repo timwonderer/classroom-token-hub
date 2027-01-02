@@ -612,25 +612,19 @@ def verify_teacher_owns_class(class_id: str, teacher_user_id: int) -> Optional[C
     ).first()
 
 
-def has_personalized_class(teacher_user_id: int) -> bool:
-    """Check if a teacher has at least one class with a display_name set.
-
-    Used for onboarding status checks. Uses an EXISTS-style query
-    (returns first match only) for constant-time performance.
+def class_is_personalized(class_id: str) -> bool:
+    """Check if a class has a display_name set (onboarding status).
 
     Args:
-        teacher_user_id: The teacher's User.id
+        class_id: The active class
 
     Returns:
-        True if any class owned by this teacher has a non-null display_name
+        True if that class has a non-null display_name
     """
-    # Spans the teacher's own classes: read as class metadata in discovery (app/rls.py).
-    from app import rls
-    with rls.class_context(db.session, None):
-        return ClassEconomy.query.filter(
-            ClassEconomy.teacher_user_id == teacher_user_id,
-            ClassEconomy.display_name.isnot(None),
-        ).first() is not None
+    return ClassEconomy.query.filter(
+        ClassEconomy.class_id == class_id,
+        ClassEconomy.display_name.isnot(None),
+    ).first() is not None
 
 
 def get_class_by_public_id(class_public_id: str) -> Optional[ClassEconomy]:

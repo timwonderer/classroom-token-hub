@@ -44,6 +44,7 @@ from typing import Optional
 from app.extensions import db
 from app.feats.base import requires_feat_context
 from app.models import InsurancePolicy, Seat
+from app.services.identity_service import get_context_seat
 from app.services import insurance_definition_service as defs
 from app.services import economic_engine as ee
 from app.services.insurance_policy_service import MARKETING_BADGES
@@ -99,7 +100,7 @@ def _require_teacher_scope(canonical_context, class_id: str) -> None:
         )
 
     # The seat must be the lawful teacher actor for this class.
-    teacher_seat = db.session.get(Seat, seat_id)
+    teacher_seat = get_context_seat(canonical_context)
     if teacher_seat is None:
         raise InsuranceContractViolation("Canonical seat not found")
     if teacher_seat.class_id != class_id:

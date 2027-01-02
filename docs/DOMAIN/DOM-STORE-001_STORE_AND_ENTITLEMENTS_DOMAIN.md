@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-STORE-001 | 5.13 | 2026-12-24 | 5.12 | Constitutional |
+| DOM-STORE-001 | 5.14 | 2027-01-02 | 5.13 | Constitutional |
 
 ## I. Purpose
 
@@ -190,6 +190,7 @@ Actor rules:
 - `actor_seat_id` SHALL always be a real seat.
 - For teacher-directed or system-originated class actions, `actor_seat_id` is the teacher seat for the class.
 - For student-originated actions, `actor_seat_id` is the student seat.
+- Refunding an unmet collective goal at its expiry (§VIII.E.5) is a system-originated class action: the refund's Ledger effect and the `EXPIRED` event name the class's teacher seat as `actor_seat_id` and the contributor's seat as `target_seat_id`, and the Ledger effect carries mechanism `SYSTEM`.
 
 Rules:
 
@@ -648,6 +649,8 @@ This domain guarantees:
 ---
 
 ## XIII. Amendment
+
+> **v5.14 (2026-12-31; amended 2027-01-02 before merge), unmet collective-goal refund (owner ruling 2026-12-31).** §VII.A designates the actor, target and mechanism of the refund.
 
 > **v5.13 (2026-12-24), class-owned collective-goal outcomes (owner ruling 2026-12-24).** §VII.E adds `collective_goal_events`. §VIII.E.5 replaces the derived states of v5.12 with recorded outcomes, lets a change of terms or roster complete a goal before its deadline, makes the deadline and not the scheduled process decide an unmet goal, and replaces the rule that one unclaimed contributor blocked the class with settlement after the seat is claimed again.
 
