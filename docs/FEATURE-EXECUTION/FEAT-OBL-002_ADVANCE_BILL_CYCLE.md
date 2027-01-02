@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-OBL-002 | 2.3 | 2026-11-25 | 2.2 | Normative |
+| FEAT-OBL-002 | 2.4 | 2026-12-31 | 2.3 | Normative |
 
 ---
 
@@ -50,7 +50,7 @@ Required canonical context:
 - `class_id`
 - `internal_ref`
 - `seat_id` when the source is seat-scoped
-- `actor_seat_id`
+- `actor_seat_id`, except under system execution: the caller then carries a system execution scope (`DOM-IDEN-006` §XII.A), no `CanonicalContext` is constructed, and succession names no actor Seat (`DOM-OBL-001` §X)
 - `cycle_boundary_at` and `next_assessment_at` for the requested cycle
 - `policy_uuid` in force for the requested cycle
 - `idempotency_key` — the command identity (DOM-OBL-001 §V.7), scoped to `class_id`
@@ -110,6 +110,8 @@ If the authoritative source has terminated, no successor cycle is created. Termi
 ### Revision History
 
 > [!IMPORTANT]
+> **v2.4 (2026-12-31), system execution (owner rulings 2026-12-28 and 2026-12-29).** §III: succession under system execution carries a system execution scope (`DOM-IDEN-006` §XII.A) and names no actor Seat. Runtime implementation is not included.
+
 > **v2.3 (2026-11-25), documentation modernization.** Added this Amendment section (`SOP-DOC-000`
 > §VIII required one; none existed) and moved the v2.2 note below from the top of the document into
 > it, per `SOP-DOC-000` §VIII's rule that a revision note belongs under Amendment, not between the

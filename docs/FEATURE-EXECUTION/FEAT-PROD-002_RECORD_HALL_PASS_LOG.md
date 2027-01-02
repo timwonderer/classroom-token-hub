@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-PROD-002 | 1.4 | 2026-11-28 | 1.3 | Normative |
+| FEAT-PROD-002 | 1.5 | 2026-12-31 | 1.4 | Normative |
 
 ---
 
@@ -22,7 +22,7 @@ This FEAT uses `CanonicalContext` for live request authority and the canonical t
 
 ### 1. Required Inputs
 
-- `ctx`: `CanonicalContext`
+- `ctx`: `CanonicalContext`; for the day-boundary close (§III.A), a system execution scope (`DOM-IDEN-006` §XII.A) naming the class and the Productivity domain, with no principal and no Seat, and no `CanonicalContext` is constructed
 - `destination`: teacher-prescribed hall-pass destination
 - `requested_by_seat_id`: seat requesting the pass
 - `reference_time_utc`: optional explicit timestamp for deterministic evaluation
@@ -30,7 +30,7 @@ This FEAT uses `CanonicalContext` for live request authority and the canonical t
 ### 2. Canonical Authority
 
 - `ctx.class_id` provides the class boundary
-- `ctx.actor_role` MUST be teacher or another lawful approving authority for `ctx.class_id`, evaluated against the scoped request context at execution. No approver reference is persisted in the hall-pass log (`DOM-PROD-001` §I.2)
+- Except for the day-boundary close, which has no approving actor, `ctx.actor_role` MUST be teacher or another lawful approving authority for `ctx.class_id`, evaluated against the scoped request context at execution. No approver reference is persisted in the hall-pass log (`DOM-PROD-001` §I.2)
 
 The FEAT MUST not infer approval authority from the destination or hall-pass payload.
 
@@ -154,3 +154,7 @@ Reads of pending requests (teacher queue, dashboard, student status) take no loc
 
 Revisions to this document must increment the version number, update the Effective Date, and
 remain consistent with `DOM-PROD-001`.
+
+### Version 1.5: system execution (2026-12-31)
+
+Owner rulings 2026-12-28 and 2026-12-29. The day-boundary close of a pending request carries a system execution scope instead of a `CanonicalContext` and has no approving actor (§II; `DOM-IDEN-006` §XII.A). Approval and rejection are unchanged. Runtime implementation is not included.

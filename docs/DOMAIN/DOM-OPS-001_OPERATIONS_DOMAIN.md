@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-OPS-001      | 2.21    | 2026-12-22     | 2.20       | Constitutional  |
+| DOM-OPS-001      | 2.22    | 2026-12-31     | 2.21       | Constitutional  |
 
 ## 0. Authority Level and Dependencies
 
@@ -310,6 +310,10 @@ and MUST NOT initiate queries, samplers, verifiers or mutations.
 *   **Complete Job**: (Worker) -> Effect: Appends `SUCCESS` to `job_events`.
 *   **Fail Job**: (Worker) -> Effect: Appends `FAILED` or `RETRY` to `job_events`.
 
+Nightly database maintenance is platform-scoped system execution (`DOM-IDEN-006` §XII.A): it carries no class, no principal and no actor Seat, and no class context is fabricated for it.
+
+Audit chain verification is system execution. It handles each audit chain independently and has no teacher actor.
+
 ### Health Lifecycle
 *   **Record Health Check**: (System/Runner) -> Effect: Appends check result to `health_check_events`.
 
@@ -460,6 +464,8 @@ Operational jobs that consume policy (payroll, rent reconciliation, interest) re
 ## 9. Amendment
 
 ### Revision History
+
+> **v2.22 (2026-12-31), owner rulings 2026-12-29 and 2026-12-31.** §4 designates nightly database maintenance as platform-scoped system execution. Owner ruling 2026-12-31: audit chain verification is system execution, per chain, with no teacher actor.
 
 > **v2.21 (2026-12-22), owner-approved local WebAuthn cutover.** Apply Identity non-identifying outcomes to transient operation expiry.
 

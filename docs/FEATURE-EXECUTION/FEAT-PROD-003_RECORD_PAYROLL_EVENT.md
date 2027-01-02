@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-PROD-003 | 1.9 | 2026-12-23 | 1.8 | Normative |
+| FEAT-PROD-003 | 1.10 | 2026-12-31 | 1.9 | Normative |
 
 ## I. Purpose
 
@@ -20,7 +20,7 @@ Normative; subordinate to INV-CORE-000 §III.1–6, INV-CORE-001 §III, VIII, DO
 
 - [DOM-PROD-001](../DOMAIN/DOM-PROD-001_PRODUCTIVITY_AND_PAYROLL_DOMAIN.md) §VIII.3–6, XI.3–4, XIII, XV — payroll business authority and lawful writers.
 - [DOM-LED-001](../DOMAIN/DOM-LED-001_LEDGER_DOMAIN.md) — monetary amounts, balances, compensation linkage, and aggregate recovery cap.
-- [DOM-IDEN-006](../DOMAIN/DOM-IDEN-006_CANONICAL_CONTEXT_RESOLUTION.md) §VII–XI — canonical context and scoped actor/target resolution.
+- [DOM-IDEN-006](../DOMAIN/DOM-IDEN-006_CANONICAL_CONTEXT_RESOLUTION.md) §VII–XI — canonical context and scoped actor/target resolution; §XII.A — system execution scope for `SYSTEM` runs.
 - [DOM-CLASS-001](../DOMAIN/DOM-CLASS-001_CLASS_CONFIGURATION_DOMAIN.md) §VII, X and [DOM-CLASS-002](../DOMAIN/DOM-CLASS-002_CLASS_ECONOMY_GOVERNANCE.md) §V, VII — authoritative configuration and funding applicability.
 - [DOM-POL-001](../DOMAIN/DOM-POL-001_POLICIES_DOMAIN.md) §X.1–3 — retained original setting inputs composed by this FEAT for historical recovery.
 - [DOM-OPS-002](../DOMAIN/DOM-OPS-002_AUDIT_LINEAGE_INTEGRITY.md) §5–6 — protected mutation lineage, canonical modern creation proof and separate original legacy audit observations.
@@ -38,7 +38,7 @@ Normative; subordinate to INV-CORE-000 §III.1–6, INV-CORE-001 §III, VIII, DO
 
 ## V. Inputs and Pure Preview
 
-Required inputs: `ctx` (`CanonicalContext`), `target_seat_id`, `idempotency_key`, `mechanism` (`TEACHER` or `SYSTEM`), `payroll_run_type` (`payroll`, `manual_credit`, `reversal`, or `correction`), `correlation_id`, and structured business intent. `reference_time_utc` may supply a deterministic evaluation timestamp.
+Required inputs: `ctx` (for a `TEACHER` run a `CanonicalContext`; for a `SYSTEM` run a system execution scope (`DOM-IDEN-006` §XII.A) naming the class and the Productivity domain, with no principal and no Seat, and no `CanonicalContext` is constructed), `target_seat_id`, `idempotency_key`, `mechanism` (`TEACHER` or `SYSTEM`), `payroll_run_type` (`payroll`, `manual_credit`, `reversal`, or `correction`), `correlation_id`, and structured business intent. `reference_time_utc` may supply a deterministic evaluation timestamp.
 
 For manual credit, the caller may supply the explicit lawful credit intent. A teacher-entered manual credit requires no payroll policy; another domain's policy-priced credit retains that calculation's provenance. For attendance payroll, the caller cannot select a pricing policy: PROD establishes original policy inputs for each canonical interval. A class with no payroll settings cannot price payroll, but its earlier attendance remains eligible unless separately invalidated.
 
@@ -46,7 +46,7 @@ Recovery additionally requires `original_payroll_event_id` and `expected_preview
 
 ## VI. Canonical Execution
 
-1. Resolve current canonical actor/class context and target seat through Identity. For recovery, require the class-bound teacher and domain-owned capability checks, and require the original to be a `manual_credit` with `mechanism = TEACHER` whose one Ledger credit carries this FEAT's provenance (`DOM-PROD-001` §XIII.6). Deny a `payroll` original `AUTOMATIC_PAYROLL` and anything else `NOT_REVERSIBLE`, in preview and command alike. No target identity or cached preview grants authority.
+1. Resolve current canonical actor/class context and target seat through Identity; a `SYSTEM` run takes the class from its system execution scope, resolves no actor context, and names on its records the actor Seat `DOM-PROD-001` §VIII designates, as attribution only. For recovery, require the class-bound teacher and domain-owned capability checks, and require the original to be a `manual_credit` with `mechanism = TEACHER` whose one Ledger credit carries this FEAT's provenance (`DOM-PROD-001` §XIII.6). Deny a `payroll` original `AUTOMATIC_PAYROLL` and anything else `NOT_REVERSIBLE`, in preview and command alike. No target identity or cached preview grants authority.
 2. Resolve accepted command replay before fresh pricing, balance reads, or temporal evaluation. Command identity is `(class_id, originating_feat_code, idempotency_key)`. Exact immutable intent returns the original business and Ledger result; mismatched intent fails closed. Monetary commands use Ledger reservations under SPEC-LED-002, not transaction-level uniqueness. Original result locators resolve through owning domain queries.
 3. For a new command, serialize with payroll, interval invalidation, and all recovery on `(class_id, target_seat_id)`. Lock target seat first, then ClassEconomy, original credit, then pending/snapshot monetary sources under the common Ledger order. Multi-seat runs lock target seats in stable identifier order. Requery authority after serialization.
 4. Resolve canonical time once. For payroll, PROD establishes eligible, completed, not previously settled intervals, original settings, exact seconds, and allocation-version 1 inputs. Preserve per-setting aggregate quantization once; retain interval IDs, credited seconds, original rates, and policy identifiers in `summary_json` under SPEC-PROD-001. Persist no monetary totals or earnings cache in PROD.
@@ -106,3 +106,7 @@ Supersedes 1.4's exclusive writer wording only for canonical due system closure.
 ### Version 1.6: canonical recovery writers (2026-10-03)
 
 Supersedes obsolete `record_payroll_reversal`/`record_payroll_correction` command names and generic payroll-event recovery writes. `recover_payroll_payment` is the FEAT-PROD-003 coordinator: pure signed preview, complete Operations evidence mapped to Ledger-owned proof inputs, scope/original locking, accepted receipt replay before repricing, bounded recovery, and protected business evidence commit atomically. Business writers retain opaque Ledger result locators and never import Ledger to infer money. Ledger v3 covers all nineteen immutable creation fields; retained v2 covers its original sixteen only (DOM-OPS-002 §5.4).
+
+### Version 1.10: system execution (2026-12-31)
+
+Owner rulings 2026-12-28 and 2026-12-29. A `SYSTEM` run carries a system execution scope instead of a `CanonicalContext` (§V, step 1; `DOM-IDEN-006` §XII.A). Teacher runs, pricing, recovery and idempotency are unchanged. Runtime implementation is not included.

@@ -16,6 +16,15 @@ and this project follows semantic versioning principles.
   deleting a class needs a current authenticator code; the district brief also says a request from a page
   opened for another class is refused. The learn-more page says students can follow a support ticket.
 
+- <!-- notes: internal -->
+
+  **System work carries its own scope, not a teacher's authority.** Authority to execute, attribution, and
+  the subject or beneficiary of an operation are now stated as separate things. Scheduled and follow-on
+  system work carries a system execution scope naming the class and owning domain, with no principal and
+  no seat (DOM-IDEN-006 §XII.A; FEAT-PROD-001 to 004, FEAT-STOR-002, FEAT-OBL-002). Domains designate their system operations (DOM-OBL-001,
+  DOM-STORE-001, DOM-PROD-001, DOM-IDEN-003, DOM-LED-001, DOM-OPS-001), including the seats named by
+  scheduled interest, automatic premium payments and collective-goal refunds. Documents only; no behavior change.
+
 ## [2.9.2] - 2026-12-31 — Class selection, class deletion and support tickets
 
 Released as `5b16732` on 2026-12-31 at 02:37 UTC by release run [52887653271](https://github.com/timwonderer/classroom-token-hub/actions/runs/52887653271). Migration `c3f8a1d6b920`. Record: [DEPLOY_2026-12-31_5b16732.md](docs/ops/audits/DEPLOY_2026-12-31_5b16732.md). The run also applied `162fb79a0fc3`; both migrations are forward-only.
