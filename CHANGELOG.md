@@ -27,6 +27,16 @@ and this project follows semantic versioning principles.
   historical one with an explicit, justified scope. Constant-time queries are not required,
   materialization is not mandatory, and no materialized state or redundant persistence is added merely
   for performance.
+
+- <!-- notes: internal -->
+
+  **Historical support resolutions, governing text.** `DOM-SUP-001` v1.14 and `FEAT-SUP-001` v1.4 correct
+  the assumption that every support note written before PR #2032 was private. The same field held both
+  general updates and developer resolutions meant for the teacher. Teacher-facing visibility is restored
+  only for a resolution that recorded status transitions prove to be one. Nothing is published in bulk, the
+  stored evidence is kept and student disclosure controls do not change. This entry changes documents only;
+  no ticket is recovered by it.
+
 - <!-- notes: internal -->
 
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed

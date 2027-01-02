@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-SUP-001 | 1.13 | 2026-12-26 | 1.12 | Constitutional |
+| DOM-SUP-001 | 1.14 | 2026-12-31 | 1.13 | Constitutional |
 
 ## I. Purpose
 
@@ -345,9 +345,15 @@ A direct teacher requester may read the current developer requester resolution
 when one exists. At student closure the teacher may publish the saved current
 developer proposal, publish their own student-facing explanation, or close
 without disclosure (the default). Publication and closure metadata commit with
-the terminal transition. Historical notes remain private and are never copied
-into publication fields. Existing resolved direct tickets without publishable
-text may be accepted or returned. Existing closed tickets retain their stored
+the terminal transition. Before PR #2032, `sysadmin_notes` served both general
+updates and teacher-facing developer resolutions, so a historical note is not
+presumed to be either. Teacher-facing visibility is restored only for a
+historical resolution that recorded transitions prove to be one; no historical
+note is published in bulk. Restoration preserves the original evidence and does
+not change the student disclosure controls above. Any other historical note
+stays private and is never copied into publication fields. Existing resolved
+direct tickets without publishable text may be accepted or returned. Existing
+closed tickets retain their stored
 closure metadata. The predecessor spelling `developer_resolved` denotes the
 same handoff as `DEV_RESOLVED`. Upgrade normalizes that spelling on the current
 issue row and preserves the recorded transitions and their original values.
@@ -476,6 +482,8 @@ not a ticket failure. Credentials, webhook URL, payload, response bodies, and
 exception text must never be logged or traced. Logs record delivery outcome only.
 
 ## XII. Amendment
+
+> **v1.14 (2026-12-31), owner ruling 2026-12-31.** §VIII: corrects the assumption that every historical note is private. `sysadmin_notes` also carried teacher-facing developer resolutions before PR #2032; visibility is restored only for those proven by recorded transitions.
 
 > **v1.13 (2026-12-26).** Defines both ticket workflows, requester access, return to developer, teacher-controlled student disclosure, and terminal closure.
 
