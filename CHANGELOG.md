@@ -92,7 +92,10 @@ and this project follows semantic versioning principles.
   no seat (DOM-IDEN-006 §XII.A; FEAT-PROD-001 to 004, FEAT-STOR-002, FEAT-OBL-002). Domains designate their system operations (DOM-OBL-001,
   DOM-STORE-001, DOM-PROD-001, DOM-IDEN-003, DOM-LED-001, DOM-OPS-001), including the seats named by
   scheduled interest, automatic premium payments and collective-goal refunds. The scheduled interest scope
-  names the Class Configuration domain. Documents only; no behavior change.
+  names the Class Configuration domain. A rent payment or student-made premium payment names the student's
+  seat as actor and target; a waiver names the teacher's seat as actor and the student's as target. Each
+  verification execution works on exactly one audit chain, classroom or system.
+  Documents only; no behavior change.
 
 - <!-- notes: internal -->
 
