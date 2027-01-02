@@ -1,4 +1,5 @@
 {% extends "layout_student.html" %}
+{% import 'macros/ui.html' as ui %}
 
 {% set page_title = enrollment.contract_title %}
 {% block title %}{{ enrollment.contract_title }}{% endblock %}
@@ -46,10 +47,7 @@
                             enrollment.policy.charge_frequency }}</p>
                         <p><strong>Autopay:</strong> {{ 'Enabled' if enrollment.policy.autopay else 'Disabled' }}</p>
                         <p><strong>Status:</strong>
-                            <span
-                                class="badge {% if enrollment.status == 'active' %}bg-success{% else %}bg-secondary{% endif %}">
-                                {{ enrollment.status|title }}
-                            </span>
+                            {{ ui.status_badge(enrollment.status) }}
                         </p>
                     </div>
                     <div class="col-md-6">
@@ -66,9 +64,9 @@
                         </p>
                         <p><strong>Payment Status:</strong>
                             {% if enrollment.premiums_current %}
-                            <span class="badge bg-success">Current</span>
+                            {{ ui.status_badge('current') }}
                             {% else %}
-                            <span class="badge bg-danger">Premium overdue &mdash; coverage paused</span>
+                            {{ ui.status_badge('overdue', 'Premium overdue — coverage paused') }}
                             {% endif %}
                         </p>
                         {% if not enrollment.premiums_current %}
