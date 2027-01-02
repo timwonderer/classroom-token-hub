@@ -206,11 +206,14 @@ def test_DOM_IDEN_002__transfer_that_waited_behind_unclaim_refuses(client, app):
     autocommit = db.engine.connect().execution_options(isolation_level="AUTOCOMMIT")
     with db.engine.connect() as holder, autocommit as watch, ThreadPoolExecutor(2) as pool:
         holder.execute(text("SELECT id FROM seats WHERE id = :id FOR UPDATE"), {"id": ids["seat"]})
-        first = pool.submit(on_its_own_connection(unclaim))
-        _wait_for_lock_waiters(watch, 1)
-        second = pool.submit(on_its_own_connection(transfer))
-        _wait_for_lock_waiters(watch, 2)
-        holder.rollback()
+        try:
+            first = pool.submit(on_its_own_connection(unclaim))
+            _wait_for_lock_waiters(watch, 1)
+            second = pool.submit(on_its_own_connection(transfer))
+            _wait_for_lock_waiters(watch, 2)
+        finally:
+            # Before the executor joins its workers, or a failed wait hangs instead of failing.
+            holder.rollback()
         first.result(timeout=20)
         second.result(timeout=20)
 

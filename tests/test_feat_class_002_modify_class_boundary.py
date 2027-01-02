@@ -19,6 +19,7 @@ from app.feats.class_configuration.feat_class_002_modify_class_boundary import (
 from app.feats.identity_feat import execute_provision_student_seat
 from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.canonical_classroom import login_student, login_teacher, provision_classroom
+from tests.helpers.classroom_initializer import initialize
 from tests.helpers.canonical_session import request_principal
 from tests.helpers.class_request import class_request
 
@@ -299,7 +300,7 @@ class TestRemoveStudentSeat:
     def test_scope_mismatch_rejected(self, client, app):
         """A seat outside the teacher's active class is not removed."""
         with app.app_context():
-            other = provision_classroom("ap_csp_p3")
+            other = initialize("ap_csp_p3", app)
             foreign_seat_id = other.students[0].seat_id
             classroom = provision_classroom("chemistry_p1")
             login_teacher(client, classroom)

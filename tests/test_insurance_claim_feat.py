@@ -11,12 +11,16 @@ Covers:
 Uses canonical test initializer per SPEC-TEST-001.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
+from threading import Event
+from time import monotonic
 
 import pytest
 from uuid import uuid4
+from sqlalchemy import text
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import (
@@ -2505,3 +2509,52 @@ def test_productivity_hours_preserve_stored_precision(app, hours, accepted):
         else:
             assert parsed == []
             assert error.error_code == "INVALID_CLAIM_BASIS"
+
+
+def test_INV_LED_015__productivity_approval_locks_seats_in_ascending_order(app):
+    """A payout credit locks teacher and claimant seats ascending; approval must too.
+
+    The teacher's seat (the lower id) is held here. An approval waiting on it must
+    not already hold the claimant's seat, or the holder's next lock would deadlock.
+    """
+    classroom = initialize("chemistry_p1", app)
+    student = classroom.students[0]
+    claims = TestProductivityAdjudicationAtomicity()
+
+    with app.app_context():
+        teacher_seat_id, student_seat_id = classroom.teacher_seat.id, student.seat.id
+        assert teacher_seat_id < student_seat_id
+        ctx = claims._teacher_context(classroom)
+        _, _, claim_id = claims._submit_single_date(classroom, student, idem="adj:lock-order")
+        db.session.remove()
+        lock = text("SELECT id FROM seats WHERE id=:id FOR UPDATE NOWAIT")
+
+        def approve():
+            with app.app_context():
+                try:
+                    result = resolve_insurance_claim(canonical_context=ctx, claim_id=claim_id, approved=True)
+                    db.session.commit()
+                    return result
+                finally:
+                    db.session.remove()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with db.engine.connect() as holder, holder.begin():
+                pid = holder.execute(text("SELECT pg_backend_pid()")).scalar_one()
+                holder.execute(lock, {"id": teacher_seat_id})
+                approval = pool.submit(approve)
+                deadline = monotonic() + 10
+                while True:
+                    # pg_stat_activity is snapshotted per transaction: poll on a fresh one.
+                    with db.engine.connect() as probe:
+                        if probe.execute(text(
+                            "SELECT count(*) FROM pg_stat_activity WHERE :p = ANY(pg_blocking_pids(pid))"
+                        ), {"p": pid}).scalar_one():
+                            break
+                    assert not approval.done(), approval.result()
+                    assert monotonic() < deadline, "approval never waited on the teacher seat"
+                    Event().wait(0.01)
+                # NOWAIT raises if the waiting approval already holds the claimant's seat.
+                holder.execute(lock, {"id": student_seat_id})
+            result = approval.result(timeout=30)
+        assert result.success is True, result.error_message

@@ -39,6 +39,7 @@ from app.models import Seat, EntitlementEvent, Transaction
 from app.services.context_resolver import CanonicalContext
 from app.services.identity_service import require_student_seat_continuity
 from app.services.ledger_posting_service import create_pending_transaction_idempotent
+from app.services.ledger_recovery_service import lock_ledger_seats
 from app.services import insurance_claim_service
 from app.services import insurance_coverage_service as insurance_coverage
 from app.services import insurance_eligibility_contract as eligibility
@@ -1847,11 +1848,9 @@ def _resolve_insurance_claim_impl(
                 error_message=f"Insurance claim {claim_id} not found",
             )
 
-        # The claimant's Seat first, as submission takes it: Seat, then GRANTED. A payout
-        # locks that Seat anyway, so taking it later would invert the order and deadlock.
-        db.session.query(Seat).filter(
-            Seat.id == claim.target_seat_id, Seat.class_id == claim.class_id
-        ).with_for_update().first()
+        # Seats first, as submission takes them (Seat, then GRANTED), and both in ascending
+        # id order: a payout locks claimant and teacher that way, so any other order deadlocks.
+        lock_ledger_seats(claim.class_id, {claim.target_seat_id, teacher_seat.id})
         # Lock the GRANTED row submission locks, before status or capacity is read,
         # so concurrent decisions on this entitlement run one at a time.
         db.session.query(EntitlementEvent).filter(
