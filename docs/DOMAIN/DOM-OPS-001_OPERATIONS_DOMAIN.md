@@ -234,12 +234,12 @@ and MUST NOT initiate queries, samplers, verifiers or mutations.
 *   **Prohibited Action**: An automated script "fixing" an out-of-sync ledger without an auditable business-logic transaction.
 
 ### INV-OPS-005A: Single-Scope Verification Execution
-*   **Statement**: Operations may coordinate verification across the system only by dispatching independently authorized verification executions, each operating on exactly one audit chain, classroom or system. A classroom chain is identified by its one canonical `class_id`; the system chain carries no `class_id`.
+*   **Statement**: Operations may coordinate verification across the system only by dispatching independently authorized verification executions, each operating on exactly one scope: one class, identified by its canonical `class_id`, or the system audit chain, which carries no `class_id`.
 *   **Constraints**:
-    *   A verification worker MUST read and evaluate one audit chain per execution; for a classroom chain, that is one `class_id` boundary.
+    *   A verification worker MUST read and evaluate one scope per execution: one `class_id` boundary, or the system audit chain.
     *   A coordinator MUST NOT read tenant tables, issue a cross-class domain query, reconstruct a teacher-wide class set, or combine class identifiers in one domain execution.
     *   The coordinator MAY receive a pre-authorized opaque work item and MAY aggregate redacted outcomes such as check name, state, freshness, and failure count without tenant identity.
-    *   A worker result MUST be reduced to the approved Operations result boundary before leaving its execution.
+    *   A worker result MUST be reduced to the approved Operations result boundary before leaving its single-scope execution.
     *   Failed dispatch, missing work, stale results, and worker infrastructure errors remain distinct from a proven invariant violation.
 *   **Prohibited Action**: Treating a loop over `class_id` values or a global aggregate query as compliant merely because each inner query is filtered.
 
@@ -289,7 +289,7 @@ and MUST NOT initiate queries, samplers, verifiers or mutations.
 *   **Start Invariant Run**: (Scheduler/Trigger) -> Effect: Appends `START` to `invariant_run_events`.
 *   **Complete Invariant Run**: (Runner) -> Effect: Appends `PASS` to `invariant_run_events`.
 *   **Fail Invariant Run**: (Runner) -> Effect: Appends `FAIL` to `invariant_run_events`.
-*   **Coordinate Scoped Runs**: (Operations Coordinator) -> Effect: Dispatches independently chain-bound verification executions and receives only bounded redacted results.
+*   **Coordinate Scoped Runs**: (Operations Coordinator) -> Effect: Dispatches independently scope-bound verification executions and receives only bounded redacted results.
 
 ### Incident Lifecycle
 *   **Create Incident**: (System/Admin) -> Effect: Creates `incident_summary` AND appends `CREATED` to `incident_events`.
@@ -465,7 +465,7 @@ Operational jobs that consume policy (payroll, rent reconciliation, interest) re
 
 ### Revision History
 
-> **v2.22 (2026-12-31), owner rulings 2026-12-29 and 2026-12-31.** §4 designates nightly database maintenance as platform-scoped system execution. Owner ruling 2026-12-31: audit chain verification is system execution, per chain, with no teacher actor. Owner ruling 2027-01-02: INV-OPS-005A binds each verification execution to exactly one audit chain, classroom or system, in place of exactly one `class_id`.
+> **v2.22 (2026-12-31), owner rulings 2026-12-29 and 2026-12-31.** §4 designates nightly database maintenance as platform-scoped system execution. Owner ruling 2026-12-31: audit chain verification is system execution, per chain, with no teacher actor. Owner ruling 2027-01-02: INV-OPS-005A binds each verification execution to exactly one scope, a class or the system audit chain, in place of exactly one `class_id`.
 
 > **v2.21 (2026-12-22), owner-approved local WebAuthn cutover.** Apply Identity non-identifying outcomes to transient operation expiry.
 

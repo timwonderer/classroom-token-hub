@@ -94,7 +94,7 @@ and this project follows semantic versioning principles.
   scheduled interest, automatic premium payments and collective-goal refunds. The scheduled interest scope
   names the Class Configuration domain. A rent payment or student-made premium payment names the student's
   seat as actor and target; a waiver names the teacher's seat as actor and the student's as target. Each
-  verification execution works on exactly one audit chain, classroom or system.
+  verification execution works on exactly one scope: one class, or the system audit chain.
   Documents only; no behavior change.
 
 - <!-- notes: internal -->
