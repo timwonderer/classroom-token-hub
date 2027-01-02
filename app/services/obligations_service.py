@@ -120,7 +120,8 @@ def get_obligation_events_for_window(
     ASSESSMENT per correlation). For those obligations, this also returns their
     ``PAYMENT``/``WAIVED`` satisfaction events with ``timestamp < window_end`` —
     the events that determine the obligation's *final status at window end*
-    (SPEC-ITR-001 §8.4). Assessment amounts are resolved from the upstream policy
+    (SPEC-ITR-001 §8.4). A late fee also carries its rent bill's ``WAIVED``
+    events recorded before ``window_end``, under the fee's own correlation. Assessment amounts are resolved from the upstream policy
     (:func:`resolve_assessment_amount`); PAYMENT ledger magnitudes are read from
     the referenced ``Transaction`` row. Scoped by ``class_id`` (multi-tenancy).
 
@@ -161,6 +162,11 @@ def get_obligation_events_for_window(
     if not assessments:
         return []
     correlation_ids = {a.correlation_id for a in assessments}
+    inherits: dict[str, list[ObligationAssessment]] = defaultdict(list)
+    for a in assessments:
+        source = _inherited_waiver_source(a)
+        if source:
+            inherits[source].append(a)
 
     rows: list[ObligationEventRow] = [
         ObligationEventRow(
@@ -180,7 +186,7 @@ def get_obligation_events_for_window(
         .outerjoin(Transaction, Transaction.id == ObligationAssessment.ledger_transaction_id)
         .filter(
             ObligationAssessment.class_id == class_id,
-            ObligationAssessment.correlation_id.in_(correlation_ids),
+            ObligationAssessment.correlation_id.in_(correlation_ids | set(inherits)),
             ObligationAssessment.event_type.in_(["PAYMENT", "WAIVED"]),
             ObligationAssessment.timestamp < end,
         )
@@ -190,16 +196,20 @@ def get_obligation_events_for_window(
         ledger_cents = None
         if event.event_type == "PAYMENT" and amount_cents is not None:
             ledger_cents = abs(int(amount_cents))
-        rows.append(
+        covered = [event] if event.correlation_id in correlation_ids else []
+        if event.event_type == "WAIVED":
+            covered += inherits.get(event.correlation_id, [])
+        rows.extend(
             ObligationEventRow(
-                correlation_id=event.correlation_id,
-                obligation_type=event.obligation_type,
+                correlation_id=target.correlation_id,
+                obligation_type=target.obligation_type,
                 event_type=event.event_type,
                 timestamp=event.timestamp,
                 ledger_transaction_id=event.ledger_transaction_id,
                 ledger_amount_cents=ledger_cents,
                 assessed_amount_cents=None,
             )
+            for target in covered
         )
     return rows
 
@@ -569,6 +579,13 @@ def get_payment_event_by_ledger(
     )
 
 
+def _inherited_waiver_source(assessment: ObligationAssessment) -> str | None:
+    """The bill whose waiver also covers this assessment: a late fee's rent bill (§IX.8)."""
+    if assessment.obligation_type == "LATE_FEE":
+        return assessment.source_correlation_id
+    return None
+
+
 def get_obligation_state(
     correlation_id: str,
     *,
@@ -587,11 +604,10 @@ def get_obligation_state(
     is_waived = False
     cutoff = as_of
     events = get_satisfaction_events(correlation_id)
-    if assessment.obligation_type == "LATE_FEE" and assessment.source_correlation_id:
-        # The fee is part of its rent bill, so a waiver of that bill covers it (§IX.8).
+    source = _inherited_waiver_source(assessment)
+    if source:
         events = list(events) + [
-            e for e in get_satisfaction_events(assessment.source_correlation_id)
-            if e.event_type == "WAIVED"
+            e for e in get_satisfaction_events(source) if e.event_type == "WAIVED"
         ]
     for event in events:
         if cutoff is not None and canonical_temporal_resolver(

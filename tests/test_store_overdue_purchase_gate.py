@@ -24,6 +24,11 @@ from app.feats.store_purchase_feat import execute_store_purchase
 from app.models import EntitlementEvent, ObligationAssessment, PendingAction, Transaction
 from app.services.context_resolver import CanonicalContext
 from app.services.entitlement_read_service import derive_display_status
+from app.services.interpretation.obligation_outcome import (
+    OUTCOME_UNSATISFIED,
+    OUTCOME_WAIVED,
+    interpret_obligations,
+)
 from app.services.obligation_view_model import (
     build_class_obligation_summary,
     build_student_obligation_view,
@@ -416,6 +421,32 @@ def test_DOM_OBL_001__waiver_covers_the_late_fee_and_grants_no_perks(app):
         assert is_rent_bill_satisfied(bill.correlation_id)
         assert _bill(rented, "LATE_FEE").count() == 1 and _perks(rented) == 0
         assert _buy(rented, "linked").success is True
+
+
+def test_DOM_OBL_001__statistics_count_an_inherited_fee_waiver_from_when_it_was_recorded(app):
+    waived_at = datetime(2026, 1, 20, 12, tzinfo=timezone.utc)
+    window_start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    with app.app_context():
+        with temporal.pinned_clock(_PAST_GRACE):
+            rented = _rent_class(_FIRST_DUE, late_penalty="10.00")
+            _reconcile_at(rented, _PAST_GRACE)
+        with temporal.pinned_clock(waived_at):
+            _waive(rented, _bill(rented).one())
+        class_id = rented["context"].class_id
+        fee = _bill(rented, "LATE_FEE").one().correlation_id
+
+        def fee_outcome(window_end):
+            [row] = [
+                r for r in interpret_obligations(class_id, window_start, window_end)
+                if r.correlation_id == fee
+            ]
+            return row.outcome, row.waived_cents, row.unmet_cents, row.n_waived_events
+
+        assert fee_outcome(datetime(2026, 2, 1, tzinfo=timezone.utc)) == (OUTCOME_WAIVED, 1000, 0, 1)
+        # Cut off before the waiver, the fee was still owed.
+        assert fee_outcome(datetime(2026, 1, 15, tzinfo=timezone.utc)) == (OUTCOME_UNSATISFIED, 0, 1000, 0)
+        other = provision_classroom("ap_csp_p3")
+        assert interpret_obligations(other.class_id, window_start, waived_at) == []
 
 
 def test_DOM_OBL_001__a_bill_with_only_its_fee_left_can_be_waived(app):
