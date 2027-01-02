@@ -143,9 +143,10 @@ def _assess_cycle(settings: RentSettings, class_id: str, cycle, *, ended_period:
     return created
 
 
-def _expire_prior_cycle_perks(class_id: str, prior_cycle, actor_seat_id: int) -> int:
+def _expire_prior_cycle_perks(class_id: str, prior_cycle, actor_seat_id: int, now) -> int:
     """Expire every PERK entitlement granted under the prior cycle's assessments."""
     expired = 0
+    boundary_at = obligations_service.past_due_after(class_id, prior_cycle.next_assessment_at)
     prior_assessments = obligations_service.get_assessments_for_bill_cycle(
         prior_cycle.id, obligation_type="RENT"
     )
@@ -154,6 +155,8 @@ def _expire_prior_cycle_perks(class_id: str, prior_cycle, actor_seat_id: int) ->
             correlation_id=assessment.correlation_id,
             class_id=class_id,
             actor_seat_id=actor_seat_id,
+            boundary_at=boundary_at,
+            reference_time_utc=now,
         )
     return expired
 
@@ -300,7 +303,7 @@ def _expire_ended_period_perks(class_id: str, now, actor_seat_id_fn) -> int:
             class_id, cycle.next_assessment_at, reference_time_utc=now
         ):
             continue
-        expired += _expire_prior_cycle_perks(class_id, cycle, actor_seat_id_fn())
+        expired += _expire_prior_cycle_perks(class_id, cycle, actor_seat_id_fn(), now)
     return expired
 
 

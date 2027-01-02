@@ -21,6 +21,7 @@ from app.services.entitlement_service import (
     grant_hall_passes,
     remove_hall_passes,
 )
+from tests.helpers import temporal
 from tests.helpers.canonical_classroom import provision_classroom
 
 # Rent and hall pass settings are prerequisites here: start from the preset classroom database.
@@ -283,7 +284,7 @@ def test_expire_by_correlation_id(app, classroom):
             expired_count = expire_rent_perks(
                 correlation_id="rent-cycle-001",
                 class_id=seat.class_id,
-                actor_seat_id=classroom.teacher_seat_id,
+                actor_seat_id=classroom.teacher_seat_id, boundary_at=temporal.now()
             )
 
         assert expired_count == 3
@@ -323,7 +324,7 @@ def test_expire_rent_perks_covers_every_rent_grantable_type(app, classroom):
             expired_count = expire_rent_perks(
                 correlation_id="rent-cycle-typed",
                 class_id=seat.class_id,
-                actor_seat_id=classroom.teacher_seat_id,
+                actor_seat_id=classroom.teacher_seat_id, boundary_at=temporal.now()
             )
 
         assert expired_count == 3
@@ -348,7 +349,7 @@ def test_expire_does_not_affect_non_perk_passes(app, classroom):
             expired_count = expire_rent_perks(
                 correlation_id="rent-cycle-002",
                 class_id=seat.class_id,
-                actor_seat_id=classroom.teacher_seat_id,
+                actor_seat_id=classroom.teacher_seat_id, boundary_at=temporal.now()
             )
 
         assert expired_count == 3
@@ -368,7 +369,7 @@ def test_expire_skips_already_consumed(app, classroom):
             expired_count = expire_rent_perks(
                 correlation_id="rent-cycle-003",
                 class_id=seat.class_id,
-                actor_seat_id=classroom.teacher_seat_id,
+                actor_seat_id=classroom.teacher_seat_id, boundary_at=temporal.now()
             )
 
         assert expired_count == 1
@@ -387,7 +388,7 @@ def test_expire_different_correlation_ids_isolated(app, classroom):
             expired_count = expire_rent_perks(
                 correlation_id="cycle-A",
                 class_id=seat.class_id,
-                actor_seat_id=classroom.teacher_seat_id,
+                actor_seat_id=classroom.teacher_seat_id, boundary_at=temporal.now()
             )
 
         assert expired_count == 2
@@ -409,7 +410,7 @@ def test_expire_entitlement_id_lineage(app, classroom):
             expire_rent_perks(
                 correlation_id="rent-cycle-lin",
                 class_id=seat.class_id,
-                actor_seat_id=classroom.teacher_seat_id,
+                actor_seat_id=classroom.teacher_seat_id, boundary_at=temporal.now()
             )
 
         expired = EntitlementEvent.query.filter_by(
@@ -429,14 +430,14 @@ def test_double_expire_produces_single_expired_event(app, classroom):
             count1 = expire_rent_perks(
                 correlation_id="rent-double",
                 class_id=seat.class_id,
-                actor_seat_id=classroom.teacher_seat_id,
+                actor_seat_id=classroom.teacher_seat_id, boundary_at=temporal.now()
             )
 
         with FEATContext("FEAT-TEST-ENTITLEMENT", idempotency_key="double-expire-2"):
             count2 = expire_rent_perks(
                 correlation_id="rent-double",
                 class_id=seat.class_id,
-                actor_seat_id=classroom.teacher_seat_id,
+                actor_seat_id=classroom.teacher_seat_id, boundary_at=temporal.now()
             )
 
         assert count1 == 2
@@ -474,7 +475,7 @@ def test_unique_index_rejects_duplicate_terminal_events(app, classroom):
             expire_rent_perks(
                 correlation_id="rent-dup",
                 class_id=seat.class_id,
-                actor_seat_id=classroom.teacher_seat_id,
+                actor_seat_id=classroom.teacher_seat_id, boundary_at=temporal.now()
             )
 
         # Manually inserting a second terminal event for the same lineage

@@ -742,18 +742,37 @@ def seat_has_past_due_obligation(
     *,
     reference_time_utc: datetime | None = None,
 ) -> bool:
-    """Whether any of the seat's assessments of these types is past due (§VIII).
+    """Whether any of the seat's assessments of these types is past due (§VIII)."""
+    return seat_past_due_since(
+        class_id, seat_id, obligation_types, reference_time_utc=reference_time_utc
+    ) is not None
+
+
+def seat_past_due_since(
+    class_id: str,
+    seat_id: int,
+    obligation_types: tuple[str, ...],
+    *,
+    reference_time_utc: datetime | None = None,
+) -> datetime | None:
+    """The earliest past-due instant among the seat's past-due assessments, or None.
 
     Every assessment counts, not the one a page would show first. Grace has no
     part in it: grace delays only the late fee.
     """
-    return any(
-        is_obligation_past_due(
-            get_obligation_state(event.correlation_id), reference_time_utc=reference_time_utc
-        )
+    states = (
+        get_obligation_state(event.correlation_id)
         for obligation_type in obligation_types
         for event in get_assessment_events_for_seat_class(seat_id, class_id, obligation_type)
         if event.event_type == "ASSESSMENT"
+    )
+    return min(
+        (
+            past_due_after(class_id, state.due_at)
+            for state in states
+            if is_obligation_past_due(state, reference_time_utc=reference_time_utc)
+        ),
+        default=None,
     )
 
 

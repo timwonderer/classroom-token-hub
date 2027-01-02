@@ -2622,7 +2622,7 @@ def shop():
         if grant.entitlement_id in seen_lineages:
             continue
         seen_lineages.add(grant.entitlement_id)
-        status = derive_display_status(grant.entitlement_id)
+        status = derive_display_status(grant.entitlement_id, class_id)
         if status not in ("purchased", "processing"):
             continue
         item = _product_for_entitlement(product_by_key, {
@@ -2680,7 +2680,7 @@ def shop():
         active_entitlements = get_active_entitlements(seat_id=seat.id, class_id=class_id)
         for entitlement in active_entitlements:
             if (entitlement.product_id and entitlement.acquisition_type == "PERK"
-                    and derive_display_status(entitlement.entitlement_id) in ("purchased", "processing")):
+                    and derive_display_status(entitlement.entitlement_id, class_id) in ("purchased", "processing")):
                 rent_free_entitlement_counts[entitlement.product_id] = (
                     rent_free_entitlement_counts.get(entitlement.product_id, 0) + 1
                 )

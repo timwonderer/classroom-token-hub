@@ -182,7 +182,7 @@ def is_entitlement_exercisable(
         reference_time_utc: Time to check expiration against (default: now)
 
     Returns:
-        True if the lineage has not ended and is not past its expiry
+        True if the class granted the lineage and it has neither ended nor expired
 
     Purity: Pure (read-only query)
     """
@@ -205,7 +205,7 @@ def is_entitlement_exercisable(
         .filter_by(entitlement_id=entitlement_id, class_id=class_id, event_type="GRANTED")
         .first()
     )
-    return not entitlement_past_expiry(grant, reference_time_utc)
+    return grant is not None and not entitlement_past_expiry(grant, reference_time_utc)
 
 
 def get_entitlement_history(
@@ -812,12 +812,13 @@ def get_active_rent_grant(
     return None
 
 
-def latest_entitlement_grant(entitlement_id: str):
+def latest_entitlement_grant(entitlement_id: str, class_id: str):
     """Return the most recent GRANTED event for an entitlement lineage."""
     return (
         EntitlementEvent.query
         .filter(
             EntitlementEvent.entitlement_id == entitlement_id,
+            EntitlementEvent.class_id == class_id,
             EntitlementEvent.event_type == "GRANTED",
         )
         .order_by(EntitlementEvent.timestamp.desc(), EntitlementEvent.event_id.desc())
@@ -904,12 +905,13 @@ def entitlement_past_expiry(
     ).is_later
 
 
-def entitlement_terminal_event(entitlement_id: str):
+def entitlement_terminal_event(entitlement_id: str, class_id: str):
     """Return the most recent terminal event for an entitlement lineage."""
     return (
         EntitlementEvent.query
         .filter(
             EntitlementEvent.entitlement_id == entitlement_id,
+            EntitlementEvent.class_id == class_id,
             EntitlementEvent.event_type.in_(["CONSUMED", "EXPIRED", "REVOKED"]),
         )
         .order_by(EntitlementEvent.timestamp.desc(), EntitlementEvent.event_id.desc())
@@ -936,13 +938,13 @@ def _unresolved_pending_actions():
     )
 
 
-def pending_action_for_entitlement(entitlement_id: str):
+def pending_action_for_entitlement(entitlement_id: str, class_id: str):
     """Return the latest unresolved PendingAction for an entitlement lineage."""
     from app.models import PendingAction
 
     return (
         _unresolved_pending_actions()
-        .filter(PendingAction.entitlement_id == entitlement_id)
+        .filter(PendingAction.class_id == class_id, PendingAction.entitlement_id == entitlement_id)
         .order_by(PendingAction.submitted_at.desc(), PendingAction.pending_action_id.desc())
         .first()
     )
@@ -964,24 +966,24 @@ def entitlements_with_pending_action(class_id: str, entitlement_ids) -> frozense
     )
 
 
-def derive_display_status(entitlement_id: str) -> str:
+def derive_display_status(entitlement_id: str, class_id: str) -> str:
     """Return the canonical display status for an entitlement lineage.
 
     This is the UI vocabulary ('processing'/'consumed'/'purchased'), which is
     deliberately distinct from the domain vocabulary that
     ``get_entitlement_status`` returns.
     """
-    if pending_action_for_entitlement(entitlement_id):
+    if pending_action_for_entitlement(entitlement_id, class_id):
         return "processing"
-    terminal = entitlement_terminal_event(entitlement_id)
+    terminal = entitlement_terminal_event(entitlement_id, class_id)
     if terminal is not None:
         # A denied redemption and a voided item are both REVOKED, and a lapsed
         # one EXPIRED; "used" would misdescribe each.
         if terminal.event_type == "REVOKED" and (terminal.payload or {}).get("outcome") == "DENIED":
             return "denied"
         return {"REVOKED": "revoked", "EXPIRED": "expired"}.get(terminal.event_type, "consumed")
-    grant = latest_entitlement_grant(entitlement_id)
-    if grant and hall_pass_use_log(entitlement_id, grant.class_id):
+    grant = latest_entitlement_grant(entitlement_id, class_id)
+    if grant and hall_pass_use_log(entitlement_id, class_id):
         return "consumed"
     # Past its boundary it is expired whether or not the expiry sweep has
     # written EXPIRED yet. A request already waiting stays governed by its

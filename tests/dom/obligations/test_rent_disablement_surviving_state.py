@@ -436,7 +436,7 @@ def test_DOM_OBL_001__waiver_after_rent_is_disabled_unblocks_no_grant(app):
 
 def _held_perks(classroom, seat_id):
     return sum(
-        derive_display_status(grant.entitlement_id) == "purchased"
+        derive_display_status(grant.entitlement_id, classroom.class_id) == "purchased"
         for grant in EntitlementEvent.query.filter_by(
             class_id=classroom.class_id, target_seat_id=seat_id,
             acquisition_type="PERK", event_type="GRANTED",

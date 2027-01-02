@@ -250,14 +250,18 @@ def expire_past_due_rent_perks(
         for event in obligations_service.get_assessment_events_for_seat_class(seat_id, class_id, "RENT")
         if event.event_type == "ASSESSMENT" and perks_already_granted(class_id, event.correlation_id)
     ]
-    if not granted or not obligations_service.seat_has_past_due_obligation(
+    if not granted:
+        return 0
+    past_due_since = obligations_service.seat_past_due_since(
         class_id, seat_id, ("RENT", "LATE_FEE"), reference_time_utc=reference_time_utc
-    ):
+    )
+    if past_due_since is None:
         return 0
     actor_seat_id = resolve_teacher_seat_for_class(class_id).id
     return sum(
         entitlement_service.expire_rent_perks(
-            correlation_id=correlation_id, class_id=class_id, actor_seat_id=actor_seat_id
+            correlation_id=correlation_id, class_id=class_id, actor_seat_id=actor_seat_id,
+            boundary_at=past_due_since, reference_time_utc=reference_time_utc,
         )
         for correlation_id in granted
     )

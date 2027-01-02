@@ -59,6 +59,18 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **Entitlement reads and endings are bounded by class and seat.** The grant, terminal-event, waiting-request and
+  display-status lookups require a `class_id`, and a lineage the class did not grant is not exercisable.
+  The consume, expire and revoke commands now check for themselves, for every caller including scheduled
+  jobs, that the class granted the entitlement to the target seat and that the disposition is still allowed
+  (FEAT-STOR-002 §V, §VIII, §IX): expiry needs a reached boundary; use and revocation refuse an expired item,
+  and an item with a waiting request unless the verdict on that request ends it; hall passes and insurance
+  are not consumed by Store, and insurance is never revoked. Removing teacher-granted hall passes skips
+  expired ones. Rent-perk expiry and the immediate-use purchase now record through the same commands; rent-perk
+  expiry refuses a rent boundary that has not been reached. FEAT-STOR-002 §IX.D (v2.8) states that denying a
+  redemption request revokes a rent perk too, as DOM-STORE-001 §VIII.E.4 already required.
+- <!-- notes: internal -->
+
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
   deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
   deleting a class needs a current authenticator code; the district brief also says a request from a page

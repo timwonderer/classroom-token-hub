@@ -337,7 +337,7 @@ def _open_perks(rented):
             class_id=context.class_id, target_seat_id=context.seat_id,
             acquisition_type="PERK", event_type="GRANTED",
         ).all()
-        if derive_display_status(grant.entitlement_id) == "purchased"
+        if derive_display_status(grant.entitlement_id, context.class_id) == "purchased"
     ])
 
 

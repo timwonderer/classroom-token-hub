@@ -63,9 +63,10 @@ def execute_use_item_request(
         entitlements_with_pending_action,
         is_entitlement_exercisable,
     )
-    from app.services.entitlement_service import lock_hall_pass_holder
+    from app.services.entitlement_service import lock_hall_pass_holder, require_seat_grant
 
     lock_hall_pass_holder(seat_id, class_id)
+    require_seat_grant(entitlement_id, class_id, seat_id)
     if not is_entitlement_exercisable(entitlement_id, class_id):
         raise ValueError("This item has expired or has already been used.")
     if entitlements_with_pending_action(class_id, [entitlement_id]):
@@ -274,7 +275,7 @@ def close_goal_request(grant) -> dict[str, Any]:
     """
     from app.services.entitlement_read_service import pending_action_for_entitlement
 
-    request = pending_action_for_entitlement(grant.entitlement_id)
+    request = pending_action_for_entitlement(grant.entitlement_id, grant.class_id)
     if request is None:
         return {}
     facts = _request_facts(request)

@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.102 | 2026-12-31 | 3.101 | Normative |
+| SOP-DOC-001 | 3.103 | 2026-12-31 | 3.102 | Normative |
 
 ---
 
@@ -293,6 +293,10 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.103 (2026-12-31):**
+
+- Register FEAT-STOR-002 v2.8: §IX.D excepts denial of a delayed-use redemption request from the bar on revoking a `PERK` entitlement, following DOM-STORE-001 §VIII.E.4.
 
 **Version 3.102 (2026-12-31):**
 - Register SPEC-STORE-001 v1.8: rent-granted entitlements end at the instant the seat's rent becomes past due, and none are granted while any is past due (owner ruling 2026-12-31).
