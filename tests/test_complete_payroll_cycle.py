@@ -216,12 +216,18 @@ def test_prod_failure_persists_nothing(app, monkeypatch):
     _assert_nothing_persisted(cid, key)
 
 
-@pytest.mark.parametrize("step", ["compute_partial_payload", "materialize_interpretation_cycle"])
-def test_INV_ITR_008__interpretation_failure_leaves_payroll_committed(app, monkeypatch, step):
+@pytest.mark.parametrize("target", [
+    "app.feats.complete_payroll_cycle.compute_partial_payload",
+    "app.feats.complete_payroll_cycle.materialize_interpretation_cycle",
+    # Inside the real compute and the real writer, not in place of them.
+    "app.services.interpretation.income_composition.class_income_cents",
+    "app.services.interpretation.materialization.validate_for_materialization",
+])
+def test_INV_ITR_008__interpretation_failure_leaves_payroll_committed(app, monkeypatch, target):
     classroom = initialize("chemistry_p1", app)
     cid, start, end = _seed_run(classroom)
     key = f"run:{uuid4()}"
-    monkeypatch.setattr(orch, step, _raiser("ITR fail"))
+    monkeypatch.setattr(target, _raiser("ITR fail"))
 
     result = _run(classroom, key, start, end)
     db.session.rollback()  # anything not committed is discarded here

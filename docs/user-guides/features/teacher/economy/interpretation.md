@@ -48,7 +48,7 @@ Sections only appear when the cycle produced something for them, so two cycles w
 | How students used the economy | Actions students started themselves: spending, transfers, purchases |
 | What happened with obligations | How debts such as rent were settled: paid, waived, or left unpaid |
 | Savings | Whether students held savings and whether they added to them this cycle |
-| Where income came from | The mix of income sources — earned work, awards, refunds |
+| Where income came from | The mix of income sources — work, teacher awards, interest |
 | Money at the end of the cycle | Balances remaining when the cycle closed, including how many students ended at or below zero |
 | Additional observations | Independent signals reported on their own, which do not roll up into a score |
 

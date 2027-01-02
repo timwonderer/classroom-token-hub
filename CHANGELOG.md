@@ -38,7 +38,7 @@ and this project follows semantic versioning principles.
 
   **Three unbuilt resilience figures struck (SPEC-ITR-001 v1.9).** The specification no longer requires
   a count of days at or below zero, per-student teacher-support distributions, or an inactive-versus-active
-  split. None was ever computed; no figure changes. SOP-DOC-001 3.102 (renumber in merge order).
+  split. None was ever computed; no figure changes. SOP-DOC-001 3.103 (renumber in merge order).
 
 - <!-- notes: internal -->
 
