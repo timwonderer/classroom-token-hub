@@ -63,7 +63,6 @@ class StorePolicyConfig:
     # ``policy_uuid`` below.
     product_id: str
     is_purchasable: bool
-    supports_direct_grants: bool
     price: Optional[Decimal]
     entitlement_type: str  # IMMEDIATE_USE | DELAYED_USE | HALL_PASS | PRIVILEGE | INSURANCE | COLLECTIVE_GOAL
 
@@ -161,8 +160,6 @@ class StorePolicyResolver:
                     ).is_later
                 )
             ),
-            # HALL_PASS is the only catalog type a teacher may grant directly.
-            supports_direct_grants=(entitlement_type == 'HALL_PASS'),
             price=product.price,
             entitlement_type=entitlement_type,
             economic_role=product.economic_role,

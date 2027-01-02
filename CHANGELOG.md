@@ -29,6 +29,16 @@ and this project follows semantic versioning principles.
   PostgreSQL quotes row values and internal ids in it (INV-ARC-005 §V, DOM-OPS-001 §7). The responses are
   unchanged.
 
+- <!-- notes: internal -->
+
+  **An entitlement resolves only to the product version frozen on it.** When a holding named no
+  resolvable version, its name and type were read from the newest version of the product. That
+  substitute is removed (`DOM-POL-001` §VII): such a holding now resolves to no product, and
+  redemption refuses it. A reversed purchase and an unmet collective goal refund likewise name the
+  purchased version, not a later rename. Without one, the original amount is still returned and the
+  row names no product, except that an expiring item is not reversed, because its expiry cannot be
+  checked; the teacher is told to file a support ticket.
+
 ### Changed
 - <!-- notes: accessibility -->
 
@@ -108,11 +118,33 @@ and this project follows semantic versioning principles.
   matches `INV-ARC-017` §V.4 and `SOP-TEST-001`: run the narrowest tests that prove the change.
   Guidance only; no rule or test changes.
 
+- <!-- notes: internal -->
+
+  **The documents drop the product-based teacher grant.** FEAT-STOR-004 v1.2 now describes only the teacher
+  hall-pass adjustment, per student or in bulk, and SPEC-STORE-001 v1.8 removes the unused
+  `supports_direct_grants` field and records how purchased passes, privileges, delayed-use and immediate-use items
+  take effect. The specification's list of item types now says that a privilege can end by expiry or revocation and
+  that an expiry period is optional for delayed-use items, and the wiring map names the correct operation for
+  teacher hall-pass grants. Documents only.
+
 ### Removed
 - <!-- notes: internal -->
 
   **The static design preview page.** `static/design-preview.html` was a February mock-up with its own copy of
   the colours, which no longer matched `static/css/tokens.css`. Nothing linked to it.
+
+- <!-- notes: fixed -->
+
+  **The Store Statistics card is gone from the teacher Store page.** The Overview tab no longer shows Total Items,
+  Active Items and Total Purchases. Redemption requests, item management and purchase history are unchanged.
+
+- <!-- notes: internal -->
+
+  **The unused product-based teacher grant is gone.** No page or route called the command that granted a
+  Store product to a student without a purchase, so it and the tests that only exercised it are removed.
+  Teacher hall-pass adjustments on Student Detail and the bulk action work as before.
+  The derived `supports_direct_grants` product flag, which nothing read to decide anything, is removed too
+  (owner ruling 2027-01-01: "retire if nothing is using it"). It was never a database column or an exported field.
 
 ## [2.9.2] - 2026-12-31 — Class selection, class deletion and support tickets
 

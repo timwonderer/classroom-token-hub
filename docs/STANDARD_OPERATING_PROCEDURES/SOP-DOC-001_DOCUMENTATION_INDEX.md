@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.106 | 2027-01-02 | 3.105 | Normative |
+| SOP-DOC-001 | 3.107 | 2027-01-02 | 3.106 | Normative |
 
 ---
 
@@ -293,6 +293,11 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.107 (2027-01-02):**
+- Register FEAT-LED-002 v2.7: a missing frozen product version refuses a reversal only where it leaves eligibility unproven (owner ruling 2027-01-01).
+- Register SPEC-STORE-001 v1.8 and FEAT-STOR-004 v1.2: removes the product-backed teacher grant and `supports_direct_grants`, leaving the product-free teacher hall-pass adjustment; records how a student's acquisition takes effect (owner rulings 2026-12-31 and 2027-01-01). SPEC-STORE-001 §IV.B is corrected to agree with DOM-STORE-001 §VIII.E.2 and its own §V.A.
+- Register MAP-UI-001 v1.1: teacher hall-pass grants are named under FEAT-STOR-004 throughout.
 
 **Version 3.106 (2027-01-02):**
 

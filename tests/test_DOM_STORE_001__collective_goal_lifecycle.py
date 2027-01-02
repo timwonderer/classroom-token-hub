@@ -118,6 +118,36 @@ def _edit(room, lineage, **changes):
         raise
 
 
+def test_DOM_POL_001__a_goal_refund_names_the_purchased_version(app, classroom):
+    buyer = classroom.students[0]
+    lineage, _purchases = _goal(classroom, [buyer], collective_goal_target=3)
+    bought = _version(lineage).name
+    _edit(classroom, lineage, name="Renamed Goal")
+
+    _decide(classroom, lineage, "deadline")
+
+    refund = Transaction.query.filter_by(
+        class_id=classroom.class_id, seat_id=buyer.seat_id, type="REVERSAL").one()
+    assert refund.description == f"Refund: collective goal not reached - {bought}"
+
+
+def test_DOM_POL_001__a_goal_refund_without_its_version_is_still_paid(app, classroom, monkeypatch, caplog):
+    """No workflow produces such a contribution, so the product read is stubbed."""
+    buyer = classroom.students[0]
+    lineage, (purchase,) = _goal(classroom, [buyer], collective_goal_target=3)
+    paid = -purchase.amount
+    _edit(classroom, lineage, name="Renamed Goal")
+    monkeypatch.setattr(store_service, "resolve_entitlement_product", lambda event: None)
+
+    _decide(classroom, lineage, "deadline")
+    _decide(classroom, lineage, "deadline")
+
+    refund = Transaction.query.filter_by(
+        class_id=classroom.class_id, seat_id=buyer.seat_id, type="REVERSAL").one()
+    assert (refund.amount, refund.description) == (paid, "Refund: collective goal not reached")
+    assert caplog.text.count("Integrity defect") == 1
+
+
 # ---- class outcome now, unclaimed seat later -------------------------------
 
 @pytest.mark.parametrize("action", ["redeem", "reverse", "deadline"])

@@ -118,7 +118,6 @@ class PolicyListView:
     entitlement_type: str
     price: Decimal
     is_purchasable: bool
-    supports_direct_grants: bool
     created_at: datetime | None
 
 
@@ -277,7 +276,6 @@ def build_policy_list_view(class_id: str) -> list[PolicyListView]:
             entitlement_type=policy.entitlement_type,
             price=policy.price,
             is_purchasable=policy.is_purchasable,
-            supports_direct_grants=policy.supports_direct_grants,
             created_at=policy.created_at,
         )
         for policy in sorted_policies
@@ -297,13 +295,9 @@ class StoreManagementView:
     """Phase 6-7: Canonical view model for admin store management page."""
     # Store items (owned by Store domain)
     items: list[Any]
-    total_items: int
-    active_items: int
     # Keyed by product lineage: rent grants a *product*, not a version of one.
     rent_managed_item_ids: set[str]
 
-    # Store statistics (owned by Store domain)
-    total_purchases: int
     pending_redemptions: list[Any]
     recent_purchases: list[Any]
 
@@ -360,9 +354,6 @@ def _redemption_rows(requests: list[Any], temporal_context: Any) -> list[SimpleN
 
 def build_store_management_view(
     items: list[Any],
-    total_items: int,
-    active_items: int,
-    total_purchases: int,
     pending_redemptions: list[Any],
     recent_purchases: list[Any],
     class_labels_by_block: dict[str, str],
@@ -397,10 +388,7 @@ def build_store_management_view(
 
     return StoreManagementView(
         items=items,
-        total_items=total_items,
-        active_items=active_items,
         rent_managed_item_ids=rent_managed_item_ids,
-        total_purchases=total_purchases,
         pending_redemptions=_redemption_rows(pending_redemptions, temporal_context),
         recent_purchases=recent_purchases,
         collective_progress_by_item=collective_progress_by_item,

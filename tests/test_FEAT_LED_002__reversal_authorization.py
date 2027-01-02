@@ -12,22 +12,24 @@ import pytest
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.feats.store_purchase_feat import execute_store_purchase
+from app.feats.support_lifecycle import latest_transition_id
 from app.feats.transaction_void_feat import (
     PurchaseNotReversible, TransactionNotReversible, execute_goal_class_reversal,
     execute_void_transaction,
 )
 from app.models import EntitlementEvent, Seat, StoreProduct, Transaction
 from app.routes.admin import _reversible_transactions
-from app.services import entitlement_service, ledger_correction_service
+from app.services import entitlement_service, ledger_correction_service, store_service
 from app.services.classroom_setup import create_student_user_for_seat
 from app.services.context_resolver import CanonicalContext
 from app.services.ledger_balance_query_service import get_available_balance
 from app.services.ledger_correction_service import (
-    ReversalNotAuthorized, resolve_goal_class_reversal, resolve_reversal_eligibility,
+    MISSING_PURCHASE_VERSION_MESSAGE, ReversalNotAuthorized, resolve_goal_class_reversal, resolve_reversal_eligibility,
     reverse_transaction,
 )
 from app.services.ledger_provenance_query_service import has_exact_reversal
 from app.services.store.collective_goals import count_class_size, goal_reversal_state
+from app.utils.opaque_refs import make_opaque_ref
 from app.utils.username_generation import build_username
 from tests.helpers import temporal
 from tests.helpers.canonical_classroom import add_roster_seats, claim_roster_seat
@@ -36,6 +38,7 @@ from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.ledger import record_ledger_fixture
 from tests.helpers.store_products import publish_store_product
 from tests.helpers.class_request import class_request
+from tests.dom.interpretation.helpers import issue_for_transaction
 
 XHR = {"X-Requested-With": "XMLHttpRequest"}
 
@@ -216,6 +219,67 @@ def test_FEAT_LED_002__an_item_past_its_expiry_is_refused_before_the_sweep(clien
             execute_void_transaction(tx, correlation_id=tx.correlation_id, idempotency_key="auth:expired")
     db.session.rollback()
     assert not has_exact_reversal(tx)
+
+
+# No workflow produces a purchase without its frozen version, so the product read is
+# stubbed in the three tests below.
+
+@pytest.mark.parametrize("caller", ["banking", "banking_form", "ticket"])
+def test_FEAT_LED_002__an_expiring_item_without_its_version_is_refused_to_the_teacher(
+    client, app, classroom, monkeypatch, caplog, caller
+):
+    student = classroom.students[0]
+    _fund(classroom, student)
+    tx = _buy(classroom, student, _product(classroom, "DELAYED_USE"))
+    form = {}
+    if caller == "ticket":
+        issue = issue_for_transaction(classroom, student, tx, key="auth:no-version")
+        url = f"/admin/issues/{make_opaque_ref('issue', issue.id)}/resolve"
+        form = {"action_type": "reverse_transaction",
+                "transition_id": str(latest_transition_id(issue))}
+    else:
+        url = f"/admin/void-transaction/{tx.id}"
+    class_id = tx.class_id
+    counts = lambda: (Transaction.query.count(), EntitlementEvent.query.count())
+    before = counts()
+    monkeypatch.setattr(store_service, "resolve_entitlement_product", lambda event: None)
+
+    response = class_request(client, class_id).post(
+        url, data=form,
+        headers=XHR if caller == "banking" else {})
+
+    if caller == "banking":
+        assert response.status_code == 400
+        assert response.get_json()["message"] == MISSING_PURCHASE_VERSION_MESSAGE
+    else:
+        with client.session_transaction() as session:
+            assert ("error", MISSING_PURCHASE_VERSION_MESSAGE) in session.get("_flashes", [])
+    db.session.expire_all()
+    assert counts() == before
+    assert caplog.text.count("Integrity defect") == 1
+
+
+@pytest.mark.parametrize("scope", ["one", "class"])
+def test_FEAT_LED_002__a_contribution_without_its_version_is_still_reversed(
+    client, app, classroom, monkeypatch, caplog, scope
+):
+    """A goal contribution has no expiry of its own, so eligibility does not need the version."""
+    buyers = classroom.students[:1 if scope == "one" else 2]
+    lineage, purchases = _goal(classroom, buyers)
+    ids, class_id = [(tx.id, tx.seat_id) for tx in purchases], classroom.class_id
+    monkeypatch.setattr(store_service, "resolve_entitlement_product", lambda event: None)
+
+    url = (f"/admin/void-transaction/{ids[0][0]}" if scope == "one"
+           else f"/admin/store/goal/{lineage}/reverse")
+    class_request(client, class_id).post(url)
+
+    db.session.expire_all()
+    for _tx_id, seat_id in ids:
+        assert get_available_balance(seat_id, class_id, "checking") == Decimal("100.00")
+        removed = Transaction.query.filter_by(
+            class_id=class_id, seat_id=seat_id, type="void_item_removed").one()
+        assert removed.description == "item removed"
+    assert caplog.text.count("Integrity defect") == len(ids)
 
 
 # --- Collective goals -------------------------------------------------------

@@ -31,7 +31,7 @@ from app.services.context_resolver import CanonicalContext
 from app.services.ledger_balance_query_service import get_available_balances
 from app.services import store_service
 from app.services.store.collective_goals import count_goal_participants
-from app.feats.transaction_void_feat import execute_void_transaction
+from app.feats.transaction_void_feat import PurchaseNotReversible, execute_void_transaction
 from app.utils.canonical_temporal_resolver import utc_now
 from tests.helpers.canonical_classroom import provision_classroom
 from tests.helpers.ledger import (
@@ -310,6 +310,53 @@ class TestPurchaseReversalInventory:
                 event_type="REVOKED",
             ).one()
             assert revoked.payload["reason"] == "reversal_propagated"
+
+    # No workflow produces a purchase without its frozen version, so the read is
+    # stubbed. A delayed-use item expires by its version, so it cannot be reversed.
+    @pytest.mark.parametrize("resolvable", [True, False])
+    def test_DOM_POL_001__void_names_only_the_purchased_version(
+        self, app, buyer, monkeypatch, caplog, resolvable
+    ):
+        with app.app_context():
+            product = _publish(buyer, "As Bought", price="10.00")
+            before = _checking(buyer)
+            assert execute_store_purchase(
+                canonical_context=buyer["context"], policy_uuid=product.policy_uuid, quantity=1,
+            ).success
+            db.session.commit()
+
+            current = store_service.get_product_version(buyer["class_id"], product.policy_uuid)
+            definition = {f: getattr(current, f) for f in store_service._DEFINITION_FIELDS}
+            definition["name"] = "As Edited"
+            with FEATContext("FEAT-TEST-SETUP", idempotency_key="sale-mechanics:rename"):
+                store_service.supersede_product(
+                    current=current, definition=definition,
+                    actor_seat_id=buyer["teacher_seat_id"])
+            db.session.commit()
+            if not resolvable:
+                monkeypatch.setattr(store_service, "resolve_entitlement_product", lambda event: None)
+
+            purchase = Transaction.query.filter_by(
+                class_id=buyer["class_id"], seat_id=buyer["seat_id"], type="purchase").one()
+            void = dict(
+                correlation_id=purchase.correlation_id,
+                idempotency_key=f"sale-mechanics:void:{purchase.id}",
+            )
+            if not resolvable:
+                rows = (Transaction.query.count(), EntitlementEvent.query.count())
+                with pytest.raises(PurchaseNotReversible, match="on our side"):
+                    execute_void_transaction(purchase, **void)
+                db.session.rollback()
+                assert (Transaction.query.count(), EntitlementEvent.query.count()) == rows
+                assert caplog.text.count("Integrity defect") == 1
+                return
+            execute_void_transaction(purchase, **void)
+            db.session.commit()
+
+            removed = Transaction.query.filter_by(
+                class_id=buyer["class_id"], seat_id=buyer["seat_id"], type="void_item_removed").one()
+            assert removed.description == "item removed - As Bought"
+            assert _checking(buyer) == before
 
 class TestBulkDiscountChangesTheDebit:
     """Defect #31: the quoted price and the charged price have to agree.
