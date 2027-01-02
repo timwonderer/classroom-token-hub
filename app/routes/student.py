@@ -45,6 +45,7 @@ from app.auth import (
     SESSION_TIMEOUT_MINUTES,
 )
 from app.services.context_resolver import ContextResolutionError, resolve_canonical_context
+from app.services.income_classification import labor_income_by_seat
 from app.forms import (
     StudentClaimAccountForm, StudentCreateUsernameForm, StudentPinPassphraseForm,
     StudentVerifySavedUsernameForm, StudentLoginForm, StudentCompleteProfileForm, InsuranceClaimForm
@@ -423,14 +424,8 @@ def _get_total_earnings_for_seat(seat_id: int | None, *, class_id: str) -> Decim
         raise ValueError("class_id is required to total a seat's earnings.")
     if not seat_id:
         return Decimal('0.00')
-    query = Transaction.query.filter(
-        Transaction.seat_id == seat_id,
-        Transaction.class_id == class_id,
-        Transaction.amount > 0,
-        ~Transaction.description.startswith("Transfer"),
-    )
-    total = query.with_entities(func.sum(Transaction.amount)).scalar()
-    return _quantize_currency(total) if total else Decimal('0.00')
+    earnings = labor_income_by_seat([(class_id, seat_id)])[(str(class_id), int(seat_id))]
+    return _quantize_currency(earnings)
 
 
 
@@ -1389,17 +1384,14 @@ def dashboard():
         return evaluation.is_between
 
     # Earnings this week/month
-    # FIX: Add null check to prevent decimal.InvalidOperation on corrupted data
-    earnings_this_week = sum(
-        (tx.amount for tx in transactions
-        if tx.amount is not None and tx.amount > Decimal('0') and _occurred_in_period(tx.timestamp, start=week_start, end=week_end)),
-        Decimal('0.00')
-    )
-    earnings_this_month = sum(
-        (tx.amount for tx in transactions
-        if tx.amount is not None and tx.amount > Decimal('0') and _occurred_in_period(tx.timestamp, start=month_start, end=now_utc)),
-        Decimal('0.00')
-    )
+    def _earned(start, end):
+        return labor_income_by_seat(
+            [(class_id, student.id)],
+            include=lambda ts: _occurred_in_period(ts, start=start, end=end),
+        )[(str(class_id), student.id)]
+
+    earnings_this_week = _earned(week_start, week_end)
+    earnings_this_month = _earned(month_start, now_utc)
 
     # Spending this week/month
     # FIX: Add null check to prevent decimal.InvalidOperation on corrupted data

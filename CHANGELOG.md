@@ -17,7 +17,35 @@ and this project follows semantic versioning principles.
   Interpretation page then tells the teacher that the cycle's results could not be calculated and
   will not become available.
 
+- <!-- notes: fixed -->
+
+  **"Earnings" now means pay from work.** The student payroll, transfer and dashboard pages, the teacher's
+  student detail page and the student export total only posted payroll and payroll corrections, less any
+  reversals. A reversal of pay from an earlier week or month no longer lowers the current one. Manual credits, insurance payouts, interest, refunds, transfers and pending pay are no longer
+  counted as earnings. Balances and the transaction history are unchanged.
+
+- <!-- notes: internal -->
+
+  **Income classification (SPEC-ITR-001 v1.9).** One classification of ledger events, read from payroll
+  records, transaction type and reversal links, never from descriptions. Interpretation's income composition
+  now uses it: payroll, Jobs, interest and teacher awards as shares of total income. Insurance payouts,
+  refunds and unexplained credits are counted and reported nowhere, and a reversal of an earlier cycle's
+  income is ignored. The teacher-support count no longer includes Job payouts, and new cycle records state
+  specification version 1.9; earlier records are shown as stored.
+
 ### Changed
+- <!-- notes: internal -->
+
+  **Three unbuilt resilience figures struck (SPEC-ITR-001 v1.9).** The specification no longer requires
+  a count of days at or below zero, per-student teacher-support distributions, or an inactive-versus-active
+  split. None was ever computed; no figure changes. SOP-DOC-001 3.102 (renumber in merge order).
+
+- <!-- notes: internal -->
+
+  **Waiver count removed from class statistics (SPEC-ITR-001 v1.9).** The teacher-support signal of new
+  cycle records holds the teacher-credit total only. Waivers still appear as an obligation outcome, and
+  earlier records are shown as stored.
+
 - <!-- notes: internal -->
 
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed

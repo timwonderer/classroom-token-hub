@@ -98,6 +98,12 @@ def class_week_bounds(class_id: str, instant: datetime) -> tuple[datetime, datet
     return bounds.boundary_start_utc, bounds.boundary_end_utc
 
 
+def is_within(instant: datetime, window: tuple[datetime, datetime]) -> bool:
+    """Whether ``instant`` is in the half-open window ``[start, end)``."""
+    return _resolve("between_boundaries", candidate=instant,
+                    start_boundary=window[0], end_boundary=window[1]).is_between
+
+
 def seconds_between(start: datetime, end: datetime) -> int:
     """Exact elapsed seconds from ``start`` to ``end``."""
     return _resolve("elapsed_duration", intervals=[(start, end)]).elapsed_seconds

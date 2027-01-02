@@ -1,6 +1,6 @@
 """Contract tests for the ``observations_json`` serialization contract.
 
-Exercises SPEC-ITR-001 v1.3 §15 via the pure validator in
+Exercises SPEC-ITR-001 §15 via the pure validator in
 ``app/services/interpretation/observation_contract.py``. These are structural
 contract tests only — they assert nothing about candidate *computation* (slice
 8.2b) and touch no database. They prove the completeness gate (§15.8) is
@@ -151,7 +151,7 @@ def _full_observations():
 def _full_payload():
     return {
         "schema_version": 1,
-        "spec": {"ref": "SPEC-ITR-001", "version": "1.3"},
+        "spec": {"ref": "SPEC-ITR-001", "version": "1.9"},
         "coverage": {"required_set_version": 1, "complete": True},
         "observations": _full_observations(),
     }
