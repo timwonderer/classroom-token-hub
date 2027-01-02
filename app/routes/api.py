@@ -237,7 +237,6 @@ _PURCHASE_ERROR_COPY = {
     "INSURANCE_NOT_PURCHASABLE_VIA_STORE": "Insurance is bought from the Insurance page, not the Store.",
     "POLICY_NOT_FOUND": "This item is no longer available.",
     "POLICY_INVALID": "This item is not available right now.",
-    "POLICY_SCOPE_MISMATCH": "This item belongs to a different class.",
     "INVALID_CONTEXT": "Your class session could not be confirmed. Sign in again and retry.",
 }
 
@@ -248,7 +247,7 @@ def _student_purchase_error(error_code):
     """Student-readable sentence for a purchase refusal.
 
     An unmapped code falls back rather than leaking the code itself: a student
-    can do nothing with `POLICY_SCOPE_MISMATCH`, and a new code added to the
+    can do nothing with an internal code, and a new code added to the
     FEAT should degrade to something harmless rather than to jargon.
     """
     return _PURCHASE_ERROR_COPY.get(error_code, _PURCHASE_ERROR_FALLBACK)
@@ -878,11 +877,9 @@ def handle_pending_hall_pass_request(request_id, action):
 @api_bp.route('/hall-pass/<int:pass_id>/<string:action>', methods=['POST'])
 @admin_required
 def handle_hall_pass_action(pass_id, action):
-    log_entry = db.get_or_404(HallPassLog, pass_id)
     ctx = g.canonical_context
-    if not log_entry.class_id:
-        return jsonify({"status": "error", "message": "Pass not found."}), 404
-    if ctx.class_id != log_entry.class_id:
+    log_entry = HallPassLog.query.filter_by(id=pass_id, class_id=ctx.class_id).first()
+    if log_entry is None:
         return jsonify({"status": "error", "message": "Pass not found."}), 404
 
     try:
@@ -945,30 +942,6 @@ def handle_hall_pass_action(pass_id, action):
 
 
 
-def _enforce_hall_pass_student_context(context, log_entry):
-    """
-    Enforce active student class context for hall-pass state mutations.
-
-    Class context is required and must match the pass class/join scope.
-    """
-    current_class_id = context.class_id if context else None
-    if not current_class_id:
-        return jsonify({
-            "status": "error",
-            "message": "This pass belongs to a different class context. Switch class and retry.",
-        }), 403
-
-    if current_class_id and log_entry.class_id and log_entry.class_id != current_class_id:
-        return jsonify({
-            "status": "error",
-            "message": "This pass belongs to a different class context. Switch class and retry.",
-        }), 403
-
-    return None
-
-
-
-
 @api_bp.route('/hall-pass/checkout', methods=['POST'])
 @login_required
 @limiter.limit("30 per minute", key_func=student_seat_limit_key)
@@ -982,19 +955,11 @@ def checkout_hall_pass():
     if not pass_id:
         return jsonify({"status": "error", "message": "Pass ID is required."}), 400
     
-    log_entry = db.get_or_404(HallPassLog, pass_id)
-    current_app.logger.info(
-        "HALL_PASS_CHECKOUT_DEBUG: pass_id=%s requested_by_this_seat=%s pass_in_session_class=%s",
-        pass_id,
-        student is not None and log_entry.requested_by_seat_id == student.id,
-        log_entry.class_id == getattr(getattr(g, "canonical_context", None), "class_id", None),
-    )
-    
-    if not student or log_entry.requested_by_seat_id != student.id:
-        return jsonify({"status": "error", "message": "Unauthorized."}), 403
-    context_error = _enforce_hall_pass_student_context(context, log_entry)
-    if context_error:
-        return context_error
+    log_entry = HallPassLog.query.filter_by(
+        id=pass_id, class_id=context.class_id, requested_by_seat_id=context.seat_id,
+    ).first()
+    if not student or log_entry is None:
+        return jsonify({"status": "error", "message": "Pass not found."}), 404
 
     try:
         lifecycle = resolve_hall_pass_lifecycle_status(
@@ -1065,19 +1030,11 @@ def checkin_hall_pass():
     if not pass_id:
         return jsonify({"status": "error", "message": "Pass ID is required."}), 400
     
-    log_entry = db.get_or_404(HallPassLog, pass_id)
-    current_app.logger.info(
-        "HALL_PASS_CHECKIN_DEBUG: pass_id=%s requested_by_this_seat=%s pass_in_session_class=%s",
-        pass_id,
-        student is not None and log_entry.requested_by_seat_id == student.id,
-        log_entry.class_id == getattr(getattr(g, "canonical_context", None), "class_id", None),
-    )
-    
-    if not student or log_entry.requested_by_seat_id != student.id:
-        return jsonify({"status": "error", "message": "Unauthorized."}), 403
-    context_error = _enforce_hall_pass_student_context(context, log_entry)
-    if context_error:
-        return context_error
+    log_entry = HallPassLog.query.filter_by(
+        id=pass_id, class_id=context.class_id, requested_by_seat_id=context.seat_id,
+    ).first()
+    if not student or log_entry is None:
+        return jsonify({"status": "error", "message": "Pass not found."}), 404
     
     try:
         # Scoped to THIS pass's own attendance sequence, not merely "is the
