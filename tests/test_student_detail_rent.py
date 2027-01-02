@@ -94,7 +94,9 @@ def test_rent_tab_shows_recorded_assessment_due_date(app, client):
 
 
 def _card_text(html):
-    return " ".join(re.sub(r"<[^>]+>", " ", html.split("Rent Information", 1)[1]).split())
+    # Badge icons are decorative (aria-hidden) ligature names, not text.
+    body = re.sub(r'<span class="material-symbols-outlined[^>]*>\w*</span>', " ", html.split("Rent Information", 1)[1])
+    return " ".join(re.sub(r"<[^>]+>", " ", body).split())
 
 
 @pytest.mark.preset_classroom

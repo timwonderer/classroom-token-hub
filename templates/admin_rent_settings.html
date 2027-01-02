@@ -1,4 +1,5 @@
 {% extends "layout_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% set page_title = "Rent Management" %}
 {% set current_page = "rent" %}
 {% import 'macros/cards.html' as cards %}
@@ -152,30 +153,10 @@
     <!-- Status Summary Cards -->
     <div class="row">
       <div class="col-lg-6 col-md-12 mb-4">
-        <div class="card shadow">
-          <div class="card-body">
-            <div class="d-flex align-items-center">
-              <div class="flex-grow-1">
-                <div class="text-muted mb-2">Current on Rent</div>
-                <h2 class="text-success mb-0">{{ obligation_summary.current_student_count if obligation_summary else 0 }}</h2>
-              </div>
-              <span class="material-symbols-outlined text-success icon-2xl" aria-hidden="true">check_circle</span>
-            </div>
-          </div>
-        </div>
+        {{ ui.stat('Current on Rent', obligation_summary.current_student_count if obligation_summary else 0, 'success', icon='check_circle', size='card') }}
       </div>
       <div class="col-lg-6 col-md-12 mb-4">
-        <div class="card shadow">
-          <div class="card-body">
-            <div class="d-flex align-items-center">
-              <div class="flex-grow-1">
-                <div class="text-muted mb-2">Behind on Rent</div>
-                <h2 class="text-danger mb-0">{{ obligation_summary.behind_student_count if obligation_summary else 0 }}</h2>
-              </div>
-              <span class="material-symbols-outlined text-danger icon-2xl" aria-hidden="true">error</span>
-            </div>
-          </div>
-        </div>
+        {{ ui.stat('Behind on Rent', obligation_summary.behind_student_count if obligation_summary else 0, 'danger', icon='error', size='card') }}
       </div>
     </div>
 
@@ -242,16 +223,11 @@
           </div>
         </div>
         <hr>
+        {% macro option_badge(on, label) %}{{ ui.badge('success' if on else 'neutral', label ~ (': on' if on else ': off'), 'check_circle' if on else 'do_not_disturb_on') }}{% endmacro %}
         <div class="d-flex flex-wrap gap-2">
-          <span class="badge {% if settings.bill_preview_enabled %}bg-success{% else %}bg-secondary{% endif %}">
-            Bill Preview{% if settings.bill_preview_enabled %} ({{ settings.bill_preview_days }} days){% endif %}
-          </span>
-          <span class="badge {% if settings.allow_incremental_payment %}bg-success{% else %}bg-secondary{% endif %}">
-            Incremental Payment
-          </span>
-          <span class="badge {% if settings.prevent_purchase_when_late %}bg-success{% else %}bg-secondary{% endif %}">
-            Prevent Purchase When Late
-          </span>
+          {{ option_badge(settings.bill_preview_enabled, 'Bill Preview' ~ (' (' ~ settings.bill_preview_days ~ ' days)' if settings.bill_preview_enabled else '')) }}
+          {{ option_badge(settings.allow_incremental_payment, 'Incremental Payment') }}
+          {{ option_badge(settings.prevent_purchase_when_late, 'Prevent Purchase When Late') }}
           {% if obligation_summary %}
           <span class="badge bg-primary">Total Students: {{ obligation_summary.student_rows|length }}</span>
           {% endif %}
@@ -283,7 +259,7 @@
         {% if current_students %}
         <div class="mb-5">
           <h3 class="h5 mb-3">
-            <span class="badge bg-success">Current</span>
+            {{ ui.status_badge('current') }}
           </h3>
           <div class="table-responsive">
             <table class="table table-sm table-hover mb-0">
@@ -298,7 +274,7 @@
                 {% for row in current_students %}
                 <tr>
                   <td><a href="{{ student_detail_url(row.public_id) }}" class="fw-bold text-decoration-none">{{ row.student_name }}</a></td>
-                  <td><span class="badge bg-success">Current</span></td>
+                  <td>{{ ui.status_badge('current') }}</td>
                 </tr>
                 {% endfor %}
               </tbody>
@@ -312,7 +288,7 @@
         {% if behind_students %}
         <div>
           <h3 class="h5 mb-3">
-            <span class="badge bg-danger">Behind</span>
+            {{ ui.status_badge('behind') }}
           </h3>
           <div class="table-responsive">
             <table class="table table-sm table-hover mb-0">
@@ -329,7 +305,7 @@
                   <td><a href="{{ student_detail_url(row.public_id) }}" class="fw-bold text-decoration-none">{{ row.student_name }}</a></td>
                   <td>
                     {% set cycles_behind = ((row.days_overdue or 0) / cycle_days)|int + 1 %}
-                    <span class="badge bg-danger">Behind by {{ cycles_behind }} cycle{{ 's' if cycles_behind != 1 else '' }}</span>
+                    {{ ui.status_badge('behind', 'Behind by ' ~ cycles_behind ~ ' cycle' ~ ('s' if cycles_behind != 1 else '')) }}
                   </td>
                 </tr>
                 {% endfor %}
@@ -340,7 +316,7 @@
         {% endif %}
 
         {% if not current_students and not behind_students %}
-        {% call cards.alert_card('info', 'No students in class yet.', icon='groups', body_class='mb-0') %}{% endcall %}
+        {{ ui.empty_state('No students in class yet.', icon='groups') }}
         {% endif %}
       </div>
     </div>
@@ -472,7 +448,7 @@
               <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
                 data-bs-target="#collapseDueDate" aria-expanded="false" aria-controls="collapseDueDate">
                 <span class="material-symbols-outlined me-2" aria-hidden="true">event</span><strong>Due Date Settings</strong>
-                <span class="badge bg-success ms-2 d-none" id="dueDateBadge">Active</span>
+                {{ ui.status_badge('active', classes='ms-2 d-none', id='dueDateBadge') }}
               </button>
             </h2>
             <div id="collapseDueDate" class="accordion-collapse collapse" aria-labelledby="headingDueDate"
@@ -505,7 +481,7 @@
               <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
                 data-bs-target="#collapsePenalties" aria-expanded="false" aria-controls="collapsePenalties">
                 <span class="material-symbols-outlined me-2" aria-hidden="true">warning</span><strong>Grace Period & Late Penalties</strong>
-                <span class="badge bg-warning text-dark ms-2 d-none" id="penaltiesBadge">Active</span>
+                {{ ui.status_badge('active', classes='ms-2 d-none', id='penaltiesBadge') }}
               </button>
             </h2>
             <div id="collapsePenalties" class="accordion-collapse collapse" aria-labelledby="headingPenalties"
@@ -537,7 +513,7 @@
               <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
                 data-bs-target="#collapseOptions" aria-expanded="false" aria-controls="collapseOptions">
                 <span class="material-symbols-outlined me-2" aria-hidden="true">payments</span><strong>Student Payment Options</strong>
-                <span class="badge bg-primary ms-2 d-none" id="paymentOptionsBadge">Active</span>
+                {{ ui.status_badge('active', classes='ms-2 d-none', id='paymentOptionsBadge') }}
               </button>
             </h2>
             <div id="collapseOptions" class="accordion-collapse collapse" aria-labelledby="headingOptions"
@@ -627,10 +603,7 @@
                 {% endcall %}
 
                 {% if rent_items|length == 0 %}
-                <div class="text-center text-muted py-4">
-                  <span class="material-symbols-outlined fs-1" aria-hidden="true">inbox</span>
-                  <p class="mb-0">Paying rent currently grants nothing beyond satisfying the charge.</p>
-                </div>
+                {{ ui.empty_state('Nothing is included in rent', 'Paying rent currently grants nothing beyond satisfying the charge.') }}
                 {% else %}
                 <ul class="list-group">
                   {% for item in rent_items %}
@@ -765,9 +738,9 @@
                                   </td>
                                   <td>
                                     {% if a.is_past_due %}
-                                      <span class="badge bg-danger">Past due</span>
+                                      {{ ui.status_badge('past_due') }}
                                     {% else %}
-                                      <span class="badge bg-warning text-dark">Outstanding</span>
+                                      {{ ui.status_badge('outstanding') }}
                                     {% endif %}
                                   </td>
                                 </tr>
@@ -810,7 +783,7 @@
           </div>
           <div class="card-body">
             {% if not waiver_history %}
-              <p class="text-muted mb-0">No rent waivers have been applied in this class yet.</p>
+              {{ ui.empty_state('No rent waivers have been applied in this class yet.', icon='history') }}
             {% else %}
               <p class="text-muted small mb-3">
                 Waivers are immutable audit records — once applied, they cannot

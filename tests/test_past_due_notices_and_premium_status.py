@@ -14,11 +14,13 @@ from decimal import Decimal
 
 import pytest
 
+from app.feats.base import FEATContext
 from app.feats.reconcile_rent_feat import execute_reconcile_rent
 from app.feats.rent_payment_feat import execute_rent_bill_payment
 from app.feats.satisfy_obligation_feat import execute_satisfy_obligation_waiver
 from app.extensions import db
 from app.models import ObligationAssessment
+from app.services.admin_settings_service import create_rent_settings
 from app.services.ledger_balance_query_service import get_available_balance
 from tests.helpers import temporal
 from tests.helpers.canonical_classroom import login_student, login_teacher
@@ -30,8 +32,6 @@ from tests.helpers.class_domain import (
 from tests.helpers.classroom_initializer import initialize
 from tests.test_insurance_coverage_renewal_feat import PREVIEW_2, PURCHASE, world  # noqa: F401
 from tests.test_student_detail_rent import _detail_html
-
-pytestmark = pytest.mark.preset_classroom("chemistry_p1")
 
 RENT_NOTICE = "Rent is past due"
 PREMIUM_NOTICE = "Insurance premium is past due"
@@ -65,13 +65,18 @@ def _balance(w):
 
 def _add_rent(class_id, late_penalty="0.00", blocks_store=True):
     """A $50.00 rent bill due Jan 1 2027, three days' grace."""
-    enable_class_feature(class_id=class_id, feature="rent")
     first_due = _at(class_id, 1, 1, 4)
-    customize_rent_settings(
-        class_id, frequency_type="monthly", due_day_of_month=1,
-        first_rent_due_date=first_due, grace_period_days=3, rent_amount=50,
-        late_penalty_amount=late_penalty, prevent_purchase_when_late=blocks_store,
-    )
+    # Set up before every instant the tests read at, whatever today's date is.
+    with temporal.pinned_clock(_at(class_id, 1, 1)):
+        with FEATContext("FEAT-TEST-SETUP", idempotency_key=f"rent-settings:{class_id}"):
+            create_rent_settings(class_id=class_id)
+        db.session.commit()
+        enable_class_feature(class_id=class_id, feature="rent")
+        customize_rent_settings(
+            class_id, frequency_type="monthly", due_day_of_month=1,
+            first_rent_due_date=first_due, grace_period_days=3, rent_amount=50,
+            late_penalty_amount=late_penalty, prevent_purchase_when_late=blocks_store,
+        )
     execute_reconcile_rent(class_id, reference_time_utc=first_due)
     db.session.commit()
 
@@ -120,7 +125,8 @@ def test_waived_rent_has_no_notice(client, world):
 def test_past_due_rent_is_still_shown_after_rent_is_turned_off(client, world, blocks_store):
     w = world()
     _add_rent(w.class_id, blocks_store=blocks_store)
-    disable_class_feature(class_id=w.class_id, feature="rent")
+    with temporal.pinned_clock(_at(w.class_id, 1, 1, 12)):
+        disable_class_feature(class_id=w.class_id, feature="rent")
     later = _at(w.class_id, 1, 2, 12)
 
     page = _page(client, w.student, later)

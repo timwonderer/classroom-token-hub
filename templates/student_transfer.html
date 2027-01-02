@@ -1,4 +1,5 @@
 {% extends "layout_student.html" %}
+{% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 {% set page_title = "Finances" %}
 {% set current_page = "transfer" %}
@@ -66,18 +67,10 @@
                     <div class="card-body">
                         <div class="row g-3">
                             <div class="col-md-6">
-                                <div class="text-center p-4 bg-primary-subtle rounded">
-                                    <span class="material-symbols-outlined icon-xl text-primary" aria-hidden="true">account_balance_wallet</span>
-                                    <h3 class="h6 text-primary mt-2 mb-1">Checking</h3>
-                                    <div class="h3 text-primary mb-0">${{ "%.2f"|format(checking_balance) }}</div>
-                                </div>
+                                {{ ui.stat('Checking', "$%.2f"|format(checking_balance), 'primary', icon='account_balance_wallet') }}
                             </div>
                             <div class="col-md-6">
-                                <div class="text-center p-4 bg-info-subtle rounded">
-                                    <span class="material-symbols-outlined icon-xl text-primary" aria-hidden="true">savings</span>
-                                    <h3 class="h6 text-primary mt-2 mb-1">Savings</h3>
-                                    <div class="h3 text-primary mb-0">${{ "%.2f"|format(savings_balance) }}</div>
-                                </div>
+                                {{ ui.stat('Savings', "$%.2f"|format(savings_balance), 'primary', icon='savings') }}
                             </div>
                         </div>
                         <hr>
@@ -215,16 +208,10 @@
                     <div class="card-body">
                         <div class="row">
                             <div class="col-6">
-                                <div class="text-center p-3 bg-primary-subtle rounded">
-                                    <h3 class="h6 text-primary mb-2">Checking</h3>
-                                    <div class="h4 text-primary mb-0">${{ "%.2f"|format(checking_balance) }}</div>
-                                </div>
+                                {{ ui.stat('Checking', "$%.2f"|format(checking_balance), 'primary') }}
                             </div>
                             <div class="col-6">
-                                <div class="text-center p-3 bg-info-subtle rounded">
-                                    <h3 class="h6 text-primary mb-2">Savings</h3>
-                                    <div class="h4 text-primary mb-0">${{ "%.2f"|format(savings_balance) }}</div>
-                                </div>
+                                {{ ui.stat('Savings', "$%.2f"|format(savings_balance), 'primary') }}
                             </div>
                         </div>
                     </div>
@@ -345,7 +332,7 @@
                                 </td>
                                 <td>{{ tx.description or 'N/A' }}</td>
                                 <td>
-                                    <span class="badge bg-secondary">{{ tx.posting_state.value|title }}</span>
+                                    {{ ui.status_badge(tx.posting_state.value) }}
                                 </td>
                                 <td>
                                     <a href="{{ url_for('student.report_transaction_issue', transaction_id=tx.id) }}"
@@ -363,9 +350,7 @@
                 <p class="text-muted text-center">Showing most recent 50 transactions</p>
                 {% endif %}
                 {% else %}
-                {% call cards.alert_card('info', 'No checking transactions yet', icon='receipt_long', body_class='mb-3') %}
-                    <p class="mb-0">Transactions in your checking account will appear here.</p>
-                {% endcall %}
+                {{ ui.empty_state('No checking transactions yet', "Transactions in your checking account will appear here.", icon='receipt_long') }}
                 {% endif %}
             </div>
 
@@ -402,7 +387,7 @@
                                 </td>
                                 <td>{{ tx.description or 'N/A' }}</td>
                                 <td>
-                                    <span class="badge bg-secondary">{{ tx.posting_state.value|title }}</span>
+                                    {{ ui.status_badge(tx.posting_state.value) }}
                                 </td>
                                 <td>
                                     <a href="{{ url_for('student.report_transaction_issue', transaction_id=tx.id) }}"
@@ -420,9 +405,7 @@
                 <p class="text-muted text-center">Showing most recent 50 transactions</p>
                 {% endif %}
                 {% else %}
-                {% call cards.alert_card('info', 'No savings transactions yet', icon='savings', body_class='mb-3') %}
-                    <p class="mb-0">Transactions in your savings account will appear here.</p>
-                {% endcall %}
+                {{ ui.empty_state('No savings transactions yet', "Transactions in your savings account will appear here.", icon='savings') }}
                 {% endif %}
             </div>
         </div>

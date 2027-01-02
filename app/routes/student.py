@@ -2496,15 +2496,9 @@ def view_policy(policy_uuid):
     )
     purchase_date = None
     coverage_start_date = None
-    # Derived from the Obligations read every render (DOM-STORE-001 §VIII.E.1);
-    # never a cached payment flag (FEAT-STOR-007 §X).
-    premiums_current = False
     next_payment_due = None
     covered_through = None
     if entitlement is not None:
-        premiums_current = insurance_coverage.are_premiums_current(
-            context.class_id, entitlement.entitlement_id
-        )
         current_period = insurance_coverage.get_coverage_period(
             context.class_id, entitlement.entitlement_id
         )
@@ -2531,7 +2525,6 @@ def view_policy(policy_uuid):
         contract_description=placeholder_policy.description,
         purchase_date=purchase_date,
         coverage_start_date=coverage_start_date,
-        premiums_current=premiums_current,
         premium_status=(
             build_premium_bill_status(context.class_id, billed_entitlement_id)
             if billed_entitlement_id else None

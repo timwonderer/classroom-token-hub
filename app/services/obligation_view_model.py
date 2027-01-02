@@ -136,26 +136,34 @@ class ClassObligationSummary:
 
 
 def bill_presentation(status: dict, noun: str, past_due_text: str = "Past due, no late fee yet") -> dict:
-    """How a bill's state is shown to a student: the one rule rent and premiums share."""
+    """How a bill's state is shown to a student: the one rule rent and premiums share.
+
+    ``tone`` and ``icon`` are for ``ui.badge``; a settled or past-due bill uses the
+    colour and icon ``ui.STATUSES`` gives that status.
+    """
     days = status.get('days_until_due')
-    if status['is_paid']:
-        border, header, icon, text = "border-success", "bg-success text-white", "check_circle", (
-            "Waived" if status.get('is_waived') else "Paid")
+    if status['is_paid'] and status.get('is_waived'):
+        tone, header, icon, text = "neutral", "bg-light text-dark", "money_off", "Waived"
+    elif status['is_paid']:
+        tone, header, icon, text = "success", "bg-success text-white", "check_circle", "Paid"
     elif status.get('is_late'):
-        border, header, icon, text = "border-dark", "bg-dark text-white", "cancel", "Past due, pay now"
+        tone, header, icon, text = "danger", "bg-dark text-white", "cancel", "Past due, pay now"
     elif status['is_past_due']:
-        border, header, icon, text = "border-danger", "bg-danger text-white", "warning", past_due_text
+        tone, header, icon, text = "danger", "bg-danger text-white", "error", past_due_text
     elif not status['rent_is_active']:
-        border, header, icon, text = "border-primary", "bg-primary text-white", "info", f"No {noun.lower()} is due yet"
+        tone, header, icon, text = "primary", "bg-primary text-white", "info", f"No {noun.lower()} is due yet"
     elif days is None:
-        border, header, icon, text = "border-warning", "bg-warning text-dark", "calendar_today", "Upcoming - Not Yet Paid"
+        tone, header, icon, text = "warning", "bg-warning text-dark", "calendar_today", "Upcoming - Not Yet Paid"
     elif days < 3:
-        border, header, icon, text = "border-danger", "bg-danger text-white", "warning", "Due, pay soon"
+        tone, header, icon, text = "danger", "bg-danger text-white", "warning", "Due, pay soon"
     elif days <= 7:
-        border, header, icon, text = "border-danger", "bg-danger-subtle text-danger", "schedule", f"{noun} due in {days} days"
+        tone, header, icon, text = "danger", "bg-danger-subtle text-danger", "schedule", f"{noun} due in {days} days"
     else:
-        border, header, icon, text = "border-warning", "bg-warning text-dark", "calendar_today", f"{noun} will be due in {days} days"
-    return {'card_border': border, 'header_class': header, 'icon': icon, 'text': text}
+        tone, header, icon, text = "warning", "bg-warning text-dark", "calendar_today", f"{noun} will be due in {days} days"
+    border = {"neutral": "", "danger": "border-danger"}.get(tone, f"border-{tone}")
+    if status.get('is_late') and not status['is_paid']:
+        border = "border-dark"
+    return {'tone': tone, 'card_border': border, 'header_class': header, 'icon': icon, 'text': text}
 
 
 def _days_until(class_id: str, now_utc, due_date) -> int:

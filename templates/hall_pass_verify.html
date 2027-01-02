@@ -1,3 +1,4 @@
+{% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 {% from "macros/turnstile.html" import turnstile %}
 <!DOCTYPE html>
@@ -61,18 +62,13 @@
                     <dt class="col-5 text-muted small">Status</dt>
                     <dd class="col-7">
                         {% if result.status == 'left' %}
-                        <span class="badge bg-warning text-dark">
-                            Currently Out
-                            {% if result.elapsed_mins is not none %}({{ result.elapsed_mins }} minute{% if result.elapsed_mins != 1 %}s{% endif %}){% endif %}
-                        </span>
+                        {{ ui.status_badge('out', 'Currently Out' ~ (' (' ~ result.elapsed_mins ~ ' minute' ~ ('s' if result.elapsed_mins != 1 else '') ~ ')' if result.elapsed_mins is not none else '')) }}
                         {% elif result.status == 'returned' %}
-                        <span class="badge bg-success">
-                            Returned{% if result.return_time_display %} at {{ result.return_time_display }}{% endif %}
-                        </span>
+                        {{ ui.status_badge('returned', 'Returned' ~ (' at ' ~ result.return_time_display if result.return_time_display else '')) }}
                         {% elif result.status == 'approved' %}
-                        <span class="badge bg-info text-dark">Approved (not yet out)</span>
+                        {{ ui.status_badge('approved', 'Approved (not yet out)') }}
                         {% else %}
-                        <span class="badge bg-secondary">{{ result.status }}</span>
+                        {{ ui.status_badge(result.status) }}
                         {% endif %}
                     </dd>
                 </dl>

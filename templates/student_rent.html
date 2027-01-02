@@ -1,4 +1,5 @@
 {% extends 'layout_student.html' %}
+{% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 {% set page_title = "Rent" %}
 {% set current_page = "rent" %}
@@ -92,16 +93,10 @@
     <div class="card-body">
         <div class="row text-center">
             <div class="col-md-6">
-                <div class="p-3 bg-primary-subtle text-primary rounded">
-                    <h3 class="h6 text-primary mb-2">Checking</h3>
-                    <div class="h3 text-primary mb-0">${{ "%.2f"|format(checking_balance) }}</div>
-                </div>
+                {{ ui.stat('Checking', "$%.2f"|format(checking_balance), 'primary') }}
             </div>
             <div class="col-md-6">
-                <div class="p-3 bg-info-subtle rounded">
-                    <h3 class="h6 text-primary mb-2">Savings</h3>
-                    <div class="h3 text-primary mb-0">${{ "%.2f"|format(savings_balance) }}</div>
-                </div>
+                {{ ui.stat('Savings', "$%.2f"|format(savings_balance), 'primary') }}
             </div>
         </div>
     </div>
@@ -291,9 +286,9 @@
                     </span>
                     <span>
                         {% if fee.is_paid %}
-                            <span class="badge bg-success">Paid</span>
+                            {{ ui.status_badge('paid') }}
                         {% else %}
-                            <span class="badge bg-danger">${{ "%.2f"|format(fee.remaining_amount) }} outstanding</span>
+                            {{ ui.status_badge('past_due', '$%.2f outstanding'|format(fee.remaining_amount)) }}
                         {% endif %}
                     </span>
                 </li>
@@ -334,30 +329,19 @@
             {% if view.status_counts.SATISFIED > 0 or view.status_counts.OUTSTANDING > 0 or view.status_counts.PAST_DUE > 0 %}
             <div class="row mb-4">
                 <div class="col-md-4">
-                    <div class="text-center p-2 bg-success-subtle rounded">
-                        <div class="h4 text-success mb-1">{{ view.status_counts.SATISFIED }}</div>
-                        <small class="text-muted">Paid/Waived</small>
-                    </div>
+                    {{ ui.stat('Paid/Waived', view.status_counts.SATISFIED, 'success') }}
                 </div>
                 <div class="col-md-4">
-                    <div class="text-center p-2 bg-warning-subtle rounded">
-                        <div class="h4 text-warning mb-1">{{ view.status_counts.OUTSTANDING }}</div>
-                        <small class="text-muted">Outstanding</small>
-                    </div>
+                    {{ ui.stat('Outstanding', view.status_counts.OUTSTANDING, 'warning') }}
                 </div>
                 <div class="col-md-4">
-                    <div class="text-center p-2 bg-danger-subtle rounded">
-                        <div class="h4 text-danger mb-1">{{ view.status_counts.PAST_DUE }}</div>
-                        <small class="text-muted">Past Due</small>
-                    </div>
+                    {{ ui.stat('Past Due', view.status_counts.PAST_DUE, 'danger') }}
                 </div>
             </div>
             {% endif %}
 
             {% if view.payment_history|length == 0 %}
-            {% call cards.alert_card('info', 'No payments yet', icon='history', body_class='mb-0') %}
-                <p class="mb-0">No payment history yet for this class.</p>
-            {% endcall %}
+            {{ ui.empty_state('No payments yet', icon='history') }}
             {% else %}
             <div class="table-responsive">
                 <table class="table table-striped mb-0">
@@ -383,9 +367,7 @@
                             </td>
                             <td>{{ payment.type }}</td>
                             <td>
-                                <span class="badge {% if payment.type == 'WAIVED' %}bg-info{% else %}bg-success{% endif %}">
-                                    {{ payment.status }}
-                                </span>
+                                {{ ui.status_badge('waived' if payment.type == 'WAIVED' else 'paid') }}
                             </td>
                         </tr>
                         {% endfor %}

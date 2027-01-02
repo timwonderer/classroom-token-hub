@@ -111,6 +111,11 @@ class World:
     """One class, one student, one insurance policy, driven on a test clock."""
 
     def __init__(self, app, **policy):
+        # Set up before every instant the tests drive, whatever today's date is.
+        with _clock(PURCHASE - timedelta(days=30)):
+            self._set_up(app, **policy)
+
+    def _set_up(self, app, **policy):
         self.classroom = initialize("chemistry_p1", app)
         self.class_id = self.classroom.class_id
         self.student = self.classroom.students[0]
