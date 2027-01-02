@@ -1,4 +1,5 @@
 {% extends "layout_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% import "macros/cards.html" as cards %}
 {% set page_title = "Process Insurance Claim" %}
 {% set current_page = "insurance" %}
@@ -28,6 +29,7 @@
 {% endblock %}
 
 {% block extra_head %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css">{# EasyMDE toolbar icons #}
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/easymde@2.21.0/dist/easymde.min.css" integrity="sha384-ZoLYv3S+AsZX+zhbN1D1+WPpc8f+DmLfxfgw+qn0Nq8wJPOYQQXEW5ZrRhcGozlG" crossorigin="anonymous">
 <style>
     .EasyMDEContainer .CodeMirror {
@@ -44,12 +46,6 @@
 
 {% block content %}
 {% set type_label = {'TRANSACTION': 'Purchase protection', 'PRODUCTIVITY': 'Lost-time protection', 'NON_MONETARY': 'Non-monetary coverage'} %}
-{% set status_badge = {
-    'SUBMITTED': ('bg-warning-subtle text-body', 'hourglass_top', 'Awaiting your decision'),
-    'APPROVED': ('bg-success-subtle text-body', 'check_circle', 'Approved'),
-    'REJECTED': ('bg-danger-subtle text-body', 'cancel', 'Rejected'),
-} %}
-{% set badge = status_badge.get(claim.status, ('bg-light text-body', 'help', claim.status|title)) %}
 
 <div class="card mb-4">
   <div class="card-body d-flex flex-wrap justify-content-between align-items-start gap-3">
@@ -60,9 +56,7 @@
         · Filed {{ claim_dates.filed }}
       </p>
     </div>
-    <span class="badge {{ badge[0] }} fs-6 d-inline-flex align-items-center gap-1">
-      <span class="material-symbols-outlined icon-sm" aria-hidden="true">{{ badge[1] }}</span>{{ badge[2] }}
-    </span>
+    {{ ui.status_badge(claim.status, 'Awaiting your decision' if claim.status == 'SUBMITTED' else none, 'fs-6') }}
   </div>
 </div>
 

@@ -1,4 +1,5 @@
 {% extends "layout_student.html" %}
+{% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 {% set page_title = "Add New Class" %}
 {% set current_page = "add_class" %}
@@ -62,13 +63,11 @@
                             <span class="material-symbols-outlined icon-md align-middle" aria-hidden="true">key</span>
                             Join Code
                         </label>
-                        {{ form.join_code(class="form-control form-control-lg", placeholder="Example: ABC123", autocomplete="off") }}
+                        {{ ui.control(form.join_code, class='form-control form-control-lg', placeholder="Example: ABC123", autocomplete="off") }}
                         <small class="form-text text-muted">
                             Enter the join code provided by your teacher for the new class
                         </small>
-                        {% for error in form.join_code.errors %}
-                            <div class="text-danger small mt-1">{{ error }}</div>
-                        {% endfor %}
+                        {{ ui.field_errors(form.join_code) }}
                     </div>
 
                     <div class="mb-3">
@@ -76,13 +75,11 @@
                             <span class="material-symbols-outlined icon-md align-middle" aria-hidden="true">person</span>
                             First Name
                         </label>
-                        {{ form.first_name(class="form-control", placeholder="Example: Jamie", autocomplete="off") }}
+                        {{ ui.control(form.first_name, placeholder="Example: Jamie", autocomplete="off") }}
                         <small class="form-text text-muted">
                             Enter your first name exactly as your teacher entered it on the roster
                         </small>
-                        {% for error in form.first_name.errors %}
-                            <div class="text-danger small mt-1">{{ error }}</div>
-                        {% endfor %}
+                        {{ ui.field_errors(form.first_name) }}
                     </div>
 
                     <div class="mb-3">
@@ -90,13 +87,11 @@
                             <span class="material-symbols-outlined icon-md align-middle" aria-hidden="true">badge</span>
                             Last Name
                         </label>
-                        {{ form.last_name(class="form-control", placeholder="Example: Smith", autocomplete="off") }}
+                        {{ ui.control(form.last_name, placeholder="Example: Smith", autocomplete="off") }}
                         <small class="form-text text-muted">
                             Enter your last name as it appears on this teacher's roster
                         </small>
-                        {% for error in form.last_name.errors %}
-                            <div class="text-danger small mt-1">{{ error }}</div>
-                        {% endfor %}
+                        {{ ui.field_errors(form.last_name) }}
                     </div>
 
                     <div class="mb-3">
@@ -104,13 +99,11 @@
                             <span class="material-symbols-outlined icon-md align-middle" aria-hidden="true">fingerprint</span>
                             Deduplication Code <span class="text-muted fw-normal">(optional)</span>
                         </label>
-                        {{ form.dedupe_code(class="form-control", placeholder="Example: A1B2", autocomplete="off") }}
+                        {{ ui.control(form.dedupe_code, placeholder="Example: A1B2", autocomplete="off") }}
                         <small class="form-text text-muted">
                             Only needed if another student in this class shares your name. Your teacher will provide this code.
                         </small>
-                        {% for error in form.dedupe_code.errors %}
-                            <div class="text-danger small mt-1">{{ error }}</div>
-                        {% endfor %}
+                        {{ ui.field_errors(form.dedupe_code) }}
                     </div>
 
                     <div class="d-grid gap-2">

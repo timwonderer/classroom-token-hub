@@ -1,4 +1,5 @@
 {% extends "layout_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 {% set current_page = "announcements" %}
 {% set page_title = action + " Announcement" %}
@@ -55,33 +56,21 @@
 
                     <div class="mb-3">
                         {{ form.title.label(class="form-label") }}
-                        {{ form.title(class="form-control" + (' is-invalid' if form.title.errors else ''), placeholder="e.g., Store Update, Important Reminder, Class Celebration") }}
-                        {% if form.title.errors %}
-                            <div class="invalid-feedback">
-                                {% for error in form.title.errors %}{{ error }}{% endfor %}
-                            </div>
-                        {% endif %}
+                        {{ ui.control(form.title, placeholder="e.g., Store Update, Important Reminder, Class Celebration") }}
+                        {{ ui.field_errors(form.title) }}
                     </div>
 
                     <div class="mb-3">
                         {{ form.message.label(class="form-label") }}
-                        {{ form.message(class="form-control" + (' is-invalid' if form.message.errors else ''), rows=6, placeholder="Enter your announcement message here...") }}
-                        {% if form.message.errors %}
-                            <div class="invalid-feedback">
-                                {% for error in form.message.errors %}{{ error }}{% endfor %}
-                            </div>
-                        {% endif %}
+                        {{ ui.control(form.message, rows=6, placeholder="Enter your announcement message here...") }}
+                        {{ ui.field_errors(form.message) }}
                         <small class="form-text text-muted">Students will see this message on their dashboard.</small>
                     </div>
 
                     <div class="mb-3">
                         {{ form.priority.label(class="form-label") }}
-                        {{ form.priority(class="form-select" + (' is-invalid' if form.priority.errors else '')) }}
-                        {% if form.priority.errors %}
-                            <div class="invalid-feedback">
-                                {% for error in form.priority.errors %}{{ error }}{% endfor %}
-                            </div>
-                        {% endif %}
+                        {{ ui.control(form.priority, class='form-select') }}
+                        {{ ui.field_errors(form.priority) }}
                         <small class="form-text text-muted">
                             Priority determines the visual style:
                             <span class="badge bg-secondary">Low</span>
@@ -93,12 +82,8 @@
 
                     <div class="mb-3">
                         {{ form.expires_at.label(class="form-label") }}
-                        {{ form.expires_at(class="form-control" + (' is-invalid' if form.expires_at.errors else '')) }}
-                        {% if form.expires_at.errors %}
-                            <div class="invalid-feedback">
-                                {% for error in form.expires_at.errors %}{{ error }}{% endfor %}
-                            </div>
-                        {% endif %}
+                        {{ ui.control(form.expires_at) }}
+                        {{ ui.field_errors(form.expires_at) }}
                         <small class="form-text text-muted">Leave blank for no expiration. Expired announcements will be hidden automatically.</small>
                     </div>
 

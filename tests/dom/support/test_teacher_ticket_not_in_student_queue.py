@@ -57,7 +57,8 @@ def test_dev_resolved_teacher_ticket_is_absent_from_student_issue_queue(client, 
 
     assert response.status_code == 200
     assert TEACHER_TITLE.encode() not in response.data
-    assert b"Dev Resolved" not in response.data
+    # Once, in the help panel's list of statuses; a second would be a ticket row.
+    assert response.data.count(b"Developer Resolved") == 1
     assert issue.class_public_id == classroom.economy.class_public_id, (
         "the ticket is in the teacher's own class, so only authorship excludes it"
     )
