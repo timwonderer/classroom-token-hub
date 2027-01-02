@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.103 | 2026-12-31 | 3.102 | Normative |
+| SOP-DOC-001 | 3.104 | 2026-12-31 | 3.103 | Normative |
 
 ---
 
@@ -293,6 +293,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.104 (2026-12-31):**
+- Register INV-ARC-022 v1.2 (§V.10: routine reads across authenticated and public HTML, fragments, JSON and polling). Owner ruling 2026-12-31, with the 2026-12-29 read rulings it does not contradict.
 
 **Version 3.103 (2026-12-31):**
 - Register owner ruling 2026-12-31 (test state and transitional migration tests): SPEC-TEST-002 v2.4 (§IX.A, ordinary domain tests use current lawful configuration; §IX.B, transitional migration tests and their retirement), SPEC-TEST-001 v1.4 (§XI.C governs deliberately constructing impossible system state; input rejected through a legitimate interface is an ordinary test) and SOP-TEST-004 v1.3 (§X.1, the fixed v2.5.0 fixture floor is removed). SPEC-TEST-002 §IX.A/§IX.B keep two sentences of the 2026-12-29 ruling (no constraint added merely to permit a test; no historical evidence manufactured under a production command name).
