@@ -15,11 +15,13 @@ so this suite is mostly about transactional atomicity and the replay seam:
 
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import text
 
 from app.extensions import db
 from app.feats.base import FEATContext
@@ -37,6 +39,7 @@ from app.services.class_configuration_query_service import (
 )
 from app.services.context_resolver import CanonicalContext
 from app.services.payroll.cycle_completion import resolve_completed_run
+from app.services.tlcp import class_log_ref
 from app.utils.canonical_temporal_resolver import utc_now
 from tests.helpers.classroom_initializer import initialize
 
@@ -242,6 +245,26 @@ def test_INV_ITR_008__interpretation_failure_leaves_payroll_committed(app, monke
     monkeypatch.undo()
     replay = _run(classroom, key, start, end)
     assert (replay.created, replay.payroll_cycle_id) == (False, result.payroll_cycle_id)
+    assert PayrollEvent.query.filter_by(class_id=cid).count() == 2
+
+
+def test_INV_ARC_005__interpretation_failure_log_omits_the_database_error_text(app, monkeypatch, caplog):
+    classroom = initialize("chemistry_p1", app)
+    cid, start, end = _seed_run(classroom)
+
+    def _database_error(*args, **kwargs):  # PostgreSQL quotes the value in its message
+        db.session.execute(text("SELECT CAST('row-value-424242' AS integer)"))
+
+    monkeypatch.setattr(orch, "materialize_interpretation_cycle", _database_error)
+
+    result = _run(classroom, f"run:{uuid4()}", start, end)
+    db.session.rollback()
+
+    [record] = [r for r in caplog.records if r.name == orch.__name__]
+    logged = logging.Formatter().format(record)  # message and any traceback
+    assert "row-value-424242" not in logged
+    assert class_log_ref(cid) in logged and cid not in logged
+    assert str(result.payroll_cycle_id) in logged and "sqlstate=22P02" in logged
     assert PayrollEvent.query.filter_by(class_id=cid).count() == 2
 
 

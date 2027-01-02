@@ -48,7 +48,7 @@ from app.services.payroll.cycle_completion import (
     resolve_completed_run,
 )
 from app.services.payroll.settlement import settle_class_payroll_cycle
-from app.services.tlcp import class_log_ref
+from app.services.tlcp import class_log_ref, error_log_ref
 
 logger = logging.getLogger(__name__)
 
@@ -174,10 +174,10 @@ def run_payroll_cycle(
                     ctx.class_id, cycle_started_at, cycle_completed_at
                 ),
             ).record.id
-    except Exception:
-        logger.exception(
-            "Interpretation not materialized for class %s cycle %s; payroll is committed",
-            class_log_ref(ctx.class_id), result.payroll_cycle_id,
+    except Exception as exc:
+        logger.error(
+            "Interpretation not materialized for class %s cycle %s; payroll is committed: %s",
+            class_log_ref(ctx.class_id), result.payroll_cycle_id, error_log_ref(exc),
         )
         return result
     return result._replace(interpretation_record_id=record_id)

@@ -37,6 +37,12 @@ and this project follows semantic versioning principles.
   Interpretation page then tells the teacher that the cycle's results could not be calculated and
   will not become available.
 
+- <!-- notes: internal -->
+
+  **The log for a failed Interpretation record leaves out the error text.** It names the class by its
+  public id, the cycle, and the error type, SQLSTATE and failing line, not the message or traceback, which
+  can quote database row values (INV-ARC-005 §V, DOM-OPS-001 §7).
+
 - <!-- notes: fixed -->
 
   **"Earnings" now means pay from work.** The student payroll, transfer and dashboard pages, the teacher's
