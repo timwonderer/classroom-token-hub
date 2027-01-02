@@ -255,3 +255,18 @@ def test_a_block_that_cannot_start_leaves_the_previous_class(world, app):
         assert seen == {world["A"].class_id}
         db.session.rollback()
         rls.reset(db.session)
+
+
+def test_the_public_id_lookup_returns_only_a_class_id(world, runtime_engine):
+    """Account setup finds its class again from the class public id with no class
+    active. The lookup answers the id and nothing more: no class row becomes visible."""
+    from app.models import ClassEconomy
+
+    with rls.class_context(db.session, world["A"].class_id):
+        public_id = db.session.get(ClassEconomy, world["A"].class_id).class_public_id
+    with Session(runtime_engine) as session:
+        _in_class(session, None)
+        assert rls.class_id_for_public_id(session, public_id) == world["A"].class_id
+        assert rls.class_id_for_public_id(session, "no-such-class") is None
+        for table in ("classes", "seats", "identity_profiles"):
+            assert session.execute(sa.text(f"SELECT count(*) FROM {table}")).scalar() == 0, table

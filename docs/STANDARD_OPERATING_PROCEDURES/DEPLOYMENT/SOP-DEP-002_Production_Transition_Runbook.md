@@ -491,7 +491,7 @@ these steps, once, as `postgres`, inside the window after step 7 and before step
    GRANT SELECT, USAGE ON ALL SEQUENCES IN SCHEMA public TO classroom_user;
    ```
    There are no default privileges: a later release that adds a table or function grants that object's reviewed
-   privileges in its own steps, as self-hosting does. The migration grants EXECUTE on its join-code function to the
+   privileges in its own steps, as self-hosting does. The migration grants EXECUTE on its two class-lookup functions to the
    role that holds these grants, so step 9 needs nothing more.
 4. `ALTER ROLE cth_backup_reader BYPASSRLS;`. It keeps `pg_read_all_data` and `default_transaction_read_only`, and
    gains no write privilege.
@@ -509,7 +509,7 @@ Verification after the release, connected as `classroom_user`:
 - with no class set, `SELECT count(*) FROM seats` is 0; with one known class set through
   `set_config('app.class_id', ..., true)`, seats and identity profiles come back only for that class.
 
-Rollback: the migration's downgrade, run as `classroom_owner`, drops the policies, the join-code function and row-level
+Rollback: the migration's downgrade, run as `classroom_owner`, drops the policies, the two class-lookup functions and row-level
 security. Ownership can stay split. A rollback to a release before `a7c3e1f9b2d4` restores the backup as usual
 (§IX).
 

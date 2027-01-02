@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 
+import pytest
 import sqlalchemy as sa
 
 from tests.helpers.runtime_role import RUNTIME_ROLE
@@ -74,15 +75,16 @@ def test_policies_have_no_dependency_cycle(owner_connection):
     }
 
 
-def test_join_code_function_is_fixed_path_and_runtime_only(owner_connection):
+@pytest.mark.parametrize("function", ["cth_class_id_for_join_code", "cth_class_id_for_public_id"])
+def test_lookup_function_is_fixed_path_and_runtime_only(owner_connection, function):
     prosecdef, config = owner_connection.execute(sa.text(
-        "SELECT prosecdef, proconfig FROM pg_proc WHERE proname = 'cth_class_id_for_join_code'")).one()
+        "SELECT prosecdef, proconfig FROM pg_proc WHERE proname = :f"), {"f": function}).one()
     assert prosecdef is True
     assert config == ["search_path=pg_catalog, pg_temp"]
     grantees = {row[0] for row in owner_connection.execute(sa.text(
         "SELECT CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END "
         "FROM pg_proc p, LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a "
-        "WHERE p.proname = 'cth_class_id_for_join_code' AND a.privilege_type = 'EXECUTE'"))}
+        "WHERE p.proname = :f AND a.privilege_type = 'EXECUTE'"), {"f": function})}
     owner = owner_connection.execute(sa.text("SELECT current_user")).scalar()
     assert grantees == {owner, RUNTIME_ROLE}
 

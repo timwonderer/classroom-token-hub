@@ -29,6 +29,8 @@ USER = "nullif(current_setting('app.user_id', true), '')"
 DIRECTORY = "nullif(current_setting('app.class_directory_user', true), '')"
 SYSTEM = "coalesce(current_setting('app.rls_scope', true), '') = 'system'"
 
+LOOKUP_FUNCTIONS = ("cth_class_id_for_join_code", "cth_class_id_for_public_id")
+
 # Rows carry the tenant directly in class_id.
 CLASS_DATA = (
     "economic_engine", "ledger_transaction", "ledger_balance_snapshot", "ledger_command_reservation",
@@ -134,7 +136,9 @@ def upgrade():
             check=f"{class_chain} OR {system_chain}")
     _policy("chain_heads", "cth_system_read", command="SELECT", using=SYSTEM)
 
-    # The one SECURITY DEFINER lookup: a join code to its class id, nothing else.
+    # The two SECURITY DEFINER lookups, each from one public key of a class to its
+    # class id, and nothing else: a join code (sign-up and claim), and a class public id
+    # (account setup, whose session keeps only public references).
     op.execute(sa.text(
         """
         CREATE OR REPLACE FUNCTION public.cth_class_id_for_join_code(p_join_code text) RETURNS text
@@ -143,7 +147,16 @@ def upgrade():
         AS $$ SELECT c.class_id::text FROM public.classes c WHERE c.join_code = p_join_code $$
         """
     ))
-    op.execute(sa.text("REVOKE ALL ON FUNCTION public.cth_class_id_for_join_code(text) FROM PUBLIC"))
+    op.execute(sa.text(
+        """
+        CREATE OR REPLACE FUNCTION public.cth_class_id_for_public_id(p_class_public_id text) RETURNS text
+            LANGUAGE sql STABLE SECURITY DEFINER
+            SET search_path = pg_catalog, pg_temp
+        AS $$ SELECT c.class_id::text FROM public.classes c WHERE c.class_public_id = p_class_public_id $$
+        """
+    ))
+    for fn in LOOKUP_FUNCTIONS:
+        op.execute(sa.text(f"REVOKE ALL ON FUNCTION public.{fn}(text) FROM PUBLIC"))
     # Only the runtime role may call it. Its name differs between installations, so the
     # grant goes to whichever non-owner roles already hold the reviewed write grant on
     # seats (production's classroom_user, self-hosting's cthapp). The backup reader
@@ -163,6 +176,8 @@ def upgrade():
             LOOP
                 EXECUTE format('GRANT EXECUTE ON FUNCTION public.cth_class_id_for_join_code(text) TO %I',
                                runtime_role);
+                EXECUTE format('GRANT EXECUTE ON FUNCTION public.cth_class_id_for_public_id(text) TO %I',
+                               runtime_role);
             END LOOP;
         END $$
         """
@@ -170,7 +185,8 @@ def upgrade():
 
 
 def downgrade():
-    op.execute(sa.text("DROP FUNCTION IF EXISTS public.cth_class_id_for_join_code(text)"))
+    for fn in LOOKUP_FUNCTIONS:
+        op.execute(sa.text(f"DROP FUNCTION IF EXISTS public.{fn}(text)"))
     for table in covered_tables():
         for (name,) in op.get_bind().execute(sa.text(
             "SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = :t "

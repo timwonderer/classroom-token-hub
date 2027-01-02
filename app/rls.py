@@ -227,6 +227,24 @@ def system_scope(session, operation: SystemOperation):
         yield
 
 
+def class_id_for_public_id(session, class_public_id: str):
+    """Class id for a class public id, through the second SECURITY DEFINER lookup.
+
+    For the account setup flow, whose session keeps only public references
+    (DOM-IDEN-006): the claim resolved the class through its join code, and setup
+    finds it again here with no class active. It returns an id and grants no rows;
+    the caller still makes that class active before reading its data."""
+    session = _real_session(session)
+    if session.get_bind().dialect.name != "postgresql":
+        from app.models import ClassEconomy
+
+        row = session.query(ClassEconomy.class_id).filter_by(class_public_id=class_public_id).first()
+        return row[0] if row else None
+    return session.execute(
+        text("SELECT public.cth_class_id_for_public_id(:ref)"), {"ref": class_public_id}
+    ).scalar()
+
+
 def class_id_for_join_code(session, join_code: str):
     """Class id for a join code, through the one SECURITY DEFINER lookup (RLS plan §3.4)."""
     session = _real_session(session)

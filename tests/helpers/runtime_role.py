@@ -28,6 +28,7 @@ REVIEWED_GRANTS = (
     "REVOKE UPDATE, DELETE ON public.audit_events FROM {role}",
     "GRANT SELECT, USAGE ON ALL SEQUENCES IN SCHEMA public TO {role}",
     "GRANT EXECUTE ON FUNCTION public.cth_class_id_for_join_code(text) TO {role}",
+    "GRANT EXECUTE ON FUNCTION public.cth_class_id_for_public_id(text) TO {role}",
 )
 
 _STATE = {"enabled": False, "default_class": None, "observer": True}
