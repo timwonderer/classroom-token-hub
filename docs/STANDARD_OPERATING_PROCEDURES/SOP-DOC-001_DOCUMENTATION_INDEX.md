@@ -296,7 +296,7 @@ Their surviving content lives at:
 
 **Version 3.105 (2026-12-31):**
 
-- Register DOM-SUP-001 v1.14 and FEAT-SUP-001 v1.4: historical `sysadmin_notes` served both general updates and teacher-facing developer resolutions; teacher-facing visibility is restored only for resolutions proven by recorded transitions (owner ruling 2026-12-31).
+- Register DOM-SUP-001 v1.14: historical `sysadmin_notes` served both general updates and teacher-facing developer resolutions (owner ruling 2026-12-31).
 
 **Version 3.104 (2026-12-31):**
 - Register INV-ARC-022 v1.2 (§V.10: routine reads across authenticated and public HTML, fragments, JSON and polling). Owner ruling 2026-12-31, with the 2026-12-29 read rulings it does not contradict.

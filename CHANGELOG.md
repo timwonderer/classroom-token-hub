@@ -30,12 +30,10 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **Historical support resolutions, governing text.** `DOM-SUP-001` v1.14 and `FEAT-SUP-001` v1.4 correct
-  the assumption that every support note written before PR #2032 was private. The same field held both
-  general updates and developer resolutions meant for the teacher. Teacher-facing visibility is restored
-  only for a resolution that recorded status transitions prove to be one. Nothing is published in bulk, the
-  stored evidence is kept and student disclosure controls do not change. This entry changes documents only;
-  no ticket is recovered by it.
+  **Historical support notes, governing text.** `DOM-SUP-001` v1.14 corrects the assumption that every
+  support note written before PR #2032 was private. The same field held both general updates and developer
+  resolutions meant for the teacher. The stored evidence is kept and student disclosure controls do not
+  change. This entry changes documents only.
 
 - <!-- notes: internal -->
 

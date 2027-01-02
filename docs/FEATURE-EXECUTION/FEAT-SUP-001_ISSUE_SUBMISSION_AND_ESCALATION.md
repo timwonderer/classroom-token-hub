@@ -1,7 +1,7 @@
 # FEAT-SUP-001 — Issue Submission and Escalation
 
 Authority: INV-CORE-000, INV-ARC-005, INV-ARC-018, INV-ARC-019,
-DOM-SUP-001 §§VIII, X–XI. Version 1.4, supersedes 1.3. Effective 2026-12-31.
+DOM-SUP-001 §§VIII, X–XI. Version 1.3, supersedes 1.2. Effective 2026-12-26.
 
 Student submissions capture immutable teacher-review context and the existing
 correlation pack. A selected transaction must belong to the submitting seat and
@@ -62,10 +62,7 @@ Sharing a developer proposal copies the saved current value under the issue lock
 Requester GETs verify authenticated role, active canonical class and exact
 submitting seat. Project only submission, requester status and authorized
 resolution before rendering. Keep notes, proposal history, return justification,
-diagnostics and audit details outside requester projections. A historical
-developer resolution proven under DOM-SUP-001 §VIII is not one of these notes
-for teacher-facing visibility; every other historical note stays outside
-requester projections. Use the existing
+diagnostics and audit details outside requester projections. Use the existing
 operator and adjudication authorization boundaries for their separate history
 views. Retained closed issues remain readable until lawful destruction.
 

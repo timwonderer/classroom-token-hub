@@ -347,12 +347,9 @@ developer proposal, publish their own student-facing explanation, or close
 without disclosure (the default). Publication and closure metadata commit with
 the terminal transition. Before PR #2032, `sysadmin_notes` served both general
 updates and teacher-facing developer resolutions, so a historical note is not
-presumed to be either. Teacher-facing visibility is restored only for a
-historical resolution that recorded transitions prove to be one; no historical
-note is published in bulk. Restoration preserves the original evidence and does
-not change the student disclosure controls above. Any other historical note
-stays private and is never copied into publication fields. Existing resolved
-direct tickets without publishable text may be accepted or returned. Existing
+presumed to be either. The original evidence is preserved, and the student
+disclosure controls above are unchanged: a historical note is never copied into
+publication fields. Existing resolved direct tickets without publishable text may be accepted or returned. Existing
 closed tickets retain their stored
 closure metadata. The predecessor spelling `developer_resolved` denotes the
 same handoff as `DEV_RESOLVED`. Upgrade normalizes that spelling on the current
@@ -483,7 +480,7 @@ exception text must never be logged or traced. Logs record delivery outcome only
 
 ## XII. Amendment
 
-> **v1.14 (2026-12-31), owner ruling 2026-12-31.** §VIII: corrects the assumption that every historical note is private. `sysadmin_notes` also carried teacher-facing developer resolutions before PR #2032; visibility is restored only for those proven by recorded transitions.
+> **v1.14 (2026-12-31), owner ruling 2026-12-31.** §VIII: corrects the assumption that every historical note was private. `sysadmin_notes` also carried teacher-facing developer resolutions before PR #2032.
 
 > **v1.13 (2026-12-26).** Defines both ticket workflows, requester access, return to developer, teacher-controlled student disclosure, and terminal closure.
 
