@@ -11,6 +11,14 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **Test state and transitional migration tests, governing text.** `SPEC-TEST-002` v2.4 has ordinary domain
+  tests use current lawful configuration and defines temporary "transitional" migration tests and when they
+  are retired; no database constraint is added merely to permit a test, and historical evidence is never
+  manufactured under a production command name. `SPEC-TEST-001` v1.4 limits §XI.C approval to deliberately constructing impossible system
+  state. `SOP-TEST-004` v1.3 removes the fixed v2.5.0 fixture floor.
+
+- <!-- notes: internal -->
+
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
   deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
   deleting a class needs a current authenticator code; the district brief also says a request from a page
