@@ -29,7 +29,7 @@ and this project follows semantic versioning principles.
   `DOM-IDEN-006`, `FEAT-IDEN-001`, `-002`, `-004`, `-009`, `SPEC-CLASS-001` and `SPEC-TEST-001` say that
   the signed-in session is resolved from its session nonce, recovery setup carries only its nonce, a student
   claim names the seat by its public identifier, and the configuration import confirmation carries no
-  internal identifier. Code is unchanged.
+  internal identifier. This entry changes documents only.
 
 - <!-- notes: internal -->
 
