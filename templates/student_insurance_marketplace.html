@@ -269,10 +269,8 @@
 
           <div class="col-lg-4">
             <div class="d-grid gap-2">
-              {% if cov.premium_status.can_pay %}
+              {% if not cov.premium_status.is_paid %}
               <a href="{{ url_for('student.view_policy', policy_uuid=cov.policy_uuid) }}" class="btn btn-primary">Pay premium (${{ "%.2f"|format(cov.premium_status.amount_due) }})</a>
-              {% elif not cov.premium_status.is_paid %}
-              <p class="small text-muted mb-0">You can pay this premium here from {{ cov.premium_status.due_date_display }}.</p>
               {% endif %}
               {% if cov.premiums_current and cov.claims_open_on %}
               <button type="button" class="btn btn-outline-secondary" disabled>Claims open {{ cov.claims_open_on_display }}</button>

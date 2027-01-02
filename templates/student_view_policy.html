@@ -41,16 +41,12 @@
             {% if premium.is_past_due and enrollment.status == 'active' %}
             <p>Coverage is paused: claims are refused until every past-due premium is paid.</p>
             {% endif %}
-            {% if premium.can_pay %}
             <form action="{{ url_for('student.pay_insurance_premium', policy_uuid=enrollment.id) }}" method="POST">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <label for="premium-passphrase" class="form-label">Passphrase</label>
                 <input type="password" id="premium-passphrase" name="passphrase" class="form-control mb-2" autocomplete="current-password" required>
                 <button type="submit" class="btn btn-primary w-100">Pay premium (${{ "%.2f"|format(premium.amount_due) }})</button>
             </form>
-            {% else %}
-            <p class="mb-0">You can pay this premium here from {{ premium.due_date_display }}.</p>
-            {% endif %}
             {% endif %}
         {% endcall %}
         {% endif %}

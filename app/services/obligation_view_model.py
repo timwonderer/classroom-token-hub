@@ -175,13 +175,14 @@ def _days_until(class_id: str, now_utc, due_date) -> int:
 def build_premium_bill_status(class_id: str, entitlement_id: str) -> dict:
     """The premium owed next on a coverage, shaped like the rent bill's current period.
 
-    "Next" is the default payment target (DOM-OBL-001 §VIII). ``can_pay`` is the
-    pages' pay action: offered once the due date has arrived.
+    "Next" is the default payment target (DOM-OBL-001 §VIII). As with a rent
+    bill, an assessed and unpaid premium is payable, before or after it is due
+    (FEAT-STOR-007 §V).
     """
     state = obligations_service.get_default_payment_target(class_id, premium_lineage_ref(entitlement_id))
     status = {
         'is_paid': state is None, 'is_waived': False, 'is_late': False, 'is_past_due': False,
-        'rent_is_active': True, 'days_until_due': None, 'can_pay': False,
+        'rent_is_active': True, 'days_until_due': None,
         'amount_due': None, 'due_date_display': None,
     }
     if state is not None:
@@ -189,15 +190,10 @@ def build_premium_bill_status(class_id: str, entitlement_id: str) -> dict:
         now_utc = canonical_temporal_resolver(
             CLASS_LEVEL_EVALUATION, canonical_execution_context=ctx, primitive="current_time",
         ).canonical_now_utc
-        due_is_later = canonical_temporal_resolver(
-            CLASS_LEVEL_EVALUATION, canonical_execution_context=ctx,
-            primitive="later_than", candidate=state.due_at, reference=now_utc,
-        ).is_later
         past_due = obligations_service.is_obligation_past_due(state)
         status.update(
             is_past_due=past_due,
             days_until_due=None if past_due else _days_until(class_id, now_utc, state.due_at),
-            can_pay=not due_is_later,
             amount_due=state.remaining_amount,
             due_date_display=format_date(ctx, state.due_at),
         )

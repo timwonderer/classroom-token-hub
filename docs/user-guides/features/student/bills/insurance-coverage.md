@@ -78,7 +78,7 @@ A few days **before** each new period starts, that period's premium is billed an
 
 If checking is short, the premium stays unpaid:
 
-- The premium is due on the day the new period starts, and you have that whole day. Your coverage card shows **Due, pay soon**, and you are still covered. Before that day it shows how soon the premium is due; the pay button appears on the due date.
+- The premium is due on the day the new period starts, and you have that whole day. Your coverage card shows **Due, pay soon**, and you are still covered. Before that day it shows how soon the premium is due. As with rent, you can pay it as soon as it has been billed; you do not have to wait for the due date.
 - If it is still unpaid when that day ends (midnight, class time), your coverage is **paused**. The card shows **Past due, pay now**, your dashboard shows a notice, and claims are refused until you pay.
 - To pay, open **View policy**, enter your **passphrase**, and press **Pay premium**. It pays your oldest unpaid premium first.
 - Paying brings your coverage back **from that moment on**. It does not cover anything that happened while your coverage was paused.

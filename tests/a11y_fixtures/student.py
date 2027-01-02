@@ -112,7 +112,7 @@ def _claim_row(claim_id: int, status: str, **extra):
 
 
 def _premium_status(paid: bool) -> dict:
-    status = {"is_paid": paid, "is_past_due": not paid, "rent_is_active": True, "can_pay": not paid,
+    status = {"is_paid": paid, "is_past_due": not paid, "rent_is_active": True,
               "amount_due": None if paid else 5.0, "due_date_display": None if paid else "Jan 12, 2030"}
     return {**status, "presentation": bill_presentation(status, "Premium", "Past due, pay now")}
 

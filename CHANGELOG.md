@@ -38,8 +38,8 @@ and this project follows semantic versioning principles.
 - <!-- notes: fixed -->
 
   **An unpaid insurance premium is shown the same way as rent.** Its card and status use the rent page's
-  states (due soon, past due, paid), with a pay button from the due date on, instead of reading **Paid**
-  until it was overdue. Teachers see the same Due, Past due or Paid status on the student's page.
+  states (due soon, past due, paid), with a pay button as soon as the premium is billed and unpaid,
+  instead of reading **Paid** until it was overdue. Teachers see the same Due, Past due or Paid status on the student's page.
 
 - <!-- notes: fixed -->
 

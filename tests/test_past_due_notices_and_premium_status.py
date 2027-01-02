@@ -2,14 +2,15 @@
 
 Past due is DOM-OBL-001 §VIII's rule for every obligation: after the class-local
 due date has ended and while unsatisfied. Premium cards and pages show the same
-states as the rent bill (due soon, past due, paid), with the pay action from the
-due date on.
+states as the rent bill (due soon, past due, paid), with the pay action whenever
+an assessed premium is unpaid, before or after it is due.
 """
 
 from __future__ import annotations
 
 import uuid
 from datetime import date, timedelta
+from decimal import Decimal
 
 import pytest
 
@@ -18,6 +19,7 @@ from app.feats.rent_payment_feat import execute_rent_bill_payment
 from app.feats.satisfy_obligation_feat import execute_satisfy_obligation_waiver
 from app.extensions import db
 from app.models import ObligationAssessment
+from app.services.ledger_balance_query_service import get_available_balance
 from tests.helpers import temporal
 from tests.helpers.canonical_classroom import login_student, login_teacher
 from tests.helpers.class_domain import (
@@ -55,6 +57,10 @@ def _unpaid_premium(world, **policy):
     w.renew(PREVIEW_2)
     assert w.premium_state(2).is_outstanding
     return w
+
+
+def _balance(w):
+    return get_available_balance(w.seat_id, w.class_id, "checking")
 
 
 def _add_rent(class_id, late_penalty="0.00", blocks_store=True):
@@ -193,7 +199,7 @@ def test_premium_on_ended_coverage_is_still_owed_and_payable(client, world):
     assert "Pay premium ($10.00)" in policy
 
 
-def test_premium_pages_show_the_rent_states_and_offer_payment_from_the_due_date(client, world):
+def test_premium_pages_show_the_rent_states_and_offer_payment_while_unpaid(client, world):
     w = _unpaid_premium(world)
     policy_path = f"/student/insurance/policy/{w.policy_uuid}"
 
@@ -201,8 +207,7 @@ def test_premium_pages_show_the_rent_states_and_offer_payment_from_the_due_date(
         return [_page(client, w.student, at, path) for path in ("/student/insurance", policy_path)]
 
     for page in both(PREVIEW_2):
-        assert "Premium due in 3 days" in page and "Pay premium" not in page
-        assert "You can pay this premium here from Jan 17, 2027" in page
+        assert "Premium due in 3 days" in page and "Pay premium ($10.00)" in page
     for page in both(_at(w.class_id, 1, 17, 12)):
         assert "Due, pay soon" in page and "Pay premium ($10.00)" in page
     for page in both(_at(w.class_id, 1, 18, 12)):
@@ -213,6 +218,29 @@ def test_premium_pages_show_the_rent_states_and_offer_payment_from_the_due_date(
     listing, policy = both(_at(w.class_id, 1, 18, 14))
     assert "Paid" in listing and "No premium is waiting to be paid." in policy
     assert "Pay premium" not in listing + policy
+
+
+def test_FEAT_STOR_007__a_premium_paid_early_is_charged_once_and_covers_the_new_period(client, world):
+    w = _unpaid_premium(world)
+    early = _at(w.class_id, 1, 15, 12)  # due Jan 17
+    w.fund(early, "50.00")
+    with temporal.pinned_clock(early):
+        login_student(client, w.student)
+        response = client.post(
+            f"/student/insurance/policy/{w.policy_uuid}/pay-premium",
+            data={"passphrase": w.student.passphrase},
+        )
+    assert response.status_code == 302
+    assert w.premium_state(2).is_satisfied
+    assert _balance(w) == Decimal("40.00")
+
+    for at in (_at(w.class_id, 1, 17), _at(w.class_id, 1, 18, 12)):
+        assert not w.renew(at).wrote_anything
+        assert _balance(w) == Decimal("40.00")
+        assert w.usable(at)
+    assert ObligationAssessment.query.filter_by(
+        class_id=w.class_id, internal_ref=w.lineage, event_type="PAYMENT",
+    ).count() == 2
 
 
 def test_teacher_sees_the_same_premium_status_as_rent(client, world):
