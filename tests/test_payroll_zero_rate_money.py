@@ -27,6 +27,7 @@ from tests.helpers.class_domain import (
     tap_in_student,
     tap_out_student,
 )
+from tests.helpers.class_request import class_request
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 from tests.helpers.payroll_fixture import record_payroll_source_fixture
@@ -44,19 +45,17 @@ def _classroom_at_nine(client, app):
         yield classroom, clock, lambda minutes: temporal.shifted(nine, minutes=minutes)
 
 
-def _login(client, classroom, clock):
-    """A teacher session whose activity clock reads the moved clock."""
+def _teacher(client, classroom):
+    """The teacher at the moved clock, signing in again if the session window has passed."""
     login_teacher(client, classroom)
-    with client.session_transaction() as sess:
-        sess["login_time"] = sess["last_activity"] = clock.now.isoformat()
+    return class_request(client, classroom.class_id)
 
 
 def _work(client, classroom, clock, at, start: int, end: int):
     seat_id = classroom.students[0].seat.id
     for minute, tap in ((start, tap_in_student), (end, tap_out_student)):
         clock.now = at(minute)
-        _login(client, classroom, clock)
-        response = tap(client, seat_id)
+        response = tap(_teacher(client, classroom), seat_id)
         assert response.status_code == 200, response.get_data(as_text=True)
         # The route answers "success" even when it recorded nothing.
         body = response.get_json()
@@ -65,8 +64,7 @@ def _work(client, classroom, clock, at, start: int, end: int):
 
 def _run_payroll(client, classroom, clock, instant):
     clock.now = instant
-    _login(client, classroom, clock)
-    response = client.post("/admin/run_payroll", data={"idempotency_token": "run"})
+    response = _teacher(client, classroom).post("/admin/run_payroll", data={"idempotency_token": "run"})
     assert response.status_code == 302, response.get_data(as_text=True)
 
 
