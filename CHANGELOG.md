@@ -21,6 +21,14 @@ and this project follows semantic versioning principles.
   **Form errors are announced with their field.** When a form is sent back, a screen reader now reads the
   error with the field it belongs to, and the error has an icon as well as a colour.
 
+- <!-- notes: internal -->
+
+  **A failed class deletion now leaves its cause in the log.** `POST /admin/join-code/delete` answered a
+  generic failure and logged nothing since #1972. It now logs the error type, the SQLSTATE, table and
+  constraint of a database error, and the line that failed. The exception text stays out, because
+  PostgreSQL quotes row values and internal ids in it (INV-ARC-005 §V, DOM-OPS-001 §7). The responses are
+  unchanged.
+
 ### Changed
 - <!-- notes: accessibility -->
 
