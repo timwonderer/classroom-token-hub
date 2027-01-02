@@ -166,3 +166,48 @@ def _closed_requester_ticket():
 
 register("student_requester_ticket.html", "closed-with-resolution", _closed_requester_ticket,
          path="/student/help-support/tickets/issue-ref-a11y-42", actor="student")
+
+
+# ---- student_rent.html ----------------------------------------------------
+# The route scenario cannot reach this page: with no rent set up it redirects.
+
+_LATE_FEE = {"due_date": _NOW, "due_date_display": "Jan 12, 2030", "remaining_amount": 5.0, "is_paid": False}
+
+
+def _rent(*, checking: float, late_fees=(), payments=(), counts=(0, 1, 0), **period):
+    def build():
+        current = {
+            "amount_due": 50.0, "amount_paid": 0.0, "remaining_amount": 50.0, "group_remaining": 50.0,
+            "is_paid": False, "group_is_paid": False, "is_waived": False, "is_late": False,
+            "is_preview_period": False, "rent_is_active": True, "days_until_due": 5,
+            "due_date": _NOW, "due_date_display": "Jan 20, 2030",
+            "grace_last_day": _NOW, "grace_last_day_display": "Jan 23",
+            "late_fees": [], "correlation_id": "rent-a11y-1", **period,
+        }
+        return {
+            **student_layout(current_page="rent", features={"rent_enabled": True, "insurance_enabled": True}),
+            "view": SimpleNamespace(
+                current_period=current, current_block="A", active_waivers=[],
+                settings={"frequency_type": "monthly", "amount_expected": 50.0,
+                          "allow_incremental_payment": True, "grace_period_days": 3},
+                late_fees=list(late_fees),
+                late_fees_total_due=sum(f["remaining_amount"] for f in late_fees if not f["is_paid"]),
+                status_counts=dict(zip(("SATISFIED", "OUTSTANDING", "PAST_DUE"), counts)),
+                payment_history=list(payments),
+            ),
+            "checking_balance": checking, "savings_balance": 5.0, "payment_nonce": "a11y-nonce",
+        }
+    return build
+
+
+register("student_rent.html", "due-with-funds", _rent(checking=80.0), path="/student/rent", actor="student")
+register("student_rent.html", "late-short-of-funds", _rent(
+    checking=20.0, is_late=True, days_until_due=-4, group_remaining=55.0, late_fees=[_LATE_FEE], counts=(1, 0, 1),
+    payments=[{"date_display": "Dec 15, 2029", "amount": 50.0, "type": "PAYMENT", "status": "completed"}],
+), path="/student/rent", actor="student")
+register("student_rent.html", "paid-with-history", _rent(
+    checking=30.0, is_paid=True, group_is_paid=True, amount_paid=50.0, remaining_amount=0.0, group_remaining=0.0,
+    late_fees=[{**_LATE_FEE, "remaining_amount": 0.0, "is_paid": True}], counts=(2, 0, 0),
+    payments=[{"date_display": "Jan 14, 2030", "amount": 50.0, "type": "PAYMENT", "status": "completed"},
+              {"date_display": "Dec 15, 2029", "amount": None, "type": "WAIVED", "status": "completed"}],
+), path="/student/rent", actor="student")

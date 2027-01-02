@@ -1,4 +1,5 @@
 {% extends "layout_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% import "macros/cards.html" as cards %}
 
 {% block page_title %}Student Issues{% endblock %}
@@ -26,15 +27,15 @@
 {% call help.topic('iq-status', 'badge', 'Status Badges') %}
 <p>Students see a status badge for each ticket:</p>
 <ul class="mb-0">
-    <li><span class="badge bg-secondary text-dark">Submitted</span> The report has been filed.</li>
-    <li><span class="badge bg-info text-dark">Under review</span> The report is being reviewed, including while it is escalated to the developer.</li>
-    <li><span class="badge bg-success">Closed</span> Review of the report has finished.</li>
+    <li>{{ ui.status_badge('submitted') }} The report has been filed.</li>
+    <li>{{ ui.status_badge('under_review') }} The report is being reviewed, including while it is escalated to the developer.</li>
+    <li>{{ ui.status_badge('closed') }} Review of the report has finished.</li>
 </ul>
 <p class="mt-2">Your queue shows more detail:</p>
 <ul class="mb-0">
-    <li><span class="badge bg-warning text-dark">Escalated to Developer</span> Sent to the developer for investigation.</li>
-    <li><span class="badge bg-info">Developer Resolved</span> Developer work is complete; your final review is required.</li>
-    <li><span class="badge bg-primary">Teacher Final Review</span> You confirm the classroom state and may close the ticket.</li>
+    <li>{{ ui.status_badge('escalated') }} Sent to the developer for investigation.</li>
+    <li>{{ ui.status_badge('developer_resolved') }} Developer work is complete; your final review is required.</li>
+    <li>{{ ui.status_badge('teacher_final_review') }} You confirm the classroom state and may close the ticket.</li>
 </ul>
 {% endcall %}
 
@@ -55,43 +56,13 @@
     <!-- Stats Cards -->
     <div class="row g-3 mb-4">
         <div class="col-md-4">
-            <div class="card border-warning bg-light">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h2 class="h6 text-muted mb-1">Pending Review</h2>
-                            <h3 class="mb-0">{{ pending_issues|length }}</h3>
-                        </div>
-                        <span class="material-symbols-outlined fs-1 text-warning" aria-hidden="true">history</span>
-                    </div>
-                </div>
-            </div>
+            {{ ui.stat('Pending Review', pending_issues|length, 'warning', icon='history', size='card') }}
         </div>
         <div class="col-md-4">
-            <div class="card border-success bg-light">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h2 class="h6 text-muted mb-1">Final Review</h2>
-                            <h3 class="mb-0">{{ resolved_issues|length }}</h3>
-                        </div>
-                        <span class="material-symbols-outlined fs-1 text-success" aria-hidden="true">check_circle</span>
-                    </div>
-                </div>
-            </div>
+            {{ ui.stat('Final Review', resolved_issues|length, 'success', icon='check_circle', size='card') }}
         </div>
         <div class="col-md-4">
-            <div class="card border-info bg-light">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h2 class="h6 text-muted mb-1">Escalated</h2>
-                            <h3 class="mb-0">{{ escalated_issues|length }}</h3>
-                        </div>
-                        <span class="material-symbols-outlined fs-1 text-info" aria-hidden="true">arrow_circle_up</span>
-                    </div>
-                </div>
-            </div>
+            {{ ui.stat('Escalated', escalated_issues|length, 'info', icon='arrow_circle_up', size='card') }}
         </div>
     </div>
 
@@ -150,9 +121,7 @@
                                 </small>
                             </div>
                             <div class="text-end">
-                                <span class="badge bg-secondary text-dark">
-                                    {{ issue.status|replace('_', ' ')|title }}
-                                </span>
+                                {{ ui.status_badge(issue.status) }}
                             </div>
                         </div>
                     </a>
@@ -160,11 +129,7 @@
                 </div>
             {% else %}
                 <div class="card">
-                    <div class="card-body text-center py-5">
-                        <span class="material-symbols-outlined fs-1 text-success mb-3" aria-hidden="true">check_circle</span>
-                        <h2 class="h5 text-muted">No pending issues</h2>
-                        <p class="text-muted mb-0">All caught up! There are no issues waiting for your review.</p>
-                    </div>
+                    {{ ui.empty_state('No pending issues', 'All caught up! There are no issues waiting for your review.', icon='check_circle', heading_tag='h2') }}
                 </div>
             {% endif %}
         </div>
@@ -199,9 +164,9 @@
                             </div>
                             <div class="text-end">
                                 {% if issue.status in ['DEV_RESOLVED', 'developer_resolved'] %}
-                                <span class="badge bg-info">Dev Resolved</span>
+                                {{ ui.status_badge('developer_resolved') }}
                                 {% else %}
-                                <span class="badge bg-primary">Teacher Final Review</span>
+                                {{ ui.status_badge('teacher_final_review') }}
                                 {% endif %}
                             </div>
                         </div>
@@ -210,11 +175,7 @@
                 </div>
             {% else %}
                 <div class="card">
-                    <div class="card-body text-center py-5">
-                        <span class="material-symbols-outlined fs-1 text-muted mb-3" aria-hidden="true">inbox</span>
-                        <h2 class="h5 text-muted">No tickets awaiting final review</h2>
-                        <p class="text-muted mb-0">Tickets waiting for your final review will appear here.</p>
-                    </div>
+                    {{ ui.empty_state('No tickets awaiting final review', 'Tickets waiting for your final review will appear here.', icon='inbox', heading_tag='h2') }}
                 </div>
             {% endif %}
         </div>
@@ -243,12 +204,7 @@
                                 </small>
                             </div>
                             <div class="text-end">
-                                <span class="badge
-                                    {% if issue.status in ['ESCALATED_TO_DEV', 'elevated', 'developer_review'] %}bg-warning text-dark
-                                    {% elif issue.status in ['DEV_RESOLVED', 'developer_resolved'] %}bg-info
-                                    {% else %}bg-secondary{% endif %}">
-                                    {{ issue.status|replace('_', ' ')|title }}
-                                </span>
+                                {{ ui.status_badge(issue.status) }}
                             </div>
                         </div>
                     </a>
@@ -256,11 +212,7 @@
                 </div>
             {% else %}
                 <div class="card">
-                    <div class="card-body text-center py-5">
-                        <span class="material-symbols-outlined fs-1 text-muted mb-3" aria-hidden="true">inbox</span>
-                        <h2 class="h5 text-muted">No escalated issues</h2>
-                        <p class="text-muted mb-0">Issues you escalate to developers will appear here.</p>
-                    </div>
+                    {{ ui.empty_state('No escalated issues', 'Issues you escalate to developers will appear here.', icon='inbox', heading_tag='h2') }}
                 </div>
             {% endif %}
         </div>

@@ -8,7 +8,56 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: accessibility -->
+
+  **Form fields are easier to see.** Text fields and dropdowns have a darker outline, and the one you are
+  using has a solid gold ring. Success green and the student red are very slightly darker, so messages in
+  those colours meet the contrast standard, as does the link back to the documentation on the help search page
+  (`SPEC-DES-001` v2.9).
+
+- <!-- notes: accessibility -->
+
+  **Form errors are announced with their field.** When a form is sent back, a screen reader now reads the
+  error with the field it belongs to, and the error has an icon as well as a colour.
+
+- <!-- notes: internal -->
+
+  **A failed class deletion now leaves its cause in the log.** `POST /admin/join-code/delete` answered a
+  generic failure and logged nothing since #1972. It now logs the error type, the SQLSTATE, table and
+  constraint of a database error, and the line that failed. The exception text stays out, because
+  PostgreSQL quotes row values and internal ids in it (INV-ARC-005 §V, DOM-OPS-001 §7). The responses are
+  unchanged.
+
 ### Changed
+- <!-- notes: accessibility -->
+
+  **Statuses look the same on every page.** Pending, Redeemed, Denied, Expired and other statuses now have one
+  colour and one icon each; before, the same status could be a different colour on another page. Most figures
+  share one layout, and so do the messages shown when a list is empty. The account balances on the student dashboard,
+  the projected pay on the student payroll page and the summary cards at the top of the teacher dashboard keep
+  their own, larger layout.
+
+- <!-- notes: internal -->
+
+  **Shared status, figure, empty-state and field-error components** (`templates/macros/ui.html`,
+  `SPEC-DES-001` v2.10). `tests/test_visual_components.py` checks every approved colour pair in the three role
+  themes. Browser toolbar colours now match each role, Font Awesome loads only on the four pages with a text
+  editor, and the unused landing-page rules are gone from `style.css`.
+
+- <!-- notes: internal -->
+
+  **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
+  deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
+  deleting a class needs a current authenticator code; the district brief also says a request from a page
+  opened for another class is refused. The learn-more page says students can follow a support ticket.
+
+- <!-- notes: internal -->
+
+  **The status page stylesheet matches the public site again.** `status_service/static/cth-public.css` is a
+  byte-identical copy of `github-pages/style.css` once more; #2075 had changed only the original, which failed
+  the `SPEC-DES-001` copy check on `main`.
+
 - <!-- notes: internal -->
 
   **Test state and transitional migration tests, governing text.** `SPEC-TEST-002` v2.4 has ordinary domain
@@ -37,13 +86,6 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
-  deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
-  deleting a class needs a current authenticator code; the district brief also says a request from a page
-  opened for another class is refused. The learn-more page says students can follow a support ticket.
-
-- <!-- notes: internal -->
-
   **System work carries its own scope, not a teacher's authority.** Authority to execute, attribution, and
   the subject or beneficiary of an operation are now stated as separate things. Scheduled and follow-on
   system work carries a system execution scope naming the class and owning domain, with no principal and
@@ -52,14 +94,17 @@ and this project follows semantic versioning principles.
   scheduled interest, automatic premium payments and collective-goal refunds. The scheduled interest scope
   names the Class Configuration domain. Documents only; no behavior change.
 
-### Fixed
 - <!-- notes: internal -->
 
-  **A failed class deletion now leaves its cause in the log.** `POST /admin/join-code/delete` answered a
-  generic failure and logged nothing since #1972. It now logs the error type, the SQLSTATE, table and
-  constraint of a database error, and the line that failed. The exception text stays out, because
-  PostgreSQL quotes row values and internal ids in it (INV-ARC-005 §V, DOM-OPS-001 §7). The responses are
-  unchanged.
+  **Agent guidance no longer tells agents to run the full test suite before every commit.** It now
+  matches `INV-ARC-017` §V.4 and `SOP-TEST-001`: run the narrowest tests that prove the change.
+  Guidance only; no rule or test changes.
+
+### Removed
+- <!-- notes: internal -->
+
+  **The static design preview page.** `static/design-preview.html` was a February mock-up with its own copy of
+  the colours, which no longer matched `static/css/tokens.css`. Nothing linked to it.
 
 ## [2.9.2] - 2026-12-31 — Class selection, class deletion and support tickets
 
@@ -79,8 +124,6 @@ Released as `5b16732` on 2026-12-31 at 02:37 UTC by release run [52887653271](ht
   class selector and sign-out are declared outside the requirement. An id that
   names no class is refused as a mismatch, also when the teacher has no active
   class.
-
-- <!-- notes: internal -->
 
   **Tests provision classrooms through the real pages (#2063).** The canonical test initializer
   signs the teacher up, creates the class, uploads the roster, claims each seat and signs
@@ -238,12 +281,6 @@ Released as `5b16732` on 2026-12-31 at 02:37 UTC by release run [52887653271](ht
   debits, and the class weekly income can be read as of any instant. Existing debits,
   retries and stored fingerprints are unchanged, and nothing uses the new paths yet.
 
-- <!-- notes: internal -->
-
-  **Agent guidance no longer tells agents to run the full test suite before every commit.** It now
-  matches `INV-ARC-017` §V.4 and `SOP-TEST-001`: run the narrowest tests that prove the change.
-  Guidance only; no rule or test changes.
-
 ### Fixed
 - <!-- notes: internal -->
 
@@ -327,9 +364,7 @@ Released as `5b16732` on 2026-12-31 at 02:37 UTC by release run [52887653271](ht
   and store item forms ignored the checkbox. The pricing rebalance also offered to change
   prices you had opted out. Those prices now show their recommended range as **Review only**
   (`SPEC-ECON-003` §4.8). The accessibility checks found no issues.
-
-- <!-- notes: fixed -->
-
+  
   **The current pay period is right before the first payday and around a payroll change (#2036).**
   Before the first payday, the pay period shown with the class weekly income started in the
   future. It now contains today and never runs past the date a new payroll setting takes

@@ -1,4 +1,5 @@
 {% extends "layout_system_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% set page_title = "Support Tickets" %}
 {% set current_page = "support_tickets" %}
 {% block page_icon %}support_agent{% endblock %}
@@ -18,37 +19,13 @@
     <!-- ── Summary Stats ── -->
     <div class="row g-3 mb-4">
         <div class="col-6 col-md-3">
-            <div class="sysadmin-stat-card h-100">
-                <div class="sysadmin-stat-icon bg-primary-subtle">
-                    <span class="material-symbols-outlined text-primary" aria-hidden="true">mark_unread_chat_alt</span>
-                </div>
-                <div>
-                    <div class="sysadmin-stat-value">{{ new_reports }}</div>
-                    <div class="sysadmin-stat-label">New Teacher Issues</div>
-                </div>
-            </div>
+            {{ ui.stat('New Teacher Issues', new_reports, 'primary', icon='mark_unread_chat_alt', size='card') }}
         </div>
         <div class="col-6 col-md-3">
-            <div class="sysadmin-stat-card h-100">
-                <div class="sysadmin-stat-icon bg-warning-subtle">
-                    <span class="material-symbols-outlined text-warning" aria-hidden="true">pending</span>
-                </div>
-                <div>
-                    <div class="sysadmin-stat-value">{{ pending_issues }}</div>
-                    <div class="sysadmin-stat-label">Pending Issues</div>
-                </div>
-            </div>
+            {{ ui.stat('Pending Issues', pending_issues, 'warning', icon='pending', size='card') }}
         </div>
         <div class="col-6 col-md-3">
-            <div class="sysadmin-stat-card h-100">
-                <div class="sysadmin-stat-icon bg-success-subtle">
-                    <span class="material-symbols-outlined text-success" aria-hidden="true">task_alt</span>
-                </div>
-                <div>
-                    <div class="sysadmin-stat-value">{{ reviewed_reports }}</div>
-                    <div class="sysadmin-stat-label">Reviewed Teacher Issues</div>
-                </div>
-            </div>
+            {{ ui.stat('Reviewed Teacher Issues', reviewed_reports, 'success', icon='task_alt', size='card') }}
         </div>
     </div>
 
@@ -151,13 +128,7 @@
                                 </small>
                             </td>
                             <td>
-                                <span class="badge
-                                    {% if report.status in ['OPEN', 'submitted'] %}bg-primary
-                                    {% elif report.status in ['DEV_RESOLVED', 'developer_resolved'] %}bg-info
-                                    {% elif report.status == 'CLOSED' %}bg-secondary
-                                    {% else %}bg-warning text-dark{% endif %} type-2xs">
-                                    {{ report.status_label }}
-                                </span>
+                                {{ ui.status_badge(report.status, report.status_label, 'type-2xs') }}
                             </td>
                             <td>
                                 <a href="{{ url_for('sysadmin.view_issue', issue_ref=issue_ref_for(report.id)) }}"
@@ -175,13 +146,7 @@
                 <div class="border-bottom p-3">
                     <div class="d-flex align-items-start justify-content-between mb-2">
                         <span class="badge bg-secondary me-1 type-2xs">{{ report.report_type|title }}</span>
-                        <span class="badge
-                            {% if report.status in ['OPEN', 'submitted'] %}bg-primary
-                            {% elif report.status in ['DEV_RESOLVED', 'developer_resolved'] %}bg-info
-                            {% elif report.status == 'CLOSED' %}bg-secondary
-                            {% else %}bg-warning text-dark{% endif %} type-2xs">
-                            {{ report.status_label }}
-                        </span>
+                        {{ ui.status_badge(report.status, report.status_label, 'type-2xs') }}
                     </div>
                     <div class="fw-semibold mb-1 type-sm">{{ report.title }}</div>
                     <div class="text-muted mb-2 type-xs">
@@ -195,13 +160,7 @@
             </div>
 
             {% else %}
-            <div class="p-5 text-center text-muted">
-                <span class="material-symbols-outlined d-block mb-2 icon-2xl alpha-medium"
-                    aria-hidden="true">chat_bubble_outline</span>
-                <h2 class="h5">No teacher issues found</h2>
-                <p class="mb-0">{% if status_filter != 'all' or report_type_filter != 'all' %}Try clearing the
-                    filters.{% else %}No teacher issues have been submitted yet.{% endif %}</p>
-            </div>
+            {{ ui.empty_state('No teacher issues found', 'Try clearing the filters.' if status_filter != 'all' or report_type_filter != 'all' else 'No teacher issues have been submitted yet.', icon='chat_bubble_outline', heading_tag='h2') }}
             {% endif %}
         </div>
 
@@ -239,7 +198,7 @@
                                     </span>
                                     {% endif %}
                                 </div>
-                                <span class="badge bg-secondary">{{ issue.status_label }}</span>
+                                {{ ui.status_badge(issue.status, issue.status_label) }}
                             </div>
                             <div class="sysadmin-ticket-title">{{ issue.escalation_reason }}</div>
                             <div class="sysadmin-ticket-excerpt">

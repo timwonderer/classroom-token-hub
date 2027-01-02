@@ -1,4 +1,5 @@
 {% extends "layout_student.html" %}
+{% import 'macros/ui.html' as ui %}
 {% set page_title = "Insurance" %}
 {% set current_page = "insurance" %}
 {% import "macros/cards.html" as cards %}
@@ -181,19 +182,19 @@
               <h2 class="h5 mb-0">{{ cov.title }}</h2>
               {{ badge_pill(cov) }}
               {% if cov.starts_on %}
-              <span class="badge bg-info text-dark">Starts {{ cov.starts_on_display }}</span>
+              {{ ui.badge('info', 'Starts ' ~ cov.starts_on_display, 'event') }}
               {% elif not cov.premiums_current %}
-              <span class="badge bg-danger">Premium overdue</span>
+              {{ ui.status_badge('overdue', 'Premium overdue') }}
               {% elif cov.change and cov.change.kind in ('moving', 'continued') %}
-              <span class="badge bg-info text-dark">Plan changing</span>
+              {{ ui.badge('info', 'Plan changing', 'sync') }}
               {% elif cov.change and cov.change.kind in ('ending', 'withdrawn') %}
-              <span class="badge bg-warning text-dark">Ending</span>
+              {{ ui.badge('warning', 'Ending', 'schedule') }}
               {% elif cov.claims_open_on %}
-              <span class="badge bg-warning text-dark">Waiting period</span>
+              {{ ui.badge('warning', 'Waiting period', 'hourglass_top') }}
               {% elif cov.last_covered_day %}
-              <span class="badge bg-warning text-dark">Cancelled</span>
+              {{ ui.status_badge('cancelled') }}
               {% else %}
-              <span class="badge bg-success">Active</span>
+              {{ ui.status_badge('active') }}
               {% endif %}
             </div>
             <div class="text-muted small mb-3">{{ cov.insurance_type|capitalize }} insurance{% if cov.purchased_at_display %} · bought {{ cov.purchased_at_display }}{% endif %}</div>
@@ -284,12 +285,11 @@
       </div>
     </div>
     {% else %}
-    <div class="text-center text-muted py-5">
-      <p class="h5">You have no insurance coverage.</p>
+    {% call ui.empty_state('You have no insurance coverage.', icon='shield') %}
       {% if insurance_for_sale %}
       <p>See what your class offers under <strong>Buy coverage</strong>.</p>
       {% endif %}
-    </div>
+    {% endcall %}
     {% endfor %}
   </div>
 
@@ -388,7 +388,7 @@
     {% endif %}
 
     {% if not grouped_policies and not ungrouped_policies %}
-    <p class="text-muted">No insurance policies are available in this class yet.</p>
+    {{ ui.empty_state('No insurance policies are available in this class yet.', icon='shield') }}
     {% endif %}
   </div>
   {% endif %}
@@ -431,7 +431,7 @@
       </div>
     </div>
     {% else %}
-    <p class="text-muted py-4 text-center mb-0">You haven't filed any claims.</p>
+    {{ ui.empty_state("You haven't filed any claims.", icon='description') }}
     {% endif %}
   </div>
 

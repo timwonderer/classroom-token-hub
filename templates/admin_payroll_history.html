@@ -1,4 +1,5 @@
 {% extends "layout_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% set page_title = "Detailed Payroll History" %}
 {% block title %}Detailed Payroll History{% endblock %}
 
@@ -78,7 +79,7 @@
                 </tr>
                 {% endfor %}
             {% else %}
-                <tr><td colspan="5" class="text-center">No payroll records found.</td></tr>
+                {{ ui.empty_row(5, 'No payroll records found.') }}
             {% endif %}
         </tbody>
     </table>
