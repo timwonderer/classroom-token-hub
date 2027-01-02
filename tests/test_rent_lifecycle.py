@@ -40,6 +40,7 @@ from app.services import obligations_service
 from tests.helpers.classroom_initializer import initialize
 from tests.helpers.class_domain import enable_class_feature, customize_rent_settings
 from tests.helpers.ledger import create_ledger_idempotent_transaction
+from tests.helpers.canonical_session import student_context
 import pytest
 
 # Rent and hall pass settings are prerequisites here: start from the preset classroom database.
@@ -940,7 +941,7 @@ class TestRentBillGroupPayment:
 
             result = execute_rent_bill_payment(
                 classroom.class_id, seat_id, rent_corr,
-                idempotency_key=f"bill:{rent_corr}:cmd",
+                canonical_context=student_context(seat_id), idempotency_key=f"bill:{rent_corr}:cmd",
             )
 
             assert result.success is True, result.error_message
@@ -974,7 +975,7 @@ class TestRentBillGroupPayment:
             # Pay $55 of the $60 bill: rent ($50) fully, late fee ($10) partially ($5).
             result = execute_rent_bill_payment(
                 classroom.class_id, seat_id, rent_corr,
-                idempotency_key=f"bill:{rent_corr}:cmd",
+                canonical_context=student_context(seat_id), idempotency_key=f"bill:{rent_corr}:cmd",
                 payment_amount=Decimal("55.00"),
             )
 
@@ -994,7 +995,7 @@ class TestRentBillGroupPayment:
 
             first = execute_rent_bill_payment(
                 classroom.class_id, seat_id, rent_corr,
-                idempotency_key=f"bill:{rent_corr}:cmd",
+                canonical_context=student_context(seat_id), idempotency_key=f"bill:{rent_corr}:cmd",
             )
             assert first.fully_paid is True
 
@@ -1006,7 +1007,7 @@ class TestRentBillGroupPayment:
 
             second = execute_rent_bill_payment(
                 classroom.class_id, seat_id, rent_corr,
-                idempotency_key=f"bill:{rent_corr}:cmd",
+                canonical_context=student_context(seat_id), idempotency_key=f"bill:{rent_corr}:cmd",
             )
 
             assert second.success is True
@@ -1057,7 +1058,7 @@ class TestRentBillGroupPayment:
 
             first = execute_rent_bill_payment(
                 classroom.class_id, seat_id, rent_corr,
-                idempotency_key=key, payment_amount=Decimal("20.00"),
+                canonical_context=student_context(seat_id), idempotency_key=key, payment_amount=Decimal("20.00"),
             )
             assert first.success is True, first.error_message
             assert first.fully_paid is False
@@ -1072,7 +1073,7 @@ class TestRentBillGroupPayment:
             # return the same outcome, not INSUFFICIENT_FUNDS.
             second = execute_rent_bill_payment(
                 classroom.class_id, seat_id, rent_corr,
-                idempotency_key=key, payment_amount=Decimal("20.00"),
+                canonical_context=student_context(seat_id), idempotency_key=key, payment_amount=Decimal("20.00"),
             )
             assert second.success is True, second.error_message
             assert second.amount_paid == first.amount_paid

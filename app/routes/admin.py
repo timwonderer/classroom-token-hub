@@ -142,7 +142,6 @@ from app.services import insurance_claim_service
 # from app.services.store_entitlement_service import get_insurance_claim, get_last_entitlement_end_for_policy_version, derive_display_status
 from app.services.classroom_setup import (
     create_teacher,
-    delete_seat_with_profile,
 )
 from app.services import redemption_query_service, store_service
 from app.services.tlcp import class_log_ref, error_log_ref, seat_log_ref
@@ -223,7 +222,6 @@ from app.utils.student_deletion import (
     delete_orphaned_users,
 )
 from app.utils.seat_scope import seat_scoped_filter, transaction_scope_filter
-from app.feats.identity_feat import remove_pending_student_seat
 from app.feats.prod import record_attendance_session, record_payroll_event
 from app.feats.complete_payroll_cycle import complete_payroll_cycle
 from app.services.payroll.settlement import NoPayableAttendanceError, PayrollNotConfiguredError

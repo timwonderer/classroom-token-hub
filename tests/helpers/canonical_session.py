@@ -21,6 +21,7 @@ import secrets
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import Seat, User
+from app.services.context_resolver import CanonicalContext
 
 
 def set_canonical_context(
@@ -72,6 +73,12 @@ def set_canonical_context(
             db.session.flush()
 
     return resolved_nonce
+
+
+def student_context(seat_id):
+    """The CanonicalContext a student request holds for this claimed seat."""
+    seat = db.session.get(Seat, seat_id)
+    return CanonicalContext(user_id=seat.user_id, class_id=seat.class_id, seat_id=seat.id, actor_role="student")
 
 
 def request_principal():

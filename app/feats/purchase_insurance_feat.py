@@ -58,6 +58,7 @@ from app.services.policy_reference_service import get_insurance_recurring_terms
 from app.services import entitlement_service
 from app.services import entitlement_read_service
 from app.services.context_resolver import CanonicalContext
+from app.services.identity_service import require_student_seat_continuity
 from app.feats.base import requires_feat_context, FEATContext
 # Obligations DOMAIN commands (plain functions), invoked within THIS FEAT's single
 # context. Never the execute_* FEAT wrappers: a FEAT composes domain commands, not
@@ -137,6 +138,7 @@ def execute_purchase_insurance(
             success=False, correlation_id=correlation_id,
             error_code="NO_SEAT", error_message="Seat not found in class scope",
         )
+    require_student_seat_continuity(canonical_context)
 
     # (0) Idempotent replay: this exact command already produced a grant.
     prior_grant = (

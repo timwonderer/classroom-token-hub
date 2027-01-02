@@ -33,6 +33,7 @@ from app.utils.canonical_temporal_resolver import utc_now
 from tests.helpers.canonical_classroom import provision_classroom
 from tests.helpers.ledger import record_ledger_fixture
 from tests.helpers.store_products import publish_store_product
+from tests.helpers.canonical_session import student_context
 
 # Rent and hall pass settings are prerequisites here: start from the preset classroom database.
 pytestmark = pytest.mark.preset_classroom
@@ -223,7 +224,7 @@ def test_a_waiting_redemption_blocks_a_delayed_use_reversal_until_returned(app, 
             action_payload={"action": "REQUEST", "item_type": "delayed",
                             "product_id": delayed.product_lineage_uuid,
                             "policy_uuid": delayed.policy_uuid, "details": None},
-            idempotency_key="hp-reversal:redeem",
+            canonical_context=student_context(shop["seat_id"]), idempotency_key="hp-reversal:redeem",
         )
         db.session.commit()
 

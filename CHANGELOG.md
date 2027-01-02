@@ -29,6 +29,10 @@ and this project follows semantic versioning principles.
   PostgreSQL quotes row values and internal ids in it (INV-ARC-005 §V, DOM-OPS-001 §7). The responses are
   unchanged.
 
+- <!-- notes: fixed -->
+
+  **Student actions check the current seat.** A student action now confirms, at the moment it is saved, that the seat still belongs to the signed-in student.
+
 ### Changed
 - <!-- notes: accessibility -->
 
@@ -107,6 +111,14 @@ and this project follows semantic versioning principles.
   **Agent guidance no longer tells agents to run the full test suite before every commit.** It now
   matches `INV-ARC-017` §V.4 and `SOP-TEST-001`: run the narrowest tests that prove the change.
   Guidance only; no rule or test changes.
+
+- <!-- notes: internal -->
+
+  **Unused seat removal entry points removed.** Two seat removal functions with no
+  application caller (`execute_remove_student_seat`, `remove_pending_student_seat`)
+  and the service helper only they used (`delete_seat_with_profile`) were removed.
+  Teachers remove students through the roster as before; tests of removal behaviour
+  now exercise that path.
 
 ### Removed
 - <!-- notes: internal -->

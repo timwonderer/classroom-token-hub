@@ -21,9 +21,7 @@ All FEATs enforce:
 
 from .feat_class_002_modify_class_boundary import (
     execute_modify_student,
-    execute_remove_student_seat,
     ModifyStudentResult,
-    RemoveStudentSeatResult,
 )
 from .feat_class_003_insurance_policy_management import (
     configure_insurance_definition,
@@ -48,9 +46,7 @@ from .feat_class_008_acknowledge_unpaid_work_notice import (
 
 __all__ = [
     "execute_modify_student",
-    "execute_remove_student_seat",
     "ModifyStudentResult",
-    "RemoveStudentSeatResult",
     "configure_insurance_definition",
     "set_insurance_definition_availability",
     "recommend_insurance_terms",

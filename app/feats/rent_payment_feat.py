@@ -41,7 +41,8 @@ from types import SimpleNamespace
 from app.models import ObligationAssessment, Seat, RentSettings, _quantize_currency
 from app.services.tlcp import class_log_ref
 from app.services import obligations_service
-from app.services.identity_service import resolve_teacher_seat_for_class
+from app.services.context_resolver import CanonicalContext
+from app.services.identity_service import require_student_seat_continuity, resolve_teacher_seat_for_class
 from app.services.ledger_balance_query_service import get_available_balance
 from app.services.ledger_posting_service import create_pending_transaction_idempotent
 from app.services import entitlement_service
@@ -569,6 +570,7 @@ def pay_rent_bill(
     seat_id: int,
     rent_correlation_id: str,
     *,
+    canonical_context: CanonicalContext,
     idempotency_key: str,
     payment_amount: Decimal | None,
     context: FEATContext,
@@ -634,6 +636,7 @@ def pay_rent_bill(
             success=False, rent_correlation_id=rent_correlation_id,
             error_code="NO_SEAT", error_message="Seat not found in class scope",
         )
+    require_student_seat_continuity(canonical_context, seat_id=seat_id, class_id=class_id)
     lock_recovery_scope(class_id, seat_id)
     # This screens a FRESH command only. A command that already posted any of
     # its slices is a replay (in full or in part, e.g. a prior attempt that
@@ -731,6 +734,7 @@ def execute_rent_bill_payment(
     seat_id: int,
     rent_correlation_id: str,
     *,
+    canonical_context: CanonicalContext,
     idempotency_key: str,
     payment_amount: Decimal | None = None,
 ) -> RentBillPaymentResult:
@@ -738,6 +742,7 @@ def execute_rent_bill_payment(
     as one lineage, atomically and idempotently. See ``pay_rent_bill``."""
     return pay_rent_bill(
         class_id, seat_id, rent_correlation_id,
+        canonical_context=canonical_context,
         idempotency_key=idempotency_key,
         payment_amount=payment_amount,
         context=None,

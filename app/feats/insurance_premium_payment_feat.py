@@ -29,7 +29,8 @@ from app.feats.base import requires_feat_context
 from app.feats.satisfy_obligation_feat import SatisfyObligationRequest, satisfy_obligation
 from app.models import BillCycle, Seat, Transaction
 from app.services import insurance_definition_service, obligations_service
-from app.services.identity_service import resolve_teacher_seat_for_class
+from app.services.context_resolver import CanonicalContext
+from app.services.identity_service import require_student_seat_continuity, resolve_teacher_seat_for_class
 from app.services.insurance_coverage_service import class_local_date, premium_lineage_ref
 from app.services.ledger_balance_query_service import get_available_balance
 from app.services.class_configuration_query_service import get_banking_directive
@@ -200,6 +201,7 @@ class InsurancePremiumPaymentResult:
 @requires_feat_context("FEAT-OBL-003")
 def execute_insurance_premium_payment(
     *,
+    canonical_context: CanonicalContext,
     class_id: str,
     seat_id: int,
     entitlement_id: str,
@@ -223,6 +225,7 @@ def execute_insurance_premium_payment(
         return InsurancePremiumPaymentResult(
             error_code="NO_SEAT", error_message="Seat not found in class scope",
         )
+    require_student_seat_continuity(canonical_context, seat_id=seat_id, class_id=class_id)
 
     from app.services.ledger_recovery_service import lock_recovery_scope
     lock_recovery_scope(class_id,seat_id)

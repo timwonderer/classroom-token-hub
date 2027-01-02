@@ -182,7 +182,7 @@ def test_persisted_pack_keeps_route_diagnostics_without_class_data_permission(cl
 def test_snapshot_is_frozen_and_seat_deletion_removes_support_rows(client, monkeypatch):
     from app.feats.base import FEATContext
     from app.models import TicketCorrelationPack, IssueStatusHistory
-    from app.services.classroom_setup import delete_seat_with_profile
+    from app.utils.student_deletion import remove_student_from_teacher_scope
     from app.services.issue_service import attach_correlation_pack
     from app.utils import issue_helpers
     classroom, student = initialize_support_student('chemistry_p1', client, client.application)
@@ -203,7 +203,7 @@ def test_snapshot_is_frozen_and_seat_deletion_removes_support_rows(client, monke
     with pytest.raises(ValueError, match='cannot be replaced'):
         attach_correlation_pack(issue, actor_type='student', actor_public_id=student.seat.public_id, class_id=classroom.class_id)
     with FEATContext('FEAT-IDEN-007', idempotency_key='support:delete-seat'):
-        delete_seat_with_profile(student.seat)
+        remove_student_from_teacher_scope(student.seat.id, classroom.teacher_user.id, classroom.class_id)
         db.session.flush()
     db.session.expire_all()
     assert db.session.get(Issue, issue_id) is None
