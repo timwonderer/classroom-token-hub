@@ -170,7 +170,8 @@ class EconomicEngineReadiness(str, Enum):
 
     ``READY`` means the Engine can resolve its required base economic inputs —
     i.e. a CWI is resolvable from the authoritative payroll rate and
-    ``expected_weekly_hours``. ``NOT_READY`` means a required base input is
+    ``expected_weekly_hours``. An explicit zero rate resolves a CWI of zero:
+    features are not locked, they only get no recommendations (``has_cwi``). ``NOT_READY`` means a required base input is
     missing and CWI-dependent features must not operate.
 
     The Engine owns this definition. Downstream features consume the status;
@@ -238,7 +239,7 @@ class EconomicBase:
         """Readiness of the Engine base for CWI-dependent economics."""
         return (
             EconomicEngineReadiness.READY
-            if self.has_cwi
+            if self.cwi is not None and self.cwi >= 0  # a negative CWI stays fail-closed
             else EconomicEngineReadiness.NOT_READY
         )
 
@@ -438,7 +439,7 @@ def resolve_insurance(
         if mode is None:
             mode = base.economy_policy_mode if base else DEFAULT_MODE
     mode = _normalize_mode(mode)
-    cwi = Decimal(str(cwi)) if cwi is not None else None
+    cwi = Decimal(str(cwi)) if cwi else None  # a zero CWI prices nothing
 
     week_equiv = _coverage_week_equivalent(coverage_period, covered_calendar_days)
     premium_rate = recommended_premium_rate(mode, tier)
@@ -700,7 +701,7 @@ def resolve_savings(
         if mode is None:
             mode = base.economy_policy_mode if base else DEFAULT_MODE
     mode = _normalize_mode(mode)
-    cwi = Decimal(str(cwi)) if cwi is not None else None
+    cwi = Decimal(str(cwi)) if cwi else None  # a zero CWI prices nothing
 
     freq = (compound_frequency or "never").strip().lower()
     if freq not in _SUPPORTED_COMPOUND_FREQUENCIES:
@@ -936,7 +937,7 @@ def resolve_overdraft_fine(
         if mode is None:
             mode = base.economy_policy_mode if base else DEFAULT_MODE
     mode = _normalize_mode(mode)
-    cwi = Decimal(str(cwi)) if cwi is not None else None
+    cwi = Decimal(str(cwi)) if cwi else None  # a zero CWI prices nothing
 
     band = _FINE_BANDS[mode]
     tiers = _PROGRESSIVE_FINE_TIERS[mode]

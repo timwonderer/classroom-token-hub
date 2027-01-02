@@ -19,7 +19,7 @@ from app.services import insurance_claim_service
 from tests.helpers import temporal
 from tests.helpers.canonical_classroom import login_student, login_teacher, provision_classroom
 from tests.helpers.class_domain import (
-    manual_payroll, update_expected_weekly_hours, update_payroll_settings,
+    manual_payroll, put_payroll_setting_in_force, update_expected_weekly_hours, update_payroll_settings,
 )
 from tests.helpers.classroom_initializer import initialize_as_teacher
 from tests.helpers.class_request import class_request
@@ -241,3 +241,24 @@ def test_INV_ARC_004__claim_page_refuses_another_class_before_reading_the_claim(
     assert _credits(app, ids) == []
     _teacher(client, ids)
     assert client.get(path).status_code == 200
+
+
+def test_FEAT_STOR_003__zero_rate_lost_time_claim_is_not_approved(app, client):
+    """An approved productivity claim has exactly one MANUAL_CREDIT (§XVIII); none can be posted for $0."""
+    ids = _lost_time_ids(app, client)
+    with temporal.movable_clock(temporal.now()) as clock:
+        claim_id, days = _lost_time_claim(client, ids, clock)
+        put_payroll_setting_in_force(ids["class_id"], pay_rate=Decimal("0"))
+
+        _teacher(client, ids)
+        response = class_request(client, ids["class_id"]).post(f"/admin/insurance/claim/{claim_id}", data={
+            "status": "approved", **{f"approve_hours-{d}": "1" for d in days},
+            f"approve_note-{days[0]}": "half"})
+        assert response.status_code == 200
+        assert "would pay nothing" in response.get_data(as_text=True)
+
+        db.session.expire_all()
+        assert insurance_claim_service.get_claim(claim_id, class_id=ids["class_id"]).status == "SUBMITTED"
+        assert _credits(app, ids) == []
+        rows = insurance_claim_service.list_productivity_dates_for_claim(claim_id, class_id=ids["class_id"])
+        assert [(r.teacher_approved_hours, r.recognized_payout) for r in rows] == [(None, None)] * 2

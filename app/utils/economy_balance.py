@@ -265,8 +265,9 @@ class EconomyBalanceChecker:
                                    per DOM-CLASS-002).
 
         Returns:
-            CWICalculation with breakdown, or None if `expected_weekly_hours` is
-            unconfigured on both the parameter and the EconomicEngine. Callers must
+            CWICalculation with breakdown, or None if the CWI is zero or
+            `expected_weekly_hours` is unconfigured on both the parameter and the
+            EconomicEngine. Callers must
             handle None (display "configure CWI on Economic Engine" warning; disable
             pricing recommendations).
 
@@ -318,6 +319,8 @@ class EconomyBalanceChecker:
         # Calculate weekly income
         cwi = _quantize_currency(expected_weekly_minutes * pay_rate_per_minute)
         notes.append(f"CWI = {expected_weekly_minutes} min × ${pay_rate_per_minute:.4f}/min = ${cwi:.2f}")
+        if cwi <= 0:
+            return None  # no share of a zero wage is a price recommendation
 
         # The pay frequency is the schedule type; a period's length comes from
         # the anchored paydays, so a February period is shorter than a March one
@@ -893,7 +896,7 @@ class EconomyBalanceChecker:
                 warnings=[BalanceWarning(
                     feature="CWI",
                     level=WarningLevel.WARNING,
-                    message="Expected weekly hours not configured. Set it on the Economic Engine page to enable pricing recommendations.",
+                    message="Pricing guidance is unavailable until the pay rate and expected weekly hours give a CWI above zero.",
                     current_value=None,
                     recommended_min=None,
                     recommended_max=None,

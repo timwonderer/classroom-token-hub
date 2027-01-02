@@ -36,7 +36,11 @@ from app.services.attendance_service import (
     list_attendance_intervals,
 )
 from app.services.context_resolver import CanonicalContext
-from app.services.payroll.settings import pay_rate_per_second, payroll_setting_governing_work
+from app.services.payroll.settings import (
+    DEFAULT_PAY_RATE_PER_SECOND,
+    pay_rate_per_second,
+    payroll_setting_governing_work,
+)
 from app.utils.canonical_temporal_resolver import (
     CLASS_LEVEL_EVALUATION,
     SYSTEM_LEVEL_EVALUATION,
@@ -261,7 +265,11 @@ def build_class_correction_proposal(
             if _is_legacy(event):
                 # The earlier rule priced a run at the setting in force when it
                 # ran, so that setting reproduces what it paid.
-                rate = pay_rate_per_second(payroll_setting_governing_work(class_id, run_at))
+                # That rule paid the default rate for a stored zero; replay it as it was.
+                rate = (
+                    pay_rate_per_second(payroll_setting_governing_work(class_id, run_at))
+                    or DEFAULT_PAY_RATE_PER_SECOND
+                )
                 paid_seconds = _replayed_paid_seconds(
                     ctx, attendance, since_utc=previous_at, run_at_utc=run_at
                 )
