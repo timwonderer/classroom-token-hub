@@ -7,6 +7,7 @@
   Legality comes from the contract; store_item_type_gating.js only selects which
   resolved contract is showing, and disables what it hides.
 #}
+{% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 {% set info_field_cards = {
   'collective_goal_guidance': ('Collective goal pricing guidance', 'groups'),
@@ -29,23 +30,23 @@
         {% set control = form[field.name] %}
         {% if field.kind == 'checkbox' %}
         <div class="form-check">
-          {{ control(class="form-check-input") }}
+          {{ ui.control(control, class='form-check-input') }}
           {{ control.label(class="form-check-label fw-bold") }}
         </div>
         {% else %}
         {{ control.label(class="form-label fw-bold") }}
         {% if field.name == 'price' %}
-        {{ control(class="form-control", **{'data-economy-validate': 'store_item'}) }}
+        {{ ui.control(control, **{'data-economy-validate': 'store_item'}) }}
         {% elif field.name == 'economic_role' %}
-        {{ control(class="form-select", **{'data-economic-role-select': 'true', 'data-economy-trigger': '[data-economy-validate]'}) }}
+        {{ ui.control(control, class='form-select', **{'data-economic-role-select': 'true', 'data-economy-trigger': '[data-economy-validate]'}) }}
         {% else %}
-        {{ control(class="form-control" if field.kind != 'select' else "form-select") }}
+        {{ ui.control(control, class='form-control' if field.kind != 'select' else 'form-select') }}
         {% endif %}
         {% endif %}
         {% if field.name == 'economic_role' %}{% call cards.alert_card('info', 'Reference range for this role', icon='payments', id='role-recommendation', body_class='mt-2', attrs='hidden') %}<p class="mb-0"><span id="role-range-text"></span></p>{% endcall %}{% endif %}
         {% if field.name == 'price' %}<div id="economy-warnings" aria-live="polite"></div>{% endif %}
         {% if field.help_text %}<small class="text-muted d-block mt-1">{{ field.help_text }}</small>{% endif %}
-        {% for error in control.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+        {{ ui.field_errors(control) }}
       {% endif %}
       </div>
       {% endfor %}

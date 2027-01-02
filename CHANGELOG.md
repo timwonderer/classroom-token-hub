@@ -8,7 +8,47 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Fixed
+- <!-- notes: accessibility -->
+
+  **Form fields are easier to see.** Text fields and dropdowns have a darker outline, and the one you are
+  using has a solid gold ring. Success green and the student red are very slightly darker, so messages in
+  those colours meet the contrast standard, as does the link back to the documentation on the help search page
+  (`SPEC-DES-001` v2.9).
+
+- <!-- notes: accessibility -->
+
+  **Form errors are announced with their field.** When a form is sent back, a screen reader now reads the
+  error with the field it belongs to, and the error has an icon as well as a colour.
+
+- <!-- notes: internal -->
+
+  **A failed class deletion now leaves its cause in the log.** `POST /admin/join-code/delete` answered a
+  generic failure and logged nothing since #1972. It now logs the error type, the SQLSTATE, table and
+  constraint of a database error, and the line that failed. The exception text stays out, because
+  PostgreSQL quotes row values and internal ids in it (INV-ARC-005 §V, DOM-OPS-001 §7). The responses are
+  unchanged.
+
+- <!-- notes: fixed -->
+
+  **Student actions check the current seat.** A student action now confirms, at the moment it is saved, that the seat still belongs to the signed-in student.
+
 ### Changed
+- <!-- notes: accessibility -->
+
+  **Statuses look the same on every page.** Pending, Redeemed, Denied, Expired and other statuses now have one
+  colour and one icon each; before, the same status could be a different colour on another page. Most figures
+  share one layout, and so do the messages shown when a list is empty. The account balances on the student dashboard,
+  the projected pay on the student payroll page and the summary cards at the top of the teacher dashboard keep
+  their own, larger layout.
+
+- <!-- notes: internal -->
+
+  **Shared status, figure, empty-state and field-error components** (`templates/macros/ui.html`,
+  `SPEC-DES-001` v2.10). `tests/test_visual_components.py` checks every approved colour pair in the three role
+  themes. Browser toolbar colours now match each role, Font Awesome loads only on the four pages with a text
+  editor, and the unused landing-page rules are gone from `style.css`.
+
 - <!-- notes: internal -->
 
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
@@ -18,24 +58,23 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
+  **The status page stylesheet matches the public site again.** `status_service/static/cth-public.css` is a
+  byte-identical copy of `github-pages/style.css` once more; #2075 had changed only the original, which failed
+  the `SPEC-DES-001` copy check on `main`.
+
+- <!-- notes: internal -->
+
   **Unused seat removal entry points removed.** Two seat removal functions with no
   application caller (`execute_remove_student_seat`, `remove_pending_student_seat`)
   and the service helper only they used (`delete_seat_with_profile`) were removed.
   Teachers remove students through the roster as before; tests of removal behaviour
   now exercise that path.
 
-### Fixed
-- <!-- notes: fixed -->
-
-  **Student actions check the current seat.** A student action now confirms, at the moment it is saved, that the seat still belongs to the signed-in student.
-
+### Removed
 - <!-- notes: internal -->
 
-  **A failed class deletion now leaves its cause in the log.** `POST /admin/join-code/delete` answered a
-  generic failure and logged nothing since #1972. It now logs the error type, the SQLSTATE, table and
-  constraint of a database error, and the line that failed. The exception text stays out, because
-  PostgreSQL quotes row values and internal ids in it (INV-ARC-005 §V, DOM-OPS-001 §7). The responses are
-  unchanged.
+  **The static design preview page.** `static/design-preview.html` was a February mock-up with its own copy of
+  the colours, which no longer matched `static/css/tokens.css`. Nothing linked to it.
 
 ## [2.9.2] - 2026-12-31 — Class selection, class deletion and support tickets
 

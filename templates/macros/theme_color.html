@@ -1,0 +1,6 @@
+{# Browser toolbar colour. A <meta> cannot read a CSS variable, so the three role
+   --primary values are repeated here; tests/test_visual_components.py holds them
+   equal to tokens.css. #}
+{% macro theme_color(role) -%}
+<meta name="theme-color" content="{{ {'teacher': '#1a4d47', 'student': '#2F4F7F', 'sysadmin': '#303030'}[role] }}">
+{%- endmacro %}

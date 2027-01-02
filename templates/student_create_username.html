@@ -1,3 +1,5 @@
+{% from 'macros/theme_color.html' import theme_color %}
+{% import 'macros/ui.html' as ui %}
 {% from "macros/auth_brand.html" import auth_brand %}
 {% import 'macros/cards.html' as cards %}
 <!DOCTYPE html>
@@ -7,7 +9,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Create Username - Classroom Token Hub</title>
-    <meta name="theme-color" content="slateblue">
+    {{ theme_color('student') }}
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -55,10 +57,8 @@
 
                 <div class="form-group">
                     <label class="form-label text-secondary" for="writeInWord">Your Word</label>
-                    {{ form.write_in_word(class="form-control form-control-lg", placeholder="Enter your chosen word here", autocomplete="off", id="writeInWord") }}
-                    {% for error in form.write_in_word.errors %}
-                    <div class="text-danger small mt-2">{{ error }}</div>
-                    {% endfor %}
+                    {{ ui.control(form.write_in_word, class='form-control form-control-lg', placeholder="Enter your chosen word here", autocomplete="off", id="writeInWord") }}
+                    {{ ui.field_errors(form.write_in_word) }}
                 </div>
 
                 {{ form.submit(class="btn btn-primary w-100 btn-lg") }}

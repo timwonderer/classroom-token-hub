@@ -1,4 +1,5 @@
 {% extends "layout_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 {% set page_title = identity_view.full_name ~ " - Student Detail" %}
 {% block title %}{{ identity_view.full_name }} - Detail{% endblock %}
@@ -32,24 +33,6 @@
     .attendance-interval summary { cursor: pointer; padding: var(--space-1); }
     .attendance-interval summary:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
 
-    .stat-value {
-        font-size: var(--text-3xl);
-        font-weight: var(--weight-bold);
-    }
-
-    .stat-label {
-        color: var(--text-secondary);
-        font-size: var(--text-sm);
-        text-transform: uppercase;
-    }
-
-    .negative-balance {
-        color: var(--danger);
-    }
-
-    .positive-balance {
-        color: var(--success);
-    }
 </style>
 {% endblock %}
 
@@ -89,45 +72,16 @@
 <!-- Stats Cards Row -->
 <div class="row mb-4">
     <div class="col-md-3 mb-3">
-        <div class="card stat-card shadow-sm h-100">
-            <div class="card-body text-center">
-                <div class="stat-label mb-2">Checking Balance</div>
-                <div
-                    class="stat-value {% if scoped_checking_balance < 0 %}negative-balance{% else %}positive-balance{% endif %}">
-                    ${{ "%.2f"|format(scoped_checking_balance) }}
-                </div>
-            </div>
-        </div>
+        {{ ui.stat('Checking Balance', "$%.2f"|format(scoped_checking_balance), 'danger' if scoped_checking_balance < 0 else 'success', icon='account_balance_wallet', size='card') }}
     </div>
     <div class="col-md-3 mb-3">
-        <div class="card stat-card shadow-sm h-100">
-            <div class="card-body text-center">
-                <div class="stat-label mb-2">Savings Balance</div>
-                <div class="stat-value positive-balance">
-                    ${{ "%.2f"|format(scoped_savings_balance) }}
-                </div>
-            </div>
-        </div>
+        {{ ui.stat('Savings Balance', "$%.2f"|format(scoped_savings_balance), 'success', icon='savings', size='card') }}
     </div>
     <div class="col-md-3 mb-3">
-        <div class="card stat-card shadow-sm h-100">
-            <div class="card-body text-center">
-                <div class="stat-label mb-2">Total Earnings</div>
-                <div class="stat-value text-success">
-                    {% if scoped_total_earnings is not none %}${{ "%.2f"|format(scoped_total_earnings) }}{% else %}Total unavailable{% endif %}
-                </div>
-            </div>
-        </div>
+        {{ ui.stat('Total Earnings', 'Total unavailable' if scoped_total_earnings is none else "$%.2f"|format(scoped_total_earnings), 'success', icon='payments', size='card') }}
     </div>
     <div class="col-md-3 mb-3">
-        <div class="card stat-card shadow-sm h-100">
-            <div class="card-body text-center">
-                <div class="stat-label mb-2">Hall Passes</div>
-                <div class="stat-value text-info">
-                    {{ hall_pass_balance }}
-                </div>
-            </div>
-        </div>
+        {{ ui.stat('Hall Passes', hall_pass_balance, 'info', icon='confirmation_number', size='card') }}
     </div>
 </div>
 
@@ -232,9 +186,9 @@
                                 <td class="fw-bold">Setup Status:</td>
                                 <td>
                                     {% if student_has_completed_setup %}
-                                    <span class="badge bg-success">Complete</span>
+                                    {{ ui.status_badge('complete') }}
                                     {% else %}
-                                    <span class="badge bg-warning text-dark">Pending</span>
+                                    {{ ui.status_badge('pending') }}
                                     {% endif %}
                                 </td>
                             </tr>
@@ -244,7 +198,7 @@
                                     {% if active_insurance %}
                                     <span class="badge bg-info">{{ active_insurance.policy.title }}</span>
                                     {% if not active_insurance.premiums_current %}
-                                    <span class="badge bg-danger ms-1">Overdue</span>
+                                    {{ ui.status_badge('overdue', classes='ms-1') }}
                                     {% endif %}
                                     {% else %}
                                     <span class="text-muted">None</span>
@@ -372,10 +326,7 @@
                             <tr>
                                 <td class="fw-bold">Status:</td>
                                 <td>
-                                    <span
-                                        class="badge {% if latest_attendance_event.status == 'active' %}bg-success{% else %}bg-secondary{% endif %}">
-                                        {{ latest_attendance_event.status|capitalize }}
-                                    </span>
+                                    {{ ui.status_badge(latest_attendance_event.status) }}
                                 </td>
                             </tr>
                             <tr>
@@ -390,7 +341,7 @@
                             {% endif %}
                         </table>
                         {% else %}
-                        <p class="text-muted mb-0">No attendance records found.</p>
+                        {{ ui.empty_state('No attendance records found.', icon='event_busy') }}
                         {% endif %}
                     </div>
                 </div>
@@ -443,7 +394,7 @@
                                 </td>
                                 <td>{{ tx.description or 'N/A' }}</td>
                                 <td>
-                                    <span class="badge bg-secondary">{{ tx.posting_state.value|title }}</span>
+                                    {{ ui.status_badge(tx.posting_state.value) }}
                                 </td>
                                 <td>
                                     {% set reversal = reversible_transactions.get(tx.id) %}
@@ -463,9 +414,7 @@
                     </table>
                 </div>
                 {% else %}
-                {% call cards.alert_card('info', 'No transactions yet', icon='receipt_long', body_class='mb-0') %}
-                    <p class="mb-0">No transactions found for this student.</p>
-                {% endcall %}
+                {{ ui.empty_state('No transactions yet', icon='receipt_long') }}
                 {% endif %}
             </div>
         </div>
@@ -505,25 +454,7 @@
                                     {% endif %}
                                 </td>
                                 <td>
-                                    {% if ent.status == 'purchased' %}
-                                    <span class="badge bg-primary">Purchased</span>
-                                    {% elif ent.status == 'processing' %}
-                                    <span class="badge bg-warning text-dark">Processing</span>
-                                    {% elif ent.status == 'redeemed' %}
-                                    <span class="badge bg-success">Redeemed</span>
-                                    {% elif ent.status == 'expired' %}
-                                    <span class="badge bg-danger">Expired</span>
-                                    {% elif ent.status == 'revoked' %}
-                                    <span class="badge bg-dark">Revoked</span>
-                                    {% elif ent.status == 'denied' %}
-                                    <span class="badge bg-secondary">Denied</span>
-                                    {% elif ent.status == 'used' %}
-                                    <span class="badge bg-success">Used</span>
-                                    {% elif ent.status == 'approved' %}
-                                    <span class="badge bg-success">Approved</span>
-                                    {% else %}
-                                    <span class="badge bg-secondary">{{ ent.status|title }}</span>
-                                    {% endif %}
+                                    {{ ui.status_badge(ent.status) }}
                                 </td>
                                 <td>
                                     <span class="badge bg-info">{{ ent.store_item.item_type|title }}</span>
@@ -535,10 +466,7 @@
                     </table>
                 </div>
                 {% else %}
-                {% call cards.alert_card('info', 'No purchases yet', icon='shopping_bag', body_class='mb-0') %}
-                    <p class="mb-0">This student has not purchased any items
-                    yet.</p>
-                {% endcall %}
+                {{ ui.empty_state('No purchases yet', icon='shopping_bag') }}
                 {% endif %}
             </div>
         </div>
@@ -603,7 +531,7 @@
                     {{ attendance_scans(attendance_unpaired_events) }}
                 </details>
                 {% endif %}
-                {% if not attendance_events %}<p>No attendance records found for this student.</p>{% endif %}
+                {% if not attendance_events %}{{ ui.empty_state('No attendance records found for this student.', icon='event_busy') }}{% endif %}
             </div>
         </div>
     </div>
@@ -627,13 +555,13 @@
                                 <td class="fw-bold">Status:</td>
                                 <td>
                                     {% if rent_period.is_waived %}
-                                    <span class="badge bg-secondary">Waived</span>
+                                    {{ ui.status_badge('waived') }}
                                     {% elif rent_period.is_paid %}
-                                    <span class="badge bg-success">Paid</span>
+                                    {{ ui.status_badge('paid') }}
                                     {% elif rent_period.is_past_due %}
-                                    <span class="badge bg-danger">Past due</span>
+                                    {{ ui.status_badge('past_due') }}
                                     {% else %}
-                                    <span class="badge bg-warning text-dark">Due</span>
+                                    {{ ui.status_badge('due') }}
                                     {% endif %}
                                 </td>
                             </tr>
@@ -655,7 +583,7 @@
                             </tr>
                         </table>
                         {% else %}
-                        <p class="text-muted mb-0">No rent has been charged to this student yet.</p>
+                        {{ ui.empty_state('No rent has been charged to this student yet.', icon='home') }}
                         {% endif %}
                     </div>
                 </div>
@@ -673,18 +601,13 @@
             <div class="card-body">
                 <div class="row mb-4">
                     <div class="col-md-4 text-center">
-                        <h3 class="text-success">{% if scoped_total_earnings is not none %}${{ "%.2f"|format(scoped_total_earnings) }}{% else %}Total unavailable{% endif %}</h3>
-                        <p class="text-muted">Total Earnings</p>
+                        {{ ui.stat('Total Earnings', 'Total unavailable' if scoped_total_earnings is none else "$%.2f"|format(scoped_total_earnings), 'success') }}
                     </div>
                     <div class="col-md-4 text-center">
-                        <h3 class="text-info">{{ payroll_event_history|selectattr('type', 'equalto', 'payroll')|list|length }}
-                        </h3>
-                        <p class="text-muted">Payroll Deposits</p>
+                        {{ ui.stat('Payroll Deposits', payroll_event_history|selectattr('type', 'equalto', 'payroll')|list|length, 'info') }}
                     </div>
                     <div class="col-md-4 text-center">
-                        <h3 class="text-primary">{{ payroll_event_history|selectattr('type', 'equalto', 'manual_credit')|list|length }}
-                        </h3>
-                        <p class="text-muted">Manual Credits</p>
+                        {{ ui.stat('Manual Credits', payroll_event_history|selectattr('type', 'equalto', 'manual_credit')|list|length, 'primary') }}
                     </div>
                 </div>
 
@@ -727,9 +650,7 @@
                     </table>
                 </div>
                 {% else %}
-                {% call cards.alert_card('info', 'No earnings yet', icon='payments', body_class='mb-0') %}
-                    <p class="mb-0">No earnings recorded yet.</p>
-                {% endcall %}
+                {{ ui.empty_state('No earnings yet', icon='payments') }}
                 {% endif %}
             </div>
         </div>

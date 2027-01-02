@@ -1,4 +1,5 @@
 {% extends "layout_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 {% set current_page = "announcements" %}
 {% set page_title = "Class Announcements" %}
@@ -45,10 +46,10 @@
                         <span class="material-symbols-outlined me-2 align-middle" aria-hidden="true">{{ announcement.get_priority_icon() }}</span>
                         <strong>{{ announcement.title }}</strong>
                         {% if not announcement.is_active %}
-                            <span class="badge bg-secondary ms-2">Inactive</span>
+                            {{ ui.status_badge('inactive', classes='ms-2 js-inactive') }}
                         {% endif %}
                         {% if announcement.has_expired %}
-                            <span class="badge bg-dark ms-2">Expired</span>
+                            {{ ui.status_badge('expired', classes='ms-2 js-expired') }}
                         {% endif %}
                     </div>
                     <div class="btn-group btn-group-sm">
@@ -84,9 +85,7 @@
         {% endfor %}
     </div>
 {% else %}
-    {% call cards.alert_card('info', 'No announcements yet', icon='campaign', heading_tag='h2') %}
-        <p class="mb-0">Create your first announcement to communicate with students in the active class.</p>
-    {% endcall %}
+    {{ ui.empty_state('No announcements yet', "Create your first announcement to communicate with students in the active class.", icon='campaign', heading_tag='h2') }}
 {% endif %}
 
 <!-- Delete Confirmation Form (hidden) -->
@@ -116,7 +115,7 @@ function toggleAnnouncement(announcementId) {
             const cardHeader = card.querySelector('.card-header > div:first-child');
 
             // Find or create the inactive badge
-            let inactiveBadge = cardHeader.querySelector('.badge.bg-secondary');
+            let inactiveBadge = cardHeader.querySelector('.js-inactive');
 
             if (data.is_active) {
                 // Announcement is now active
@@ -144,15 +143,8 @@ function toggleAnnouncement(announcementId) {
 
                 // Add inactive badge if it doesn't exist
                 if (!inactiveBadge) {
-                    const expiredBadge = cardHeader.querySelector('.badge.bg-dark');
-                    const newBadge = document.createElement('span');
-                    newBadge.className = 'badge bg-secondary ms-2';
-                    newBadge.textContent = 'Inactive';
-                    if (expiredBadge) {
-                        cardHeader.insertBefore(newBadge, expiredBadge);
-                    } else {
-                        cardHeader.appendChild(newBadge);
-                    }
+                    const inactiveHtml = {{ ui.status_badge('inactive', classes='ms-2 js-inactive')|tojson }};
+                    cardHeader.querySelector('strong').insertAdjacentHTML('afterend', inactiveHtml);
                 }
             }
         } else {
