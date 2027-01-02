@@ -37,7 +37,11 @@ from app.services.obligation_view_model import (
 from app.services.obligations_service import is_rent_bill_satisfied
 from tests.helpers import temporal
 from tests.helpers.canonical_classroom import login_student, provision_classroom
-from tests.helpers.class_domain import customize_rent_settings, enable_class_feature
+from tests.helpers.class_domain import (
+    customize_rent_settings,
+    disable_class_feature,
+    enable_class_feature,
+)
 from tests.helpers.ledger import create_ledger_idempotent_transaction
 from tests.helpers.store_products import publish_store_product
 
@@ -79,7 +83,7 @@ def _rent_class(first_due, late_penalty="0.00", allow_incremental_payment=True, 
         due_day_of_month=1,
         first_rent_due_date=first_due,
         grace_period_days=rent_settings.pop("grace_period_days", 3),
-        rent_amount=Decimal("50.00"),
+        rent_amount=rent_settings.pop("rent_amount", Decimal("50.00")),
         late_penalty_amount=Decimal(late_penalty),
         allow_incremental_payment=allow_incremental_payment,
         prevent_purchase_when_late=True,
@@ -447,6 +451,32 @@ def test_DOM_OBL_001__statistics_count_an_inherited_fee_waiver_from_when_it_was_
         assert fee_outcome(datetime(2026, 1, 15, tzinfo=timezone.utc)) == (OUTCOME_UNSATISFIED, 0, 1000, 0)
         other = provision_classroom("ap_csp_p3")
         assert interpret_obligations(other.class_id, window_start, waived_at) == []
+
+
+def test_DOM_OBL_001__a_zero_cost_bill_grants_its_perks_once_when_its_due_date_ends(app):
+    with app.app_context():
+        rented = _rent_class(_FIRST_DUE, rent_amount=Decimal("0.00"))
+        day_end = _due_day_end(rented, date(2026, 1, 1))
+        for instant, granted in (
+            (day_end, 0),
+            (temporal.shifted(day_end, seconds=1), 2),
+            (temporal.shifted(day_end, hours=1), 2),
+        ):
+            with temporal.pinned_clock(instant):
+                _reconcile_at(rented, instant)
+                assert _perks(rented) == granted
+
+
+def test_DOM_OBL_001__a_zero_cost_bill_assessed_before_rent_was_disabled_is_honored(app):
+    with app.app_context():
+        with temporal.pinned_clock(_FIRST_DUE):
+            rented = _rent_class(_FIRST_DUE, rent_amount=Decimal("0.00"))
+        with temporal.pinned_clock(temporal.shifted(_FIRST_DUE, hours=1)):
+            disable_class_feature(class_id=rented["context"].class_id, feature="rent")
+        after = temporal.shifted(_due_day_end(rented, date(2026, 1, 1)), hours=1)
+        with temporal.pinned_clock(after):
+            _reconcile_at(rented, after)
+            assert _perks(rented) == 2
 
 
 def test_DOM_OBL_001__a_bill_with_only_its_fee_left_can_be_waived(app):

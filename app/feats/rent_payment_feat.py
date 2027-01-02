@@ -169,7 +169,8 @@ def _rent_made_grantable_at(class_id: str, seat_id: int, rent_correlation_id: st
     """The satisfaction that last stood between a paid bill and its perks.
 
     The later of: the bill being paid or waived in full, and any of the seat's
-    other rent bills being cleared after it had become past due.
+    other rent bills being cleared after it had become past due. A bill with
+    nothing to pay has no satisfaction event and counts from its assessment.
     """
     latest = None
     for event in obligations_service.get_assessment_events_for_seat_class(seat_id, class_id, "RENT"):
@@ -188,6 +189,8 @@ def _rent_made_grantable_at(class_id: str, seat_id: int, rent_correlation_id: st
                 candidate=satisfaction.timestamp, reference=cleared_at,
             ).is_later:
                 cleared_at = satisfaction.timestamp
+        if cleared_at is None and bill_id == rent_correlation_id:
+            cleared_at = event.timestamp
         if cleared_at is None or (
             bill_id != rent_correlation_id
             and not obligations_service.rent_changeover_passed(
