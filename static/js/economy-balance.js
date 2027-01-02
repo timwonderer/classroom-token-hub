@@ -411,7 +411,9 @@ class EconomyBalanceChecker {
                 this.currentCWI = data.cwi;
                 return data;
             } else {
-                throw new Error(data.message || 'Analysis failed');
+                const failure = new Error(data.message || 'Analysis failed');
+                failure.cwiIsZero = data.cwi_is_zero === true;
+                throw failure;
             }
         } catch (error) {
             console.error('Analysis error:', error);

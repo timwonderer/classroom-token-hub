@@ -308,7 +308,7 @@
               <span class="material-symbols-outlined" aria-hidden="true">price_change</span>
               <span>Economic Balance</span>
             </h2>
-            {% if analysis and actionable_warning_count == 0 and banking_summary.level == 'success' %}
+            {% if analysis and not cwi_is_zero and actionable_warning_count == 0 and banking_summary.level == 'success' %}
             {{ ui.badge('success', 'Balanced', 'check_circle') }}
             {% elif analysis and not cwi_is_zero %}
             {{ ui.badge('warning', 'Needs attention', 'warning') }}

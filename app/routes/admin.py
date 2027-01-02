@@ -10229,6 +10229,10 @@ def api_economy_analyze():
             expected_weekly_hours=expected_weekly_hours,
             persist_snapshot=True,
         )
+        if payload['status'] == 'cwi_unconfigured' and _resolved_cwi(class_id) == 0:
+            # Zero and missing inputs are different answers; the page must not offer a retry for zero.
+            payload['cwi_is_zero'] = True
+            payload['message'] = 'Recommendations are unavailable while the CWI is zero.'
         return jsonify(payload)
 
     except Exception as e:

@@ -1008,7 +1008,9 @@
   }).catch(err => {
     console.warn('CWI analysis unavailable; rent guidance will remain unavailable.', err);
     const info = document.querySelector('#cwi-info');
-    if (info && !info.children.length) info.textContent = 'CWI guidance is temporarily unavailable. Please try again.';
+    if (info && !info.children.length) {
+      info.textContent = err.cwiIsZero ? err.message : 'CWI guidance is temporarily unavailable. Please try again.';
+    }
   });
 
   // Re-render the CWI recommendation box whenever any rent-frequency input

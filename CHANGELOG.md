@@ -14,7 +14,8 @@ and this project follows semantic versioning principles.
   **A pay rate of zero is shown as zero.** Teachers may set the pay rate to 0;
   students then see $0.00 per minute, rent, store and insurance can still be
   turned on, and the teacher is told that pricing guidance is unavailable
-  instead of being shown recommendations. Saving payroll or rent settings with
+  instead of being shown recommendations, a "Balanced" status or, on the rent
+  settings page, advice to try again. Saving payroll or rent settings with
   a blank, non-numeric or negative amount is now refused, and nothing is saved.
   A lost-time insurance claim that would pay $0.00 can no longer be approved;
   the teacher is told to reject it with a reason instead. The warning on the

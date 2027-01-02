@@ -14,6 +14,8 @@ import pytest
 from app.models import RentSettings
 from app.services.payroll.settings import current_payroll_setting, payroll_setting_history
 from tests.helpers import temporal
+from tests.helpers.banking_domain import update_banking_settings
+from tests.helpers.browser import launch_chromium
 from tests.helpers.canonical_classroom import login_student
 from tests.helpers.class_domain import (
     enable_class_feature,
@@ -25,7 +27,13 @@ from tests.helpers.class_domain import (
 from tests.helpers.class_request import class_request
 from tests.helpers.classroom_initializer import initialize_as_teacher
 
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # pragma: no cover - environment-dependent dependency
+    sync_playwright = None
+
 WARNING = "Pricing guidance unavailable"
+ZERO_MESSAGE = "Recommendations are unavailable while the CWI is zero."
 
 
 def _flashes(client):
@@ -258,3 +266,59 @@ def test_SPEC_ECON_003__saved_rent_is_judged_by_the_cwi_band_only(client, app, r
     page = _rent_page(client)
     assert ("above the recommended maximum" in page) is warned
     assert "estimated monthly payroll" not in page
+
+
+def test_zero_rate_with_healthy_banking_is_not_called_balanced(client, app):
+    """No warnings because there is nothing to judge is not the same as balanced."""
+    classroom, client = _teacher(client, app)
+    enable_class_feature(class_id=classroom.class_id, feature="banking")
+    _save_rate(client, classroom, "0")
+    update_expected_weekly_hours(client, expected_weekly_hours="10")
+    update_banking_settings(client, interest_apy="2", interest_payout_frequency="monthly")
+    page = client.get("/admin/economic-engine").get_data(as_text=True)
+    assert "Savings APY is set to 2.00%" in page  # banking really is healthy
+    card = page.split("<span>Economic Balance</span>")[1].split("</h2>")[1].split("</div>")[0]
+    assert "Guidance unavailable" in card
+    assert "Balanced" not in card
+
+
+@pytest.mark.parametrize("rate, is_zero", [("0", True), ("15.00", False), (None, False)])
+def test_analysis_tells_a_zero_cwi_from_a_missing_input(client, app, rate, is_zero):
+    """``None`` leaves the weekly hours unset: unconfigured, but not a CWI of zero."""
+    classroom, client = _teacher(client, app)
+    _save_rate(client, classroom, rate or "0")
+    if rate is not None:
+        update_expected_weekly_hours(client, expected_weekly_hours="10")
+    body = client.post("/admin/api/economy/analyze", json={}).get_json()
+    assert body["status"] == ("success" if rate == "15.00" else "cwi_unconfigured")
+    assert body.get("cwi_is_zero", False) is is_zero
+    assert (body.get("message") == ZERO_MESSAGE) is is_zero
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright Python package is unavailable")
+def test_zero_rate_rent_page_does_not_ask_the_teacher_to_retry(client, app):
+    """The real rent page, script and API in a browser, with the test client as the server."""
+    classroom, teacher = _teacher(client, app)
+    enable_class_feature(class_id=classroom.class_id, feature="rent")
+    _save_rate(teacher, classroom, "0")
+    update_expected_weekly_hours(teacher, expected_weekly_hours="10")
+
+    def serve(route):
+        request = route.request
+        if not request.url.startswith("http://localhost/"):
+            return route.abort()
+        response = client.open(request.url[len("http://localhost"):], method=request.method,
+                               data=request.post_data_buffer, headers=request.headers)
+        route.fulfill(status=response.status_code, headers=dict(response.headers), body=response.get_data())
+
+    with sync_playwright() as playwright:
+        try:
+            browser = launch_chromium(playwright)
+        except Exception as exc:  # pragma: no cover - browser installation varies
+            pytest.skip(f"Chromium is unavailable: {exc}")
+        with browser:
+            page = browser.new_page()
+            page.route("**/*", serve)
+            page.goto("http://localhost/admin/rent-settings")
+            page.wait_for_function("document.querySelector('#cwi-info').textContent.trim() !== ''")
+            assert page.text_content("#cwi-info").strip() == ZERO_MESSAGE
