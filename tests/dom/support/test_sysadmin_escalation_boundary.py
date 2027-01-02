@@ -121,9 +121,9 @@ def _listed_issue_ids(html):
 
 def _stat(html, label):
     soup = BeautifulSoup(html, "html.parser")
-    node = soup.find(class_="sysadmin-stat-label", string=re.compile(rf"^\s*{label}\s*$"))
+    node = soup.find(class_="stat-label", string=re.compile(rf"^\s*{label}\s*$"))
     assert node is not None, f"no {label!r} stat on the page"
-    return int(node.find_previous_sibling(class_="sysadmin-stat-value").get_text(strip=True))
+    return int(node.find_next_sibling(class_="stat-value").get_text(strip=True))
 
 
 def _open_ticket_count(operator):
