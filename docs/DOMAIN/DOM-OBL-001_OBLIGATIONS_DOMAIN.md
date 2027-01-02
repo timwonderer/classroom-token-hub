@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-OBL-001 | 3.6 | 2026-12-31 | 3.5 | Constitutional |
+| DOM-OBL-001 | 3.8 | 2027-01-02 | 3.7 | Constitutional |
 
 ---
 
@@ -405,11 +405,20 @@ rewriting the already-established obligation outcome. The coordination MUST be
 idempotent and preserve one correlation lineage across the obligation and any
 resulting Store event.
 
+### Actor and counterparty designation
+
+For the explicit `class_id`:
+
+- A rent payment, or an insurance premium payment the student makes, names the student's seat as actor and as target (`target_seat_id`): it satisfies an obligation that seat owes. A waiver names the teacher's seat as actor and the liable student's seat as target.
+- An automatic insurance premium payment names the student's own seat as actor and target (`actor_seat_id` and `target_seat_id`), with mechanism `SYSTEM` (`DOM-LED-001` INV-LED-016). It rests on the student's enrollment authorization.
+
 ---
 
 ## XI. Amendment
 
-> **v3.6 (2026-12-31), owner ruling 2026-12-31.** §VIII and §IX.8: an assessed late fee is part of its rent bill, so a waiver of the bill covers it, the bill is satisfied only with the fee, and (owner ruling 2027-01-01) a bill takes one late fee, when its grace period ends; the recurring late fee is removed, a stored recurring setting is read as once, and fees already assessed stand. §VIII and §IX.9: rent is past due from the end of the class-local day of the due date, rent perks end then, an ended perk is not reissued, and a waiver grants none. Owner rulings 2027-01-01: the late-fee grace period counts from that same instant. §IX.9: rent perks change over when the due date ends, so the ending period's perks are held until then and the new period's are granted from then, with no overlap. §IX.15: a committed period paid before rent is disabled keeps its benefits; a payment or waiver recorded while rent is disabled earns no new grant, and disabling rent neither shortens nor extends perks already held. Owner ruling 2027-01-01 ("unified rules for obligations"): §VIII's end-of-due-date rule applies to every obligation type, not rent alone, including required-obligations-satisfied; §V.7 no longer calls a period's final covered day a payment deadline. §IX.3 no longer says the boundary makes a period's consequences eligible: the boundary opens the period, and when nonpayment consequences begin is §VIII's rule alone.
+> **v3.8 (2027-01-02), owner ruling 2026-12-31.** §VIII and §IX.8: an assessed late fee is part of its rent bill, so a waiver of the bill covers it, the bill is satisfied only with the fee, and (owner ruling 2027-01-01) a bill takes one late fee, when its grace period ends; the recurring late fee is removed, a stored recurring setting is read as once, and fees already assessed stand. §VIII and §IX.9: rent is past due from the end of the class-local day of the due date, rent perks end then, an ended perk is not reissued, and a waiver grants none. Owner rulings 2027-01-01: the late-fee grace period counts from that same instant. §IX.9: rent perks change over when the due date ends, so the ending period's perks are held until then and the new period's are granted from then, with no overlap. §IX.15: a committed period paid before rent is disabled keeps its benefits; a payment or waiver recorded while rent is disabled earns no new grant, and disabling rent neither shortens nor extends perks already held. Owner ruling 2027-01-01 ("unified rules for obligations"): §VIII's end-of-due-date rule applies to every obligation type, not rent alone, including required-obligations-satisfied; §V.7 no longer calls a period's final covered day a payment deadline. §IX.3 no longer says the boundary makes a period's consequences eligible: the boundary opens the period, and when nonpayment consequences begin is §VIII's rule alone.
+
+> **v3.7 (2026-12-31; amended 2027-01-02 before merge).** §X designates the actor and target of rent payments, student-made premium payments and waivers (owner ruling 2027-01-02), and names the student as actor and target of an automatic premium payment, with mechanism `SYSTEM` (owner ruling 2026-12-31).
 
 > **v3.5 (2026-12-23).** §II.C: a historical NSF fee is no longer reversible, because fees are not among the operations listed in `FEAT-LED-002` §VI.1.2 (owner ruling 2026-12-23). It is still not an obligation.
 
