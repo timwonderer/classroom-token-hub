@@ -56,6 +56,12 @@ and this project follows semantic versioning principles.
   **The student page's rent card shows what was assessed, paid, waived and remaining.** It now lists Amount
   Assessed (rent plus any late fee already charged), Paid, Waived (shown even when zero) and Remaining.
 
+- <!-- notes: fixed -->
+
+  **An expired privilege is no longer shown as active.** The roster and the student page could keep showing a
+  privilege's badge after it expired, until the hourly clean-up ran. The badge now goes away when the privilege
+  expires.
+
 ### Changed
 - <!-- notes: internal -->
 
