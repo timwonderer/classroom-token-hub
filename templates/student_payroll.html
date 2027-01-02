@@ -1,4 +1,5 @@
 {% extends "layout_student.html" %}
+{% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 {% set page_title = "Payroll" %}
 {% set current_page = "payroll" %}
@@ -62,9 +63,7 @@
                         <div class="col-md-6">
                             <div class="p-3 bg-light rounded">
                                 <strong>Current Status:</strong>
-                                <span class="badge {% if payroll_state.get('active') and not payroll_state.get('done') %}bg-success{% else %}bg-secondary{% endif %} ms-2">
-                                    {{ 'Active' if payroll_state.get('active') and not payroll_state.get('done') else 'Inactive' }}
-                                </span>
+                                {{ ui.status_badge('active' if payroll_state.get('active') and not payroll_state.get('done') else 'inactive', classes='ms-2') }}
                             </div>
                         </div>
                         <div class="col-md-6">
@@ -99,9 +98,7 @@
                                     </td>
                                     <td>
                                         {% set is_tap_in = event.status == 'active' %}
-                                        <span class="badge {% if is_tap_in %}bg-success{% else %}bg-danger{% endif %}">
-                                            {{ 'Start Work' if is_tap_in else 'Break' }}
-                                        </span>
+                                        {{ ui.status_badge('start_work' if is_tap_in else 'break') }}
                                     </td>
                                     <td>
                                         {% if event.timestamp %}
@@ -127,15 +124,11 @@
                     <p class="text-muted text-center small">Showing most recent 20 events</p>
                     {% endif %}
                     {% else %}
-                    {% call cards.alert_card('info', 'No attendance events yet', icon='event_busy', body_class='mb-3') %}
-                        <p class="mb-0">No attendance events recorded for this class yet.</p>
-                    {% endcall %}
+                    {{ ui.empty_state('No attendance events yet', icon='event_busy') }}
                     {% endif %}
                 </div>
                 {% else %}
-                {% call cards.alert_card('info', 'No class selected', icon='info', body_class='mb-3') %}
-                    <p class="mb-0">No class selected.</p>
-                {% endcall %}
+                {{ ui.empty_state('No class selected', icon='info') }}
                 {% endif %}
             </div>
         </div>
@@ -183,28 +176,17 @@
                 {% if attendance_events %}
                 <div class="row mb-3">
                     <div class="col-md-4">
-                        <div class="text-center p-3 bg-light rounded">
-                            <h3 class="h6 text-muted mb-1">Total Events</h3>
-                            <h4 class="h3 mb-0">{{ attendance_events|length }}</h4>
-                        </div>
+                        {{ ui.stat('Total Events', attendance_events|length, 'primary') }}
                     </div>
                     <div class="col-md-4">
-                        <div class="text-center p-3 bg-light rounded">
-                            <h3 class="h6 text-muted mb-1">Start Work</h3>
-                            <h4 class="h3 mb-0 text-success">{{ attendance_start_count }}</h4>
-                        </div>
+                        {{ ui.stat('Start Work', attendance_start_count, 'success') }}
                     </div>
                     <div class="col-md-4">
-                        <div class="text-center p-3 bg-light rounded">
-                            <h3 class="h6 text-muted mb-1">Break</h3>
-                            <h4 class="h3 mb-0 text-danger">{{ attendance_inactive_count }}</h4>
-                        </div>
+                        {{ ui.stat('Break', attendance_inactive_count, 'info') }}
                     </div>
                 </div>
                 {% else %}
-                {% call cards.alert_card('info', 'No attendance history yet', icon='event_busy', body_class='mb-3') %}
-                    <p class="mb-0">No attendance history available yet.</p>
-                {% endcall %}
+                {{ ui.empty_state('No attendance history yet', icon='event_busy') }}
                 {% endif %}
             </div>
         </div>
@@ -276,22 +258,13 @@
             <div class="card-body">
                 <div class="row">
                     <div class="col-md-4">
-                        <div class="text-center p-3 bg-light rounded">
-                            <h3 class="h6 text-muted mb-1">Last Payment Date</h3>
-                            <h4 class="h5 mb-0">{{ time_displays.last_payroll }}</h4>
-                        </div>
+                        {{ ui.stat('Last Payment Date', time_displays.last_payroll, 'primary') }}
                     </div>
                     <div class="col-md-4">
-                        <div class="text-center p-3 bg-light rounded">
-                            <h3 class="h6 text-muted mb-1">Time Since Last Payroll</h3>
-                            <h4 class="h5 mb-0">{{ days_since_last_payroll }} days</h4>
-                        </div>
+                        {{ ui.stat('Time Since Last Payroll', days_since_last_payroll ~ ' days', 'primary') }}
                     </div>
                     <div class="col-md-4">
-                        <div class="text-center p-3 bg-light rounded">
-                            <h3 class="h6 text-muted mb-1">Total Earnings to Date</h3>
-                            <h4 class="h5 mb-0 text-success">${{ "%.2f"|format(scoped_total_earnings) }}</h4>
-                        </div>
+                        {{ ui.stat('Total Earnings to Date', "$%.2f"|format(scoped_total_earnings), 'success') }}
                     </div>
                 </div>
             </div>
