@@ -258,7 +258,7 @@
             <tbody>
               {% if payroll_history %}
               {% for entry in payroll_history %}
-              <tr data-class-id="{{ entry.class_id }}" data-payroll-event-id="{{ entry.payroll_event_id }}"
+              <tr data-payroll-event-id="{{ entry.payroll_event_id }}"
                 class="{% if entry.is_reversal %}table-secondary text-muted{% endif %}">
                 <td>
                   {% if entry.timestamp %}
@@ -679,11 +679,10 @@
                 <tbody>
                   {% if all_students %}
                   {% for student in all_students %}
-                  <tr class="student-row" data-class-id="{{ student.class_id }}" data-student-id="{{ student.public_id }}">
+                  <tr class="student-row" data-student-id="{{ student.public_id }}">
                     <td>
                       <input class="form-check-input student-checkbox" type="checkbox" aria-label="Select {{ student.full_name }}" value="{{ student.public_id }}"
-                        name="student_ids" form="fineForm"
-                        data-class-id="{{ student.class_id }}">
+                        name="student_ids" form="fineForm">
                     </td>
                     <td>
                       {# New tab: keeps the selection and payment details on this form. #}

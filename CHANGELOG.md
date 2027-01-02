@@ -11,6 +11,24 @@ and this project follows semantic versioning principles.
 ### Changed
 - <!-- notes: internal -->
 
+  **Pages name a class by its public id.** The three class selectors (the
+  teacher's class page, the teacher's sidebar switcher and the student's class
+  page) now send `class_public_id`, which the server resolves to the internal
+  id before its ownership or membership check; a request carrying an internal
+  id is refused. Five places that put the internal id in page source without
+  any reader are removed: attributes on the Students and Payroll pages, a
+  script constant on the student dashboard, and the hidden class fields of the
+  announcement form and the unpaid-work notice (`DOM-OPS-001` §7). The signed
+  tokens a browser holds (the student-detail link, the attendance page cursor
+  and the configuration import confirmation) now carry the public id, and the
+  attendance history response no longer carries the internal id. A link or
+  confirmation issued before the update must be opened or previewed again.
+  `/api/hall-pass/available-types` no longer reads a `class_id` query
+  parameter, which no page sent: the class comes from the signed-in context
+  only, and a supplied value is ignored.
+
+- <!-- notes: internal -->
+
   **The public site describes v2.9.2.** The timeline gains two entries: the teacher lockout that followed
   deleting a class, and the v2.9.2 release that fixed it. The district brief, privacy page and terms say that
   deleting a class needs a current authenticator code; the district brief also says a request from a page

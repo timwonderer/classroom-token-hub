@@ -55,7 +55,6 @@ register("admin_announcements.html", "populated", lambda: {
 def _announcement_create(*, errors: bool = False):
     def build():
         form = AnnouncementForm()
-        form.class_id.data = CLASS_ID
         if errors:
             form.title.errors = ["This field is required."]
             form.message.errors = ["This field is required."]

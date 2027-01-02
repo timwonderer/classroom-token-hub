@@ -2,13 +2,14 @@ from tests.helpers.support_domain import initialize_support_teacher
 from tests.helpers.class_request import class_request
 
 
-def test_DOM_SUP_001__announcement_create_uses_class_id_scope(client):
+def test_DOM_SUP_001__announcement_create_takes_its_class_from_context(client):
     initialize_support_teacher("chemistry_p1", client, client.application)
 
     response = client.get("/admin/announcements/create")
 
     assert response.status_code == 200
-    assert b'name="class_id"' in response.data
+    # The class is the active one; the form carries no class field to submit.
+    assert b'name="class_id"' not in response.data
     assert b'name="periods"' not in response.data
 
 

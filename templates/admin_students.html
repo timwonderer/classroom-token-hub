@@ -179,7 +179,7 @@
       </a>
     </div>
   <div class="tab-content class-roster-content" id="classRosterContent">
-          <div class="tab-pane fade show active" id="class-{{ roster.class_id }}">
+          <div class="tab-pane fade show active">
             {% if roster.students %}
             <div class="card border-primary mb-3">
               <div class="card-header bg-primary">
@@ -302,8 +302,7 @@
                             data-bs-target="#editStudentModal" data-student-id="{{ student.seat_id }}"
                             data-student-first-name="{{ student.first_name }}"
                             data-student-last-name="{{ student.last_name }}"
-                            data-student-notes="{{ student.notes }}"
-                            data-student-class-id="{{ student.class_id }}">
+                            data-student-notes="{{ student.notes }}">
                             <span class="material-symbols-outlined icon-middle" aria-hidden="true">edit</span>
                             <span class="visually-hidden">Edit {{ student.full_name }}</span>
                           </button>
@@ -368,7 +367,7 @@
                           id="join-code-current-class" value="{{ roster.join_code }}" readonly
 >
                         <button class="btn btn-outline-success btn-lg join-code-copy-btn" type="button"
-                          data-class-id="{{ roster.class_id }}" data-join-code="{{ roster.join_code }}">
+                          data-join-code="{{ roster.join_code }}">
                           <span class="material-symbols-outlined icon-middle" aria-hidden="true">content_copy</span>
                           Copy
                         </button>

@@ -22,7 +22,6 @@
       <form method="post" action="{{ url_for('admin.dismiss_unpaid_work_notice') }}" class="d-inline m-0">
         {{ intended_class_input }}
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <input type="hidden" name="class_id" value="{{ unpaid_work_notice.class_id }}">
         <input type="hidden" name="next" value="{{ unpaid_work_notice_return }}">
         <button type="submit" class="btn btn-outline-secondary">Dismiss</button>
       </form>

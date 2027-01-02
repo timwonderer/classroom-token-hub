@@ -2,8 +2,10 @@
 from datetime import datetime, timedelta, timezone
 from html import unescape
 import re
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from itsdangerous import URLSafeTimedSerializer
 
 from app.extensions import db
 from app.feats.prod import record_attendance_session
@@ -55,6 +57,10 @@ def test_complete_intervals_are_paired_before_pagination_and_get_is_pure(app, cl
     monkeypatch.setattr(db.session, 'commit', forbidden_write)
     response = client.get(url)
     assert response.status_code == 200
+    older = unescape(re.search(r'href="([^"]*attendance_cursor=[^"]*)"', response.get_data(as_text=True))[1])
+    for token in parse_qs(urlsplit(older).query).values():
+        # Signed, not encrypted: whoever sees the URL can read it (DOM-OPS-001 §7).
+        assert classroom.class_id not in str(URLSafeTimedSerializer('any').loads_unsafe(token[0])[1])
     page = response.get_data(as_text=True)
     assert len(re.findall(r'id="attendance-interval-\d+-\d+"', page)) == 50
     assert f'id="attendance-interval-{pairs[0][0]}-{pairs[0][1]}"' not in page

@@ -45,6 +45,8 @@ def test_identical_retry_creates_one_product(app):
     context, nonce = setup_transfer(app)
     raw, token = prepare(context, nonce)
     before = StoreProduct.query.filter_by(class_id=context.class_id).count()
+    # The token sits in a hidden field and is readable there (DOM-OPS-001 §7).
+    assert context.class_id not in token
     result = transfer.confirm_import(context, nonce, raw, token)
     assert transfer.confirm_import(context, nonce, raw, token) == result
     assert StoreProduct.query.filter_by(class_id=context.class_id).count() == before + 1

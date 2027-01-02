@@ -24,6 +24,7 @@ from tests.helpers.classroom_initializer import initialize, initialize_as_studen
 from tests.helpers.canonical_classroom import add_roster_seats, join_another_class, login_student, provision_classroom
 from tests.helpers.canonical_identities import CLASSROOMS
 from tests.dom.identity.helpers import student_switch_class
+from tests.helpers.class_request import public_class_id
 
 
 # ---------------------------------------------------------------------------
@@ -157,7 +158,7 @@ def test_select_class_context_route_actually_commits_the_switch(client, app, mul
 
     response = client.post(
         '/student/select-class-context',
-        data={'class_id': target_class_id},
+        data={'class_public_id': public_class_id(target_class_id)},
         follow_redirects=False,
     )
     assert response.status_code == 302

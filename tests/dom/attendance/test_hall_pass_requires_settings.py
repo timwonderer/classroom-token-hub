@@ -197,6 +197,30 @@ def test_student_is_offered_no_destinations_until_settings_exist(client, app):
     assert [t["pass_name"] for t in response.get_json()["pass_type_payload"]] == ["Bathroom"]
 
 
+@pytest.mark.parametrize("foreign_key", ("ap_csp_p3", "biology_block_a"), ids=("same_teacher", "other_teacher"))
+def test_INV_ARC_004__supplied_class_id_does_not_change_the_offered_destinations(client, app, foreign_key):
+    foreign = initialize(foreign_key, app)
+    classroom, student = initialize_as_student("chemistry_p1", client, app)
+    assert (foreign.teacher_user.id == classroom.teacher_user.id) == (foreign_key == "ap_csp_p3")
+    with app.app_context():
+        for room, name in ((classroom, "Bathroom"), (foreign, "Library")):
+            enable_class_feature(class_id=room.class_id, feature="hall_pass")
+            save_hall_pass_setup_config(
+                user_id=room.teacher_user.id,
+                class_id=room.class_id,
+                hall_pass_enabled=True,
+                pass_type_payload=[{**_PAYLOAD[0], "pass_name": name}],
+                max_queue_limit=10,
+                correlation_id=f"corr_types_{name}",
+                idempotency_key=f"test:hall-pass:types:{name}",
+            )
+
+    response = client.get("/api/hall-pass/available-types", query_string={"class_id": foreign.class_id})
+
+    assert response.status_code == 200, response.get_json()
+    assert [t["pass_name"] for t in response.get_json()["pass_type_payload"]] == ["Bathroom"]
+
+
 def test_request_is_refused_without_settings_and_queues_nothing(client, app):
     classroom, student = initialize_as_student("chemistry_p1", client, app)
     with app.app_context():

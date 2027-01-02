@@ -324,7 +324,6 @@ class StudentCompleteProfileForm(FlaskForm):
 # -------------------- ANNOUNCEMENT FORMS --------------------
 class AnnouncementForm(FlaskForm):
     """Form for creating and editing teacher class announcements."""
-    class_id = HiddenField('Class ID', validators=[DataRequired()])
     title = StringField('Announcement Title', validators=[DataRequired(), Length(min=1, max=200)])
     message = TextAreaField('Message', validators=[DataRequired()])
     priority = SelectField('Priority', choices=[
@@ -387,9 +386,8 @@ class InsuranceClaimForm(FlaskForm):
 class DismissUnpaidWorkNoticeForm(FlaskForm):
     """Dismiss the notice for work recorded before the first payroll setting.
 
-    Carries the CSRF token, the class the notice was rendered for (checked
-    against the active class, never used to choose one), and the page to return
-    to, from a closed set (FEAT-CLASS-008).
+    Carries the CSRF token and the page to return to, from a closed set
+    (FEAT-CLASS-008). The form states its class through the intended-class
+    assertion (DOM-IDEN-006 §X.A), which refuses it when another class is active.
     """
-    class_id = HiddenField()
     next = HiddenField()

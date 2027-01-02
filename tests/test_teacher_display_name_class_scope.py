@@ -14,6 +14,7 @@ from tests.dom.identity.helpers import admin_delete_class, valid_destruction_gat
 from tests.helpers.classroom_initializer import initialize, initialize_as_teacher
 from tests.helpers.destruction import manual_proof
 from tests.helpers.class_request import class_request
+from tests.helpers.class_request import public_class_id
 
 CLASSLESS_ADMIN_LAYOUT_PAGE = "/admin/passkey/settings"
 
@@ -74,7 +75,7 @@ def test_teacher_name_follows_the_class_in_context(client, app):
 
     assert "MS. RIVERA" in client.get("/admin/").get_data(as_text=True)
 
-    response = client.post("/admin/select-class-context", data={"class_id": other.class_id})
+    response = client.post("/admin/select-class-context", data={"class_public_id": public_class_id(other.class_id)})
     assert response.status_code == 302, response.get_data(as_text=True)
     body = client.get("/admin/").get_data(as_text=True)
     assert "RIVERA" not in body.upper()

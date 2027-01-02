@@ -164,6 +164,7 @@ def _get_identity_bound_seat_options(user_id: int):
         {
             "seat_id": seat.id,
             "class_id": seat.class_id,
+            "class_public_id": class_row.class_public_id,
             "join_code": get_display_join_code(class_row.class_id),
             "class_identifier": class_row.display_name or get_display_join_code(class_row.class_id),
             "class_name": class_row.display_name,
@@ -1467,7 +1468,6 @@ def dashboard():
         spending_this_month=float(round(spending_this_month, 2)),
         announcements=announcements,
         announcement_expiry_displays=build_announcement_expiry_displays(scope.class_id, announcements),
-        current_class_id=class_id,
         scoped_total_earnings=_get_total_earnings_for_seat(student.id, class_id=class_id),
         hall_pass_balance=get_hall_pass_balance(student.id, class_id),
     )
@@ -3229,12 +3229,15 @@ def select_class_context():
         return redirect(url_for('student.login'))
 
     if request.method == 'POST':
-        selected_class_id = (request.form.get('class_id') or '').strip()
-        allowed_class_ids = {item["class_id"] for item in seat_options}
-        if selected_class_id not in allowed_class_ids:
+        # The page names a class by its public id; the option it matches carries the class_id.
+        selected_public_id = (request.form.get('class_public_id') or '').strip()
+        selected_class_id = next(
+            (item["class_id"] for item in seat_options if item["class_public_id"] == selected_public_id), None,
+        )
+        if selected_class_id is None:
             return _student_login_hard_fail(
                 student_id=linked_user.id,
-                reason=f"selected invalid class {class_log_ref(selected_class_id)} during class-context switch.",
+                reason="selected a class outside their claimed seats during class-context switch.",
                 is_json=False,
                 status_code=302,
             )

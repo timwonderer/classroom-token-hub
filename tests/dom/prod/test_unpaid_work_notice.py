@@ -138,8 +138,9 @@ def _acknowledged_at(class_id: str):
     return db.session.get(ClassEconomy, class_id).unpaid_work_notice_acknowledged_at
 
 
-def _dismiss(client, class_id: str, *, next_page: str = "dashboard", page_class_id: str | None = None):
-    return class_request(client, page_class_id or class_id).post(DISMISS_URL, data={"class_id": class_id, "next": next_page})
+def _dismiss(client, class_id: str, *, next_page: str = "dashboard"):
+    """Dismiss from a page rendered for ``class_id``; the form itself names no class."""
+    return class_request(client, class_id).post(DISMISS_URL, data={"next": next_page})
 
 
 @contextmanager
@@ -367,7 +368,7 @@ def test_FEAT_CLASS_008__dismiss_without_a_csrf_token_is_refused(client, app, mo
         "input", attrs={"name": "csrf_token"}
     )["value"]
     accepted = class_request(client, classroom.class_id).post(DISMISS_URL, data={
-        "csrf_token": token, "class_id": classroom.class_id, "next": "dashboard",
+        "csrf_token": token, "next": "dashboard",
     })
     assert accepted.status_code == 302
     assert _acknowledged_at(classroom.class_id) is not None
@@ -383,8 +384,8 @@ def test_FEAT_CLASS_008__a_teacher_of_another_class_cannot_dismiss_it(client, ap
     intruder = app.test_client()
     login_teacher(intruder, intruder_class)
 
-    response = _dismiss(intruder, classroom.class_id, page_class_id=intruder_class.class_id)
-    assert response.status_code in (302, 400, 403)
+    response = _dismiss(intruder, classroom.class_id)
+    assert response.status_code == 303
     assert _acknowledged_at(classroom.class_id) is None
     assert _acknowledged_at(intruder_class.class_id) is None
     assert _notice(client.get("/admin/")) is not None
