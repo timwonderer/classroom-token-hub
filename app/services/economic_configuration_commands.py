@@ -27,6 +27,7 @@ import uuid
 
 from app.extensions import db
 from app.models import ClassEconomy, EconomicEngine, ClassFeature, Seat
+from app.services.identity_service import get_context_seat
 from app.services.context_resolver import CanonicalContext
 from app.services.class_configuration_query_service import (
     economic_engine_effective_at,
@@ -193,7 +194,7 @@ def evolve_economic_engine(
         )
 
     # Validate teacher seat exists and belongs to class
-    teacher_seat = db.session.get(Seat, canonical_context.seat_id)
+    teacher_seat = get_context_seat(canonical_context)
     if not teacher_seat or teacher_seat.class_id != class_id:
         return EconomicEngineEvolutionResult(
             success=False,

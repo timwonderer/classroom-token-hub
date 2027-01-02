@@ -19,6 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 from app.hash_utils import verify_password
 
 from app.extensions import db, limiter, student_status_seat_limit_key, attendance_tap_seat_limit_key, student_seat_limit_key
+from app.services.identity_service import get_context_seat
 from app.models import (
     Transaction, AttendanceSession,
     AttendanceReasonCode, HallPassLog, HallPassSettings,
@@ -355,7 +356,7 @@ def use_item():
         return jsonify({"status": "error", "message": "Unauthorized"}), 401
 
     user = db.session.get(User, context.user_id)
-    student = db.session.get(Seat, context.seat_id)
+    student = get_context_seat(context)
     student_id = student.id if student else None
     
     if not user or not student:
@@ -733,7 +734,7 @@ HALL_PASS_NOT_SET_UP = "Hall passes are not set up for this class yet. Ask your 
 def request_hall_pass():
     """Submit a hall-pass request for teacher approval (a ``pending_actions`` row)."""
     context = getattr(g, "canonical_context", None)
-    student = db.session.get(Seat, context.seat_id) if context else None
+    student = get_context_seat(context) if context else None
     if not context or not student or student.class_id != context.class_id:
         return jsonify({"status": "error", "message": "Student class context is required."}), 403
 
@@ -801,7 +802,7 @@ def request_hall_pass():
 def cancel_pending_hall_pass_request(request_id):
     """Cancel the current student's own pending hall-pass request."""
     context = getattr(g, "canonical_context", None)
-    student = db.session.get(Seat, context.seat_id) if context else None
+    student = get_context_seat(context) if context else None
     if not context or not student or student.class_id != context.class_id:
         return jsonify({"status": "error", "message": "Pending request not found."}), 404
     try:
@@ -974,7 +975,7 @@ def _enforce_hall_pass_student_context(context, log_entry):
 def checkout_hall_pass():
     """Append an inactive attendance row for an issued hall pass."""
     context = getattr(g, "canonical_context", None)
-    student = db.session.get(Seat, context.seat_id) if context else None
+    student = get_context_seat(context) if context else None
     data = request.get_json()
     pass_id = data.get('pass_id')
     
@@ -1057,7 +1058,7 @@ def checkout_hall_pass():
 def checkin_hall_pass():
     """Append an active attendance row when the student returns from hall pass."""
     context = getattr(g, "canonical_context", None)
-    student = db.session.get(Seat, context.seat_id) if context else None
+    student = get_context_seat(context) if context else None
     data = request.get_json()
     pass_id = data.get('pass_id')
     
@@ -1699,7 +1700,7 @@ def handle_tap():
     current_app.logger.info(f"TAP DEBUG: Received data {safe_data}")
 
     context = getattr(g, "canonical_context", None)
-    student_seat = db.session.get(Seat, context.seat_id) if context else None
+    student_seat = get_context_seat(context) if context else None
     student_user = db.session.get(User, context.user_id) if context else None
 
     if not student_seat or not student_user:
@@ -1849,7 +1850,7 @@ def student_status():
     if not context:
         return jsonify({"status": "error", "message": "No class selected."}), 400
 
-    student = db.session.get(Seat, context.seat_id)
+    student = get_context_seat(context)
 
     class_id = context.class_id
     if not class_id:

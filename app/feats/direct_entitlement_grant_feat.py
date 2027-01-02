@@ -28,6 +28,7 @@ import hashlib
 from app.extensions import db
 from app.feats.base import FEATContext, requires_feat_context
 from app.models import Seat, EntitlementEvent
+from app.services.identity_service import get_context_seat
 from app.services.context_resolver import CanonicalContext
 from app.services.store_policy_resolver import (
     StorePolicyResolver,
@@ -196,7 +197,7 @@ def _execute_direct_grant_impl(
         )
 
     # Validate teacher seat exists and belongs to class
-    teacher_seat = db.session.get(Seat, canonical_context.seat_id)
+    teacher_seat = get_context_seat(canonical_context)
     if not teacher_seat or teacher_seat.class_id != canonical_context.class_id:
         return DirectGrantResult(
             success=False,

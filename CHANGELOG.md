@@ -16,6 +16,10 @@ and this project follows semantic versioning principles.
   deleting a class needs a current authenticator code; the district brief also says a request from a page
   opened for another class is refused. The learn-more page says students can follow a support ticket.
 
+  **A context's seat is read within its class.** Routes, FEATs and services read the
+  signed-in seat through `identity_service.get_context_seat`, which filters on both the
+  context's seat and class. `tests/guards/context_seat_reads.py` holds the rule.
+
 ## [2.9.2] - 2026-12-31 — Class selection, class deletion and support tickets
 
 Released as `5b16732` on 2026-12-31 at 02:37 UTC by release run [52887653271](https://github.com/timwonderer/classroom-token-hub/actions/runs/52887653271). Migration `c3f8a1d6b920`. Record: [DEPLOY_2026-12-31_5b16732.md](docs/ops/audits/DEPLOY_2026-12-31_5b16732.md). The run also applied `162fb79a0fc3`; both migrations are forward-only.
