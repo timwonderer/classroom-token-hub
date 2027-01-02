@@ -51,6 +51,12 @@ def _assert_indistinguishable(inaccessible, missing):
     assert _answer(inaccessible) == _answer(missing)
 
 
+def _assert_pass_not_found(inaccessible, missing):
+    _assert_indistinguishable(inaccessible, missing)
+    assert inaccessible.is_json
+    assert inaccessible.get_json()["message"] == "Pass not found."
+
+
 def _transaction(classroom, key, type_="payroll"):
     student = classroom.students[0]
     with FEATContext("FEAT-TEST-SETUP", idempotency_key=key):
@@ -98,7 +104,7 @@ def test_teacher_hall_pass_action(app, classes, action):
     theirs = _issue_hall_pass(other).id
     teacher = app.test_client()
     login_teacher(teacher, mine)
-    _assert_indistinguishable(
+    _assert_pass_not_found(
         _post(teacher, f"/api/hall-pass/{theirs}/{action}"),
         _post(teacher, f"/api/hall-pass/{MISSING_ID}/{action}"),
     )
@@ -111,7 +117,7 @@ def test_student_hall_pass_move(app, classes, path, whose):
     theirs = (_issue_hall_pass(mine, student_index=1) if whose == "classmate" else _issue_hall_pass(other)).id
     student = app.test_client()
     login_student(student, mine.students[0])
-    _assert_indistinguishable(
+    _assert_pass_not_found(
         _post(student, path, json={"pass_id": theirs}),
         _post(student, path, json={"pass_id": MISSING_ID}),
     )
@@ -154,6 +160,7 @@ def test_purchase_item(app, classes):
             "policy_uuid": policy_uuid, "passphrase": mine.students[0].passphrase})
 
     inaccessible, missing = buy(theirs), buy("00000000-0000-0000-0000-000000000000")
+    assert inaccessible.status_code == missing.status_code == 400
     assert _answer(inaccessible) == _answer(missing)
     assert inaccessible.get_json()["message"] == "This item is no longer available."
     assert buy(own).get_json()["message"] == "You do not have enough in checking to buy this right now."

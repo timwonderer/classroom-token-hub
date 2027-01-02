@@ -3,7 +3,8 @@
 `violations(text)` reports every read of ``Seat`` keyed by a context's ``seat_id`` -- directly or
 through a local alias -- that does not also restrict ``class_id``: any ``get(Seat, ...)`` /
 ``Seat.query.get(...)`` (a primary-key read cannot be scoped), and ``filter_by(id=...)`` /
-``filter(Seat.id == ...)`` chains with no ``class_id`` condition. The way to read it is
+``filter(Seat.id == ...)`` queries whose required conditions do not include the same context's
+``class_id``. A query held in a variable is judged where it is used. The way to read it is
 ``identity_service.get_context_seat``.
 
 It reads text only: a "context" is a name ending in ``context`` or ``ctx``, and aliases are
@@ -27,11 +28,15 @@ def _name(node) -> str | None:
     return node.id if isinstance(node, ast.Name) else None
 
 
-def _is_context_seat_id(node, aliases: set[str]) -> bool:
+def _context_of(node, attr: str, aliases: dict) -> set[str]:
+    """The contexts whose `attr` (``seat_id`` / ``class_id``) this expression may hold."""
     if isinstance(node, ast.Name):
-        return node.id in aliases
+        return aliases.get(node.id, {}).get(attr, set())
     if isinstance(node, ast.Attribute):
-        return node.attr == "seat_id" and bool(_CONTEXT_NAME.search(_name(node.value) or ""))
+        if node.attr == attr and _CONTEXT_NAME.search(_name(node.value) or ""):
+            return {ast.unparse(node.value)}
+        return set()
+    parts = []
     if isinstance(node, ast.Call):
         func = _name(node.func)
         if func == "getattr" and len(node.args) >= 2:
@@ -39,44 +44,175 @@ def _is_context_seat_id(node, aliases: set[str]) -> bool:
         elif func == "get" and isinstance(node.func, ast.Attribute) and node.args:
             key, owner = node.args[0], node.func.value
         else:
-            return func == "int" and any(_is_context_seat_id(a, aliases) for a in node.args)
-        return (isinstance(key, ast.Constant) and key.value == "seat_id"
-                and bool(_CONTEXT_NAME.search(_name(owner) or "")))
-    if isinstance(node, ast.IfExp):
-        return _is_context_seat_id(node.body, aliases) or _is_context_seat_id(node.orelse, aliases)
-    if isinstance(node, ast.BoolOp):
-        return any(_is_context_seat_id(v, aliases) for v in node.values)
-    return False
-
-
-def _own_nodes(scope):
-    """Nodes of one function (or the module), not descending into nested functions."""
-    pending = list(ast.iter_child_nodes(scope))
-    while pending:
-        node = pending.pop()
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        yield node
-        pending.extend(ast.iter_child_nodes(node))
+            parts = node.args if func == "int" else []
+            key = owner = None
+        if (isinstance(key, ast.Constant) and key.value == attr
+                and _CONTEXT_NAME.search(_name(owner) or "")):
+            return {ast.unparse(owner)}
+    elif isinstance(node, ast.IfExp):
+        parts = [node.body, node.orelse]
+    elif isinstance(node, ast.BoolOp):
+        parts = node.values
+    return set().union(*(_context_of(part, attr, aliases) for part in parts))
 
 
 def _chain(node):
-    """(root name, calls) of ``Root.query.filter(...).first()``-shaped expressions."""
+    """(root name, calls, root node) of ``Root.query.filter(...).first()``-shaped expressions."""
     calls = []
     while isinstance(node, (ast.Call, ast.Attribute)):
         if isinstance(node, ast.Call):
             calls.append(node)
             # ``db.session.query(Seat)`` is rooted at the model it queries.
             if _name(node.func) in {"query", "select"} and node.args:
-                return _name(node.args[0]), calls
+                return _name(node.args[0]), calls, node.args[0]
             node = node.func
         else:
             node = node.value
-    return _name(node), calls
+    return _name(node), calls, node
 
 
 def _is_seat_column(node, column: str) -> bool:
     return isinstance(node, ast.Attribute) and node.attr == column and _name(node.value) == "Seat"
+
+
+def _conjuncts(node):
+    """The conditions every row must satisfy: ``and_(...)`` and ``&`` split, nothing under ``or``."""
+    if isinstance(node, ast.Call) and _name(node.func) == "and_":
+        for arg in node.args:
+            yield from _conjuncts(arg)
+    elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitAnd):
+        yield from _conjuncts(node.left)
+        yield from _conjuncts(node.right)
+    else:
+        yield node
+
+
+def _compared(node, column: str, aliases: dict) -> set[str]:
+    """Contexts in ``Seat.<column> == <context value>``, either way round."""
+    if not (isinstance(node, ast.Compare) and isinstance(node.ops[0], ast.Eq)):
+        return set()
+    sides = (node.left, node.comparators[0])
+    if not any(_is_seat_column(s, column) for s in sides):
+        return set()
+    attr = "seat_id" if column == "id" else column
+    return set().union(*(_context_of(s, attr, aliases) for s in sides))
+
+
+def _predicates(calls, aliases: dict) -> tuple[set[str], set[str]]:
+    """(contexts whose seat_id keys the query, contexts whose class_id restricts it)."""
+    by_id, by_class = set(), set()
+    for call in calls:
+        func = _name(call.func)
+        if func == "filter_by":
+            for kw in call.keywords:
+                if kw.arg == "id":
+                    by_id |= _context_of(kw.value, "seat_id", aliases)
+                elif kw.arg == "class_id":
+                    by_class |= _context_of(kw.value, "class_id", aliases)
+        elif func in {"filter", "where"}:
+            for arg in call.args:
+                for condition in _conjuncts(arg):
+                    by_class |= _compared(condition, "class_id", aliases)
+        for node in ast.walk(call):  # a seat id anywhere in the condition still makes it a seat read
+            by_id |= _compared(node, "id", aliases)
+    return by_id, by_class
+
+
+_EXECUTORS = {"all", "count", "delete", "first", "first_or_404", "one", "one_or_404", "one_or_none",
+              "paginate", "scalar", "scalar_one", "scalar_one_or_none", "scalars", "update"}
+
+
+def _argument(call, position: int, keyword: str):
+    if len(call.args) > position:
+        return call.args[position]
+    return next((kw.value for kw in call.keywords if kw.arg == keyword), None)
+
+
+def _scan_scope(body, found: set[int]) -> None:
+    """One function (or the module), statement by statement in source order.
+
+    shortcut: no data-flow analysis -- a branch or loop only adds to what a name may hold, and a
+    query stays scoped after a branch only if every assignment seen scoped it.
+    """
+    aliases: dict[str, dict[str, set[str]]] = {}
+    queries: dict[str, tuple[set[str], set[str]]] = {}  # variable -> predicates of an unexecuted query
+
+    def judge(line, by_id, by_class):
+        if by_id - by_class:
+            found.add(line)
+
+    def expression(expr, target: str | None):
+        """Judge the reads in `expr`; return the predicates if it only builds `target`'s query."""
+        built = None
+        inner: set[int] = set()  # nodes already judged as part of an outer chain
+        pending = [expr]
+        while pending:
+            node = pending.pop(0)
+            pending.extend(ast.iter_child_nodes(node))
+            if isinstance(node, ast.Name) and node.id in queries and id(node) not in inner:
+                judge(node.lineno, *queries[node.id])
+            if not isinstance(node, ast.Call):
+                continue
+            root, calls, base = _chain(node)
+            if _name(node.func) in _GETTERS:
+                ident = None
+                if _name(_argument(node, 0, "entity")) == "Seat":
+                    ident = _argument(node, 1, "ident")
+                elif root == "Seat" or root in queries:
+                    ident = _argument(node, 0, "ident")
+                if ident is not None and _context_of(ident, "seat_id", aliases):
+                    found.add(node.lineno)
+            if id(node) in inner or (root != "Seat" and root not in queries):
+                continue
+            inner.update(id(c) for c in calls)
+            inner.add(id(base))
+            by_id, by_class = _predicates(calls, aliases)
+            held = queries.get(root, (set(), set()))
+            by_id, by_class = by_id | held[0], by_class | held[1]
+            if node is expr and target and not any(_name(c.func) in _EXECUTORS | _GETTERS for c in calls):
+                built = (by_id, by_class)
+            else:
+                judge(node.lineno, by_id, by_class)
+        return built
+
+    def assign(name: str, value, built, conditional: bool):
+        held = {attr: _context_of(value, attr, aliases) for attr in ("seat_id", "class_id")}
+        if conditional:
+            held = {attr: ids | aliases.get(name, {}).get(attr, set()) for attr, ids in held.items()}
+            if built and name in queries:
+                built = (built[0] | queries[name][0], built[1] & queries[name][1])
+            built = built or queries.get(name)
+        aliases[name] = held
+        if built:
+            queries[name] = built
+        else:
+            queries.pop(name, None)
+
+    def statement(node, conditional: bool):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            return  # its own scope
+        targets, value = [], None
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        names = [t.id for t in targets if isinstance(t, ast.Name)]
+        built = None
+        nested = []
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.stmt, ast.excepthandler, ast.match_case)):
+                nested.append(child)
+            elif child is value:
+                built = expression(child, names[0] if names else None)
+            elif child not in targets:
+                expression(child, None)
+        for name in names:
+            assign(name, value, built, conditional)
+        for child in nested:
+            statement(child, conditional or not isinstance(node, (ast.With, ast.AsyncWith, ast.ClassDef)))
+
+    for node in body:
+        statement(node, False)
 
 
 def violations(text: str) -> list[int]:
@@ -85,44 +221,7 @@ def violations(text: str) -> list[int]:
     found: set[int] = set()
     scopes = [tree] + [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
     for scope in scopes:
-        nodes = list(_own_nodes(scope))
-        aliases: set[str] = set()
-        for _ in range(3):  # alias of an alias
-            aliases |= {
-                t.id for n in nodes if isinstance(n, ast.Assign) and _is_context_seat_id(n.value, aliases)
-                for t in n.targets if isinstance(t, ast.Name)
-            } | {  # annotated form: seat_id: int = context.seat_id
-                n.target.id for n in nodes
-                if isinstance(n, ast.AnnAssign) and n.value is not None
-                and isinstance(n.target, ast.Name) and _is_context_seat_id(n.value, aliases)
-            }
-        inner: set[int] = set()  # calls already judged as part of an outer chain
-        for node in sorted((n for n in nodes if isinstance(n, ast.Call)),
-                           key=lambda n: (n.lineno, n.col_offset, -(n.end_lineno or 0), -(n.end_col_offset or 0))):
-            root, calls = _chain(node)
-            if _name(node.func) in _GETTERS:
-                args = node.args
-                if len(args) >= 2 and _name(args[0]) == "Seat" and _is_context_seat_id(args[1], aliases):
-                    found.add(node.lineno)
-                elif root == "Seat" and args and _is_context_seat_id(args[0], aliases):
-                    found.add(node.lineno)
-            if root != "Seat" or id(node) in inner:
-                continue
-            inner.update(id(c) for c in calls)
-            by_id = scoped = False
-            for call in calls:
-                if _name(call.func) == "filter_by":
-                    for kw in call.keywords:
-                        by_id |= kw.arg == "id" and _is_context_seat_id(kw.value, aliases)
-                        scoped |= kw.arg == "class_id"
-                for arg in ast.walk(call):
-                    if isinstance(arg, ast.Compare) and isinstance(arg.ops[0], ast.Eq):
-                        sides = (arg.left, arg.comparators[0])
-                        by_id |= (any(_is_seat_column(s, "id") for s in sides)
-                                  and any(_is_context_seat_id(s, aliases) for s in sides))
-                        scoped |= any(_is_seat_column(s, "class_id") for s in sides)
-            if by_id and not scoped:
-                found.add(node.lineno)
+        _scan_scope(scope.body, found)
     return sorted(found)
 
 

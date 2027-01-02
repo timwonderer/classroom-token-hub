@@ -68,6 +68,50 @@ def test_INV_ARC_019__guard_reports_the_real_helper_with_its_class_scope_removed
         seat_id = class_context.get("seat_id")
         return Seat.query.filter_by(id=seat_id).first()
     """,
+    "seat = db.session.get(Seat, ident=context.seat_id)",
+    "seat = db.session.get(entity=Seat, ident=context.seat_id)",
+    "seat = db.get_or_404(entity=Seat, ident=context.seat_id)",
+    "seat = Seat.query.get(ident=context.seat_id)",
+    # A query split over statements is judged where it is used.
+    """
+    def page(context):
+        query = Seat.query.filter_by(id=context.seat_id)
+        return query.one_or_none()
+    """,
+    """
+    def page(context):
+        query = Seat.query.filter_by(id=context.seat_id)
+        return query
+    """,
+    """
+    def page(context):
+        stmt = select(Seat).where(Seat.id == context.seat_id)
+        return db.session.execute(stmt)
+    """,
+    """
+    def page(context, narrow):
+        query = Seat.query.filter_by(id=context.seat_id)
+        if narrow:
+            query = query.filter_by(class_id=context.class_id)
+        return query.one_or_none()
+    """,
+    # The class condition must restrict the result, by the seat id's own context.
+    """
+    seat = Seat.query.filter(
+        Seat.id == ctx.seat_id,
+        or_(Seat.class_id == ctx.class_id, Seat.role == "student"),
+    ).first()
+    """,
+    "seat = Seat.query.filter_by(id=ctx.seat_id, class_id=other_context.class_id).first()",
+    "seat = Seat.query.filter(Seat.id == ctx.seat_id, Seat.class_id == other_ctx.class_id).first()",
+    # A reassignment on one branch does not clear the alias.
+    """
+    def page(context, transaction):
+        seat_id = context.seat_id
+        if transaction:
+            seat_id = transaction.seat_id
+        return db.session.get(Seat, seat_id)
+    """,
 ])
 def test_INV_ARC_019__guard_reports_an_unscoped_context_seat_read(source):
     assert violations(textwrap.dedent(source))
@@ -89,6 +133,31 @@ def test_INV_ARC_019__guard_reports_an_unscoped_context_seat_read(source):
         seat_id = context.seat_id
 
     def two(seat_id):
+        return db.session.get(Seat, seat_id)
+    """,
+    "seat = Seat.query.filter(and_(Seat.id == ctx.seat_id, Seat.class_id == ctx.class_id)).first()",
+    "seat = Seat.query.filter((Seat.id == ctx.seat_id) & (Seat.class_id == ctx.class_id)).first()",
+    """
+    def page(context):
+        class_id = context.class_id
+        return Seat.query.filter_by(id=context.seat_id, class_id=class_id).first()
+    """,
+    """
+    def page(context):
+        query = Seat.query.filter_by(id=context.seat_id)
+        return query.filter_by(class_id=context.class_id).one_or_none()
+    """,
+    """
+    def page(context):
+        query = Seat.query.filter_by(id=context.seat_id)
+        query = query.filter(Seat.class_id == context.class_id)
+        return query.one_or_none()
+    """,
+    # The alias was replaced before the read.
+    """
+    def page(context, transaction):
+        seat_id = context.seat_id
+        seat_id = transaction.seat_id
         return db.session.get(Seat, seat_id)
     """,
 ])
