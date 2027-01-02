@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.106 | 2027-01-02 | 3.105 | Normative |
+| SOP-DOC-001 | 3.107 | 2027-01-02 | 3.106 | Normative |
 
 ---
 
@@ -293,6 +293,9 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.107 (2027-01-02):**
+- Register the owner handoff of 2026-12-31 on client-held identity state (pending owner approval): DOM-IDEN-002 v2.11, DOM-IDEN-006 v1.6, FEAT-IDEN-001 v3.2, FEAT-IDEN-002 v2.5, FEAT-IDEN-004 v1.6, FEAT-IDEN-009 v1.3, SPEC-CLASS-001 v1.3 and SPEC-TEST-001 v1.5. Signed client state carries the session nonce and public identifiers, not `users.id`, `seats.id` or `class_id`. These describe target behavior; code follows in later changes.
 
 **Version 3.106 (2027-01-02):**
 

@@ -79,7 +79,7 @@
                             </div>
                         </div>
                         <div class="form-text mt-2">
-                            Currently displaying as: <strong>{{ teacher_profile.full_name if teacher_profile else admin.get_display_username() }}</strong>
+                            Currently displaying as: <strong>{{ teacher_profile.full_name if teacher_profile else 'Teacher' }}</strong>
                         </div>
                     </div>
 
@@ -190,7 +190,7 @@
 <script>
 function showGettingStartedWidget() {
     // Remove the dismissal from localStorage
-    const dismissKey = 'getting_started_dismissed_{{ admin.id }}';
+    const dismissKey = 'getting_started_dismissed';
     localStorage.removeItem(dismissKey);
     window.location.href = '{{ url_for("admin.dashboard") }}';
 }

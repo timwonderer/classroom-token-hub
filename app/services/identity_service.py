@@ -339,3 +339,20 @@ def revoke_signed_in_session(user_id, nonce: str) -> bool:
     user.current_session_nonce = None
     user.current_session_expires_at = None
     return True
+
+
+def sysadmin_account_labels(current_user_id) -> dict:
+    """``{users.id: label}`` for every system administrator, numbered in creation order.
+
+    Read-only. The keys stay server-side; only the labels are for display.
+    """
+    rows = (
+        db.session.query(User.id)
+        .filter(User.user_role == UserRole.SYSADMIN)
+        .order_by(User.created_at.asc(), User.id.asc())
+        .all()
+    )
+    return {
+        user_id: f"System administrator {number}" + (" (you)" if user_id == current_user_id else "")
+        for number, (user_id,) in enumerate(rows, start=1)
+    }

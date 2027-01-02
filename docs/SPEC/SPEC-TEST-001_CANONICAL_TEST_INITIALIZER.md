@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level     |
 |------------------|---------|----------------|------------|---------------------|
-| SPEC-TEST-001    | 1.4     | 2026-12-31     | 1.3        | Implementation Spec |
+| SPEC-TEST-001    | 1.5     | 2026-12-31     | 1.4        | Implementation Spec |
 
 ---
 
@@ -116,7 +116,7 @@ from tests.helpers.classroom_initializer import initialize_as_student
 
 def test_student_can_view_dashboard(client, app):
     classroom, student = initialize_as_student("chemistry_p1", client, app)
-    # Session is live. student.user.id is in session["user_id"].
+    # Session is live: it carries the sign-in nonce, from which the server resolves student.user.
     response = client.get("/student/dashboard")
     assert response.status_code == 200
 ```
@@ -376,6 +376,7 @@ Where deliberately constructed impossible state does not establish a required in
 
 | Version | Date | Change |
 | --- | --- | --- |
+| 1.5 | 2026-12-31 | §VI: the example no longer says the session holds `user_id`; it carries the session nonce (owner handoff, 2026-12-31). |
 | 1.4 | 2026-12-31 | §XI.C corrected and retitled: it governs deliberately constructing impossible system state, with per-use owner authorization and no blanket exception. Input rejected through a legitimate interface is an ordinary test (owner ruling, 2026-12-31). |
 | 1.3 | 2026-12-30 | Aligned with the initializer that provisions through the application's real pages: §II (source files; `canonical_session.py` is superseded and unused), §IV (`initialize_custom`; sign-in afresh in every test; §IV.A, the migrated and preset template databases and the `preset_classroom` marker), §V (plain-value ids and the teacher username), §IX.A (isolation assumptions for authenticator keys and throttle resets), §VIII (custom scenarios go through `join_another_class`, `add_roster_seats`, `claim_roster_seat` and `initialize_custom`; no row is added by hand), §IX. §XI added: tests may control the conditions under which the application operates but must not substitute their own implementation of application behavior; permitted instrumentation, its limits, and the separate, owner-authorized category of deliberately invalid input (owner rulings, 2026-12-30). |
 | 1.2 | 2026-11-28 | §IX: provisioned teachers are credential-compliant by default (160-bit seed plus one activated passkey); gate tests make a principal noncompliant with the explicit helpers in `tests/helpers/passkey.py` (owner approval, 2026-11-28). |

@@ -66,7 +66,6 @@ def account_lookup():
         )
 
         if not result.success:
-            session.pop('onboarding_user_ref', None)
             session.pop('recovery_setup_authorization', None)
             session.pop('recovery_student_ref', None)
             flash(result.error_message, "error")
@@ -75,7 +74,8 @@ def account_lookup():
         from app.routes.student import _clear_username_retention_state, _begin_username_setup, _get_credential_setup_state
         _clear_username_retention_state()
         # Set session for credential setup flow.
-        session.pop('onboarding_seat_ref', None)
+        session.pop('onboarding_seat_public_id', None)
+        session.pop('onboarding_class_public_id', None)
         session.pop('onboarding_claim_generation', None)
         session.pop('generated_username', None)
         session.pop('username_generation_id', None)
@@ -84,7 +84,6 @@ def account_lookup():
         session.pop('username_collision', None)
         session.pop('theme_prompt', None)
         session.pop('theme_slug', None)
-        session['onboarding_user_ref'] = result.user_id
         session['recovery_setup_authorization'] = result.setup_authorization
         _, user = _get_credential_setup_state()
         if user is None:

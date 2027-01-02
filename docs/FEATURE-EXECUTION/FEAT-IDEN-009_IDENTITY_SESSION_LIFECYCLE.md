@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| FEAT-IDEN-009 | 1.2 | 2026-12-22 | 1.1 | Normative | ACTIVE |
+| FEAT-IDEN-009 | 1.3 | 2026-12-31 | 1.2 | Normative | ACTIVE |
 
 ---
 
@@ -61,7 +61,7 @@ authenticated principal):
 |---|---|---|
 | **Establish** (sign-in) | No valid existing session for this login attempt (credentials just verified) | nonce, `started_at`/`expires_at` (student/teacher only), optionally `last_active_class_id`/`seat_id` |
 | **Select class** | An authenticated principal already holds a session | `last_active_class_id`, `last_active_seat_id` only — nonce is NOT rotated |
-| **Revoke** (sign-out) | A session cookie naming a `user_id` and a `current_session_nonce` | clears nonce and, for roles that use one, `expires_at` |
+| **Revoke** (sign-out) | A session cookie naming a `current_session_nonce` | clears nonce and, for roles that use one, `expires_at` |
 | **CLI bootstrap** (sysadmin only) | Operator CLI invocation, no browser session involved | — (verified: `create-sysadmin` does not write any session-identity field; see Amendments) |
 
 ### 1. Identity-Domain Commands (MANDATORY entry points)
@@ -95,8 +95,8 @@ identity-domain command for the row write, and set the matching non-persisted Fl
 dict keys. **They do not themselves open the FEAT context** — the caller (a route) does, because
 the correlation/idempotency key is request-shaped, not something `app/auth.py` can manufacture
 for every caller uniformly. `end_signed_in_session` is the one exception: it opens
-`FEAT-IDEN-009` itself (keyed by the `user_id`/nonce being revoked, which it already has from the
-session), so a caller must **not** wrap it in another FEAT context.
+`FEAT-IDEN-009` itself (keyed by the `user_id`/nonce being revoked, which it resolves from the
+session nonce), so a caller must **not** wrap it in another FEAT context.
 
 ### 2. Call Sites (all retargeted from FEAT-IDEN-001 / FEAT-OPS-001 by this FEAT, #1777)
 
@@ -154,12 +154,13 @@ No missing principal, expired proof or stale credential can establish access.
    unconditionally (DOM-IDEN-003 §Session Establishment: "All three session fields are replaced
    on the next successful sign-in") — a prior sign-in's nonce is simply overwritten, not checked.
 4. Write the matching Flask `session` keys, including the cookie-side expiry mirror
-   (`SESSION_EXPIRES_AT_KEY`) so the cookie does not outlive the server-side window.
+   (`SESSION_EXPIRES_AT_KEY`) so the cookie does not outlive the server-side window. The cookie
+   carries the nonce, never `users.id` or `class_id`.
 
 ### B. Select Class
 
 1. Precondition: an authenticated principal (a resolved `CanonicalContext`, or for the
-   student/teacher class-selector gates, a session `user_id` read via `get_current_user()`).
+   student/teacher class-selector gates, the principal resolved from the session nonce via `get_current_user()`).
 2. Resolve and validate the target `Seat` for the requested `class_id` under the caller's own
    authority checks (teacher ownership, student seat binding). Re-evaluate
    owning-domain authority under the ordered locks before the write.
@@ -168,7 +169,8 @@ No missing principal, expired proof or stale credential can establish access.
 
 ### C. Revoke
 
-1. Read `user_id` and `current_session_nonce` from the Flask session. If either is absent,
+1. Read `current_session_nonce` from the Flask session and resolve `user_id` from it on the
+   server (DOM-IDEN-006 §VIII step 1). If the nonce is absent, or matches no user or more than one,
    there is nothing to void on the row (a session that was never fully established, or already
    cleared) — go straight to clearing the cookie.
 2. Call `revoke_signed_in_session(user_id, nonce)` under a row lock. It clears the nonce (and,
@@ -325,3 +327,6 @@ from its caller.
 **Promoted to ACTIVE (2026-11-24):** the owner reviewed and approved this contract's shape
 (operation grouping, and the FEAT-IDEN-001/FEAT-IDEN-005 reassignments in particular) prior to
 merge.
+
+**Version 1.3 (2026-12-31), owner handoff 2026-12-31:** the signed session carries the session nonce, not
+`users.id` or `class_id`; sign-out resolves the principal from the nonce. Nonce-conditional revocation is unchanged.

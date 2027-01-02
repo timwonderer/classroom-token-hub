@@ -439,21 +439,20 @@ def _get_total_earnings_for_seat(seat_id: int | None, *, class_id: str) -> Decim
 
 def _get_credential_setup_state():
     """Resolve either an unclaimed seat or a recovery principal, never both."""
-    user_ref = session.get('onboarding_user_ref')
-    seat_ref = session.get('onboarding_seat_ref')
-    if user_ref is not None:
+    # Cookies issued before the public-id keys carried internal ids; never read them.
+    session.pop('onboarding_seat_ref', None)
+    session.pop('onboarding_user_ref', None)
+    seat_ref = session.get('onboarding_seat_public_id')
+    if 'recovery_setup_authorization' in session:
         if seat_ref is not None:
             return None, None
-        from app.utils.user_ids import parse_user_id
-        user_ref = parse_user_id(user_ref)
-        if user_ref is None:
-            return None, None
-        user = db.session.get(User, user_ref, populate_existing=True)
-        from app.feats.identity_feat import recovery_setup_is_valid
-        if not recovery_setup_is_valid(user, session.get('recovery_setup_authorization')):
-            return None, None
-        return None, user
-    seat = db.session.get(Seat, seat_ref) if seat_ref is not None else None
+        from app.feats.identity_feat import recovery_setup_user
+        return None, recovery_setup_user(session['recovery_setup_authorization'])
+    class_ref = session.get('onboarding_class_public_id')
+    classroom = (ClassEconomy.query.filter_by(class_public_id=class_ref).one_or_none()
+                 if class_ref else None)
+    seat = (Seat.query.filter_by(public_id=seat_ref, class_id=classroom.class_id, role='student').one_or_none()
+            if classroom and seat_ref else None)
     if (not seat or seat.user_id is not None or seat.claimed_at is not None
             or session.get('onboarding_claim_generation') != seat.claim_generation):
         return None, None
@@ -469,7 +468,7 @@ def _setup_storage_unavailable(error):
 
 @student_bp.app_errorhandler(student_setup.SetupExpired)
 def _setup_state_expired(error):
-    destination = 'recovery.account_lookup' if session.get('onboarding_user_ref') else 'student.claim_account'
+    destination = 'recovery.account_lookup' if 'recovery_setup_authorization' in session else 'student.claim_account'
     if request.accept_mimetypes.best == 'application/json':
         return jsonify(verified=False, redirect=url_for(destination)), 409
     flash("Your setup session expired. Please start again.", "setup")
@@ -556,8 +555,7 @@ def _stage_username_setup(seat, user):
 
 def _credential_setup_expired_redirect(user):
     """Send a student whose setup state is missing or stale back to its start."""
-    if session.get('onboarding_user_ref') is not None and not user:
-        session.pop('onboarding_user_ref', None)
+    if 'recovery_setup_authorization' in session and not user:
         session.pop('recovery_setup_authorization', None)
         flash("Recovery session expired or invalid. Ask your teacher for a new code.", "setup")
         return redirect(url_for('recovery.account_lookup'))
@@ -787,15 +785,15 @@ def claim_account():
             flash(result.error_message, "claim")
             return redirect(url_for('student.claim_account'))
 
-        # Store seat reference in session — no DB writes until setup_pin_passphrase completes.
+        # Store the seat's public reference in session — no DB writes until setup_pin_passphrase completes.
         # User creation and seat binding happen atomically at the end of the setup flow
         # (DOM-IDEN-002 §VIII, seat.user_id stays NULL until claim is fully complete).
         _clear_username_retention_state()
-        session['onboarding_seat_ref'] = result.seat_id
-        session['onboarding_claim_generation'] = result.claim_generation
-        session.pop('onboarding_user_ref', None)
         session.pop('recovery_setup_authorization', None)
         seat = db.session.get(Seat, result.seat_id)
+        session['onboarding_seat_public_id'] = seat.public_id
+        session['onboarding_class_public_id'] = db.session.get(ClassEconomy, seat.class_id).class_public_id
+        session['onboarding_claim_generation'] = result.claim_generation
         if seat.claim_generation != result.claim_generation or seat.user_id is not None:
             raise student_setup.SetupExpired('Setup expired.')
         _begin_username_setup(seat, None)
@@ -817,8 +815,7 @@ def create_username():
     # Require initial-claim or recovery authorization.
     seat, user = _get_credential_setup_state()
     if not seat and not user:
-        if session.get('onboarding_user_ref') is not None:
-            session.pop('onboarding_user_ref', None)
+        if 'recovery_setup_authorization' in session:
             session.pop('recovery_setup_authorization', None)
             flash("Recovery session expired or invalid. Ask your teacher for a new code.", "setup")
             return redirect(url_for('recovery.account_lookup'))
@@ -966,7 +963,6 @@ def setup_pin_passphrase():
             student_setup.restore(token, binding, taken, collision=result.error_code == 'USERNAME_TAKEN')
             flash(result.error_message, "setup")
             if result.error_code == "INVALID_RECOVERY_STATE":
-                session.pop("onboarding_user_ref", None)
                 session.pop("recovery_setup_authorization", None)
                 return redirect(url_for("recovery.account_lookup"))
             if result.error_code == "USERNAME_TAKEN":
@@ -974,9 +970,9 @@ def setup_pin_passphrase():
             return redirect(url_for('student.setup_pin_passphrase'))
 
         # Clear session onboarding keys
-        session.pop('onboarding_seat_ref', None)
+        session.pop('onboarding_seat_public_id', None)
+        session.pop('onboarding_class_public_id', None)
         session.pop('onboarding_claim_generation', None)
-        session.pop('onboarding_user_ref', None)
         session.pop('recovery_setup_authorization', None)
         session.pop('generated_username', None)
         _clear_username_retention_state()
@@ -3119,9 +3115,9 @@ def _complete_student_login(form):
     # --- Establish canonical session ---
     # Clear old student-specific session keys without wiping the CSRF token.
     _reset_student_login_session()
-    session.pop('onboarding_seat_ref', None)
+    session.pop('onboarding_seat_public_id', None)
+    session.pop('onboarding_class_public_id', None)
     session.pop('onboarding_claim_generation', None)
-    session.pop('onboarding_user_ref', None)
     session.pop('recovery_setup_authorization', None)
     session.pop('generated_username', None)
     clear_teacher_display_name_cache()

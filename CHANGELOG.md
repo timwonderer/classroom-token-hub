@@ -108,11 +108,33 @@ and this project follows semantic versioning principles.
   matches `INV-ARC-017` §V.4 and `SOP-TEST-001`: run the narrowest tests that prove the change.
   Guidance only; no rule or test changes.
 
+- <!-- notes: internal -->
+
+  **Identity carried by signed client state, governing text.** Pending owner approval, `DOM-IDEN-002`,
+  `DOM-IDEN-006`, `FEAT-IDEN-001`, `-002`, `-004`, `-009`, `SPEC-CLASS-001` and `SPEC-TEST-001` say that
+  the signed-in session is resolved from its session nonce, recovery setup carries only its nonce, a student
+  claim names the seat by its public identifier, and the configuration import confirmation carries no
+  internal identifier. This entry changes documents only.
+
 ### Removed
 - <!-- notes: internal -->
 
   **The static design preview page.** `static/design-preview.html` was a February mock-up with its own copy of
   the colours, which no longer matched `static/css/tokens.css`. Nothing linked to it.
+
+### Security
+- <!-- notes: security-reliability -->
+
+  **Pages no longer show internal account identifiers.** The system administrator list numbers accounts in the
+  order they were created and marks your own, for example "System administrator 2 (you)". The getting
+  started guide is remembered under a new browser key, so a guide you had dismissed can appear once more.
+  An authenticator app entry created without a sign-in name available is labelled "Teacher".
+
+- <!-- notes: security-reliability -->
+
+  **Account setup keeps less in the browser.** Claiming a seat now carries the public references of the seat
+  and its class, and recovery setup carries only its one-time authorization. A student who is part-way
+  through claiming a seat when this is installed starts the claim again with the class code and name.
 
 ## [2.9.2] - 2026-12-31 — Class selection, class deletion and support tickets
 

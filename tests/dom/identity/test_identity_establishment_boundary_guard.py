@@ -87,9 +87,9 @@ _NEAR_MISS = textwrap.dedent('''
 
     @student_bp.route('/setup-progress')
     def setup_progress():
-        return jsonify(started=session.get('onboarding_seat_ref') is not None)
+        return jsonify(started=session.get('onboarding_seat_public_id') is not None)
 
-    SEAT_REF = 'onboarding_seat_ref'
+    SEAT_REF = 'onboarding_seat_public_id'
 
     @student_bp.route('/setup-progress-v2')
     def setup_progress_v2():
@@ -107,7 +107,7 @@ _NEAR_MISS = textwrap.dedent('''
 
     @student_bp.route('/sign-out-everywhere')
     def sign_out_everywhere():
-        session.pop('onboarding_seat_ref', None)
+        session.pop('onboarding_seat_public_id', None)
         session.pop('student_setup_token', None)
         from app.services import student_setup
         student_setup.discard(None)
