@@ -310,9 +310,9 @@ and MUST NOT initiate queries, samplers, verifiers or mutations.
 *   **Complete Job**: (Worker) -> Effect: Appends `SUCCESS` to `job_events`.
 *   **Fail Job**: (Worker) -> Effect: Appends `FAILED` or `RETRY` to `job_events`.
 
-Nightly database maintenance is platform-scoped system execution (`DOM-IDEN-006` §XII.A): it carries no class, no principal and no actor Seat, and no class context is fabricated for it.
+Nightly platform database maintenance belongs to no class.
 
-Audit chain verification is system execution. It handles each audit chain independently and has no teacher actor.
+Audit chain verification handles each audit chain independently and has no teacher actor.
 
 ### Health Lifecycle
 *   **Record Health Check**: (System/Runner) -> Effect: Appends check result to `health_check_events`.
@@ -465,7 +465,7 @@ Operational jobs that consume policy (payroll, rent reconciliation, interest) re
 
 ### Revision History
 
-> **v2.22 (2026-12-31; amended 2027-01-02 before merge), owner rulings 2026-12-29, 2026-12-31 and 2027-01-02.** §4 designates nightly database maintenance as platform-scoped system execution. Owner ruling 2026-12-31: audit chain verification is system execution, per chain, with no teacher actor. Owner ruling 2027-01-02: INV-OPS-005A binds each verification execution to exactly one scope, a class or the system audit chain, in place of exactly one `class_id`.
+> **v2.22 (2026-12-31; amended 2027-01-02 before merge), owner rulings 2026-12-29, 2026-12-31 and 2027-01-02.** §4 records that nightly platform database maintenance belongs to no class, and that audit chain verification handles each chain independently with no teacher actor. INV-OPS-005A binds each verification execution to exactly one scope, a class or the system audit chain, in place of exactly one `class_id`.
 
 > **v2.21 (2026-12-22), owner-approved local WebAuthn cutover.** Apply Identity non-identifying outcomes to transient operation expiry.
 

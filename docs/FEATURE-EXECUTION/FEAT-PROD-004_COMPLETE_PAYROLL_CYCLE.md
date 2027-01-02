@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-PROD-004 | 1.5 | 2026-12-31 | 1.4 | Normative |
+| FEAT-PROD-004 | 1.4 | 2026-10-03 | 1.3 | Normative |
 
 > [!NOTE]
 > **1.2 (2026-09-30), operator ruling.** The CLASS activation step is removed. It activated pending rows of the class-wide `policy_versions` / `policy_transitions` tables, which were never authorized as canonical and are retired (`DOM-CLASS-003` §V). A change saved for the next cycle is a row of its owning domain's table carrying its own effective date, in force from that date with nothing to activate (`DOM-CLASS-003` §VII). The run now coordinates PROD and ITR only.
@@ -38,7 +38,7 @@ Normative, subordinate to INV-CORE-000 §III.1–6, INV-CORE-001 §III, VIII, DO
 - `docs/FEATURE-EXECUTION/FEAT-PROD-003_RECORD_PAYROLL_EVENT.md`
 - `docs/DOMAIN/DOM-ITR-001_INTERPRETATION_DOMAIN.md`
 - [DOM-LED-001](../DOMAIN/DOM-LED-001_LEDGER_DOMAIN.md) §VII.1 — Ledger-owned amounts, reservations, and posting.
-- [DOM-IDEN-006](../DOMAIN/DOM-IDEN-006_CANONICAL_CONTEXT_RESOLUTION.md) §VII–XI — current canonical actor/target context; §XII.A — system execution scope for `SYSTEM` runs.
+- [DOM-IDEN-006](../DOMAIN/DOM-IDEN-006_CANONICAL_CONTEXT_RESOLUTION.md) §VII–XI — current canonical actor/target context.
 - [DOM-CLASS-001](../DOMAIN/DOM-CLASS-001_CLASS_CONFIGURATION_DOMAIN.md) §VII, X and [DOM-CLASS-002](../DOMAIN/DOM-CLASS-002_CLASS_ECONOMY_GOVERNANCE.md) §V, VII — configuration facts and shared funding contract.
 - [DOM-OPS-002](../DOMAIN/DOM-OPS-002_AUDIT_LINEAGE_INTEGRITY.md) §5 — protected audit evidence.
 - [FEAT-LED-000](FEAT-LED-000_CANONICAL_MONETARY_RESOLUTION_WORKFLOW.md) §VII, XI and [FEAT-LED-001](FEAT-LED-001_POST_LEDGER_TRANSACTION.md) — incorporated monetary domain-command resolution and posting contracts, never nested executors.
@@ -58,7 +58,7 @@ Normative, subordinate to INV-CORE-000 §III.1–6, INV-CORE-001 §III, VIII, DO
 
 ### 1. Required Inputs
 
-- `ctx`: the execution context. For a `TEACHER` run, a `CanonicalContext` carrying the class boundary and lawful actor seat. For a `SYSTEM` run, a system execution scope (`DOM-IDEN-006` §XII.A) naming the class and the Productivity domain; it carries no principal and no Seat, and no `CanonicalContext` is constructed for the run
+- `ctx`: `CanonicalContext` — carries the class boundary and lawful actor seat
 - `run_mechanism`: `TEACHER` | `SYSTEM` — records which path initiated the run. It is stamped as `mechanism` on every `payroll` event of the run and is never inferred: the automatic schedule passes `SYSTEM`, the teacher's run passes `TEACHER`. Only `SYSTEM` runs anchor the next payroll date (`DOM-PROD-001` §XV.5)
 - `scheduled_occurrence`: required when `run_mechanism = SYSTEM` — the scheduled payroll date the run settles, recorded on each `payroll` event so the schedule does not drift with the run's wall-clock time
 - `idempotency_key`: replay guard for the class-level completion command
@@ -75,8 +75,8 @@ Normative, subordinate to INV-CORE-000 §III.1–6, INV-CORE-001 §III, VIII, DO
 ### 3. Canonical Authority
 
 - `ctx.class_id` provides the class isolation boundary.
-- For a `TEACHER` run, `ctx.seat_id` / `ctx.actor_role` establish lawful authority. The FEAT MUST fail closed if the initiating actor is not lawful for the class.
-- For a `SYSTEM` run, authority is system execution started by the automatic schedule (`DOM-IDEN-006` §XII.A). The scope grants nothing by itself: the FEAT MUST fail closed without a class boundary and re-evaluates current domain authority on every run. The actor Seat that the run's records name is designated by `DOM-PROD-001` §VIII and is attribution only.
+- `ctx.seat_id` / `ctx.actor_role` establish lawful authority for the run.
+- The FEAT MUST fail closed if the initiating actor is not lawful for the class.
 
 ---
 
@@ -87,7 +87,7 @@ This FEAT coordinates Identity, Class Configuration, Productivity, Ledger, Opera
 ### Execution steps
 
 0. **Resolve replay (FIRST).** Consult the persistent completion anchor for `(class_id, idempotency_key)`. If a completed run resolves, return its original `payroll_cycle_id` immediately — before any configuration read, cycle-id allocation, timestamp resolution, eligible-seat query, `reference_configuration` capture, or ITR invocation. This step is the sole protection of the historical-configuration seam and MUST precede every other operation.
-1. **Open the cycle (new run only).** Confirm the run is lawful for the class (§V.3). Allocate a fresh `payroll_cycle_id` (UUID). Consume the caller-supplied lawful closed-cycle window / evaluation time (this FEAT does not derive boundary legality).
+1. **Open the cycle (new run only).** Confirm the actor is lawful for the class. Allocate a fresh `payroll_cycle_id` (UUID). Consume the caller-supplied lawful closed-cycle window / evaluation time (this FEAT does not derive boundary legality).
 2. **Settle the closing cycle (PROD + Ledger + Operations).** Resolve targets through Identity and consume Class Configuration facts through its queries. Serialize target seats in stable identifier order before eligibility evaluation, using the common target-seat → ClassEconomy → original-credit → pending/snapshot-source lock order. For each eligible seat, consume PROD's authoritative business/pricing inputs, including original setting shares and version-1 interval provenance (`DOM-PROD-001` §XV.3). Inside this same `FEAT-PROD-004` context, compose Ledger's `build_intended_ledger_plan`, `resolve_intended_ledger_plan`, and `apply_resolved_ledger_plan` / posting domain commands, invoke PROD's `record_payroll_event(...)` domain command with `payroll_event_type = payroll`, the run's `payroll_cycle_id` and `run_mechanism`, and emit all protected audit evidence through Operations commands. `FEAT-PROD-003` supplies the per-seat settlement contract only; no executor is invoked and PROD never calls Ledger. The governing configuration is NOT re-read or re-interpreted after this step.
 
    Every per-seat monetary command uses `(class_id, FEAT-PROD-004, per_seat_intent_key)` as its Ledger reservation identity. The deterministic `per_seat_intent_key` is a versioned canonical encoding of the class-level run's `idempotency_key` and target seat identifier; it must distinguish every seat intent within the class without expanding Ledger's reservation identity tuple. Propagate `FEAT-PROD-004` as the active originating code and the key unchanged to its PROD event and Ledger reservation; never claim a nested `FEAT-PROD-003` execution. Reservation, all monetary effects, business records, and audit evidence share the run transaction; a failed run leaves no accepted per-seat command.
@@ -128,7 +128,3 @@ Version 1.3 (2026-10-03) supersedes the nested-FEAT wording of v1.2 with owning 
 ### Version 1.4: prospective provenance foundation (2026-10-03)
 
 Supersedes 1.3's exclusive writer wording only for canonical due system closure. Incorporates DOM-PROD-001 §XV.7–8 and [SPEC-PROD-001](../SPEC/SPEC-PROD-001_ATTENDANCE_INTERVAL_ELIGIBILITY_AND_PAYROLL_CORRECTION.md) §VI: preserve pair IDs, freeze version-1 settlement inputs, protect complete payroll summaries, and expose pure evidence queries. Every attendance writer locks its class/target seat before selection. New payroll composes `close_due_attendance_intervals` within one FEAT transaction before pricing; class completion resolves completed-run replay first and locks eligible seats in stable order. Audit linkage initializes once within creation and cannot change after commit. No nested FEAT, historical backfill, or correction button is authorized by this foundation.
-
-### Version 1.5: system execution (2026-12-31)
-
-Owner rulings 2026-12-28 and 2026-12-29. A `SYSTEM` run carries a system execution scope instead of a `CanonicalContext` (§V.1, §V.3, §VI step 1; `DOM-IDEN-006` §XII.A). Teacher runs, settlement, ordering and idempotency are unchanged. Runtime implementation is not included.

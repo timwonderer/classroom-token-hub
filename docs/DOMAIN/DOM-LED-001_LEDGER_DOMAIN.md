@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-LED-001 | 2.21 | 2027-01-01 | 2.20 | Constitutional |
+| DOM-LED-001 | 2.21 | 2027-01-02 | 2.20 | Constitutional |
 
 ---
 
@@ -248,12 +248,9 @@ only. Teacher-attributed rows can therefore be reached by cascade only when
 the entire class universe is already being destroyed, at which point no
 surviving student economy exists whose reconciliation could be harmed.
 
-### VII.3 System Execution
+### VII.3 Scheduled Savings Interest
 
-Under `DOM-IDEN-006` §XII.A:
-
-- **Settlement** (`FEAT-LED-003`) is system execution. Each `(class_id, seat_id)` context settles under a system execution scope of that class and the Ledger domain. The Seat whose balances are settled is the subject. Settlement names no actor Seat and changes no effect's attribution.
-- **Savings interest** posted by the scheduled job is class-scoped system execution, with mechanism `SYSTEM` (INV-LED-016). Its system execution scope names that class and the Class Configuration domain. Class Configuration determines the interest under `SPEC-ECON-001`; Ledger supplies the financial facts and records the effect. The effect names the class's teacher seat as `actor_seat_id` and the saver's Seat, the beneficiary, as `target_seat_id`. Naming the teacher seat is attribution only: no teacher session is fabricated for the run.
+Class Configuration determines scheduled savings interest under `SPEC-ECON-001`; Ledger supplies the financial facts and records the effect. The scheduled run acts with the class's `class_id` and teacher seat: the effect names the teacher seat as `actor_seat_id` and the saver's seat, the beneficiary, as `target_seat_id`, with mechanism `SYSTEM` (INV-LED-016). No teacher sign-in session is fabricated for the run.
 
 ## VIII. Schema Contract
 
@@ -406,7 +403,7 @@ linkage is rewritten.
 
 ## X. Change Notes
 
-**2.21 (2026-12-31; amended 2027-01-01 before merge)** adds §VII.3: scheduled settlement and savings interest are system execution (owner rulings 2026-12-29, `DOM-IDEN-006` §XII.A), and designates the teacher seat as actor and the saver as beneficiary of scheduled savings interest (owner ruling 2026-12-31). The interest execution scope names the Class Configuration domain (owner ruling 2027-01-01). No invariant, schema or existing row changes.
+**2.21 (2026-12-31; amended 2027-01-02 before merge)** adds §VII.3: Class Configuration determines scheduled savings interest and Ledger records it, with the teacher seat as actor, the saver as beneficiary and mechanism `SYSTEM` (owner rulings 2026-12-31 and 2027-01-01). No invariant, schema or existing row changes.
 
 **2.20 (2026-12-23)** adds `job_deposit`, `job_payout` and `job_deposit_return` to INV-LED-017 with the rules that bind a return to its deposit (owner rulings 2026-12-23; `DOM-JOB-001`). No signature version, signed field or existing row changes. The `CHECK` constraint, the one-return index and the writers are later implementation.
 

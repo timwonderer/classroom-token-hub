@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-PROD-001 | 1.20 | 2026-12-28 | 1.19 | Constitutional |
+| DOM-PROD-001 | 1.19 | 2026-12-23 | 1.18 | Constitutional |
 
 ---
 
@@ -285,7 +285,6 @@ Rules:
 - MUST not record hall-pass elapsed time
 - MUST not record payroll amount
 - MUST not be used to derive current attendance state
-- The day-boundary close of a pending hall-pass request (`FEAT-PROD-002` §III.A) is system execution (`DOM-IDEN-006` §XII.A). It writes no record that names an actor Seat
 
 ### 3. `record_payroll_event(...)`
 
@@ -310,7 +309,6 @@ Rules:
   - `reversal` and `correction`: carry the original event provenance; `correction` identifies `original_payroll_event_id` and its correction intent in `summary_json` (§XI.3)
 - This is a minimum requirement for `payroll` events only. It MUST NOT be inverted into a rule that `manual_credit` events carry no policy provenance
 - MUST set `mechanism` to the path that initiated the event: `SYSTEM` for a payroll run started by the automatic schedule, `TEACHER` for a run the teacher started. The mechanism is supplied by the initiating caller and never inferred (§XV.5 depends on it)
-- A `payroll` event with mechanism `SYSTEM`, and the Ledger credit it produces, MUST name the class's canonical teacher seat as `actor_seat_id`. This is attribution only and confers no teacher authority (`DOM-IDEN-006` §XII.A)
 - MUST set `payroll_event_type` to `payroll`, `manual_credit`, `reversal`, or `correction`
 - MUST derive payroll amount from authoritative productivity facts or manual credit intent, but MUST not store the amount on the table
 - MUST use the same `correlation_id` as the original event when writing a reversal
@@ -454,7 +452,7 @@ Key fields:
 - `id`
 - `class_id` — FK to `classes`; canonical isolation boundary
 - `payroll_cycle_id` — durable economic-period identity (UUID) for the class-level payroll run that produced this event; NULL only for non-boundary events that are not part of a run (see rules below)
-- `actor_seat_id` — FK to `seats`; the seat that initiated or authorized the payroll event; for a `SYSTEM` `payroll` event, the class's teacher seat, recorded as attribution only (§VIII.3)
+- `actor_seat_id` — FK to `seats`; the seat that initiated or authorized the payroll event
 - `target_seat_id` — FK to `seats`; the seat whose productivity settlement or reversal is affected
 - `correlation_id` — workflow correlation identifier linking payroll business and ledger facts; reversals reuse the original event's correlation_id
 - `idempotency_key` — unique payroll-run replay guard
@@ -787,8 +785,6 @@ A class-level run (`FEAT-PROD-004`) that finds no seat with a closed, unpaid ses
 The single authoritative reading of what a seat's attendance owes under this rule separates each session into exactly one of: payable (closed, unpaid), in-progress (still open, never payable yet), or unprovable (excluded from estimate and settlement alike, §XV.9–10). The payroll run and every unpaid-time preview shown to a teacher or student read this same reading, so what is shown and what is paid cannot diverge.
 
 ## XVI. Amendment
-
-**Version 1.20 (2026-12-28)** designates the actor of a `SYSTEM` payroll run (§VIII.3) and records that the hall-pass request day-boundary close names no actor Seat (§VIII.2) (owner ruling 2026-12-28, `DOM-IDEN-006` §XII.A). The `payroll_event` field definition of `actor_seat_id` says the same. Attendance closure attribution (§XI.1) is unchanged.
 
 **Version 1.19 (2026-12-23)** withdraws direct reversal of automatic payroll (owner ruling 2026-12-23). §VIII.4 and §XIII.6 now permit reversing only a manual credit a teacher entered; payroll is corrected by invalidating the interval (§VIII.5). Residual and full recoveries already recorded stand and still count toward the recovery cap, and later invalidation of a recovered interval still recovers nothing more. New residual recovery has no remaining caller.
 

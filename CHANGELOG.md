@@ -86,17 +86,15 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
-  **System work carries its own scope, not a teacher's authority.** Authority to execute, attribution, and the
-  subject or beneficiary of an operation are now stated as separate things. Class-scoped scheduled and
-  follow-on system work carries a system execution scope naming the class and owning domain, with no principal
-  and no seat; platform-scoped maintenance and system audit chain verification name no class (DOM-IDEN-006
-  §XII.A; FEAT-PROD-001 to 004, FEAT-STOR-002, FEAT-OBL-002). Domains designate their system operations
-  (DOM-OBL-001, DOM-STORE-001, DOM-PROD-001, DOM-IDEN-003, DOM-LED-001, DOM-OPS-001), including the seats
-  named by scheduled interest, automatic premium payments and collective-goal refunds. The scheduled interest
-  scope names the Class Configuration domain. A rent payment or student-made premium payment names the
-  student's seat as actor and target; a waiver names the teacher's seat as actor and the student's as target.
-  Each verification execution works on exactly one scope: one class, or the system audit chain. Documents
-  only; no behavior change.
+  **Who scheduled class work and payments name, governing text.** Scheduled savings interest is determined
+  by Class Configuration and names the teacher's seat as actor and the saver as beneficiary; an unmet
+  collective-goal refund names the teacher's seat as actor and the contributor as target; an automatic
+  insurance premium payment names the student as actor and target; each with mechanism `SYSTEM`. A rent
+  payment or student-made premium payment names the student's seat as actor and target, and a waiver the
+  teacher's seat as actor and the student's as target. Scheduled retention destroys one teacher account at
+  a time, its classes with it. Each verification execution works on exactly one scope: one class, or the
+  system audit chain (DOM-LED-001, DOM-STORE-001, DOM-OBL-001, DOM-IDEN-003, DOM-OPS-001). Documents only;
+  no behavior change.
 
 - <!-- notes: internal -->
 

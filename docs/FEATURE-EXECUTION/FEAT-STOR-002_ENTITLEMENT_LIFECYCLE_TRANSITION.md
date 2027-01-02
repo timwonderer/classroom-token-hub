@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 | :--- | :--- | :--- | :--- | :--- |
-| FEAT-STOR-002 | 2.8 | 2026-12-31 | 2.7 | Normative |
+| FEAT-STOR-002 | 2.7 | 2026-12-24 | 2.6 | Normative |
 
 ## I. Purpose
 
@@ -52,7 +52,7 @@ It does not own:
 
 ## IV. Required Execution Context
 
-For request execution, the caller SHALL resolve canonical request context before entering this FEAT.
+The caller SHALL resolve canonical request context before entering this FEAT.
 
 Required canonical context:
 
@@ -61,7 +61,7 @@ Required canonical context:
 - `seat_id`
 - `actor_role`
 
-System-driven expiration SHALL use explicit canonical class/seat identifiers and canonical temporal context. Run as system execution, it carries a system execution scope (`DOM-IDEN-006` §XII.A) naming the class and the Store domain, with no principal and no actor Seat, and no `CanonicalContext` is constructed; the actor its events record is designated by `DOM-STORE-001` §VII.A, as attribution only.
+System-driven expiration SHALL use explicit canonical class/seat identifiers and canonical temporal context.
 
 The FEAT SHALL NOT reconstruct seat or class authority from labels, route-local lookups, or cached UI state.
 
@@ -317,8 +317,6 @@ On successful Store-owned termination:
 5. any required cross-domain coordinated effect has completed atomically.
 
 ## XVI. Amendment
-
-**2.8 (2026-12-31)** §IV: expiration run as system execution carries a system execution scope, not a `CanonicalContext` (owner rulings 2026-12-28 and 2026-12-29, `DOM-IDEN-006` §XII.A), and the request-context requirement applies to request execution. Runtime implementation is not included.
 
 **2.7 (2026-12-24)** §VI and §VIII record the class-level outcome of a goal, settle claimed contributors with it, and settle an unclaimed contributor after the seat is claimed again (owner ruling 2026-12-24).
 

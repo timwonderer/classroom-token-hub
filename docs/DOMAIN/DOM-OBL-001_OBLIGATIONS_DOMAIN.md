@@ -405,17 +405,16 @@ resulting Store event.
 
 ### Actor and counterparty designation
 
-Under `DOM-IDEN-006` §XII.A, for the explicit `class_id`:
+For the explicit `class_id`:
 
 - A rent payment, or an insurance premium payment the student makes, names the student's seat as actor and as target (`target_seat_id`): it satisfies an obligation that seat owes. A waiver names the teacher's seat as actor and the liable student's seat as target.
-- an automatic insurance premium payment is system execution with mechanism `SYSTEM` (`DOM-LED-001` INV-LED-016). It rests on the student's enrollment authorization and names the student's own seat as actor and target (`actor_seat_id` and `target_seat_id`);
-- bill-cycle succession, assessment (including late fees), and lineage termination run under system execution name no actor Seat. An assessment's `seat_id` is the liable seat, not an actor. Entitlement events those runs cause are attributed under `DOM-STORE-001` §VII.A.
+- An automatic insurance premium payment names the student's own seat as actor and target (`actor_seat_id` and `target_seat_id`), with mechanism `SYSTEM` (`DOM-LED-001` INV-LED-016). It rests on the student's enrollment authorization.
 
 ---
 
 ## XI. Amendment
 
-> **v3.7 (2026-12-31; amended 2027-01-02 before merge).** §X designates the actor and target of rent payments, student-made premium payments and waivers (owner ruling 2027-01-02) and the actor of system-started obligation work (owner ruling 2026-12-28, `DOM-IDEN-006` §XII.A), and names the student as actor and target of an automatic premium payment (owner ruling 2026-12-31).
+> **v3.7 (2026-12-31; amended 2027-01-02 before merge).** §X designates the actor and target of rent payments, student-made premium payments and waivers (owner ruling 2027-01-02), and names the student as actor and target of an automatic premium payment, with mechanism `SYSTEM` (owner ruling 2026-12-31).
 
 > **v3.5 (2026-12-23).** §II.C: a historical NSF fee is no longer reversible, because fees are not among the operations listed in `FEAT-LED-002` §VI.1.2 (owner ruling 2026-12-23). It is still not an obligation.
 
