@@ -190,7 +190,7 @@ class StorePolicyResolver:
         )
 
     @classmethod
-    def resolve_store_item(cls, policy_uuid: str) -> StorePolicyConfig:
+    def resolve_store_item(cls, policy_uuid: str, *, class_id: str | None = None) -> StorePolicyConfig:
         """Resolve an exact product version by UUID per SPEC-STORE-001 §VII.
 
         Resolution is exact and never inferential: a retired version still
@@ -198,10 +198,15 @@ class StorePolicyResolver:
         own terms. Whether it may be *sold* is carried by ``is_purchasable``,
         which the caller enforces — not by refusing to resolve.
 
+        With ``class_id``, a version belonging to another class does not resolve.
+
         Raises:
             PolicyNotFound: If the UUID does not resolve.
         """
-        product = db.session.query(StoreProduct).filter_by(policy_uuid=policy_uuid).first()
+        query = db.session.query(StoreProduct).filter_by(policy_uuid=policy_uuid)
+        if class_id is not None:
+            query = query.filter_by(class_id=class_id)
+        product = query.first()
 
         if not product:
             raise PolicyNotFound(f"Policy UUID {policy_uuid} not found (may have been deleted)")

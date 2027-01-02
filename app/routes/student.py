@@ -25,6 +25,7 @@ import pytz
 
 from app.extensions import db, limiter, student_login_identity_limit_key, student_seat_limit_key
 from app.services import student_setup
+from app.services.identity_service import get_context_seat
 from app.models import (
     Transaction, AttendanceSession, StoreItemVisibility,
     # StoreItemBlock removed — store_item_blocks unauthorized; use store_item_visibility (DOM-STORE-001)
@@ -417,7 +418,7 @@ def _get_canonical_student_from_context(context) -> Seat | None:
     """Return the seat the request's canonical context names."""
     if not context or not getattr(context, "seat_id", None):
         return None
-    return db.session.get(Seat, context.seat_id)
+    return get_context_seat(context)
 
 
 def _get_total_earnings_for_seat(seat_id: int | None, *, class_id: str) -> Decimal:
@@ -631,11 +632,7 @@ def get_rent_settings_for_context(context):
 def _support_actor_public_id(class_context):
     if not class_context:
         return None
-    if isinstance(class_context, dict):
-        seat_id = class_context.get('seat_id')
-    else:
-        seat_id = getattr(class_context, 'seat_id', None)
-    seat = db.session.get(Seat, seat_id) if seat_id else None
+    seat = get_context_seat(class_context)
     return seat.public_id if seat else None
 
 
@@ -1016,7 +1013,7 @@ def add_class():
     context = resolve_canonical_context()
     if not context or getattr(context, "actor_role", None) != "student":
         return redirect(url_for('student.login'))
-    student = db.session.get(Seat, context.seat_id)
+    student = get_context_seat(context)
     if not student:
         return redirect(url_for('student.login'))
     form = StudentAddClassForm()
@@ -1198,7 +1195,7 @@ def dashboard():
     canonical_context = resolve_canonical_context()
     if not canonical_context:
         raise AccessScopeDenied(reason_code="no_class_scope", message="Please select a class to continue.")
-    student = db.session.get(Seat, canonical_context.seat_id)
+    student = get_context_seat(canonical_context)
 
     try:
         scope = resolve_scope(actor=student, context=canonical_context, selected_class_id=None)
@@ -2846,7 +2843,7 @@ def rent():
 
     # Get identity display context (MAP-UI-002)
     from app.models import Seat
-    student_seat = db.session.get(Seat, seat_id)
+    student_seat = get_context_seat(context)
     # Derive the current block from the canonical class context, matching the payment route.
     current_block = (student_seat.class_economy.section or '').strip().upper() if student_seat and student_seat.class_economy else ''
     if not current_block:
@@ -2957,7 +2954,7 @@ def rent_pay(period):
         return redirect(url_for('student.dashboard'))
 
     from app.models import Seat
-    seat = db.session.get(Seat, seat_id)
+    seat = get_context_seat(context)
     if not seat:
         flash("No seat assigned in this class.", "error")
         return redirect(url_for('student.dashboard'))
@@ -3403,7 +3400,7 @@ def setup_complete():
 def help_support():
     """Show the student help and support page with issue tracking."""
     class_context = resolve_canonical_context()
-    student = db.session.get(Seat, class_context.seat_id) if class_context and getattr(class_context, "seat_id", None) else None
+    student = get_context_seat(class_context) if class_context and getattr(class_context, "seat_id", None) else None
 
     if not class_context or not student:
         flash("Please select a class first.", "warning")
@@ -3458,7 +3455,7 @@ def submit_general_issue():
     from app.forms import StudentIssueSubmissionForm
 
     class_context = resolve_canonical_context()
-    student = db.session.get(Seat, class_context.seat_id) if class_context and getattr(class_context, "seat_id", None) else None
+    student = get_context_seat(class_context) if class_context and getattr(class_context, "seat_id", None) else None
 
     if not class_context:
         flash("Please select a class first.", "warning")
@@ -3514,7 +3511,7 @@ def report_transaction_issue(transaction_id):
     from app.forms import StudentIssueSubmissionForm, TransactionIssueSubmissionForm
 
     class_context = resolve_canonical_context()
-    student = db.session.get(Seat, class_context.seat_id) if class_context and getattr(class_context, "seat_id", None) else None
+    student = get_context_seat(class_context) if class_context and getattr(class_context, "seat_id", None) else None
 
     if not class_context:
         flash("Please select a class first.", "warning")
@@ -3583,7 +3580,7 @@ def report_attendance_session_issue(attendance_session_id):
     from app.forms import StudentIssueSubmissionForm
 
     class_context = resolve_canonical_context()
-    student = db.session.get(Seat, class_context.seat_id) if class_context and getattr(class_context, "seat_id", None) else None
+    student = get_context_seat(class_context) if class_context and getattr(class_context, "seat_id", None) else None
 
     if not class_context:
         flash("Please select a class first.", "warning")
@@ -3650,7 +3647,7 @@ def verify_recovery(code_id):
     Student authenticates with passphrase, then gets a 6-digit code to give to teacher.
     """
     context = resolve_canonical_context()
-    student = db.session.get(Seat, context.seat_id) if context and getattr(context, "seat_id", None) else None
+    student = get_context_seat(context) if context and getattr(context, "seat_id", None) else None
 
     # Get the recovery code request
     recovery_code = get_recovery_code_for_seat(code_id, student.id, class_id=context.class_id) if student else None

@@ -31,6 +31,17 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: fixed -->
 
+  **The Getting Started checklist reads only the active class.** "Personalize your class" counted a name on any
+  of the teacher's classes; it now checks the class in view, as the other class tasks do (INV-ARC-004 §V.1).
+
+- <!-- notes: security-reliability -->
+
+  **Consistent responses for records outside your class.** Reversing a transaction, updating a hall pass and
+  buying a store item now answer a record outside the current class the same way as one that does not exist.
+  Refusals that apply to your own records keep their specific messages.
+
+- <!-- notes: fixed -->
+
   **Past-due rent now applies from the due date, to the whole bill.** When a class blocks purchases while
   rent is past due, the restriction now starts when the due date ends (24:00 class time; the grace period delays only the late fee),
   checks every rent bill, and lifts only when the whole bill, rent and any late fee, is paid or waived. Rent perks are granted only once the whole bill is paid, only while that rent
@@ -169,6 +180,12 @@ and this project follows semantic versioning principles.
   **Agent guidance no longer tells agents to run the full test suite before every commit.** It now
   matches `INV-ARC-017` §V.4 and `SOP-TEST-001`: run the narrowest tests that prove the change.
   Guidance only; no rule or test changes.
+
+- <!-- notes: internal -->
+
+  **A context's seat is read within its class.** Routes, FEATs and services read the
+  signed-in seat through `identity_service.get_context_seat`, which filters on both the
+  context's seat and class. `tests/guards/context_seat_reads.py` holds the rule.
 
 - <!-- notes: internal -->
 
