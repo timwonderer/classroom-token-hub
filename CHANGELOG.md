@@ -8,6 +8,22 @@ and this project follows semantic versioning principles.
 
 ## [Unreleased]
 
+### Security
+- <!-- notes: internal -->
+
+  **Class isolation is enforced in the database by row-level security** (migration `a7c3e1f9b2d4`).
+  Every class-scoped table gets policies that show and accept only rows of the class a transaction
+  is working in. The application sets that class per transaction (`app/rls.py`): from the request's
+  resolved context, or explicitly in scheduled jobs and other non-request work. With no class set,
+  class data reads as empty. Operations that legitimately span classes (sign-in and class choice,
+  recovery, the system administrator pages, scheduled jobs, audit verification, account deletion)
+  read through a named system scope that widens reads only. A join code resolves to its class
+  through one fixed-path function. The policies bind only a role that neither owns the tables nor
+  bypasses row-level security, so production needs the one-time role separation in `SOP-DEP-002`
+  §VII.F (1.35) before they take effect; until then the owner role runs as before. The test suite
+  now runs the application as a restricted runtime role with the reviewed grants, and the Dec 11
+  rent waiver incident is reproduced as the canonical regression.
+
 ### Changed
 - <!-- notes: internal -->
 
