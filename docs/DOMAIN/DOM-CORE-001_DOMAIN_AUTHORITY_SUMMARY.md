@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| DOM-CORE-001 | 1.5 | 2026-12-23 | 1.4 | Constitutional |
+| DOM-CORE-001 | 1.6 | 2027-01-02 | 1.5 | Constitutional |
 
 ---
 
@@ -172,4 +172,6 @@ All domains listed below are bound by the following structural rules:
 
 ## V. Amendment
 
-This document is the "Source of Truth" for the domain restructuring. Any change to individual `DOM-*` documents must be reflected here.
+This document is the "Source of Truth" for the domain restructuring. An amendment to a `DOM-*` document is recorded within that document, in its own version header and change note.
+
+**1.6 (2027-01-02)** removes the requirement that every change to a `DOM-*` document be reflected in this summary; an amendment is recorded within the amended document (owner ruling 2027-01-02).

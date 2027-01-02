@@ -11,7 +11,7 @@
 1. **ALWAYS write tests for new features** (before or with implementation)
 2. **ALWAYS write regression tests for bug fixes**
 3. **ALWAYS test multi-tenancy scoping** for student-related features
-4. **ALWAYS run full test suite before committing**
+4. **Run the narrowest tests that prove the change.** Never run the full suite by default (INV-ARC-017 §V.4, SOP-TEST-001 §V)
 5. **NEVER skip tests because "it's a small change"**
 
 ---
@@ -221,7 +221,7 @@ locked it" is true with or without an explicit `with_for_update()`.
 
 ## Running Tests
 
-### Run All Tests
+### Run All Tests (only when a gate, milestone or evidence gap requires it)
 
 ```bash
 pytest
@@ -336,7 +336,7 @@ def test_new_feature_handles_errors(client, app):
 - [ ] All new features have tests
 - [ ] All bug fixes have regression tests
 - [ ] Multi-tenancy scoping tested (if applicable)
-- [ ] Full test suite passes: `pytest`
+- [ ] The tests that cover the change pass (SOP-TEST-001 §IV)
 - [ ] No decrease in coverage
 - [ ] Tests follow naming conventions
 - [ ] Tests have clear docstrings
@@ -504,6 +504,6 @@ pytest -s
 **Framework:** pytest with Flask test client, against real PostgreSQL
 **Coverage Tool:** pytest-cov
 
-The full suite takes over an hour. Run the narrowest selection that proves your change
-(`pytest tests/test_x.py -q`, `pytest -k pattern`) while iterating; reserve the full
-run for the end of a body of work.
+The full suite takes over an hour and is its own gate: it runs nightly, on manual dispatch, and for
+releases (SOP-DEP-002 §VII.A). Run the narrowest selection that proves your change
+(`pytest tests/test_x.py -q`, `pytest -k pattern`). If broader evidence is needed, ask the owner.
