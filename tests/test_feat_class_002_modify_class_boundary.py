@@ -20,6 +20,7 @@ from app.feats.identity_feat import execute_provision_student_seat
 from tests.dom.identity.helpers import valid_destruction_gate
 from tests.helpers.canonical_classroom import login_student, login_teacher, provision_classroom
 from tests.helpers.canonical_session import request_principal
+from tests.helpers.class_request import class_request
 
 
 # ---------------------------------------------------------------------------
@@ -223,8 +224,8 @@ class TestProvisionStudentSeat:
 # ---------------------------------------------------------------------------
 
 
-def _remove(client, seat_id, **gate):
-    return client.post("/admin/students/bulk-delete", json={"student_ids": [seat_id], **gate})
+def _remove(client, class_id, seat_id, **gate):
+    return class_request(client, class_id).post("/admin/students/bulk-delete", json={"student_ids": [seat_id], **gate})
 
 
 def _confirmed():
@@ -257,7 +258,7 @@ class TestRemoveStudentSeat:
             db.session.commit()
             login_teacher(client, classroom)
 
-            response = _remove(client, provisioned.seat_id, **_confirmed())
+            response = _remove(client, classroom.class_id, provisioned.seat_id, **_confirmed())
 
             assert response.status_code == 200, response.get_json()
             assert not _exists(provisioned.seat_id)
@@ -268,7 +269,7 @@ class TestRemoveStudentSeat:
             seat_id = classroom.students[0].seat_id
             login_teacher(client, classroom)
 
-            response = _remove(client, seat_id)
+            response = _remove(client, classroom.class_id, seat_id)
 
             assert response.status_code == 400, response.get_json()
             assert _exists(seat_id)
@@ -279,7 +280,7 @@ class TestRemoveStudentSeat:
             seat_id = classroom.students[0].seat_id
             login_teacher(client, classroom)
 
-            response = _remove(client, seat_id, **_confirmed())
+            response = _remove(client, classroom.class_id, seat_id, **_confirmed())
 
             assert response.status_code == 200, response.get_json()
             assert not _exists(seat_id)
@@ -290,7 +291,7 @@ class TestRemoveStudentSeat:
             student, classmate = classroom.students[:2]
             login_student(client, student)
 
-            response = _remove(client, classmate.seat_id, **_confirmed())
+            response = _remove(client, classroom.class_id, classmate.seat_id, **_confirmed())
 
             assert response.status_code in (302, 401, 403)
             assert _exists(classmate.seat_id)
@@ -303,7 +304,7 @@ class TestRemoveStudentSeat:
             classroom = provision_classroom("chemistry_p1")
             login_teacher(client, classroom)
 
-            response = _remove(client, foreign_seat_id, **_confirmed())
+            response = _remove(client, classroom.class_id, foreign_seat_id, **_confirmed())
 
             assert response.status_code == 404
             assert _exists(foreign_seat_id)

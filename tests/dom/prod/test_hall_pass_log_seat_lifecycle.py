@@ -75,8 +75,8 @@ def _unclaim(client, seat):
     ))
 
 
-def _remove(client, seat_id):
-    return client.post("/admin/students/bulk-delete",
+def _remove(client, class_id, seat_id):
+    return class_request(client, class_id).post("/admin/students/bulk-delete",
                        json={"student_ids": [seat_id], **valid_destruction_gate("DELETE STUDENTS")})
 
 
@@ -138,7 +138,7 @@ def test_INV_PROD_007__removal_of_a_claimed_seat_with_hall_passes_succeeds(clien
         _seed_hall_pass(classroom, removed, "forced")
         kept_log = _seed_hall_pass(classroom, kept, "forced-kept")
 
-        response = _remove(client, removed)
+        response = _remove(client, classroom.class_id, removed)
         assert response.status_code == 200, response.get_json()
         db.session.expire_all()
 
@@ -160,7 +160,7 @@ def test_INV_PROD_007__removing_a_previously_claimed_now_unclaimed_seat_succeeds
     assert db.session.get(Seat, seat_id).user_id is None
     assert _logs(requested_by_seat_id=seat_id) == 1  # unclaim keeps seat-owned history
 
-    response = _remove(client, seat_id)
+    response = _remove(client, classroom.class_id, seat_id)
     assert response.status_code == 200, response.get_json()
     db.session.expire_all()
 
