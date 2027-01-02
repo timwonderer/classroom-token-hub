@@ -1,3 +1,4 @@
+{% import 'macros/ui.html' as ui %}
 <style>
 /* Configuration styles for the Hall Pass Management tab. */
 .setup-container .cth-section-header { background: var(--primary); color: var(--text-inverse); }
@@ -173,7 +174,7 @@
         function renderPassTypes() {
             const container = document.getElementById('passTypesContainer');
             if (passTypesData.length === 0) {
-                container.innerHTML = '<p class="text-muted text-center py-4">No pass types configured. Add one to get started.</p>';
+                container.innerHTML = {{ ui.empty_state('No pass types configured', 'Add one to get started.')|tojson }};
                 updateTotalFields();
                 return;
             }

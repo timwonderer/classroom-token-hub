@@ -1,4 +1,5 @@
 {% extends "layout_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 {% set page_title = "Payroll Management" %}
 {% set current_page = "payroll" %}
@@ -149,31 +150,16 @@
       <div class="card-body">
         <div class="row text-center">
           <div class="col-6 col-md-3 mb-3">
-            <h3 class="text-success">{{ total_students|default(0) }}</h3>
-            <small class="text-muted">Total Students</small>
+            {{ ui.stat('Total Students', total_students|default(0), 'success') }}
           </div>
           <div class="col-6 col-md-3 mb-3">
-            {% if next_payroll_date %}
-            <h3 class="text-primary type-lg">
-              {{ next_payroll_date_display }}
-            </h3>
-            {% else %}
-            <h3 class="text-muted type-lg">Not set</h3>
-            {% endif %}
-            <small class="text-muted">Next Payroll</small>
+            {{ ui.stat('Next Payroll', next_payroll_date_display if next_payroll_date else 'Not set') }}
           </div>
           <div class="col-6 col-md-3 mb-3">
-            <h3 class="text-primary">{{ display_total_payroll_estimate }}</h3>
-            <small class="text-muted">Estimated Payout</small>
-            {% if payroll_updated_at %}
-            <div class="text-muted small type-xs">
-              Updated: {{ payroll_updated_at_display }}
-            </div>
-            {% endif %}
+            {{ ui.stat('Estimated Payout', display_total_payroll_estimate, note='Updated: ' ~ payroll_updated_at_display if payroll_updated_at else none) }}
           </div>
           <div class="col-6 col-md-3 mb-3">
-            <h3 class="text-info">{{ display_avg_payout }}</h3>
-            <small class="text-muted">Avg Payout</small>
+            {{ ui.stat('Avg Payout', display_avg_payout, 'info') }}
           </div>
         </div>
         <hr>
@@ -228,7 +214,7 @@
           </table>
         </div>
         {% else %}
-        <p class="text-muted">No recent payrolls found.</p>
+        {{ ui.empty_state('No payrolls yet', icon='payments') }}
         {% endif %}
       </div>
     </div>
@@ -299,9 +285,7 @@
               </tr>
               {% endfor %}
               {% else %}
-              <tr>
-                <td colspan="6" class="text-center text-muted">No payroll records found.</td>
-              </tr>
+              {{ ui.empty_row(6, 'No payroll records yet') }}
               {% endif %}
             </tbody>
           </table>
@@ -710,9 +694,7 @@
                   </tr>
                   {% endfor %}
                   {% else %}
-                  <tr>
-                    <td colspan="4" class="text-center text-muted">No students found.</td>
-                  </tr>
+                  {{ ui.empty_row(4, 'No students found.') }}
                   {% endif %}
                 </tbody>
               </table>

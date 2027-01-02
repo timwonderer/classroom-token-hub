@@ -1,4 +1,5 @@
 {% extends "layout_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% import 'macros/cards.html' as cards %}
 {% set page_title = "Banking Management" %}
 {% set current_page = "banking" %}
@@ -75,20 +76,16 @@
           <div class="card-body">
             <div class="row text-center">
               <div class="col-6 mb-3">
-                <h3 class="text-primary">${{ "%.2f"|format(total_checking|default(0)) }}</h3>
-                <small class="text-muted">Total Checking</small>
+                {{ ui.stat('Total Checking', "$%.2f"|format(total_checking|default(0)), 'primary') }}
               </div>
               <div class="col-6 mb-3">
-                <h3 class="text-success">${{ "%.2f"|format(total_savings|default(0)) }}</h3>
-                <small class="text-muted">Total Savings</small>
+                {{ ui.stat('Total Savings', "$%.2f"|format(total_savings|default(0)), 'success') }}
               </div>
               <div class="col-6">
-                <h3 class="text-info">${{ "%.2f"|format(total_deposits|default(0)) }}</h3>
-                <small class="text-muted">Total Deposits</small>
+                {{ ui.stat('Total Deposits', "$%.2f"|format(total_deposits|default(0)), 'info') }}
               </div>
               <div class="col-6">
-                <h3 class="text-warning">{{ students_with_savings|default(0) }}/{{ total_students|default(0) }}</h3>
-                <small class="text-muted">Students w/ Savings</small>
+                {{ ui.stat('Students w/ Savings', (students_with_savings|default(0)) ~ '/' ~ (total_students|default(0)), 'warning') }}
               </div>
             </div>
           </div>
@@ -170,7 +167,7 @@
           </button>
         </div>
         {% else %}
-        <p class="text-muted">No recent transactions found.</p>
+        {{ ui.empty_state('No transactions yet', icon='receipt_long') }}
         {% endif %}
       </div>
     </div>
@@ -276,7 +273,7 @@
                 </td>
                 <td class="{% if tx.amount > 0 %}text-success{% else %}text-danger{% endif %} fw-bold text-end">
                   ${{ "%.2f"|format(tx.amount) }}
-                  <span class="badge bg-secondary ms-1">{{ tx.posting_state|title }}</span>
+                  {{ ui.status_badge(tx.posting_state, classes='ms-1') }}
                 </td>
                 <td>{{ tx.description or '—' }}</td>
                 <td>
@@ -295,9 +292,7 @@
               </tr>
               {% endfor %}
               {% else %}
-              <tr>
-                <td colspan="8" class="text-center text-muted">No transactions found.</td>
-              </tr>
+              {{ ui.empty_row(8, 'No transactions found.') }}
               {% endif %}
             </tbody>
           </table>

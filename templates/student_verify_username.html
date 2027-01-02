@@ -1,3 +1,4 @@
+{% from 'macros/theme_color.html' import theme_color %}
 {% from "macros/auth_brand.html" import auth_brand %}
 {% import 'macros/cards.html' as cards %}
 {#- The username retention check as its own page, for browsers where the modal cannot run. The setup page normally runs
@@ -9,7 +10,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Enter Your Saved Username - Classroom Token Hub</title>
-    <meta name="theme-color" content="slateblue">
+    {{ theme_color('student') }}
     <link rel="manifest" href="{{ static_url('manifest.json') }}">
     <link rel="apple-touch-icon" href="{{ static_url('images/icon-192.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}">
