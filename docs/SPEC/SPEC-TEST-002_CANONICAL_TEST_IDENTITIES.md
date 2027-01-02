@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SPEC-TEST-002    | 2.4     | 2026-12-31     | 2.3        | Constitutional  |
+| SPEC-TEST-002    | 2.4     | 2027-01-02     | 2.3        | Constitutional  |
 
 ---
 
@@ -249,7 +249,7 @@ A database constraint is not introduced merely to make a test permissible.
 
 ### IX.B Transitional Migration Tests
 
-A temporary migration test is labelled **transitional**. It works in one ordinary isolated PostgreSQL test database:
+A temporary migration test is labelled **transitional**. It is one of two kinds: one that depends on teachers migrating their configuration, which follows all five steps below, or one that does not wait on teachers, which follows steps 1 and 2 only. It works in one ordinary isolated PostgreSQL test database:
 
 1. Create the historical state with the relevant historical release's lawful installer and execution paths.
 2. Upgrade that same database.
@@ -261,7 +261,7 @@ Existing economic rights and evidence are preserved. This workflow needs no sepa
 
 Historical evidence is never manufactured under a production command name.
 
-Transitional tests and their dedicated setup are retired after verified migration of all affected CTH production configurations. Self-hosted operators decide their own timing. Integrity infrastructure tests are preserved, as is release-validation evidence, which is separate (`SOP-TEST-004`).
+Transitional tests that depend on teacher configuration migration, and their dedicated setup, are retired after verified migration of all affected CTH production configurations. Self-hosted operators decide their own timing. A transitional test that does not wait on teachers, and its dedicated setup, is retired when the migration it tests is complete. Integrity infrastructure tests are preserved, as is release-validation evidence, which is separate (`SOP-TEST-004`).
 
 ---
 
@@ -283,5 +283,5 @@ See `SPEC-TEST-001` for migration patterns.
 
 | Version | Date | Change |
 | --- | --- | --- |
-| 2.4 | 2026-12-31 | New §IX.A (ordinary domain tests use current lawful configuration; rejected input through a legitimate interface is an ordinary test; constructing impossible state needs per-use approval under `SPEC-TEST-001` §XI.C) and §IX.B (transitional migration tests and their retirement). Owner ruling, 2026-12-31; the sentences on database constraints (§IX.A) and manufactured historical evidence (§IX.B) come from the owner ruling of 2026-12-29. |
+| 2.4 | 2026-12-31 | New §IX.A (ordinary domain tests use current lawful configuration; rejected input through a legitimate interface is an ordinary test; constructing impossible state needs per-use approval under `SPEC-TEST-001` §XI.C) and §IX.B (transitional migration tests and their retirement). Owner ruling, 2026-12-31; the sentences on database constraints (§IX.A) and manufactured historical evidence (§IX.B) come from the owner ruling of 2026-12-29. Amended 2027-01-02 before merge: §IX.B distinguishes transitional tests that depend on teacher configuration migration from those that do not wait on teachers (owner ruling, 2027-01-02). |
 | 2.3 | 2026-12-30 | Aligned with `SPEC-TEST-001` v1.3 and the initializer that provisions through the application's real pages. §VIII: `initialize_custom`; provisioning and sign-in happen on real pages and no helper writes a session field. §IX: the exception that let a test add `Seat` rows by hand is removed; custom relationships go through the initializer's helpers, and deliberately invalid state is governed by `SPEC-TEST-001` §XI.C. §X: lists the one superseded helper that still exists. Owner ruling, 2026-12-30. |

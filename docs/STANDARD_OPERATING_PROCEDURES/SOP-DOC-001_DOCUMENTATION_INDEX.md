@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.105 | 2027-01-02 | 3.104 | Normative |
+| SOP-DOC-001 | 3.106 | 2027-01-02 | 3.105 | Normative |
 
 ---
 
@@ -294,6 +294,10 @@ Their surviving content lives at:
 
 ## VIII. Change Notes
 
+**Version 3.106 (2027-01-02):**
+
+- Register DOM-CORE-001 v1.6: the requirement that every change to a `DOM-*` document be reflected in the summary is removed; an amendment is recorded within the amended document (owner ruling 2027-01-02).
+
 **Version 3.105 (2026-12-31):**
 
 - Register DOM-SUP-001 v1.14: historical `sysadmin_notes` served both general updates and teacher-facing developer resolutions (owner ruling 2026-12-31).
@@ -301,8 +305,8 @@ Their surviving content lives at:
 **Version 3.104 (2026-12-31):**
 - Register INV-ARC-022 v1.2 (§V.10: routine reads across authenticated and public HTML, fragments, JSON and polling). Owner ruling 2026-12-31, with the 2026-12-29 read rulings it does not contradict.
 
-**Version 3.103 (2026-12-31):**
-- Register owner ruling 2026-12-31 (test state and transitional migration tests): SPEC-TEST-002 v2.4 (§IX.A, ordinary domain tests use current lawful configuration; §IX.B, transitional migration tests and their retirement), SPEC-TEST-001 v1.4 (§XI.C governs deliberately constructing impossible system state; input rejected through a legitimate interface is an ordinary test) and SOP-TEST-004 v1.3 (§X.1, the fixed v2.5.0 fixture floor is removed). SPEC-TEST-002 §IX.A/§IX.B keep two sentences of the 2026-12-29 ruling (no constraint added merely to permit a test; no historical evidence manufactured under a production command name).
+**Version 3.103 (2026-12-31; amended 2027-01-02 before merge):**
+- Register owner ruling 2026-12-31 (test state and transitional migration tests): SPEC-TEST-002 v2.4 (§IX.A, ordinary domain tests use current lawful configuration; §IX.B, transitional migration tests and their retirement), SPEC-TEST-001 v1.4 (§XI.C governs deliberately constructing impossible system state; input rejected through a legitimate interface is an ordinary test) and SOP-TEST-004 v1.3 (§X.1, the fixed v2.5.0 fixture floor is removed). SPEC-TEST-002 §IX.A/§IX.B keep two sentences of the 2026-12-29 ruling (no constraint added merely to permit a test; no historical evidence manufactured under a production command name). Owner ruling 2027-01-02: §IX.B distinguishes transitional tests that depend on teacher configuration migration from those that do not wait on teachers.
 
 **Version 3.102 (2026-12-31; amended 2027-01-02 before merge):**
 - Register DOM-OBL-001 v3.7 §X (actor and target of rent, premium and waiver; an automatic premium payment names the student, mechanism `SYSTEM`), DOM-LED-001 v2.21 §VII.3 (scheduled savings interest: determined by Class Configuration, teacher seat actor, saver beneficiary, mechanism `SYSTEM`), DOM-STORE-001 v5.14 §VII.A (unmet collective-goal refund: teacher actor, contributor target, mechanism `SYSTEM`), DOM-IDEN-003 v2.20 §IX.A (scheduled retention is one atomic account destruction per eligible account) and DOM-OPS-001 v2.22 (nightly platform maintenance belongs to no class; audit chain verification is per chain with no teacher actor; INV-OPS-005A, one scope per verification execution). Owner rulings 2026-12-29, 2026-12-31, 2027-01-01 and 2027-01-02.
