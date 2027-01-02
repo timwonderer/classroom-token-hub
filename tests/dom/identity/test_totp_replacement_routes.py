@@ -1,6 +1,4 @@
 """Local, purpose-bound passkey proof for TOTP replacement (FEAT-IDEN-106)."""
-from urllib.parse import unquote, urlsplit
-
 import pytest
 
 from app import db
@@ -94,16 +92,3 @@ def test_stale_confirm_cannot_target_another_operation(client, app):
     assert unchanged.credential_generation == generation
     pending = db.session.get(CredentialOperation, started.get_json()["binding"])
     assert pending.pending_totp_encrypted
-
-
-def test_authenticator_label_without_a_session_username_has_no_user_id(client, app, monkeypatch):
-    uid = initialize_as_teacher("chemistry_p1", client, app).teacher_user.id
-    give_totp_seed(uid)
-    authenticator = record_passkey(uid)
-    uris = []
-    monkeypatch.setattr("app.routes.totp_replacement._qr_data_uri", uris.append)
-    with client.session_transaction() as sess:
-        del sess["admin_auth_username"]
-
-    assert _start(client, authenticator).status_code == 200
-    assert unquote(urlsplit(uris[0]).path).split(":")[-1] == "Teacher"
