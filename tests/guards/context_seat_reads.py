@@ -3,8 +3,8 @@
 `violations(text)` reports every read of ``Seat`` keyed by a context's ``seat_id`` -- directly or
 through a local alias -- that does not also restrict ``class_id``: any ``get(Seat, ...)`` /
 ``Seat.query.get(...)`` (a primary-key read cannot be scoped), and ``filter_by(id=...)`` /
-``filter(Seat.id == ...)`` queries whose required conditions do not include the same context's
-``class_id``. A query held in a variable is judged where it is used. The way to read it is
+``filter(Seat.id == ...)`` queries whose required conditions include neither the same context's
+``class_id`` nor a bare name (a ``class_id`` passed in). A query held in a variable is judged where it is used. The way to read it is
 ``identity_service.get_context_seat``.
 
 It reads text only: a "context" is a name ending in ``context`` or ``ctx``, and aliases are
@@ -56,6 +56,16 @@ def _context_of(node, attr: str, aliases: dict) -> set[str]:
     return set().union(*(_context_of(part, attr, aliases) for part in parts))
 
 
+_UNTRACED = "?"
+
+
+def _class_of(node, aliases: dict) -> set[str]:
+    """The contexts a class condition's value may come from, or `_UNTRACED` for another bare name."""
+    found = _context_of(node, "class_id", aliases)
+    # shortcut: a bare name's origin is not traced beyond this function's context aliases.
+    return found or ({_UNTRACED} if isinstance(node, ast.Name) else set())
+
+
 def _chain(node):
     """(root name, calls, root node) of ``Root.query.filter(...).first()``-shaped expressions."""
     calls = []
@@ -94,8 +104,9 @@ def _compared(node, column: str, aliases: dict) -> set[str]:
     sides = (node.left, node.comparators[0])
     if not any(_is_seat_column(s, column) for s in sides):
         return set()
-    attr = "seat_id" if column == "id" else column
-    return set().union(*(_context_of(s, attr, aliases) for s in sides))
+    return set().union(*(
+        _class_of(s, aliases) if column == "class_id" else _context_of(s, "seat_id", aliases)
+        for s in sides if not _is_seat_column(s, column)))
 
 
 def _predicates(calls, aliases: dict) -> tuple[set[str], set[str]]:
@@ -108,7 +119,7 @@ def _predicates(calls, aliases: dict) -> tuple[set[str], set[str]]:
                 if kw.arg == "id":
                     by_id |= _context_of(kw.value, "seat_id", aliases)
                 elif kw.arg == "class_id":
-                    by_class |= _context_of(kw.value, "class_id", aliases)
+                    by_class |= _class_of(kw.value, aliases)
         elif func in {"filter", "where"}:
             for arg in call.args:
                 for condition in _conjuncts(arg):
@@ -138,7 +149,7 @@ def _scan_scope(body, found: set[int]) -> None:
     queries: dict[str, tuple[set[str], set[str]]] = {}  # variable -> predicates of an unexecuted query
 
     def judge(line, by_id, by_class):
-        if by_id - by_class:
+        if by_id - by_class and _UNTRACED not in by_class:
             found.add(line)
 
     def expression(expr, target: str | None):

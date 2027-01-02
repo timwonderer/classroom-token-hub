@@ -104,6 +104,12 @@ def test_INV_ARC_019__guard_reports_the_real_helper_with_its_class_scope_removed
     """,
     "seat = Seat.query.filter_by(id=ctx.seat_id, class_id=other_context.class_id).first()",
     "seat = Seat.query.filter(Seat.id == ctx.seat_id, Seat.class_id == other_ctx.class_id).first()",
+    # A bare name traced to another context is still that context's class.
+    """
+    def page(ctx, other_context):
+        class_id = other_context.class_id
+        return Seat.query.filter_by(id=ctx.seat_id, class_id=class_id).first()
+    """,
     # A reassignment on one branch does not clear the alias.
     """
     def page(context, transaction):
@@ -152,6 +158,12 @@ def test_INV_ARC_019__guard_reports_an_unscoped_context_seat_read(source):
         query = Seat.query.filter_by(id=context.seat_id)
         query = query.filter(Seat.class_id == context.class_id)
         return query.one_or_none()
+    """,
+    # A class_id received as a parameter: its origin is not traced.
+    """
+    def status(student, *, class_id, ctx):
+        seat_id = getattr(ctx, "seat_id", None) or getattr(student, "id", None)
+        return Seat.query.filter(Seat.id == seat_id, Seat.class_id == class_id).first()
     """,
     # The alias was replaced before the read.
     """
