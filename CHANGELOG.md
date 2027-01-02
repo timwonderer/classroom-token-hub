@@ -84,6 +84,56 @@ and this project follows semantic versioning principles.
 
 - <!-- notes: internal -->
 
+  **Test state and transitional migration tests, governing text.** `SPEC-TEST-002` v2.4 has ordinary domain
+  tests use current lawful configuration and defines temporary "transitional" migration tests and when they
+  are retired, distinguishing those that wait on teachers migrating their configuration from those that do not;
+  no database constraint is added merely to permit a test, and historical evidence is never
+  manufactured under a production command name. `SPEC-TEST-001` v1.4 limits §XI.C approval to deliberately constructing impossible system
+  state. `SOP-TEST-004` v1.3 removes the fixed v2.5.0 fixture floor.
+
+- <!-- notes: internal -->
+
+  **Domain amendments are recorded in the amended document.** `DOM-CORE-001` v1.6 no longer requires every
+  change to a `DOM-*` document to be reflected in the domain authority summary.
+
+- <!-- notes: internal -->
+
+  **Governing text for routine reads.** `INV-ARC-022` v1.2 adds §V.10, covering authenticated and public
+  HTML, fragments, JSON and polling: a routine read is read-only, bounded and purpose-specific; accumulating
+  historical lists are paginated; current collections are bounded; each surface sets a server-enforced
+  maximum; search, filtering and sorting cover the whole authorized matching set before a page is
+  retrieved, and changing any of them returns to page one. Necessary aggregates remain allowed, each
+  historical one with an explicit, justified scope. Constant-time queries are not required,
+  materialization is not mandatory, and no materialized state or redundant persistence is added merely
+  for performance.
+
+- <!-- notes: internal -->
+
+  **Historical support notes, governing text.** `DOM-SUP-001` v1.14 corrects the assumption that every
+  support note written before PR #2032 was private. The same field held both general updates and developer
+  resolutions meant for the teacher. The stored evidence is kept and student disclosure controls do not
+  change. This entry changes documents only.
+
+- <!-- notes: internal -->
+
+  **Who scheduled class work and payments name, governing text.** Scheduled savings interest is determined
+  by Class Configuration and names the teacher's seat as actor and the saver as beneficiary; an unmet
+  collective-goal refund names the teacher's seat as actor and the contributor as target; an automatic
+  insurance premium payment names the student as actor and target; each with mechanism `SYSTEM`. A rent
+  payment or student-made premium payment names the student's seat as actor and target, and a waiver the
+  teacher's seat as actor and the student's as target. Scheduled retention destroys one teacher account at
+  a time, its classes with it. Each verification execution works on exactly one scope: one class, or the
+  system audit chain (DOM-LED-001, DOM-STORE-001, DOM-OBL-001, DOM-IDEN-003, DOM-OPS-001). Documents only;
+  no behavior change.
+
+- <!-- notes: internal -->
+
+  **Agent guidance no longer tells agents to run the full test suite before every commit.** It now
+  matches `INV-ARC-017` §V.4 and `SOP-TEST-001`: run the narrowest tests that prove the change.
+  Guidance only; no rule or test changes.
+
+- <!-- notes: internal -->
+
   **Three unbuilt resilience figures struck (SPEC-ITR-001 v1.9).** The specification no longer requires
   a count of days at or below zero, per-student teacher-support distributions, or an inactive-versus-active
   split. None was ever computed; no figure changes. SOP-DOC-001 3.103 (renumber in merge order).
@@ -118,6 +168,8 @@ Released as `5b16732` on 2026-12-31 at 02:37 UTC by release run [52887653271](ht
   class selector and sign-out are declared outside the requirement. An id that
   names no class is refused as a mismatch, also when the teacher has no active
   class.
+
+- <!-- notes: internal -->
 
   **Tests provision classrooms through the real pages (#2063).** The canonical test initializer
   signs the teacher up, creates the class, uploads the roster, claims each seat and signs
@@ -358,7 +410,9 @@ Released as `5b16732` on 2026-12-31 at 02:37 UTC by release run [52887653271](ht
   and store item forms ignored the checkbox. The pricing rebalance also offered to change
   prices you had opted out. Those prices now show their recommended range as **Review only**
   (`SPEC-ECON-003` §4.8). The accessibility checks found no issues.
-  
+
+- <!-- notes: fixed -->
+
   **The current pay period is right before the first payday and around a payroll change (#2036).**
   Before the first payday, the pay period shown with the class weekly income started in the
   future. It now contains today and never runs past the date a new payroll setting takes

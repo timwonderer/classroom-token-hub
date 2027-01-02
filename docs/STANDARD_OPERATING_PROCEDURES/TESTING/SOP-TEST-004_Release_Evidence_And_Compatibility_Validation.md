@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-TEST-004     | 1.2     | 2026-12-29     | 1.1        | Standard Operating Procedure |
+| SOP-TEST-004     | 1.3     | 2026-12-31     | 1.2        | Standard Operating Procedure |
 
 ## I. Purpose
 
@@ -160,7 +160,7 @@ While an invalidation is open for a path, its matrix entry is **Unverified**, wh
 
 ### X.1 Generation
 
-1. Fixtures are generated from actual tagged releases, beginning with v2.5.0, after those releases are published. No release takes on a fixture obligation at tag time.
+1. Fixtures are generated from actual tagged releases, after those releases are published. The required migration or upgrade validation scope determines the source release. No release takes on a fixture obligation at tag time.
 2. A fixture of release P is produced by P's own installer and P's own lawful execution paths (FEATs, the canonical initializer as it existed at P), never by direct row writes or by later code.
 3. Each fixture has a manifest: identifier, kind, source tag and commit, revision, PostgreSQL version, generator script and its hash, keyset identifier, declared scenarios, parent fixture (for lineage and supplementary fixtures), and content hash.
 4. Fixtures contain fictional data only. No production or staging value is used.
@@ -269,6 +269,8 @@ This SOP takes effect for releases after v2.7.0. The Automated class is unavaila
 Revisions require incrementing the version, updating the Effective Date and populating the Supersedes field, and must remain consistent with `INV-ARC-017` §V.A.
 
 ### Revision History
+
+**Version 1.3 (2026-12-31):** §X.1: removes the fixed v2.5.0 fixture floor; the required migration or upgrade validation scope determines the source release. Owner ruling 2026-12-31.
 
 **Version 1.2 (2026-12-29):** Dependencies: `SOP-DB-004` is renamed `SOP-DB-004_Live_V2_Migration_Contract.md` (its v1.6; owner ruling 2026-12-29). No evidence rule changes.
 
