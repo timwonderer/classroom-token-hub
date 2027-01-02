@@ -16,6 +16,15 @@ and this project follows semantic versioning principles.
   deleting a class needs a current authenticator code; the district brief also says a request from a page
   opened for another class is refused. The learn-more page says students can follow a support ticket.
 
+### Fixed
+- <!-- notes: internal -->
+
+  **A failed class deletion now leaves its cause in the log.** `POST /admin/join-code/delete` answered a
+  generic failure and logged nothing since #1972. It now logs the error type, the SQLSTATE, table and
+  constraint of a database error, and the line that failed. The exception text stays out, because
+  PostgreSQL quotes row values and internal ids in it (INV-ARC-005 §V, DOM-OPS-001 §7). The responses are
+  unchanged.
+
 ## [2.9.2] - 2026-12-31 — Class selection, class deletion and support tickets
 
 Released as `5b16732` on 2026-12-31 at 02:37 UTC by release run [52887653271](https://github.com/timwonderer/classroom-token-hub/actions/runs/52887653271). Migration `c3f8a1d6b920`. Record: [DEPLOY_2026-12-31_5b16732.md](docs/ops/audits/DEPLOY_2026-12-31_5b16732.md). The run also applied `162fb79a0fc3`; both migrations are forward-only.
