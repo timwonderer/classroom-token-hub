@@ -751,6 +751,21 @@ def is_obligation_past_due(
     ).is_later
 
 
+def _past_due_states(class_id, seat_id, obligation_types, reference_time_utc):
+    """The seat's past-due assessments of these types (§VIII), read lazily.
+
+    Every assessment counts, not the one a page would show first. Grace has no
+    part in it: grace delays only the late fee.
+    """
+    for obligation_type in obligation_types:
+        for event in get_assessment_events_for_seat_class(seat_id, class_id, obligation_type):
+            if event.event_type != "ASSESSMENT":
+                continue
+            state = get_obligation_state(event.correlation_id)
+            if is_obligation_past_due(state, reference_time_utc=reference_time_utc):
+                yield state
+
+
 def seat_has_past_due_obligation(
     class_id: str,
     seat_id: int,
@@ -759,9 +774,7 @@ def seat_has_past_due_obligation(
     reference_time_utc: datetime | None = None,
 ) -> bool:
     """Whether any of the seat's assessments of these types is past due (§VIII)."""
-    return seat_past_due_since(
-        class_id, seat_id, obligation_types, reference_time_utc=reference_time_utc
-    ) is not None
+    return any(_past_due_states(class_id, seat_id, obligation_types, reference_time_utc))
 
 
 def seat_past_due_since(
@@ -771,22 +784,11 @@ def seat_past_due_since(
     *,
     reference_time_utc: datetime | None = None,
 ) -> datetime | None:
-    """The earliest past-due instant among the seat's past-due assessments, or None.
-
-    Every assessment counts, not the one a page would show first. Grace has no
-    part in it: grace delays only the late fee.
-    """
-    states = (
-        get_obligation_state(event.correlation_id)
-        for obligation_type in obligation_types
-        for event in get_assessment_events_for_seat_class(seat_id, class_id, obligation_type)
-        if event.event_type == "ASSESSMENT"
-    )
+    """The earliest past-due instant among the seat's past-due assessments, or None."""
     return min(
         (
             past_due_after(class_id, state.due_at)
-            for state in states
-            if is_obligation_past_due(state, reference_time_utc=reference_time_utc)
+            for state in _past_due_states(class_id, seat_id, obligation_types, reference_time_utc)
         ),
         default=None,
     )
