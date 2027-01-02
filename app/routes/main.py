@@ -214,7 +214,9 @@ def verify_hall_pass(teacher_public_token):
     # The capability token selects whose classes the dropdown may list (class
     # metadata only). It is not a signed-in session: no seat or student row is
     # visible until one class is chosen below (app/rls.py, RLS plan section 3.5).
+    # The page does not depend on who is signed in here: no class stays active.
     from app import rls
+    rls.set_class_context(db.session, None)
     rls.set_directory_user(db.session, teacher_user.id)
 
     # SANCTIONED cross-class exception (INV-ARC-004 V.3): the hall-pass

@@ -114,6 +114,17 @@ def test_code_expiry_and_regeneration_never_rerolls(recovery):
     assert setup(recovery)
 
 
+def test_status_page_shows_the_attempt_once_every_class_has_recipients(recovery, client):
+    # Before sign-in no class is active; the status read is part of recovery (app/rls.py).
+    with client.session_transaction() as session:
+        session['recovery_request_id']=recovery.id
+        session['teacher_recovery_attempt_nonce']=recovery.access
+    response=client.get('/admin/recovery-status')
+    assert response.status_code==200
+    page=response.get_data(as_text=True)
+    assert all(db.session.get(ClassEconomy, c.class_id).class_public_id in page for c in recovery.classes)
+
+
 def test_correct_and_incorrect_code_receipts_are_identical(recovery,client):
     with client.session_transaction() as session:
         session['recovery_request_id']=recovery.id

@@ -22,6 +22,7 @@ from tests.dom.attendance.test_hall_pass_verify import (
     _verify_token,
 )
 from tests.helpers import temporal
+from tests.helpers.canonical_classroom import login_teacher
 from tests.helpers.classroom_initializer import initialize
 
 pytestmark = pytest.mark.preset_classroom("chemistry_p1", "ap_csp_p3", "biology_block_a")
@@ -66,6 +67,19 @@ def test_existing_token_resolves_to_its_teacher_and_lists_only_that_teachers_cla
     assert rooms["codes"]["chem"] in html
     assert rooms["codes"]["csp"] in html
     assert rooms["codes"]["bio"] not in html
+
+
+def test_a_signed_in_visitor_with_another_class_active_still_sees_the_tokens_classes(client, rooms):
+    """The capability page does not depend on the browser's sign-in: another teacher
+    signed in with their own class active gets the token teacher's list, and a check
+    in one of those classes still finds the student."""
+    login_teacher(client, rooms["bio"])
+    html = client.get(f"/verify/hallpass/{rooms['token']}").data.decode()
+    assert rooms["codes"]["chem"] in html
+    assert rooms["codes"]["csp"] in html
+    assert rooms["codes"]["bio"] not in html
+    assert "Unable to uniquely verify" not in _verify(
+        client, rooms["token"], rooms["codes"]["chem"]).data.decode()
 
 
 def test_a_class_of_another_teacher_is_rejected(client, rooms):

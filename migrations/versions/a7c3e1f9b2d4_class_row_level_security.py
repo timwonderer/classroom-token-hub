@@ -56,7 +56,16 @@ GLOBAL = (
 )
 
 
+def _policy_exists(table, name):
+    return op.get_bind().execute(sa.text(
+        "SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = :t AND policyname = :n"
+    ), {"t": table, "n": name}).first() is not None
+
+
 def _policy(table, name, *, command="ALL", using=None, check=None):
+    # Replay-safe (AGENTS.md rule 4, SOP-DB-001 §VI): an existing policy is left as is.
+    if _policy_exists(table, name):
+        return
     sql = f"CREATE POLICY {name} ON public.{table} FOR {command}"
     if using is not None:
         sql += f" USING ({using})"
@@ -128,7 +137,7 @@ def upgrade():
     # The one SECURITY DEFINER lookup: a join code to its class id, nothing else.
     op.execute(sa.text(
         """
-        CREATE FUNCTION public.cth_class_id_for_join_code(p_join_code text) RETURNS text
+        CREATE OR REPLACE FUNCTION public.cth_class_id_for_join_code(p_join_code text) RETURNS text
             LANGUAGE sql STABLE SECURITY DEFINER
             SET search_path = pg_catalog, pg_temp
         AS $$ SELECT c.class_id::text FROM public.classes c WHERE c.join_code = p_join_code $$

@@ -398,6 +398,7 @@ def resume_attempt(*, pin, correlation_id, idempotency_key):
     return dict(id=row.id, nonce=nonce)
 
 
+@_in_recovery_scope
 def attempt_status(request_id, nonce):
     requests, _ = _tables()
     row = db.session.execute(sa.select(requests).where(requests.c.id==request_id)).first()
