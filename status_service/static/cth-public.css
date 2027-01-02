@@ -70,7 +70,7 @@
     /* Status quartet. Part of the foundation, not of any one surface: the
        status service consumes this stylesheet and derives every service state
        from these four fills rather than inventing its own. */
-    --success: #2e7d5b;
+    --success: #2d7b5a;
     --success-hover: #276a4d;
     --success-subtle: #e6f4ed;
     --info: #35719a;
@@ -113,6 +113,8 @@ body {
 .landing-content .landing-learn-more-btn {
     color: var(--secondary-text);
 }
+
+
 
 /* Typography */
 h1, h2, h3, h4, h5, h6 {
@@ -917,4 +919,11 @@ body.landing-page {
     clip: rect(0, 0, 0, 0) !important;
     white-space: nowrap !important;
     border: 0 !important;
+}
+
+.disclaimer {
+    font-size: 0.8rem;
+    color: var(--text-dark);
+    margin-top: 1rem;
+    font-style:italic;
 }

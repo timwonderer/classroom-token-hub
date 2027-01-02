@@ -1,4 +1,5 @@
 {% extends "layout_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% set page_title = "Insurance Management" %}
 {% set current_page = "insurance" %}
 {% block title %}Insurance Management{% endblock %}
@@ -68,7 +69,7 @@
           <span class="badge bg-light text-dark border ms-2">Insurance claim</span>
           <small class="d-block text-muted">Submitted {{ claim.submitted_at_display }}</small>
         </span>
-        <span class="badge bg-secondary">{{ claim.status }}</span>
+        {{ ui.status_badge(claim.status) }}
       </a>
       {% else %}
       <div class="list-group-item text-muted mb-1 mt-1">If your students have filed an insurance claim, you will see it here.</div>

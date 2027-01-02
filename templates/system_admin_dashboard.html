@@ -1,4 +1,5 @@
 {% extends "layout_system_admin.html" %}
+{% import 'macros/ui.html' as ui %}
 {% set page_title = "System Dashboard" %}
 {% set current_page = "dashboard" %}
 {% block page_icon %}dashboard{% endblock %}
@@ -15,39 +16,15 @@
     <!-- ── Stat Cards ── -->
     <div class="row g-3 mb-4">
         <div class="col-6 col-lg-3">
-            <div class="sysadmin-stat-card h-100">
-                <div class="sysadmin-stat-icon bg-primary-subtle">
-                    <span class="material-symbols-outlined text-primary" aria-hidden="true">badge</span>
-                </div>
-                <div>
-                    <div class="sysadmin-stat-value">{{ total_admins }}</div>
-                    <div class="sysadmin-stat-label">Total Teachers</div>
-                </div>
-            </div>
+            {{ ui.stat('Total Teachers', total_admins, 'primary', icon='badge', size='card') }}
         </div>
 
         <div class="col-6 col-lg-3">
-            <div class="sysadmin-stat-card h-100">
-                <div class="sysadmin-stat-icon bg-success-subtle">
-                    <span class="material-symbols-outlined text-success" aria-hidden="true">groups</span>
-                </div>
-                <div>
-                    <div class="sysadmin-stat-value">{{ total_students }}</div>
-                    <div class="sysadmin-stat-label">Total Students</div>
-                </div>
-            </div>
+            {{ ui.stat('Total Students', total_students, 'success', icon='groups', size='card') }}
         </div>
 
         <div class="col-6 col-lg-3">
-            <div class="sysadmin-stat-card h-100">
-                <div class="sysadmin-stat-icon bg-danger-subtle">
-                    <span class="material-symbols-outlined text-danger" aria-hidden="true">support_agent</span>
-                </div>
-                <div>
-                    <div class="sysadmin-stat-value">{{ open_tickets }}</div>
-                    <div class="sysadmin-stat-label">Open Tickets</div>
-                </div>
-            </div>
+            {{ ui.stat('Open Tickets', open_tickets, 'danger', icon='support_agent', size='card') }}
         </div>
     </div>
 
@@ -102,7 +79,7 @@
                                     <span class="fw-semibold type-sm">{{ admin.display_username }}</span>
                                 </div>
                             </td>
-                            <td><span class="badge bg-success-subtle text-success">Active</span></td>
+                            <td>{{ ui.status_badge('active') }}</td>
                             <td>
                                 <small class="text-muted">
                                     {% if admin.last_login_display %}
@@ -114,9 +91,7 @@
                             </td>
                         </tr>
                         {% else %}
-                        <tr>
-                            <td colspan="3" class="text-center text-muted py-4">No system admins found</td>
-                        </tr>
+                        {{ ui.empty_row(3, 'No system admins found') }}
                         {% endfor %}
                     </tbody>
                 </table>
