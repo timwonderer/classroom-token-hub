@@ -2,7 +2,7 @@
 
 | Reference Number | Version | Effective Date | Supersedes | Authority Level |
 |------------------|---------|----------------|------------|-----------------|
-| SOP-DOC-001 | 3.106 | 2027-01-02 | 3.105 | Normative |
+| SOP-DOC-001 | 3.107 | 2027-01-02 | 3.106 | Normative |
 
 ---
 
@@ -293,6 +293,12 @@ Their surviving content lives at:
 ---
 
 ## VIII. Change Notes
+
+**Version 3.107 (2027-01-02):**
+- Register SPEC-ITR-001 v1.9 (one income classification with explicit metric mappings for earnings, total income, compensation, income composition and net cash flow). Owner ruling 2026-12-31. The serialized Q5 form is not yet settled.
+- Same SPEC-ITR-001 v1.9, owner decision 2027-01-01: strike three never-computed §13.3 requirements (days at or below zero, per-seat teacher-support distributions, inactive-versus-active split).
+- Same SPEC-ITR-001 v1.9, owner decision 2027-01-01: §13.3.c no longer includes the class total of waived events; teacher support is the teacher-credit total.
+- Register the owner ruling of 2026-12-31 that `DOM-ITR-001` INV-ITR-008 prevails over `FEAT-PROD-004`: FEAT-PROD-004 v1.5 (payroll settles and commits before Interpretation runs). No recovery mechanism is added; a missed record is permanent and the teacher Interpretation page says so.
 
 **Version 3.106 (2027-01-02):**
 

@@ -177,7 +177,7 @@ def test_sections_group_candidates_thematically(app):
 
 def test_presents_a_real_materialized_cycle_record(app):
     """End-to-end: a cycle materialized by the payroll pipeline presents cleanly."""
-    from app.feats.complete_payroll_cycle import complete_payroll_cycle
+    from app.feats.complete_payroll_cycle import run_payroll_cycle
     from app.models import AttendanceSession
     from app.services.context_resolver import CanonicalContext
 
@@ -200,10 +200,9 @@ def test_presents_a_real_materialized_cycle_record(app):
     ctx = CanonicalContext(user_id=classroom.teacher_user_id, class_id=cid,
                            seat_id=classroom.teacher_seat_id, actor_role="teacher")
     key = "run:present"
-    with FEATContext("FEAT-PROD-004", idempotency_key=key):
-        complete_payroll_cycle(ctx=ctx, idempotency_key=key,
-                               cycle_started_at=now - timedelta(hours=1), cycle_completed_at=now,
-                               run_mechanism="TEACHER")
+    run_payroll_cycle(ctx=ctx, idempotency_key=key,
+                      cycle_started_at=now - timedelta(hours=1), cycle_completed_at=now,
+                      run_mechanism="TEACHER")
 
     view = get_latest_cycle_view(cid)
     assert view is not None
@@ -227,3 +226,32 @@ def test_cycle_history_is_class_scoped_and_ordered(app):
 
     assert get_latest_cycle_view(class_a).cycle.payroll_cycle_id == "a-new"
     assert get_cycle_view(class_a, "does-not-exist") is None
+
+
+@pytest.mark.parametrize("category, counts, expected", [
+    # Stored before SPEC-ITR-001 v1.9: old income labels and a waiver total.
+    ("labor", [("teacher_inflows", 2), ("waived_events", 5)],
+     ("attendance-based work: 100.00%", "2 teacher credits, 5 waivers granted")),
+    ("payroll", [("teacher_inflows", 2)], ("payroll: 100.00%", "2 teacher credits")),
+])
+def test_old_and_new_stored_record_shapes_both_present(app, category, counts, expected):
+    cid = initialize("chemistry_p1", app).class_id
+    _put_record(cid, "cycle-shape", [
+        _entry("Q5-C1", {"kind": "category_fractions", "categories": [
+            {"category": category, "numerator": 800, "denominator": 800, "value": "1.00"}]}),
+        _entry("Q9-C1", {"kind": "signal_set", "signals": [
+            {"signal_id": "teacher_support", "applicability": "computed",
+             "value": {"kind": "counts", "total": sum(n for _, n in counts),
+                       "items": [{"label": label, "count": n} for label, n in counts]}}]}),
+    ])
+
+    shown = " ".join(
+        line
+        for section in get_latest_cycle_view(cid).sections
+        for obs in section.observations
+        for line in obs.value.supporting
+    )
+
+    for text in expected:
+        assert text in shown
+    assert ("waivers granted" in shown) == (category == "labor")

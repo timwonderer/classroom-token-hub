@@ -48,7 +48,7 @@ Sections only appear when the cycle produced something for them, so two cycles w
 | How students used the economy | Actions students started themselves: spending, transfers, purchases |
 | What happened with obligations | How debts such as rent were settled: paid, waived, or left unpaid |
 | Savings | Whether students held savings and whether they added to them this cycle |
-| Where income came from | The mix of income sources — earned work, awards, refunds |
+| Where income came from | The mix of income sources — work, teacher awards, interest |
 | Money at the end of the cycle | Balances remaining when the cycle closed, including how many students ended at or below zero |
 | Additional observations | Independent signals reported on their own, which do not roll up into a score |
 
@@ -71,6 +71,10 @@ Interpretation has no view into why your class did what it did. You do. The ques
 A new class shows **No completed interpretation yet**, with a note that interpretation will appear after the first payroll cycle is completed.
 
 Nothing is broken. Interpretation is written from completed cycles only, so there is nothing to report until you have run and completed a payroll cycle. See [Payroll Settings](payroll-settings.md) for how cycles are configured and completed.
+
+## If a cycle's results could not be calculated
+
+If something goes wrong while a payroll cycle is closing, the page shows a notice with the date of that payroll run. The results for that cycle could not be calculated and will not become available. Payroll for the cycle was paid normally, and you do not need to run it again. Later cycles are not affected. The page lists the five most recent cycles this happened to.
 
 ## Important notes
 

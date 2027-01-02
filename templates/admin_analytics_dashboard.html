@@ -95,10 +95,21 @@
 
 <div class="container-fluid interpretation-page">
 
+  {% for missed_date in view.missed_cycle_dates %}
+  <div class="alert alert-warning" role="note">
+    Something went wrong when the payroll run on {{ missed_date }} closed its cycle, so the results
+    for that cycle could not be calculated and will not become available. Payroll for the cycle was
+    paid normally.
+  </div>
+  {% endfor %}
+  {% if view.has_earlier_missed_cycles %}
+  <p class="itr-cycle-meta">Results are also missing for earlier payroll cycles.</p>
+  {% endif %}
+
   {% if view.state == 'awaiting_first_completed_cycle' %}
   <section aria-labelledby="itr-empty-heading">
     <h2 id="itr-empty-heading">No completed interpretation yet</h2>
-    <p>Interpretation will appear here after the first payroll cycle is completed.</p>
+    <p>Interpretation will appear here after {{ 'your next' if view.missed_cycle_dates else 'the first' }} payroll cycle is completed.</p>
   </section>
 
   {% else %}

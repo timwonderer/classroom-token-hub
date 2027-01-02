@@ -29,6 +29,36 @@ and this project follows semantic versioning principles.
   PostgreSQL quotes row values and internal ids in it (INV-ARC-005 §V, DOM-OPS-001 §7). The responses are
   unchanged.
 
+- <!-- notes: security-reliability -->
+
+  **Payroll no longer depends on the Interpretation record.** Payroll settles and commits first; the
+  cycle's Interpretation record is written afterwards in its own transaction. If writing it fails, the
+  failure is logged and the payment stands (`DOM-ITR-001` INV-ITR-008; `FEAT-PROD-004` v1.5). The
+  Interpretation page then tells the teacher that the cycle's results could not be calculated and
+  will not become available.
+
+- <!-- notes: internal -->
+
+  **The log for a failed Interpretation record leaves out the error text.** It names the class by its
+  public id, the cycle, and the error type, SQLSTATE and failing line, not the message or traceback, which
+  can quote database row values (INV-ARC-005 §V, DOM-OPS-001 §7).
+
+- <!-- notes: fixed -->
+
+  **"Earnings" now means pay from work.** The student payroll, transfer and dashboard pages, the teacher's
+  student detail page and the student export total only posted payroll and payroll corrections, less any
+  reversals. A reversal of pay from an earlier week or month no longer lowers the current one. Manual credits, insurance payouts, interest, refunds, transfers and pending pay are no longer
+  counted as earnings. Balances and the transaction history are unchanged.
+
+- <!-- notes: internal -->
+
+  **Income classification (SPEC-ITR-001 v1.9).** One classification of ledger events, read from payroll
+  records, transaction type and reversal links, never from descriptions. Interpretation's income composition
+  now uses it: payroll, Jobs, interest and teacher awards as shares of total income. Insurance payouts,
+  refunds and unexplained credits are counted and reported nowhere, and a reversal of an earlier cycle's
+  income is ignored. The teacher-support count no longer includes Job payouts, and new cycle records state
+  specification version 1.9; earlier records are shown as stored.
+
 ### Changed
 - <!-- notes: accessibility -->
 
@@ -107,6 +137,18 @@ and this project follows semantic versioning principles.
   **Agent guidance no longer tells agents to run the full test suite before every commit.** It now
   matches `INV-ARC-017` §V.4 and `SOP-TEST-001`: run the narrowest tests that prove the change.
   Guidance only; no rule or test changes.
+
+- <!-- notes: internal -->
+
+  **Three unbuilt resilience figures struck (SPEC-ITR-001 v1.9).** The specification no longer requires
+  a count of days at or below zero, per-student teacher-support distributions, or an inactive-versus-active
+  split. None was ever computed; no figure changes. SOP-DOC-001 3.107.
+
+- <!-- notes: internal -->
+
+  **Waiver count removed from class statistics (SPEC-ITR-001 v1.9).** The teacher-support signal of new
+  cycle records holds the teacher-credit total only. Waivers still appear as an obligation outcome, and
+  earlier records are shown as stored.
 
 ### Removed
 - <!-- notes: internal -->

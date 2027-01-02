@@ -115,8 +115,8 @@ def get_seat_ids_with_student_originated_activity(
 # --- Interpretation read projections (SPEC-ITR-001 §7, §10) -----------------
 #
 # Lightweight, read-only row projections consumed by the Interpretation compute
-# layer. They carry only the fields Interpretation is permitted to classify on;
-# ``Transaction.type`` is deliberately excluded (INV-ITR-015). These surfaces are
+# layer. They carry only the fields Interpretation is permitted to classify on
+# (INV-ITR-015). These surfaces are
 # pure reads (INV-ARC-007) exposed by the Ledger domain, which owns the
 # provenance of its own rows (INV-ARC-009, INV-ITR-016).
 
@@ -129,10 +129,10 @@ class StudentOriginatedRow(NamedTuple):
 
 
 class InboundLedgerRow(NamedTuple):
-    """One inbound-to-seat ledger row, projected for Q5 income-origin classification.
+    """One inbound-to-seat ledger row, projected for the Q9 teacher-support signal.
 
     ``mechanism`` is normalized to its lowercase string value (``self`` /
-    ``teacher`` / ``system``) so the interpretation classifier operates on plain
+    ``teacher`` / ``system``) so the Interpretation compute operates on plain
     data rather than an ORM enum.
     """
 
@@ -144,6 +144,7 @@ class InboundLedgerRow(NamedTuple):
     original_transaction_id: int | None
     mechanism: str | None
     account_type: str | None
+    type: str | None
 def _mechanism_value(mechanism) -> str | None:
     """Normalize a stored mechanism (enum member or string) to its lowercase value."""
     if mechanism is None:
@@ -187,12 +188,9 @@ def get_inbound_ledger_rows(
 ) -> list[InboundLedgerRow]:
     """Return inbound-to-seat (positive-amount), POSTED, non-void ledger rows in ``[start, end)``.
 
-    Read-only Ledger surface for Q5 income composition (SPEC-ITR-001 §10.3). An
+    Read-only Ledger surface for Q9 (SPEC-ITR-001 §13.3.c). An
     inbound row is a credit to the canonical anchor seat (``amount_cents > 0``;
-    the model documents positive amounts as inbound). Classification into the six
-    §10.2 origin categories is performed by the Interpretation domain
-    (``income_origin``) using the projected provenance fields — never
-    ``Transaction.type`` (INV-ITR-015).
+    the model documents positive amounts as inbound).
     """
     if not class_id or window_start is None or window_end is None:
         return []
@@ -207,6 +205,7 @@ def get_inbound_ledger_rows(
             Transaction.original_transaction_id,
             Transaction.mechanism,
             Transaction.account_type,
+            Transaction.type,
         )
         .filter(
             Transaction.class_id == class_id,
@@ -227,6 +226,7 @@ def get_inbound_ledger_rows(
             original_transaction_id=row.original_transaction_id,
             mechanism=_mechanism_value(row.mechanism),
             account_type=row.account_type,
+            type=row.type,
         )
         for row in rows
     ]

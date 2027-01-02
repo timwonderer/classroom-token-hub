@@ -3,9 +3,10 @@ from __future__ import annotations
 from collections import defaultdict
 from decimal import Decimal
 from typing import NamedTuple
-from sqlalchemy import Numeric, and_, case, cast, func, literal, or_, tuple_
+from sqlalchemy import Numeric, and_, case, cast, func, literal, tuple_
 
 from app.extensions import db
+from app.services.income_classification import labor_income_by_seat
 from app.models import LedgerBalanceSnapshot, Transaction, TransactionStatus, _quantize_currency
 
 
@@ -136,7 +137,7 @@ def get_available_balances(seat_id: int, class_id: str) -> tuple[Decimal, Decima
 
 
 def get_batch_balances_by_class_seat(class_seat_pairs):
-    """Read scoped checking, savings, and existing earnings display totals.
+    """Read scoped checking, savings, and labor-derived earnings totals.
 
     F9: the snapshot (posted) read and the pending-sum read used to be two
     separate statements. The single-seat read already avoids this
@@ -208,28 +209,8 @@ def get_batch_balances_by_class_seat(class_seat_pairs):
             raw_balances[key]["checking_cents"] = total_cents
         elif rec[2] == "savings":
             raw_balances[key]["savings_cents"] = total_cents
-    for rec in db.session.query(
-        Transaction.class_id, Transaction.seat_id, func.sum(Transaction.amount),
-    ).filter(
-        Transaction.class_id.in_(class_ids), Transaction.seat_id.in_(seat_ids),
-        tx_scope.in_(list(normalized_pairs)), Transaction.amount > 0,
-        # Earnings excludes money that did not come from being paid: lateral
-        # transfers between the seat's own accounts, the automatic
-        # overdraft-protection funding leg, and reversal/refund credits
-        # (Transaction.type == "REVERSAL" is a stable category; the other
-        # two have no categorical marker distinguishing them from an
-        # ordinary payroll deposit, so description is the only signal — same
-        # limitation the pre-existing "Transfer%" exclusion already lived
-        # with). ``type`` is nullable (SPEC-LED-001), and SQL's `!=` is
-        # neither true nor false against NULL, so a bare `type != "REVERSAL"`
-        # silently dropped every untyped historical credit from earnings
-        # too (PR #1550 review) — `type IS NULL` must count as "not a
-        # reversal".
-        or_(Transaction.type.is_(None), Transaction.type != "REVERSAL"),
-        ~Transaction.description.ilike("Transfer%"),
-        ~Transaction.description.ilike("Overdraft protection%"),
-    ).group_by(Transaction.class_id, Transaction.seat_id).all():
-        raw_balances[(str(rec.class_id), int(rec.seat_id))]["earnings"] = _quantize_currency(rec[2])
+    for key, earnings in labor_income_by_seat(normalized_pairs).items():
+        raw_balances[key]["earnings"] = _quantize_currency(earnings)
     return raw_balances
 
 

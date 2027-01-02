@@ -8,22 +8,25 @@ so this suite is mostly about transactional atomicity and the replay seam:
 * nothing is activated at the boundary: a change saved for later is an
   effective-dated row that time puts in force (DOM-CLASS-003 §VII);
 * replay after commit → same payroll_cycle_id AND zero downstream work (spied);
-* failure at every step → nothing persists, the completion anchor never survives;
+* failure in settlement or anchoring → nothing persists;
+* Interpretation failure → payroll stays committed (DOM-ITR-001 INV-ITR-008);
 * commit failure → no completed-run state subsequently resolves.
 """
 
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import text
 
 from app.extensions import db
 from app.feats.base import FEATContext
 import app.feats.complete_payroll_cycle as orch
-from app.feats.complete_payroll_cycle import complete_payroll_cycle
+from app.feats.complete_payroll_cycle import complete_payroll_cycle, run_payroll_cycle
 from app.models import (
     AttendanceSession,
     EconomicEngine,
@@ -36,6 +39,7 @@ from app.services.class_configuration_query_service import (
 )
 from app.services.context_resolver import CanonicalContext
 from app.services.payroll.cycle_completion import resolve_completed_run
+from app.services.tlcp import class_log_ref
 from app.utils.canonical_temporal_resolver import utc_now
 from tests.helpers.classroom_initializer import initialize
 
@@ -102,12 +106,11 @@ def _seed_pending_engine(cid, effective_at):
 
 
 def _run(classroom, key, start, end):
-    with FEATContext("FEAT-PROD-004", idempotency_key=key):
-        return complete_payroll_cycle(
-            ctx=_ctx(classroom), idempotency_key=key,
-            cycle_started_at=start, cycle_completed_at=end,
-            run_mechanism="TEACHER",
-        )
+    return run_payroll_cycle(
+        ctx=_ctx(classroom), idempotency_key=key,
+        cycle_started_at=start, cycle_completed_at=end,
+        run_mechanism="TEACHER",
+    )
 
 
 def _expect_rollback(classroom, key, start, end):
@@ -202,7 +205,7 @@ def test_replay_returns_same_id_and_does_zero_downstream_work(app, monkeypatch):
 
 
 # --------------------------------------------------------------------------- #
-# Failure injection at every step → nothing persists                         #
+# Failure injection at every step                                             #
 # --------------------------------------------------------------------------- #
 
 
@@ -216,25 +219,53 @@ def test_prod_failure_persists_nothing(app, monkeypatch):
     _assert_nothing_persisted(cid, key)
 
 
-def test_itr_compute_failure_rolls_back_payroll(app, monkeypatch):
+@pytest.mark.parametrize("target", [
+    "app.feats.complete_payroll_cycle.compute_partial_payload",
+    "app.feats.complete_payroll_cycle.materialize_interpretation_cycle",
+    # Inside the real compute and the real writer, not in place of them.
+    "app.services.interpretation.income_composition.class_income_cents",
+    "app.services.interpretation.materialization.validate_for_materialization",
+])
+def test_INV_ITR_008__interpretation_failure_leaves_payroll_committed(app, monkeypatch, target):
     classroom = initialize("chemistry_p1", app)
-    cid, start, end, *_ = _seed_run(classroom)
+    cid, start, end = _seed_run(classroom)
     key = f"run:{uuid4()}"
-    # Real PROD settlement flushes events, then compute fails → must roll back.
-    monkeypatch.setattr(orch, "compute_partial_payload", _raiser("ITR compute fail"))
+    monkeypatch.setattr(target, _raiser("ITR fail"))
 
-    _expect_rollback(classroom, key, start, end)
-    _assert_nothing_persisted(cid, key)
+    result = _run(classroom, key, start, end)
+    db.session.rollback()  # anything not committed is discarded here
+
+    assert result.created is True
+    assert result.interpretation_record_id is None
+    assert resolve_completed_run(cid, key) == result.payroll_cycle_id
+    assert PayrollEvent.query.filter_by(class_id=cid).count() == 2
+    assert InterpretationCycleRecord.query.filter_by(class_id=cid).count() == 0
+
+    # A replay of the same command pays nothing more.
+    monkeypatch.undo()
+    replay = _run(classroom, key, start, end)
+    assert (replay.created, replay.payroll_cycle_id) == (False, result.payroll_cycle_id)
+    assert PayrollEvent.query.filter_by(class_id=cid).count() == 2
 
 
-def test_itr_materialization_failure_rolls_back(app, monkeypatch):
+def test_INV_ARC_005__interpretation_failure_log_omits_the_database_error_text(app, monkeypatch, caplog):
     classroom = initialize("chemistry_p1", app)
-    cid, start, end, *_ = _seed_run(classroom)
-    key = f"run:{uuid4()}"
-    monkeypatch.setattr(orch, "materialize_interpretation_cycle", _raiser("ITR materialize fail"))
+    cid, start, end = _seed_run(classroom)
 
-    _expect_rollback(classroom, key, start, end)
-    _assert_nothing_persisted(cid, key)
+    def _database_error(*args, **kwargs):  # PostgreSQL quotes the value in its message
+        db.session.execute(text("SELECT CAST('row-value-424242' AS integer)"))
+
+    monkeypatch.setattr(orch, "materialize_interpretation_cycle", _database_error)
+
+    result = _run(classroom, f"run:{uuid4()}", start, end)
+    db.session.rollback()
+
+    [record] = [r for r in caplog.records if r.name == orch.__name__]
+    logged = logging.Formatter().format(record)  # message and any traceback
+    assert "row-value-424242" not in logged
+    assert class_log_ref(cid) in logged and cid not in logged
+    assert str(result.payroll_cycle_id) in logged and "sqlstate=22P02" in logged
+    assert PayrollEvent.query.filter_by(class_id=cid).count() == 2
 
 
 def test_completion_anchor_failure_rolls_back_everything(app, monkeypatch):

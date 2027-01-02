@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+import app.feats.complete_payroll_cycle as orch
 from app.extensions import db
 from app.feats.base import FEATContext
 from app.models import (
@@ -203,3 +204,19 @@ def test_one_class_failing_to_derive_its_date_does_not_block_another(app, monkey
         healthy_cid, f"auto-payroll:{healthy_cid}:{healthy_occurrence.isoformat()}"
     ) is not None
     assert PayrollEvent.query.filter_by(class_id=broken_cid).count() == 0
+
+
+def test_INV_ITR_008__automatic_payroll_pays_when_interpretation_fails(app, monkeypatch):
+    classroom = initialize("chemistry_p1", app)
+    cid, occurrence = _seed_due_class(classroom, due=True)
+
+    def _fail(**kwargs):
+        raise RuntimeError("ITR fail")
+
+    monkeypatch.setattr(orch, "materialize_interpretation_cycle", _fail)
+    run_automatic_payroll_job()
+    db.session.rollback()
+
+    assert resolve_completed_run(cid, f"auto-payroll:{cid}:{occurrence.isoformat()}") is not None
+    assert PayrollEvent.query.filter_by(class_id=cid, payroll_event_type="payroll").count() == 1
+    assert InterpretationCycleRecord.query.filter_by(class_id=cid).count() == 0

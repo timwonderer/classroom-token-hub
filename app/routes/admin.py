@@ -78,6 +78,7 @@ from app.auth import (
     _is_background_request,
 )
 from app.services.context_resolver import CanonicalContext
+from app.services.income_classification import labor_income_by_seat
 from app.forms import (
     AdminLoginForm, AdminSignupForm, AdminTOTPConfirmForm, AdminClassSetupForm, AdminRecoveryForm, AdminResetCredentialsForm, StoreItemForm,
     AdminClaimProcessForm, PayrollSettingsForm,
@@ -225,7 +226,7 @@ from app.utils.student_deletion import (
 from app.utils.seat_scope import seat_scoped_filter, transaction_scope_filter
 from app.feats.identity_feat import remove_pending_student_seat
 from app.feats.prod import record_attendance_session, record_payroll_event
-from app.feats.complete_payroll_cycle import complete_payroll_cycle
+from app.feats.complete_payroll_cycle import run_payroll_cycle
 from app.services.payroll.settlement import NoPayableAttendanceError, PayrollNotConfiguredError
 from app.services.payroll.corrections import (
     CORRECTED,
@@ -3664,12 +3665,7 @@ def student_detail_public(actor_public_id):
                 nav=_issue_student_detail_nav_token(
                     context=g.canonical_context, actor_public_id=actor_public_id, class_id=class_id),
                 tab="payroll", _anchor=f"payroll-event-{interval.payroll_event_id}")
-    scoped_total_earnings = float(
-        sum(
-            Decimal(row.get("amount") or 0)
-            for row in payroll_event_history
-        )
-    )
+    scoped_total_earnings = float(labor_income_by_seat([(class_id, seat_id)])[(str(class_id), int(seat_id))])
 
     if any(row.get('amount') is None for row in payroll_event_history):
         scoped_total_earnings = None
@@ -7266,16 +7262,15 @@ def _run_payroll(context):
         token = (request.form.get("idempotency_token") or "").strip() or secrets.token_hex(12)
         idempotency_key = f"manual-payroll:{class_id}:{token}"
 
-        with FEATContext("FEAT-PROD-004", idempotency_key=idempotency_key):
-            # The teacher started this run, so it is TEACHER: it settles work but
-            # does not move the next payroll date (DOM-PROD-001 §XV.5).
-            result = complete_payroll_cycle(
-                ctx=context,
-                idempotency_key=idempotency_key,
-                cycle_started_at=cycle_started_at,
-                cycle_completed_at=cycle_completed_at,
-                run_mechanism="TEACHER",
-            )
+        # The teacher started this run, so it is TEACHER: it settles work but
+        # does not move the next payroll date (DOM-PROD-001 §XV.5).
+        result = run_payroll_cycle(
+            ctx=context,
+            idempotency_key=idempotency_key,
+            cycle_started_at=cycle_started_at,
+            cycle_completed_at=cycle_completed_at,
+            run_mechanism="TEACHER",
+        )
 
         settled = len(result.settled_seat_ids or [])
         if result.created:
