@@ -701,6 +701,8 @@ def create_app():
     # when a login page renders.
     from app.utils.login_notice import get_login_notice
     app.jinja_env.globals['get_login_notice'] = get_login_notice
+    from app.auth import CLASS_MISMATCH_ADVICE
+    app.jinja_env.globals['class_mismatch_advice'] = CLASS_MISMATCH_ADVICE
 
     @app.context_processor
     def inject_static_url():

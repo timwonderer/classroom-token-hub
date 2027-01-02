@@ -2607,7 +2607,7 @@ def login():
                         session["login_time"] = login_at
                         session["last_activity"] = login_at
                         session["admin_auth_username"] = username
-                        flash("Admin login successful.")
+                        flash("Teacher login successful.", "success")
                         next_url = safe_redirect_target(
                             request.args.get("next"), url_for("admin.dashboard")
                         )

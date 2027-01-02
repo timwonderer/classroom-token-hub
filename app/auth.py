@@ -337,6 +337,10 @@ def outside_class_scope(category):
     return declare
 
 
+# One wording for the refusal and the stale-page banner in layout_admin.html.
+CLASS_MISMATCH_ADVICE = "Switch back to the class the page was opened for, then reload."
+
+
 def _is_class_id(value):
     try:
         return str(uuid.UUID(value)) == value.lower()
@@ -386,8 +390,8 @@ def _class_assertion_refusal(ctx):
         class_log_ref(_class_id_for_public_id(asserted[0])) if status == 409 else "-",
     )
     message = (
-        "This page is for a different class than the one now active. Switch class from the "
-        "navigation, then reload. Nothing was changed."
+        f"This page is for a different class than the one now active. {CLASS_MISMATCH_ADVICE} "
+        "Nothing was changed."
         if reason == "mismatch"
         else "Reload the page and try again. Nothing was changed."
     )

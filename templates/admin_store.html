@@ -697,7 +697,7 @@
 
     const closeButton = document.createElement('button');
     closeButton.type = 'button';
-    closeButton.className = 'btn-close btn-close-white me-2 m-auto';
+    closeButton.className = 'btn-close me-2 m-auto' + (type === 'warning' ? '' : ' btn-close-white');
     closeButton.setAttribute('data-bs-dismiss', 'toast');
     closeButton.setAttribute('aria-label', 'Close');
 
@@ -705,7 +705,7 @@
     wrapper.appendChild(closeButton);
     toastEl.appendChild(wrapper);
     container.appendChild(toastEl);
-    new bootstrap.Toast(toastEl).show();
+    new bootstrap.Toast(toastEl, { autohide: type === 'success' }).show();
   }
 
   // Bootstrap's bundle loads after this block, so wait for the document.

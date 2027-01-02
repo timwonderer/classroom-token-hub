@@ -85,6 +85,16 @@ def _assert_json_refused(response, status, reason):
     assert "Location" not in response.headers
 
 
+def test_DOM_IDEN_006__refusal_and_stale_page_banner_give_the_same_advice(client, app):
+    a, b = _two_classes(client, app)
+    class_request(client, b.class_id).post(BANKING, data=BANKING_FORM)
+    advice = "Switch back to the class the page was opened for, then reload."
+    assert advice in _flashes(client)[-1]
+    page = client.get("/admin/students").data.decode()
+    banner = page.split('id="stale-class-context"', 1)[1][:1000]
+    assert advice in " ".join(banner.split())
+
+
 def test_DOM_IDEN_006__missing_assertion_refuses_form_post(client, app):
     a, b = _two_classes(client, app)
     before = _state(a.class_id, b.class_id)

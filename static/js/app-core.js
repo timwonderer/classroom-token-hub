@@ -43,7 +43,7 @@
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
-    closeBtn.className = 'btn-close btn-close-white me-2 m-auto';
+    closeBtn.className = `btn-close ${variant === 'warning' ? '' : 'btn-close-white '}me-2 m-auto`;
     closeBtn.setAttribute('data-bs-dismiss', 'toast');
     closeBtn.setAttribute('aria-label', 'Close');
 
@@ -104,7 +104,9 @@
     container.appendChild(toastEl);
 
     const delay = typeof options.delay === 'number' ? options.delay : 3000;
-    const instance = new bootstrap.Toast(toastEl, { delay });
+    // Teacher pages mark the container: only success closes itself there.
+    const autohide = variant === 'success' || !('stickyErrors' in container.dataset);
+    const instance = new bootstrap.Toast(toastEl, { autohide, delay });
     instance.show();
     toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
   }

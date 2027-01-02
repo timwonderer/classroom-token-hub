@@ -33,8 +33,15 @@
     <link href="{{ static_url('css/tokens.css') }}" rel="stylesheet">
     <link href="{{ static_url('css/style.css') }}" rel="stylesheet">
     <style>
-        /* Shell-local stacking: the flash toast layer sits level with the sidebar. */
-        #flashToastContainer { z-index: 1050; }
+        /* Top center, clear of the Getting Started button (bottom right); above its
+           expanded panel (1050), below modals (1055). */
+        #flashToastContainer { z-index: 1051; max-height: 100vh; max-height: 100dvh; overflow-y: auto; }
+        /* Unclosed notices scroll; the empty container still lets clicks through. */
+        #flashToastContainer:has(.toast.show) { pointer-events: auto; }
+        /* Below the mobile menu button, which is fixed at the top left. */
+        @media (max-width: 991.98px) {
+            #flashToastContainer { margin-top: 3rem; max-height: calc(100vh - 3rem); max-height: calc(100dvh - 3rem); }
+        }
     </style>
     {% block extra_head %}{% endblock %}
 </head>
@@ -42,7 +49,7 @@
 <body class="d-flex bg-background">
     <a href="#main-content" class="skip-link">Skip to main content</a>
 
-    <div id="flashToastContainer" class="position-fixed bottom-0 end-0 p-3"></div>
+    <div id="flashToastContainer" class="toast-container position-fixed top-0 start-50 translate-middle-x p-3" data-sticky-errors></div>
 
     <!-- Mobile Menu Toggle Button -->
     <button type="button" class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="Toggle navigation menu" aria-controls="sidebar"
@@ -424,9 +431,8 @@
            `hidden` attribute relies on style.css forcing `[hidden]` to
            `display: none !important` globally. #}
         {% call cards.alert_card('warning', 'This page is showing a different class', icon='sync_problem', body_class='mb-3', role='alert', id='stale-class-context', attrs='hidden', heading_tag='h2') %}
-          <p class="mb-2">Your active class changed in another tab or window. Anything you submit from
-          this page is refused, because it was opened for the class shown here and not your
-          <em>current</em> class. Reload to work in your current class.</p>
+          <p class="mb-2">Your active class changed in another tab or window, so anything you submit from
+          this page is refused. {{ class_mismatch_advice }}</p>
           <button type="button" class="btn btn-sm btn-warning" onclick="window.location.reload()">Reload this page</button>
         {% endcall %}
 
@@ -530,7 +536,8 @@
                 const msgs = JSON.parse(msgsEl.textContent || '[]');
                 msgs.forEach(([category, message]) => {
                     const toastEl = document.createElement('div');
-                    const type = category === 'success' ? 'success' : (category === 'error' ? 'danger' : 'warning');
+                    const succeeded = category === 'success' || category === 'admin_success';
+                    const type = succeeded ? 'success' : (category === 'error' ? 'danger' : 'warning');
                     toastEl.className = 'toast align-items-center text-bg-' + type + ' border-0 mb-2';
                     toastEl.setAttribute('role', 'alert');
                     toastEl.setAttribute('aria-live', 'assertive');
@@ -547,7 +554,7 @@
 
                     const closeBtn = document.createElement('button');
                     closeBtn.type = 'button';
-                    closeBtn.className = 'btn-close btn-close-white me-2 m-auto';
+                    closeBtn.className = 'btn-close me-2 m-auto' + (type === 'warning' ? '' : ' btn-close-white');
                     closeBtn.setAttribute('data-bs-dismiss', 'toast');
                     closeBtn.setAttribute('aria-label', 'Close');
 
@@ -556,7 +563,8 @@
                     toastEl.appendChild(flexDiv);
 
                     container.appendChild(toastEl);
-                    new bootstrap.Toast(toastEl, { delay: 3000 }).show();
+                    // Errors and refusals stay until the teacher closes them.
+                    new bootstrap.Toast(toastEl, { autohide: succeeded, delay: 3000 }).show();
                 });
             }
         });
