@@ -2,6 +2,10 @@
 {% set page_title = "Insurance" %}
 {% set current_page = "insurance" %}
 {% import "macros/cards.html" as cards %}
+{% macro premium_badge(status) %}
+<span class="badge {{ status.presentation.header_class }}"><span class="material-symbols-outlined icon-middle" aria-hidden="true">{{ status.presentation.icon }}</span> {{ status.presentation.text }}</span>
+{% endmacro %}
+
 {% block title %}Insurance{% endblock %}
 {% block page_icon %}shield{% endblock %}
 
@@ -182,10 +186,8 @@
               {{ badge_pill(cov) }}
               {% if cov.starts_on %}
               <span class="badge bg-info text-dark">Starts {{ cov.starts_on_display }}</span>
-              {% elif not cov.premiums_current %}
-              <span class="badge bg-danger">Premium overdue</span>
-              {% elif cov.premium_due_today %}
-              <span class="badge bg-warning text-dark">Premium due today</span>
+              {% elif not cov.premium_status.is_paid %}
+              {{ premium_badge(cov.premium_status) }}
               {% elif cov.change and cov.change.kind in ('moving', 'continued') %}
               <span class="badge bg-info text-dark">Plan changing</span>
               {% elif cov.change and cov.change.kind in ('ending', 'withdrawn') %}
@@ -208,7 +210,7 @@
               </div>
               <div class="insurance-fact">
                 <dt>Premium status</dt>
-                <dd class="{{ 'text-danger' if not cov.premiums_current else '' if cov.premium_due_today else 'text-success' }}">{{ 'Overdue' if not cov.premiums_current else 'Due today' if cov.premium_due_today else 'Paid' }}</dd>
+                <dd>{{ premium_badge(cov.premium_status) }}</dd>
               </div>
               <div class="insurance-fact">
                 <dt>Claims</dt>
@@ -267,14 +269,14 @@
 
           <div class="col-lg-4">
             <div class="d-grid gap-2">
-              {% if cov.premium_due_today %}
-              <a href="{{ url_for('student.view_policy', policy_uuid=cov.policy_uuid) }}" class="btn btn-warning">Pay premium due today</a>
+              {% if cov.premium_status.can_pay %}
+              <a href="{{ url_for('student.view_policy', policy_uuid=cov.policy_uuid) }}" class="btn btn-primary">Pay premium (${{ "%.2f"|format(cov.premium_status.amount_due) }})</a>
+              {% elif not cov.premium_status.is_paid %}
+              <p class="small text-muted mb-0">You can pay this premium here from {{ cov.premium_status.due_date_display }}.</p>
               {% endif %}
-              {% if not cov.premiums_current %}
-              <a href="{{ url_for('student.view_policy', policy_uuid=cov.policy_uuid) }}" class="btn btn-danger">Pay overdue premium</a>
-              {% elif cov.claims_open_on %}
+              {% if cov.premiums_current and cov.claims_open_on %}
               <button type="button" class="btn btn-outline-secondary" disabled>Claims open {{ cov.claims_open_on_display }}</button>
-              {% else %}
+              {% elif cov.premiums_current %}
               <a href="{{ url_for('student.file_claim', policy_uuid=cov.policy_uuid) }}" class="btn btn-primary">File a claim</a>
               {% endif %}
               <a href="{{ url_for('student.view_policy', policy_uuid=cov.policy_uuid) }}" class="btn btn-outline-secondary">View policy</a>

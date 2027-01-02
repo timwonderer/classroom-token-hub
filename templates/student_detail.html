@@ -1,6 +1,18 @@
 {% extends "layout_admin.html" %}
 {% import 'macros/cards.html' as cards %}
 {% set page_title = identity_view.full_name ~ " - Student Detail" %}
+{% macro bill_status_badge(period) %}
+{% if period.is_waived and period.group_is_paid %}
+<span class="badge bg-secondary">Waived</span>
+{% elif period.group_is_paid %}
+<span class="badge bg-success">Paid</span>
+{% elif period.is_past_due or period.late_fees_due %}
+<span class="badge bg-danger">Past due</span>
+{% else %}
+<span class="badge bg-warning text-dark">Due</span>
+{% endif %}
+{% endmacro %}
+
 {% block title %}{{ identity_view.full_name }} - Detail{% endblock %}
 {% block page_icon %}person{% endblock %}
 
@@ -243,11 +255,7 @@
                                 <td>
                                     {% if active_insurance %}
                                     <span class="badge bg-info">{{ active_insurance.policy.title }}</span>
-                                    {% if not active_insurance.premiums_current %}
-                                    <span class="badge bg-danger ms-1">Overdue</span>
-                                    {% elif active_insurance.premium_due_today %}
-                                    <span class="badge bg-warning text-dark ms-1">Premium due today</span>
-                                    {% endif %}
+                                    {{ bill_status_badge(active_insurance.premium_status) }}
                                     {% else %}
                                     <span class="text-muted">None</span>
                                     {% endif %}
@@ -628,15 +636,7 @@
                             <tr>
                                 <td class="fw-bold">Status:</td>
                                 <td>
-                                    {% if rent_period.is_waived and rent_period.group_is_paid %}
-                                    <span class="badge bg-secondary">Waived</span>
-                                    {% elif rent_period.group_is_paid %}
-                                    <span class="badge bg-success">Paid</span>
-                                    {% elif rent_period.is_past_due or rent_period.late_fees_due %}
-                                    <span class="badge bg-danger">Past due</span>
-                                    {% else %}
-                                    <span class="badge bg-warning text-dark">Due</span>
-                                    {% endif %}
+                                    {{ bill_status_badge(rent_period) }}
                                 </td>
                             </tr>
                             <tr>

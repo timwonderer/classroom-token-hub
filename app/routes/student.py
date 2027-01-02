@@ -128,6 +128,8 @@ from app.feats.insurance_claim_feat import (
     waiting_period_days,
 )
 from app.services.payroll.settings import current_pay_rate_per_second
+from app.services.class_configuration_query_service import get_rent_settings
+from app.services.obligation_view_model import build_past_due_notices, build_premium_bill_status
 from app.utils.join_code import get_display_join_code
 from app.utils.canonical_temporal_resolver import (
     CLASS_LEVEL_EVALUATION,
@@ -1166,6 +1168,28 @@ def _product_for_entitlement(
 
 # -------------------- STUDENT DASHBOARD --------------------
 
+def _past_due_notice_rows(class_id, seat_id):
+    """Past-due notices with what each type's consequence and payment page need."""
+    rows = build_past_due_notices(class_id, seat_id)
+    for row in rows:
+        if row['obligation_type'] == 'RENT':
+            # Claim only what this class applies: the Store gate reads
+            # prevent_purchase_when_late whether or not rent is on (FEAT-STOR-001).
+            settings = get_rent_settings(class_id)
+            row['store_blocked'] = bool(settings and settings.prevent_purchase_when_late)
+            row['has_perks'] = bool(settings and settings.get_satisfaction_benefit_grants())
+            scoped = get_class_feature_settings_for_class(class_id)
+            row['rent_off'] = bool(scoped) and not scoped["features"].get("rent_enabled")
+        elif row['obligation_type'] == 'INSURANCE_PREMIUM':
+            definition = insurance_defs.get_insurance_definition(row['policy_uuid'], class_id=class_id)
+            row['title'] = (definition.title if definition else None) or "your insurance policy"
+            entitlement_id = insurance_coverage.entitlement_id_for_premium_lineage(row['internal_ref'])
+            row['coverage_ended'] = insurance_coverage.evaluate_insurance_usability(
+                class_id, entitlement_id
+            ).reason == "TERMINATED"
+    return rows
+
+
 @student_bp.route('/dashboard')
 @login_required
 @limiter.limit("120 per minute", key_func=student_seat_limit_key)
@@ -1426,12 +1450,15 @@ def dashboard():
         Announcement.class_id == scope.class_id,
     ).order_by(Announcement.created_at.desc()).all()
 
+    past_due_notices = _past_due_notice_rows(scope.class_id, scope.seat_id)
+
     greeting_hour = local_now.hour
     greeting_period = 'morning' if 5 <= greeting_hour < 12 else 'midday' if 12 <= greeting_hour < 17 else 'evening'
 
     return render_template(
         'student_dashboard.html',
         student=student,
+        past_due_notices=past_due_notices,
         greeting_period=greeting_period,
         session_remaining_seconds=session_remaining_seconds,
         attendance_state=attendance_state,
@@ -1912,9 +1939,7 @@ def insurance_marketplace():
                 premiums_current=insurance_coverage.are_premiums_current(
                     class_id, grant.entitlement_id
                 ),
-                premium_due_today=insurance_coverage.is_premium_due_today(
-                    class_id, grant.entitlement_id
-                ),
+                premium_status=build_premium_bill_status(class_id, grant.entitlement_id),
                 # Set once renewal is stopped: the last day the coverage runs.
                 last_covered_day=last_covered_day,
                 # A continuation granted ahead of its boundary: the day it begins.
@@ -2474,14 +2499,10 @@ def view_policy(policy_uuid):
     # Derived from the Obligations read every render (DOM-STORE-001 §VIII.E.1);
     # never a cached payment flag (FEAT-STOR-007 §X).
     premiums_current = False
-    premium_due_today = False
     next_payment_due = None
     covered_through = None
     if entitlement is not None:
         premiums_current = insurance_coverage.are_premiums_current(
-            context.class_id, entitlement.entitlement_id
-        )
-        premium_due_today = insurance_coverage.is_premium_due_today(
             context.class_id, entitlement.entitlement_id
         )
         current_period = insurance_coverage.get_coverage_period(
@@ -2499,6 +2520,10 @@ def view_policy(policy_uuid):
             purchase_date,
             waiting_period_days(placeholder_policy, entitlement),
         )
+    # Debt on ended coverage survives it, and is paid from this page too.
+    billed_entitlement_id = _insurance_entitlement_owing_premium(
+        context.seat_id, context.class_id, policy_uuid
+    ) or (entitlement.entitlement_id if entitlement is not None else None)
     enrollment = SimpleNamespace(
         id=policy_uuid,
         policy=placeholder_policy,
@@ -2507,7 +2532,10 @@ def view_policy(policy_uuid):
         purchase_date=purchase_date,
         coverage_start_date=coverage_start_date,
         premiums_current=premiums_current,
-        premium_due_today=premium_due_today,
+        premium_status=(
+            build_premium_bill_status(context.class_id, billed_entitlement_id)
+            if billed_entitlement_id else None
+        ),
         status="active" if entitlement is not None else "inactive",
         next_payment_due=next_payment_due,
         covered_through=covered_through,

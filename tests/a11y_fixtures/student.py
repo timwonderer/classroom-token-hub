@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from flask import flash
 
 from app.forms import InsuranceClaimForm
+from app.services.obligation_view_model import bill_presentation
 from tests.a11y_fixtures import register
 from tests.a11y_fixtures._layout import student_layout
 
@@ -110,6 +111,12 @@ def _claim_row(claim_id: int, status: str, **extra):
     return SimpleNamespace(**values)
 
 
+def _premium_status(paid: bool) -> dict:
+    status = {"is_paid": paid, "is_past_due": not paid, "rent_is_active": True, "can_pay": not paid,
+              "amount_due": None if paid else 5.0, "due_date_display": None if paid else "Jan 12, 2030"}
+    return {**status, "presentation": bill_presentation(status, "Premium", "Past due, pay now")}
+
+
 def _policy_enrollment(*, premiums_current: bool):
     policy = SimpleNamespace(
         id="policy-a11y-1", title="Lunch Replacement Cover", description="Replaces a **lost** lunch purchase.",
@@ -122,6 +129,7 @@ def _policy_enrollment(*, premiums_current: bool):
         purchase_date=_NOW - timedelta(days=20),
         coverage_start_date=_NOW - timedelta(days=17) if premiums_current else _NOW + timedelta(days=3),
         premiums_current=premiums_current, status="active",
+        premium_status=_premium_status(premiums_current),
         coverage_not_started=not premiums_current, in_waiting_period=not premiums_current,
         next_payment_due=_NOW + timedelta(days=4), covered_through=date(2030, 1, 19),
         purchase_date_display="Dec 26, 2029",
@@ -186,6 +194,7 @@ def _rent_page(*, late_fee: bool):
             "amount_due": 50.0, "remaining_amount": 50.0, "group_paid": 0, "group_assessed": total,
             "group_remaining": total, "late_fees": fees,
         }
+        current["presentation"] = bill_presentation(current, "Rent")
         view = SimpleNamespace(
             current_period=current, current_block="A", active_waivers=[], late_fees=fees,
             late_fees_total_due=10.0 if late_fee else 0, payment_history=[],

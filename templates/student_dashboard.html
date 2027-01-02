@@ -97,6 +97,30 @@
 {% endcall %}
 {% endif %}
 
+<!-- Past-due bills (DOM-OBL-001 §VIII): shown until paid or waived -->
+{% for notice in past_due_notices %}
+{% set amount = '$' ~ '%.2f'|format(notice.amount) %}
+{% if notice.obligation_type == 'RENT' %}
+{% call cards.alert_card('danger', 'Rent is past due', icon='warning', body_class='mb-4', role='note') %}
+    {% if notice.rent_off %}
+    <p class="mb-2">Although rent is currently off for your class, you still have overdue bills.{% if notice.store_blocked %} You may be blocked from using the class store until they are paid off.{% endif %}</p>
+    {% else %}
+    <p class="mb-2">{{ amount }} of rent, including any late fee, was due {{ notice.due_date_display }} and has not been paid.{% if notice.has_perks %} Any rent perks you held have ended.{% endif %}{% if notice.store_blocked %} Your class blocks most Store purchases until it is paid.{% endif %}</p>
+    {% endif %}
+    <a href="{{ url_for('student.rent') }}" class="btn btn-primary btn-sm">Pay rent</a>
+{% endcall %}
+{% elif notice.obligation_type == 'INSURANCE_PREMIUM' %}
+{% call cards.alert_card('danger', 'Insurance premium is past due', icon='warning', body_class='mb-4', role='note') %}
+    <p class="mb-2">{{ amount }} for {{ notice.title }} was due {{ notice.due_date_display }} and has not been paid. {% if notice.coverage_ended %}That coverage has ended. You still owe this premium, and paying it does not bring the coverage back.{% else %}Your coverage is paused and claims are not accepted until every past-due premium is paid.{% endif %}</p>
+    <a href="{{ url_for('student.view_policy', policy_uuid=notice.policy_uuid) }}" class="btn btn-primary btn-sm">Pay premium</a>
+{% endcall %}
+{% else %}
+{% call cards.alert_card('danger', 'A payment is past due', icon='warning', body_class='mb-4', role='note') %}
+    <p class="mb-0">{{ amount }} was due {{ notice.due_date_display }} and has not been paid.</p>
+{% endcall %}
+{% endif %}
+{% endfor %}
+
 {% if recent_deposit %}
 {% call cards.alert_card('success', 'Deposit received', icon='payments', body_class='mb-4', role='alert', dismissible=True) %}
     <p class="mb-0">You received a deposit of <strong>${{ "%.2f"|format(recent_deposit.amount) }}</strong>!</p>

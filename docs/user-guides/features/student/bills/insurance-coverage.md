@@ -21,7 +21,7 @@ Insurance has its own **Insurance** item in the sidebar. It is independent of Re
 
 The page has three tabs:
 
-1. **My coverage** — the policies you hold. Each card shows one badge — **Active**, **Waiting period**, **Premium due today**, **Premium overdue**, **Cancelled**, **Plan changing**, **Ending**, or **Starts [date]** — and four facts: the **Premium**, the **Premium status** (Paid, Due today or Overdue), when **Claims** open, and the date of your **Next premium** (or, once you have cancelled, the day it is **Covered through**). The buttons on the right are **File a claim** (or *Claims open [date]* while you wait, or **Pay overdue premium** when a premium is unpaid), **View policy**, and **Cancel coverage**.
+1. **My coverage** — the policies you hold. Each card shows one badge — **Active**, **Waiting period**, an unpaid-premium status (such as **Due, pay soon** or **Past due, pay now**), **Cancelled**, **Plan changing**, **Ending**, or **Starts [date]** — and four facts: the **Premium**, the **Premium status** (**Paid**, or how soon the unpaid premium is due, as on the Rent page), when **Claims** open, and the date of your **Next premium** (or, once you have cancelled, the day it is **Covered through**). The buttons on the right are **File a claim** (or *Claims open [date]* while you wait, or **Pay premium** when a premium is due), **View policy**, and **Cancel coverage**.
 2. **Buy coverage** — everything you could buy. The page opens here when you hold no coverage yet.
 3. **My claims** — every claim you have filed, with the date of the loss, when you filed it, its status (**Waiting for review**, **Approved**, or **Rejected**, with your teacher's reason), and what it paid you.
 
@@ -78,9 +78,9 @@ A few days **before** each new period starts, that period's premium is billed an
 
 If checking is short, the premium stays unpaid:
 
-- The premium is due on the day the new period starts, and you have that whole day. Your coverage card shows **Premium due today**, and you are still covered.
-- If it is still unpaid when that day ends (midnight, class time), your coverage is **paused**. The card shows **Premium overdue**, and claims are refused until you pay.
-- To pay, open **View policy**, enter your **passphrase**, and press **Pay premium due today** (or **Pay overdue premium**). It pays your oldest unpaid premium first.
+- The premium is due on the day the new period starts, and you have that whole day. Your coverage card shows **Due, pay soon**, and you are still covered. Before that day it shows how soon the premium is due; the pay button appears on the due date.
+- If it is still unpaid when that day ends (midnight, class time), your coverage is **paused**. The card shows **Past due, pay now**, your dashboard shows a notice, and claims are refused until you pay.
+- To pay, open **View policy**, enter your **passphrase**, and press **Pay premium**. It pays your oldest unpaid premium first.
 - Paying brings your coverage back **from that moment on**. It does not cover anything that happened while your coverage was paused.
 
 What happens if you never pay depends on the policy. Your teacher chose one of these:

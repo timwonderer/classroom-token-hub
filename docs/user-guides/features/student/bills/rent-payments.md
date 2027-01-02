@@ -34,6 +34,8 @@ Below it, a status card headed **Class: [your period]** shows one bill and a bad
 
 The card also shows the rent amount with its real frequency (**Weekly Rent**, **Monthly Rent**, and so on), and either **Due Date**, **Upcoming Due Date** (for a bill sent early), or **Overdue Since**.
 
+If a rent bill is still unpaid after its due date ends, your dashboard also shows **Rent is past due** until it is paid or waived, even if your teacher has since turned rent off. It cannot be dismissed.
+
 ## Paying
 
 1. Find **Total due for this bill**. Under it, the amount is itemised — *Rent · Period X* on one line, each *Late fee* on its own line with the date it arose.

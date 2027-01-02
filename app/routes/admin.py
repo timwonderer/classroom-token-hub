@@ -3604,13 +3604,10 @@ def student_detail_public(actor_public_id):
             if policy:
                 # Derived from the Obligations read, never a cached flag
                 # (DOM-STORE-001 §VIII.E.1, FEAT-STOR-007 §X).
-                from app.services.insurance_coverage_service import (
-                    are_premiums_current, is_premium_due_today,
-                )
+                from app.services.obligation_view_model import build_premium_bill_status
                 active_insurance = SimpleNamespace(
                     policy=policy,
-                    premiums_current=are_premiums_current(class_id, grant.entitlement_id),
-                    premium_due_today=is_premium_due_today(class_id, grant.entitlement_id),
+                    premium_status=build_premium_bill_status(class_id, grant.entitlement_id),
                 )
                 break
 

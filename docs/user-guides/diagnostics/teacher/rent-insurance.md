@@ -91,9 +91,9 @@ related:
 - **Check:** See if the student is already enrolled in a different tier.
 - **Fix:** One policy per tier is enforced when tiers are configured.
 
-**Premium overdue**
+**Past due premium**
 
-- **Check:** Ask the student whether their coverage card reads **Premium overdue**.
+- **Check:** Ask the student whether their coverage card reads **Past due, pay now**.
 - **Fix:** Their automatic premium payment failed and coverage is paused. They pay it from **View policy** on that card; claims work again from the moment they pay. Claims about things that happened while coverage was paused stay uncovered.
 
 ## When to Contact Support

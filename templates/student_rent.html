@@ -83,51 +83,6 @@
 {% set status = view.current_period %}
 {% set current_block = view.current_block %}
 
-{# Derive status display from canonical obligation state #}
-{% if status.is_paid %}
-    {% set card_border = "border-success" %}
-    {% set card_header_bg = "bg-success text-white" %}
-    {% set status_icon = "check_circle" %}
-    {% set status_text = "Waived" if status.is_waived else "Paid" %}
-{% elif status.is_late %}
-    {% set card_border = "border-dark" %}
-    {% set card_header_bg = "bg-dark text-white" %}
-    {% set status_icon = "cancel" %}
-    {% set status_text = "Past due, pay now" %}
-{% elif status.is_past_due %}
-    {% set card_border = "border-danger" %}
-    {% set card_header_bg = "bg-danger text-white" %}
-    {% set status_icon = "warning" %}
-    {% set status_text = "Past due, no late fee yet" %}
-{% elif not status.rent_is_active %}
-    {% set card_border = "border-primary" %}
-    {% set card_header_bg = "bg-primary text-white" %}
-    {% set status_icon = "info" %}
-    {% set status_text = "No rent is due yet" %}
-{% elif status.days_until_due is not none %}
-    {% if status.days_until_due < 3 %}
-        {% set card_border = "border-danger" %}
-        {% set card_header_bg = "bg-danger text-white" %}
-        {% set status_icon = "warning" %}
-        {% set status_text = "Due, pay soon" %}
-    {% elif status.days_until_due <= 7 %}
-        {% set card_border = "border-danger" %}
-        {% set card_header_bg = "bg-danger-subtle text-danger" %}
-        {% set status_icon = "schedule" %}
-        {% set status_text = "Rent due in " ~ status.days_until_due ~ " days" %}
-    {% else %}
-        {% set card_border = "border-warning" %}
-        {% set card_header_bg = "bg-warning text-dark" %}
-        {% set status_icon = "calendar_today" %}
-        {% set status_text = "Rent will be due in " ~ status.days_until_due ~ " days" %}
-    {% endif %}
-{% else %}
-    {% set card_border = "border-warning" %}
-    {% set card_header_bg = "bg-warning text-dark" %}
-    {% set status_icon = "calendar_today" %}
-    {% set status_text = "Upcoming - Not Yet Paid" %}
-{% endif %}
-
 <div class="card mb-4">
     <div class="card-header">
         <h2 class="h6 mb-0 d-flex align-items-center gap-2">
@@ -152,17 +107,7 @@
     </div>
 </div>
 
-<div class="card mb-4 {{ card_border }}">
-    <div class="card-header {{ card_header_bg }}">
-        <h2 class="h6 mb-0 d-flex align-items-center justify-content-between">
-            <span>Class: {{ current_block|upper }}</span>
-            <span>
-                <span class="material-symbols-outlined icon-middle" aria-hidden="true">{{ status_icon }}</span> {{
-                status_text }}
-            </span>
-        </h2>
-    </div>
-    <div class="card-body student-theme">
+{% call cards.bill_card(status.presentation, 'Class: ' ~ current_block|upper) %}
         <div class="mb-3">
             <p class="mb-1 text-muted"><strong>{% if view.settings.frequency_type == 'daily' %}Daily Rent{% elif view.settings.frequency_type == 'weekly' %}Weekly Rent{% elif view.settings.frequency_type == 'custom' and view.settings.custom_frequency_value and view.settings.custom_frequency_unit %}Rent Every {{ view.settings.custom_frequency_value }} {{ view.settings.custom_frequency_unit }}{% else %}Monthly Rent{% endif %}:</strong></p>
             {% set expected_rent = view.settings.get('amount_expected') %}
@@ -315,8 +260,7 @@
             {% endif %}
         {% endif %}
         {% endif %}
-    </div>
-</div>
+{% endcall %}
 
 {# Full late-fee ledger. Each late fee is its own immutable obligation (its own
    correlation), linked to the rent it arose from via source_correlation_id. The

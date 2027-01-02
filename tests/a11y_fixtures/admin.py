@@ -369,7 +369,8 @@ def _detail_context(*, populated: bool = True) -> dict:
         "join_codes": {CLASS_NAME: "A11YTEST"},
         "scoped_checking_balance": 20.0, "scoped_savings_balance": 5.0, "scoped_total_earnings": 120.5,
         "hall_pass_balance": 3, "active_insurance": SimpleNamespace(
-            policy=SimpleNamespace(title="Lunch Replacement Cover"), premiums_current=True),
+            policy=SimpleNamespace(title="Lunch Replacement Cover"),
+            premium_status=SimpleNamespace(group_is_paid=True, is_waived=False)),
         "transactions": [
             SimpleNamespace(id=7, timestamp=_NOW - timedelta(days=1), account_type="checking", amount=-4.5,
                             description="Cafeteria lunch", posting_state=_POSTED, type="purchase"),

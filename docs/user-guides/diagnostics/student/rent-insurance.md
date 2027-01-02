@@ -33,16 +33,16 @@ related:
 - Are there repurchase cooldowns or no-repurchase rules active?
 - Do you have enough checking balance for the premium?
 
-## If your coverage says Premium overdue
+## If your coverage says Past due
 
 - The automatic premium payment ran when checking was too low. The premium is still owed.
-- Open **View policy** on the coverage card, enter your passphrase, and press **Pay overdue premium**.
+- Open **View policy** on the coverage card, enter your passphrase, and press **Pay premium**.
 - Coverage comes back from the moment you pay. Anything that happened while it was paused is not covered.
 
 ## If a claim is rejected before submission
 
 - Has coverage started yet, or are you in a waiting period?
-- Is your premium paid? Claims are refused while your coverage card shows **Premium overdue**.
+- Is your premium paid? Claims are refused while your coverage card shows **Past due, pay now**.
 - Have you reached the claim window or max claims for this coverage period?
 
 ## What to expect

@@ -53,14 +53,14 @@ def test_premium_can_be_paid_on_its_due_date_from_the_insurance_pages(client, wo
         login_student(client, w.student)
         listing = client.get("/student/insurance").get_data(as_text=True)
         policy = client.get(f"/student/insurance/policy/{w.policy_uuid}").get_data(as_text=True)
-        assert "Premium due today" in listing and "Premium overdue" not in listing
-        assert "Pay premium due today" in listing and "Pay premium due today" in policy
+        assert "Due, pay soon" in listing and "Past due" not in listing
+        assert "Pay premium ($10.00)" in listing and "Pay premium ($10.00)" in policy
 
         _pay(client, w, w.student.passphrase)
         paid = client.get("/student/insurance").get_data(as_text=True)
 
     assert w.premium_state(2).is_satisfied
-    assert "Premium due today" not in paid
+    assert "Due, pay soon" not in paid and "Pay premium" not in paid
 
 
 def test_premium_payment_refuses_a_wrong_passphrase(client, world):
@@ -103,12 +103,12 @@ def test_insurance_page_flags_an_overdue_premium_until_it_is_paid(client, world)
     login_student(client, w.student)
 
     overdue_page = client.get("/student/insurance").get_data(as_text=True)
-    assert "Premium overdue" in overdue_page
+    assert "Past due, pay now" in overdue_page
 
     w.fund(now - timedelta(minutes=1))
     _pay(client, w, w.student.passphrase)
     paid_page = client.get("/student/insurance").get_data(as_text=True)
-    assert "Premium overdue" not in paid_page
+    assert "Past due, pay now" not in paid_page
 
 
 def test_insurance_page_stays_reachable_but_sells_nothing_while_a_premium_survives(client, world):

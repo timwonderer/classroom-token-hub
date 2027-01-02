@@ -138,3 +138,22 @@
   </div>
 </div>
 {% endmacro %}
+
+
+{#
+  A student's bill: border and header show its state (colour, icon and words),
+  from obligation_view_model.bill_presentation. Used by rent and premiums.
+#}
+{% macro bill_card(state, title) %}
+<div class="card mb-4 {{ state.card_border }}">
+  <div class="card-header {{ state.header_class }}">
+    <h2 class="h6 mb-0 d-flex align-items-center justify-content-between">
+      <span>{{ title }}</span>
+      <span><span class="material-symbols-outlined icon-middle" aria-hidden="true">{{ state.icon }}</span> {{ state.text }}</span>
+    </h2>
+  </div>
+  <div class="card-body student-theme">
+    {{ caller() }}
+  </div>
+</div>
+{% endmacro %}

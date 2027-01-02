@@ -18,8 +18,12 @@ Messages can appear above the cards when there is something to report.
 | Alert | What it means |
 | --- | --- |
 | **Account Recovery Request** | Your teacher is locked out and needs you to confirm who they are. Choose **Help Verify Identity**, or **Dismiss for now** if you cannot deal with it yet. It shows an expiry date and time. |
+| **Rent is past due** | A rent bill, including any late fee, was not paid by the end of its due date. If your class has rent perks, they have ended; if your class blocks Store purchases for overdue rent, the notice says so. If your teacher has since turned rent off, it says you still have overdue bills. Choose **Pay rent**. |
+| **Insurance premium is past due** | A premium was not paid by the end of its due date. Coverage is paused and claims are not accepted. If that coverage has already ended, you still owe the premium. Choose **Pay premium**. |
 | A deposit notice | *You received a deposit of $X!* — money landed in your account since you last looked. |
 | An announcement | A message from your teacher, with a title, the message body, and sometimes *Expires {date}*. |
+
+The past-due notices stay until the amount is paid or your teacher waives it. Nothing shows on the due date itself.
 
 See [Verify a Teacher Recovery Request](verify-teacher-recovery.md) for what the verification actually asks of you.
 

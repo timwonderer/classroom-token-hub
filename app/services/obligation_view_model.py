@@ -24,6 +24,7 @@ from app.extensions import db
 from app.models import ObligationAssessment, Transaction, BillCycle, Seat, ClassEconomy, IdentityProfile, RentSettings
 from app.utils.temporal_display import format_date, format_local_date, format_timestamp
 from app.services import obligations_service
+from app.services.insurance_coverage_service import premium_lineage_ref
 from app.utils.economy_policy import frequency_label
 from app.utils.canonical_temporal_resolver import (
     CLASS_LEVEL_EVALUATION,
@@ -132,6 +133,112 @@ class ClassObligationSummary:
     display_total_unpaid: str = "$0.00"  # Pre-formatted sum of all outstanding
     current_student_count: int = 0  # Count of students current on rent (up_to_date + outstanding)
     behind_student_count: int = 0  # Count of students behind on rent (past_due_grace + past_due_overdue)
+
+
+def bill_presentation(status: dict, noun: str, past_due_text: str = "Past due, no late fee yet") -> dict:
+    """How a bill's state is shown to a student: the one rule rent and premiums share."""
+    days = status.get('days_until_due')
+    if status['is_paid']:
+        border, header, icon, text = "border-success", "bg-success text-white", "check_circle", (
+            "Waived" if status.get('is_waived') else "Paid")
+    elif status.get('is_late'):
+        border, header, icon, text = "border-dark", "bg-dark text-white", "cancel", "Past due, pay now"
+    elif status['is_past_due']:
+        border, header, icon, text = "border-danger", "bg-danger text-white", "warning", past_due_text
+    elif not status['rent_is_active']:
+        border, header, icon, text = "border-primary", "bg-primary text-white", "info", f"No {noun.lower()} is due yet"
+    elif days is None:
+        border, header, icon, text = "border-warning", "bg-warning text-dark", "calendar_today", "Upcoming - Not Yet Paid"
+    elif days < 3:
+        border, header, icon, text = "border-danger", "bg-danger text-white", "warning", "Due, pay soon"
+    elif days <= 7:
+        border, header, icon, text = "border-danger", "bg-danger-subtle text-danger", "schedule", f"{noun} due in {days} days"
+    else:
+        border, header, icon, text = "border-warning", "bg-warning text-dark", "calendar_today", f"{noun} will be due in {days} days"
+    return {'card_border': border, 'header_class': header, 'icon': icon, 'text': text}
+
+
+def _days_until(class_id: str, now_utc, due_date) -> int:
+    """Whole days left before ``due_date``; zero once it has arrived."""
+    ctx = SimpleNamespace(class_id=class_id)
+    if not canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=ctx,
+        primitive="later_than", candidate=due_date, reference=now_utc,
+    ).is_later:
+        return 0
+    return canonical_temporal_resolver(
+        CLASS_LEVEL_EVALUATION, canonical_execution_context=ctx,
+        primitive="time_until", reference_time_utc=now_utc, target=due_date,
+    ).remaining_seconds // 86400
+
+
+def build_premium_bill_status(class_id: str, entitlement_id: str) -> dict:
+    """The premium owed next on a coverage, shaped like the rent bill's current period.
+
+    "Next" is the default payment target (DOM-OBL-001 §VIII). ``can_pay`` is the
+    pages' pay action: offered once the due date has arrived.
+    """
+    state = obligations_service.get_default_payment_target(class_id, premium_lineage_ref(entitlement_id))
+    status = {
+        'is_paid': state is None, 'is_waived': False, 'is_late': False, 'is_past_due': False,
+        'rent_is_active': True, 'days_until_due': None, 'can_pay': False,
+        'amount_due': None, 'due_date_display': None,
+    }
+    if state is not None:
+        ctx = SimpleNamespace(class_id=class_id)
+        now_utc = canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION, canonical_execution_context=ctx, primitive="current_time",
+        ).canonical_now_utc
+        due_is_later = canonical_temporal_resolver(
+            CLASS_LEVEL_EVALUATION, canonical_execution_context=ctx,
+            primitive="later_than", candidate=state.due_at, reference=now_utc,
+        ).is_later
+        past_due = obligations_service.is_obligation_past_due(state)
+        status.update(
+            is_past_due=past_due,
+            days_until_due=None if past_due else _days_until(class_id, now_utc, state.due_at),
+            can_pay=not due_is_later,
+            amount_due=state.remaining_amount,
+            due_date_display=format_date(ctx, state.due_at),
+        )
+    status['group_is_paid'] = status['is_paid']
+    status['presentation'] = bill_presentation(status, "Premium", past_due_text="Past due, pay now")
+    return status
+
+
+def build_past_due_notices(class_id: str, seat_id: int) -> list[dict]:
+    """What the seat owes that is past due, one entry per obligation lineage.
+
+    A late fee belongs to the bill it arose from (DOM-OBL-001 §IX.8), so both are
+    one amount. Nothing here is specific to an obligation type.
+    """
+    ctx = SimpleNamespace(class_id=class_id)
+    with obligations_service.class_obligation_snapshot(class_id) as snapshot:
+        bills: dict[str, list] = {}
+        for correlation_id, assessment in snapshot.assessment.items():
+            if assessment.seat_id != seat_id:
+                continue
+            state = obligations_service.get_obligation_state(correlation_id)
+            if state is not None and state.is_outstanding:
+                bills.setdefault(assessment.source_correlation_id or correlation_id, []).append(state)
+
+        notices: dict[tuple, dict] = {}
+        for bill_id, states in bills.items():
+            past_due = [s.due_at for s in states if obligations_service.is_obligation_past_due(s)]
+            if not past_due:
+                continue
+            root = snapshot.assessment[bill_id]
+            notice = notices.setdefault((root.obligation_type, root.internal_ref), {
+                'obligation_type': root.obligation_type, 'internal_ref': root.internal_ref,
+                'policy_uuid': root.policy_uuid, 'amount': Decimal('0.00'), 'due_at': min(past_due),
+            })
+            notice['amount'] += sum((s.remaining_amount for s in states), Decimal('0.00'))
+            notice['due_at'] = min(notice['due_at'], *past_due)
+
+    return [
+        {**n, 'due_date_display': format_date(ctx, n['due_at'])}
+        for n in sorted(notices.values(), key=lambda n: (n['due_at'], n['internal_ref']))
+    ]
 
 
 def build_rent_policy_projection(
@@ -537,15 +644,10 @@ def build_student_obligation_view(
         # Whole elapsed days, measured by the resolver (is_preview / is_past_due
         # already establish the sign, so neither measurement can go negative).
         # Zero on the due date itself: due, and not yet past due.
-        days_until_due = 0 if due_date and not (is_satisfied or is_past_due) else None
-        if is_preview and due_date:
-            days_until_due = canonical_temporal_resolver(
-                CLASS_LEVEL_EVALUATION,
-                canonical_execution_context=SimpleNamespace(class_id=class_id),
-                primitive="time_until",
-                reference_time_utc=now_utc,
-                target=due_date,
-            ).remaining_seconds // 86400
+        days_until_due = (
+            None if not due_date or is_satisfied or is_past_due
+            else _days_until(class_id, now_utc, due_date)
+        )
 
         days_overdue = None
         if is_late and grace_end:
@@ -1168,6 +1270,7 @@ def build_student_rent_page_view(view: StudentObligationView) -> StudentObligati
         }
         if "late_fees" in current:
             current["late_fees"] = [fee_row(r) for r in current["late_fees"]]
+        current["presentation"] = bill_presentation(current, "Rent")
     return replace(
         view,
         current_period=current,

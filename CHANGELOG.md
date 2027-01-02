@@ -29,12 +29,23 @@ and this project follows semantic versioning principles.
   off gives no new perks. Purchased items already held stay redeemable, as does a request already
   waiting for the teacher. `DOM-OBL-001` 3.6, `DOM-STORE-001` 5.14 and `SPEC-STORE-001` 1.8 record the rule.
 
+- <!-- notes: new -->
+
+  **The student dashboard now says when rent or an insurance premium is past due.** The notice appears
+  once the due date has ended and the amount is still unpaid, says what that means, and links to where it
+  is paid. A past-due rent bill still shows after a teacher turns rent off, because it is still owed.
+
+- <!-- notes: fixed -->
+
+  **An unpaid insurance premium is shown the same way as rent.** Its card and status use the rent page's
+  states (due soon, past due, paid), with a pay button from the due date on, instead of reading **Paid**
+  until it was overdue. Teachers see the same Due, Past due or Paid status on the student's page.
+
 - <!-- notes: fixed -->
 
   **An unpaid insurance premium now has its whole due date, like rent.** Coverage pauses, and claims are
   refused, only after 24:00 class time on the day the premium is due, and a policy that cancels after a
-  number of unpaid days counts them from then, so it ends one day later than before. On the due date the
-  insurance pages show **Premium due today** with a way to pay it. `DOM-OBL-001` 3.6, `DOM-STORE-001` 5.14,
+  number of unpaid days counts them from then, so it ends one day later than before. `DOM-OBL-001` 3.6, `DOM-STORE-001` 5.14,
   `DOM-POL-001A` 2.8 and `FEAT-STOR-007` 1.3 record the rule for every obligation.
 
 - <!-- notes: fixed -->
